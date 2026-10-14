@@ -126,8 +126,21 @@ On error, `data` is `null` and `error.message` describes the problem.
 When `GO_ENV=PROD`, settings are read from environment variables. Otherwise they are read from a `.env` file in
 the working directory, if one exists.
 
-| Variable      | Default   | Description                |
-|---------------|-----------|----------------------------|
-| `SERVER_ADDR` | `0.0.0.0` | Address to bind            |
-| `SERVER_PORT` | `8080`    | Port to listen on          |
-| `DEBUG_MODE`  | `false`   | Enable debug-level logging |
+| Variable      | Default           | Description                                   |
+|---------------|-------------------|-----------------------------------------------|
+| `SERVER_ADDR` | `0.0.0.0`         | Address to bind                               |
+| `SERVER_PORT` | `8080`            | Port to listen on                             |
+| `DEBUG_MODE`  | `false`           | Enable debug-level logging                    |
+| `LOG_FILE`    | `logs/server.log` | JSON log file. Only used when `GO_ENV=PROD`   |
+
+#### Logging
+
+Console logs use the Spring Boot layout:
+
+```
+2026-10-15T02:11:30.259+05:30  INFO 19896 --- [beacon-server] g.C.b.s.i.a.utils.LoggingMiddleware      : Request method=POST uri=/evaluate status=200 latency=1.058ms
+```
+
+The logger name is the calling function, with its package path abbreviated to one letter per segment. When
+`GO_ENV=PROD`, the same records are also appended to `LOG_FILE` as JSON lines. File logging is never enabled in
+local development.

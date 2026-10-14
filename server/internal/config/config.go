@@ -10,6 +10,7 @@ type Config struct {
 	Addr      string
 	Port      string
 	DebugMode bool
+	LogFile   string
 }
 
 var AppConfig *Config
@@ -21,6 +22,10 @@ func Init() {
 	}
 	env := os.Getenv("GO_ENV")
 	if env == "PROD" {
+		AppConfig.LogFile = "logs/server.log"
+		if env := os.Getenv("LOG_FILE"); env != "" {
+			AppConfig.LogFile = env
+		}
 		if env := os.Getenv("SERVER_ADDR"); env != "" {
 			AppConfig.Addr = env
 		}

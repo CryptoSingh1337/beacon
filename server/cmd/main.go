@@ -1,16 +1,19 @@
 package main
 
 import (
-	"log"
+	"os"
+
+	apiutils "github.com/CryptoSingh1337/beacon/server/internal/api/utils"
 )
 
 func main() {
 	a := NewApp()
 	a.Start()
 	sig := <-a.shutdown
-	log.Printf("shutdown signal received: %v\n", sig)
+	apiutils.Logger.Info("shutdown signal received", "signal", sig)
 	if err := a.Stop(); err != nil {
-		log.Fatalf("Failed to gracefully shutdown: %v", err)
+		apiutils.Logger.Error("failed to gracefully shutdown", "error", err)
+		os.Exit(1)
 	}
-	log.Println("Shutdown complete!")
+	apiutils.Logger.Info("shutdown complete")
 }

@@ -16,7 +16,7 @@ type Api struct {
 
 func NewApi() *Api {
 	api := &Api{}
-	apiutils.NewLogger(config.AppConfig.DebugMode)
+	apiutils.NewLogger(config.AppConfig.DebugMode, config.AppConfig.LogFile)
 	e := initHttpServer()
 	e.HideBanner = true
 	e.HidePort = true

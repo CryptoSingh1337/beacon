@@ -115,3 +115,5 @@ fabric.properties
 *.iml
 
 # End of https://www.toptal.com/developers/gitignore/api/go,intellij+all
+# Server log files
+logs/
