@@ -1,4 +1,4 @@
-package api
+package handler
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 
+	evaluationengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 	"github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
 	apiutils "github.com/CryptoSingh1337/beacon/server/internal/api/utils"
 )
@@ -19,7 +20,15 @@ type EvaluateResponse struct {
 	Result bool `json:"result"`
 }
 
-func evaluate(c echo.Context) error {
+type EvaluatorHandler struct {
+	engine *evaluationengine.EvaluationEngine
+}
+
+func NewEvaluatorHandler(engine *evaluationengine.EvaluationEngine) *EvaluatorHandler {
+	return &EvaluatorHandler{engine: engine}
+}
+
+func (h *EvaluatorHandler) Evaluate(c echo.Context) error {
 	var req EvaluateRequest
 	if err := c.Bind(&req); err != nil {
 		return errorResponse(c, http.StatusBadRequest, "invalid request body")
@@ -28,15 +37,12 @@ func evaluate(c echo.Context) error {
 		return errorResponse(c, http.StatusBadRequest, "rule is required")
 	}
 
-	rule, err := rules.Compile(req.Rule)
-	if err != nil {
-		return errorResponse(c, http.StatusBadRequest, err.Error())
-	}
-
-	result, err := rule.Evaluate(req.Data)
+	result, err := h.engine.Evaluate(req.Rule, req.Data)
 	if err != nil {
 		status := http.StatusInternalServerError
-		if errors.Is(err, rules.ErrUnknownIdentifier) || errors.Is(err, rules.ErrTypeMismatch) {
+		if errors.Is(err, rules.ErrSyntax) {
+			status = http.StatusBadRequest
+		} else if errors.Is(err, rules.ErrUnknownIdentifier) || errors.Is(err, rules.ErrTypeMismatch) {
 			status = http.StatusUnprocessableEntity
 		}
 		return errorResponse(c, status, err.Error())

@@ -1,4 +1,4 @@
-package api
+package handler
 
 import (
 	"encoding/json"
@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v4"
+
+	evaluationengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 )
 
 type evaluateResult struct {
@@ -22,7 +24,8 @@ type evaluateResult struct {
 func postEvaluate(t *testing.T, body string) (int, evaluateResult) {
 	t.Helper()
 	e := echo.New()
-	e.POST("/evaluate", evaluate)
+	h := NewEvaluatorHandler(evaluationengine.NewEngine())
+	e.POST("/evaluate", h.Evaluate)
 
 	req := httptest.NewRequest(http.MethodPost, "/evaluate", strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
