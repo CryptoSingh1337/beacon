@@ -1,0 +1,58 @@
+Line  1: VALID   | Rider.age > 20
+Line  2: VALID   | Rider.city == "BANGALORE"
+Line  3: VALID   | Rider.city == "Bangalore \"Central\""
+Line  4: VALID   | Rider.age >= 18
+Line  5: VALID   | Rider.age <= 60
+Line  6: VALID   | Rider.age > 20 and Rider.age < 60
+Line  7: VALID   | Rider.age > 20 or Rider.age < 18
+Line  8: VALID   | not(Rider.gender == "MALE")
+Line  9: INVALID | not Rider.active == "true"
+  Parser error: line 1:4 missing '(' at 'Rider.active'
+  Parser error: line 1:26 missing ')' at '<EOF>'
+Line 10: VALID   | (Rider.age > 20)
+Line 11: VALID   | (Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
+Line 12: VALID   | Rider.city == "BANGALORE" and Rider.age > 20 and not(Rider.gender == "MALE")
+Line 13: VALID   | Rider.age > 20 and Rider.age < 60 and Rider.gender == "MALE"
+Line 14: VALID   | not(not(Rider.active == "true"))
+Line 15: VALID   | Rider.age > 20.5
+Line 16: VALID   | Rider.address.city == "BANGALORE"
+Line 17: INVALID | Rider.age >
+  Parser error: line 1:11 missing NUMBER at '<EOF>'
+Line 18: INVALID | == 20
+  Parser error: line 1:0 mismatched input '==' expecting {'(', 'not', VARIABLE}
+Line 19: INVALID | Rider.age >< 20
+  Parser error: line 1:11 extraneous input '<' expecting NUMBER
+Line 20: INVALID | Rider.age => 20
+  Lexer error:  line 1:10 token recognition error at: '=>'
+  Parser error: line 1:13 no viable alternative at input 'Rider.age20'
+Line 21: INVALID | Rider.age = 20
+  Lexer error:  line 1:10 token recognition error at: '= '
+  Parser error: line 1:12 no viable alternative at input 'Rider.age20'
+Line 22: INVALID | Rider.age != 20
+  Lexer error:  line 1:10 token recognition error at: '!'
+  Lexer error:  line 1:11 token recognition error at: '= '
+  Parser error: line 1:13 no viable alternative at input 'Rider.age20'
+Line 23: INVALID | Rider.age > 20 and
+  Parser error: line 1:18 mismatched input '<EOF>' expecting {'(', 'not', VARIABLE}
+Line 24: INVALID | and Rider.age > 20
+  Parser error: line 1:0 extraneous input 'and' expecting {'(', 'not', VARIABLE}
+Line 25: INVALID | Rider.age > 20 or or Rider.age < 18
+  Parser error: line 1:18 extraneous input 'or' expecting {'(', 'not', VARIABLE}
+Line 26: INVALID | (Rider.age > 20
+  Parser error: line 1:15 missing ')' at '<EOF>'
+Line 27: INVALID | Rider.age > 20)
+  Parser error: line 1:14 extraneous input ')' expecting <EOF>
+Line 28: INVALID | ()
+  Parser error: line 1:1 mismatched input ')' expecting {'(', 'not', VARIABLE}
+Line 29: INVALID | not
+  Parser error: line 1:3 mismatched input '<EOF>' expecting '('
+Line 30: INVALID | Rider.age > 20 Rider.city == "BANGALORE"
+  Parser error: line 1:15 mismatched input 'Rider.city' expecting <EOF>
+Line 31: INVALID | Rider.age > -20
+  Lexer error:  line 1:12 token recognition error at: '-'
+Line 32: INVALID | Rider.age > 20 > 10
+  Parser error: line 1:15 mismatched input '>' expecting <EOF>
+Line 33: INVALID | Rider.city == BANGALORE
+  Parser error: line 1:14 no viable alternative at input 'Rider.city==BANGALORE'
+Line 34: INVALID | Rider.city > BANGALORE
+  Parser error: line 1:13 mismatched input 'BANGALORE' expecting NUMBER
