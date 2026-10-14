@@ -8,7 +8,7 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
-	"evaluation-engine/internal/parser"
+	"github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 type errorCollector struct {

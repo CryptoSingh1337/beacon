@@ -1,13 +1,14 @@
 package rules
 
 import (
-	ruleparser "evaluation-engine/internal/parser"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
+
+	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 func Resolve(data map[string]any, path string) (any, error) {

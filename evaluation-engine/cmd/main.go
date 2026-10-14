@@ -1,9 +1,10 @@
 package main
 
 import (
-	"evaluation-engine/internal/logger"
 	"fmt"
 	"os"
+
+	"github.com/CryptoSingh1337/beacon/evaluation-engine/internal/logger"
 )
 
 func main() {

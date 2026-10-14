@@ -1,9 +1,10 @@
 package rules
 
 import (
-	ruleparser "evaluation-engine/internal/parser"
 	"fmt"
 	"log/slog"
+
+	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 type CompiledRule struct {

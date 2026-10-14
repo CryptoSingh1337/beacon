@@ -2,11 +2,12 @@ package rules
 
 import (
 	"errors"
-	ruleparser "evaluation-engine/internal/parser"
 	"fmt"
 	"log/slog"
 
 	"github.com/antlr4-go/antlr/v4"
+
+	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 // errorCollector records syntax errors from the lexer and parser instead of
