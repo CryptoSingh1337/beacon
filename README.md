@@ -1,15 +1,52 @@
 # Beacon
 
-Beacon is a rule evaluation platform written in Go. Rules are boolean expressions over nested data, such as
-`Rider.city == "BANGALORE" and Rider.age > 20`. They are parsed with an ANTLR grammar, compiled once, and evaluated
-against JSON-like input.
+Beacon is a feature flag platform written in Go. You define feature flags, attach rules that decide who each flag is
+on for, and change either one at any time. Services read flags through the Beacon SDK, and every change reaches them
+automatically over Server-Sent Events (SSE), with no redeploy or restart.
+
+Rules are boolean expressions over the data a service passes in, for example:
+
+```
+Rider.city == "BANGALORE" and Rider.age > 20
+```
+
+## How it works
+
+```
+  ┌──────────┐  create / update     ┌─────────────────┐   SSE: flag and rule changes   ┌───────────────────┐
+  │  User    │ ───────────────────▶ │  Beacon server  │ ─────────────────────────────▶ │  Service + SDK    │
+  └──────────┘  flags and rules     └─────────────────┘                                │  (local cache)    │
+                                                                                       └───────────────────┘
+                                                                                         evaluates rules
+                                                                                         in-process
+```
+
+1. **Manage flags.** A user creates a feature flag and defines the rules that turn it on, such as enabling a feature
+   only for riders in one city.
+2. **Distribute changes.** When a flag or rule changes, the server pushes the update over an SSE stream to every
+   connected service.
+3. **Evaluate in the service.** The SDK keeps the latest flags and compiled rules in memory and evaluates them
+   locally against the service's own data. Checking a flag needs no network call, and a service keeps working with
+   its last known flags if it loses its connection to the server.
+
+The rule compiler and evaluator live in `evaluation-engine/`, so the server and the SDK evaluate rules the same way.
+
+## Status
+
+| Component                          | State                                         |
+|------------------------------------|-----------------------------------------------|
+| Rule language, compiler, evaluator | Done (`evaluation-engine/rules`)              |
+| HTTP server                        | Done, with health check and `POST /evaluate`  |
+| Flag and rule management API       | Planned                                       |
+| SSE update stream                  | Planned                                       |
+| Service SDK                        | Planned                                       |
 
 ## Repository layout
 
-| Path                 | Description                                                    |
-|----------------------|----------------------------------------------------------------|
-| `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator         |
-| `server/`            | HTTP API built on [Echo](https://echo.labstack.com/)           |
+| Path                 | Description                                                                                           |
+|----------------------|-------------------------------------------------------------------------------------------------------|
+| `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator. See its [README](evaluation-engine/README.md) |
+| `server/`            | HTTP API built on [Echo](https://echo.labstack.com/)                                                  |
 
 Each directory is its own Go module. The `go.work` file at the root links them for local development, so changes in
 one module are picked up by the others without publishing a version.
@@ -113,11 +150,11 @@ curl -X POST localhost:8080/evaluate \
 {"data": {"result": true}, "error": null}
 ```
 
-| Status | When                                                                     |
-|--------|--------------------------------------------------------------------------|
-| `200`  | The rule was evaluated; `data.result` holds the outcome                  |
+| Status | When                                                                          |
+|--------|-------------------------------------------------------------------------------|
+| `200`  | The rule was evaluated; `data.result` holds the outcome                       |
 | `400`  | The body is not valid JSON, `rule` is missing, or the rule has a syntax error |
-| `422`  | An identifier is missing from `data`, or a value has the wrong type      |
+| `422`  | An identifier is missing from `data`, or a value has the wrong type           |
 
 On error, `data` is `null` and `error.message` describes the problem.
 

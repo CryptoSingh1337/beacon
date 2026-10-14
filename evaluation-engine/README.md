@@ -1,0 +1,114 @@
+# Evaluation engine
+
+The evaluation engine compiles and evaluates the rules that decide when a Beacon feature flag is on. A rule is a
+boolean expression over the data a service passes in:
+
+```
+Rider.city == "BANGALORE" and Rider.age > 20
+```
+
+The engine only compiles and evaluates rules. It knows nothing about flags, storage or HTTP, so the server and the
+SDK can both use it and evaluate a rule the same way.
+
+## Usage
+
+```go
+import "github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
+```
+
+```go
+rule, err := rules.Compile(`Rider.city == "Bangalore" and Rider.age > 20`)
+if err != nil {
+	// errors.Is(err, rules.ErrSyntax) == true
+}
+
+ok, err := rule.Evaluate(map[string]any{
+	"Rider": map[string]any{"city": "Bangalore", "age": 40},
+})
+// ok == true
+```
+
+`Compile` parses the expression once. The resulting `*rules.Rule` is immutable and safe for concurrent use, so
+compile a rule when it is created or updated and reuse it for every evaluation. `rule.Expression()` returns the
+source expression.
+
+`Evaluate` takes the data as `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON
+object. Nested objects must be `map[string]any` as well.
+
+### Errors
+
+Every error wraps one of these sentinel errors, so check for them with `errors.Is`:
+
+| Error                        | Returned by | When                                                                                                                             |
+|------------------------------|-------------|----------------------------------------------------------------------------------------------------------------------------------|
+| `rules.ErrSyntax`            | `Compile`   | The expression doesn't match the grammar. The message lists every syntax error found, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
+| `rules.ErrUnknownIdentifier` | `Evaluate`  | An identifier is missing from the data                                                                                           |
+| `rules.ErrTypeMismatch`      | `Evaluate`  | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                               |
+
+When `Evaluate` returns an error, the result is always `false`. Evaluation stops at the first error.
+
+## Rule language
+
+```
+Rider.age > 20 and Rider.age < 60
+(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
+Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
+```
+
+| Element           | Syntax                                                           | Notes                                                                                                                       |
+|-------------------|------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| Identifier        | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive |
+| Number comparison | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                      |
+| String comparison | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                            |
+| Logical operators | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                              |
+| Grouping          | `( ... )`                                                        |                                                                                                                             |
+
+Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
+in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.
+
+The language does not support `!=`, ordering comparisons on strings, booleans, or comparing two identifiers.
+Booleans can be stored as strings and compared with `==`, as in `Rider.active == "true"`.
+
+The full grammar is in [`internal/parser/Rule.g4`](internal/parser/Rule.g4). Valid and invalid sample expressions,
+with the expected results, are in [`examples/grammer`](examples/grammer).
+
+## Logging
+
+The engine logs compilation and evaluation details, including the parse tree and each comparison, at debug level
+through the default `slog` logger. It never configures logging itself; the application that imports it does.
+
+## Development
+
+### Layout
+
+| Path                   | Description                                                        |
+|------------------------|--------------------------------------------------------------------|
+| `rules/`               | The public package: `Compile`, `Rule`, `Evaluate` and the errors   |
+| `internal/parser/`     | The ANTLR grammar and the Go parser generated from it              |
+| `examples/grammer/`    | Sample expressions and their expected results                      |
+| `third_party/antlr/`   | The vendored ANTLR tool used to generate the parser                |
+
+Only `rules` is public. The parser is internal, so it can change or be replaced without affecting callers.
+
+### Prerequisites
+
+- Go 1.27+
+- Java 11+. This is only needed to regenerate the parser.
+
+### Running the tests
+
+```sh
+go test ./...
+```
+
+### Regenerating the parser
+
+After changing `Rule.g4`, run:
+
+```sh
+cd internal/parser
+go generate
+```
+
+This runs the vendored ANTLR jar in `third_party/antlr/` and rewrites the generated files in `internal/parser/`.
+Don't edit the generated files by hand.
