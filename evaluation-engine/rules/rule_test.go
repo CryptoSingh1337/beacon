@@ -1,6 +1,9 @@
 package rules
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func riderData() map[string]any {
 	return map[string]any{
@@ -21,13 +24,12 @@ func riderData() map[string]any {
 	}
 }
 
-func TestCompiledRule_Evaluate(t *testing.T) {
+func TestRule_Evaluate(t *testing.T) {
 	tests := []struct {
 		name       string
 		expression string
 		want       bool
 	}{
-		// numeric operators
 		{"gt true", `Rider.age > 30`, true},
 		{"gt false", `Rider.age > 40`, false},
 		{"lt true", `Rider.age < 50`, true},
@@ -45,7 +47,6 @@ func TestCompiledRule_Evaluate(t *testing.T) {
 		{"float32 value", `Rider.score == -2.5`, true},
 		{"negative constant", `Rider.age > -1`, true},
 
-		// string comparison
 		{"string eq true", `Rider.city == "Bangalore"`, true},
 		{"string eq false", `Rider.city == "Delhi"`, false},
 		{"string eq case-sensitive", `Rider.city == "BANGALORE"`, false},
@@ -54,25 +55,21 @@ func TestCompiledRule_Evaluate(t *testing.T) {
 		{"nested identifier", `Rider.address.city == "Bangalore"`, true},
 		{"numeric-looking string", `Rider.address.pincode == "560001"`, true},
 
-		// and
 		{"and true", `Rider.age == 40 and Rider.city == "Bangalore"`, true},
 		{"and first false", `Rider.age == 20 and Rider.city == "Bangalore"`, false},
 		{"and last false", `Rider.age == 40 and Rider.city == "Delhi"`, false},
 		{"and three", `Rider.age == 40 and Rider.city == "Bangalore" and Rider.gender == "MALE"`, true},
 
-		// or
 		{"or first true", `Rider.age == 40 or Rider.city == "Delhi"`, true},
 		{"or last true", `Rider.age == 20 or Rider.city == "Bangalore"`, true},
 		{"or both false", `Rider.age == 20 or Rider.city == "Delhi"`, false},
 		{"or three", `Rider.age == 20 or Rider.city == "Delhi" or Rider.gender == "MALE"`, true},
 
-		// not
 		{"not true", `not(Rider.age > 60)`, true},
 		{"not false", `not(Rider.age > 30)`, false},
 		{"double not", `not(not(Rider.city == "Bangalore"))`, true},
 		{"not over or", `not(Rider.age == 20 or Rider.city == "Delhi")`, true},
 
-		// precedence and grouping
 		{"and binds tighter than or", `Rider.age == 20 and Rider.city == "Delhi" or Rider.gender == "MALE"`, true},
 		{"and binds tighter than or (right)", `Rider.gender == "MALE" or Rider.age == 20 and Rider.city == "Delhi"`, true},
 		{"parentheses override precedence", `Rider.age == 20 and (Rider.city == "Delhi" or Rider.gender == "MALE")`, false},
@@ -80,7 +77,6 @@ func TestCompiledRule_Evaluate(t *testing.T) {
 		{"nested parentheses", `((Rider.age == 40) and (Rider.city == "Bangalore"))`, true},
 		{"combined", `Rider.age == 40 and Rider.city == "Bangalore" and not(Rider.age > 60)`, true},
 
-		// short-circuit: the unresolvable right-hand side is never evaluated
 		{"and short-circuit skips missing", `Rider.age == 20 and Rider.missing > 1`, false},
 		{"or short-circuit skips missing", `Rider.age == 40 or Rider.missing > 1`, true},
 	}
@@ -101,25 +97,26 @@ func TestCompiledRule_Evaluate(t *testing.T) {
 	}
 }
 
-func TestCompiledRule_Evaluate_Error(t *testing.T) {
+func TestRule_Evaluate_Error(t *testing.T) {
 	tests := []struct {
 		name       string
 		expression string
+		want       error
 	}{
-		{"unknown identifier", `Rider.missing > 1`},
-		{"unknown root", `Driver.age > 1`},
-		{"path through non-object", `Rider.age.value > 1`},
-		{"path through nil", `Rider.phone.number == "1"`},
-		{"number operator on string", `Rider.city > 1`},
-		{"number operator on nil", `Rider.phone == 1`},
-		{"number operator on object", `Rider.address > 1`},
-		{"string comparison on number", `Rider.age == "40"`},
-		{"string comparison on nil", `Rider.phone == "123"`},
-		{"string comparison on object", `Rider.address == "Bangalore"`},
-		{"error inside not", `not(Rider.missing > 1)`},
-		{"error inside parentheses", `(Rider.missing > 1)`},
-		{"error on and right side", `Rider.age == 40 and Rider.missing > 1`},
-		{"error on or left side", `Rider.missing > 1 or Rider.age == 40`},
+		{"unknown identifier", `Rider.missing > 1`, ErrUnknownIdentifier},
+		{"unknown root", `Driver.age > 1`, ErrUnknownIdentifier},
+		{"path through non-object", `Rider.age.value > 1`, ErrTypeMismatch},
+		{"path through nil", `Rider.phone.number == "1"`, ErrTypeMismatch},
+		{"number operator on string", `Rider.city > 1`, ErrTypeMismatch},
+		{"number operator on nil", `Rider.phone == 1`, ErrTypeMismatch},
+		{"number operator on object", `Rider.address > 1`, ErrTypeMismatch},
+		{"string comparison on number", `Rider.age == "40"`, ErrTypeMismatch},
+		{"string comparison on nil", `Rider.phone == "123"`, ErrTypeMismatch},
+		{"string comparison on object", `Rider.address == "Bangalore"`, ErrTypeMismatch},
+		{"error inside not", `not(Rider.missing > 1)`, ErrUnknownIdentifier},
+		{"error inside parentheses", `(Rider.missing > 1)`, ErrUnknownIdentifier},
+		{"error on and right side", `Rider.age == 40 and Rider.missing > 1`, ErrUnknownIdentifier},
+		{"error on or left side", `Rider.missing > 1 or Rider.age == 40`, ErrUnknownIdentifier},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -134,11 +131,14 @@ func TestCompiledRule_Evaluate_Error(t *testing.T) {
 			if got {
 				t.Fatalf("Evaluate(%q) = true alongside error %v, want false", tt.expression, err)
 			}
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("Evaluate(%q): error %v does not wrap %v", tt.expression, err, tt.want)
+			}
 		})
 	}
 }
 
-func TestCompiledRule_Evaluate_NilData(t *testing.T) {
+func TestRule_Evaluate_NilData(t *testing.T) {
 	rule, err := Compile(`Rider.age > 1`)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestCompiledRule_Evaluate_NilData(t *testing.T) {
 	}
 }
 
-func TestCompiledRule_Evaluate_Reusable(t *testing.T) {
+func TestRule_Evaluate_Reusable(t *testing.T) {
 	rule, err := Compile(`Rider.age >= 18`)
 	if err != nil {
 		t.Fatal(err)

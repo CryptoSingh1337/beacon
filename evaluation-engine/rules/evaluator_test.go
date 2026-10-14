@@ -35,12 +35,12 @@ func TestResolve(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
-			got, err := Resolve(data, tt.path)
+			got, err := resolve(data, tt.path)
 			if err != nil {
-				t.Fatalf("Resolve(%q): unexpected error: %v", tt.path, err)
+				t.Fatalf("resolve(%q): unexpected error: %v", tt.path, err)
 			}
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("Resolve(%q) = %v, want %v", tt.path, got, tt.want)
+				t.Fatalf("resolve(%q) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
 	}
@@ -61,23 +61,23 @@ func TestResolve_Error(t *testing.T) {
 		`Driver.age`,
 		`Rider.gender`,
 		`Rider.city.pincode`,
-		`Rider.age.value`,     // age is not an object
-		`Rider.manager.name`,  // manager is nil
-		`Rider.city.name.len`, // name is a string
-		`rider.age`,           // lookup is case-sensitive
+		`Rider.age.value`,
+		`Rider.manager.name`,
+		`Rider.city.name.len`,
+		`rider.age`,
 	}
 	for _, path := range invalid {
 		t.Run(path, func(t *testing.T) {
-			if got, err := Resolve(data, path); err == nil {
-				t.Fatalf("Resolve(%q) = %v, expected error", path, got)
+			if got, err := resolve(data, path); err == nil {
+				t.Fatalf("resolve(%q) = %v, expected error", path, got)
 			}
 		})
 	}
 }
 
 func TestResolve_NilData(t *testing.T) {
-	if _, err := Resolve(nil, "Rider.age"); err == nil {
-		t.Fatal("Resolve(nil, \"Rider.age\"): expected error, got nil")
+	if _, err := resolve(nil, "Rider.age"); err == nil {
+		t.Fatal("resolve(nil, \"Rider.age\"): expected error, got nil")
 	}
 }
 

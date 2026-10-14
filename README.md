@@ -11,7 +11,15 @@ against JSON-like input.
 | `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator         |
 | `server/`            | HTTP API built on [Echo](https://echo.labstack.com/)           |
 
-Each directory is its own Go module.
+Each directory is its own Go module. The `go.work` file at the root links them for local development, so changes in
+one module are picked up by the others without publishing a version.
+
+`evaluation-engine` is a library. Its only public package is `evaluation-engine/rules`, and everything else,
+including the generated parser, is under `internal/`. Other modules import it as:
+
+```go
+import "github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
+```
 
 ## Rule language
 
@@ -36,7 +44,7 @@ Valid and invalid sample expressions are in [`evaluation-engine/examples/grammer
 
 ```go
 rule, err := rules.Compile(`Rider.city == "Bangalore" and Rider.age > 20`)
-if err != nil {
+if errors.Is(err, rules.ErrSyntax) {
 	// syntax error(s), e.g. "line 1:11 missing NUMBER at '<EOF>'"
 }
 
@@ -46,8 +54,9 @@ ok, err := rule.Evaluate(map[string]any{
 // ok == true
 ```
 
-A compiled rule can be evaluated many times. Evaluation returns an error if an identifier is missing from the
-data or has the wrong type for the comparison.
+A compiled rule is immutable and safe for concurrent use, so compile it once and evaluate it many times.
+Evaluation returns an error wrapping `rules.ErrUnknownIdentifier` if an identifier is missing from the data, or
+`rules.ErrTypeMismatch` if a value has the wrong type for the comparison.
 
 ## Getting started
 
@@ -63,7 +72,8 @@ cd evaluation-engine
 go test ./...
 ```
 
-Logging is configured through `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) and `LOG_FORMAT` (`text`, `json`).
+The engine logs compilation and evaluation details at debug level through the default `slog` logger. It never
+configures logging; the application that imports it does.
 
 #### Regenerating the parser
 

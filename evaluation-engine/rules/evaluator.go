@@ -11,23 +11,21 @@ import (
 	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
-func Resolve(data map[string]any, path string) (any, error) {
+func resolve(data map[string]any, path string) (any, error) {
 	var current any = data
 
 	for part := range strings.SplitSeq(path, ".") {
 		obj, ok := current.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf(
-				"cannot resolve %q: %q is not an object",
-				path, part,
+				"cannot resolve %q: %q is not an object: %w",
+				path, part, ErrTypeMismatch,
 			)
 		}
 
 		value, exists := obj[part]
 		if !exists {
-			return nil, fmt.Errorf(
-				"unknown identifier: %s", path,
-			)
+			return nil, fmt.Errorf("%w: %s", ErrUnknownIdentifier, path)
 		}
 
 		current = value
@@ -35,34 +33,30 @@ func Resolve(data map[string]any, path string) (any, error) {
 	return current, nil
 }
 
-type Evaluator struct {
+type evaluator struct {
 	*ruleparser.BaseRuleVisitor
-	Data map[string]any
-	Err  error
+	data map[string]any
+	err  error
 }
 
-func NewEvaluator(data map[string]any) *Evaluator {
-	return &Evaluator{
+func newEvaluator(data map[string]any) *evaluator {
+	return &evaluator{
 		BaseRuleVisitor: &ruleparser.BaseRuleVisitor{
 			BaseParseTreeVisitor: &antlr.BaseParseTreeVisitor{},
 		},
-		Data: data,
+		data: data,
 	}
 }
 
-// Visit dispatches to the matching VisitXxx method via Accept. The embedded
-// antlr.BaseParseTreeVisitor.Visit returns nil and never dispatches.
-func (e *Evaluator) Visit(tree antlr.ParseTree) any {
+func (e *evaluator) Visit(tree antlr.ParseTree) any {
 	return tree.Accept(e)
 }
 
-// VisitRoot root : or_expr EOF
-func (e *Evaluator) VisitRoot(ctx *ruleparser.RootContext) any {
+func (e *evaluator) VisitRoot(ctx *ruleparser.RootContext) any {
 	return e.Visit(ctx.Or_expr())
 }
 
-// VisitOrExpression or_expr : and_expr (OR and_expr)* # OrExpression
-func (e *Evaluator) VisitOrExpression(ctx *ruleparser.OrExpressionContext) any {
+func (e *evaluator) VisitOrExpression(ctx *ruleparser.OrExpressionContext) any {
 	for _, child := range ctx.AllAnd_expr() {
 		result := e.Visit(child)
 		value, ok := result.(bool)
@@ -76,8 +70,7 @@ func (e *Evaluator) VisitOrExpression(ctx *ruleparser.OrExpressionContext) any {
 	return false
 }
 
-// VisitAndExpression and_expr : unary_expr (AND unary_expr)* # AndExpression
-func (e *Evaluator) VisitAndExpression(
+func (e *evaluator) VisitAndExpression(
 	ctx *ruleparser.AndExpressionContext,
 ) any {
 	for _, child := range ctx.AllUnary_expr() {
@@ -93,8 +86,7 @@ func (e *Evaluator) VisitAndExpression(
 	return true
 }
 
-// VisitNotExpression unary_expr : NOT '(' or_expr ')' # NotExpression
-func (e *Evaluator) VisitNotExpression(
+func (e *evaluator) VisitNotExpression(
 	ctx *ruleparser.NotExpressionContext,
 ) any {
 	result := e.Visit(ctx.Or_expr())
@@ -105,34 +97,32 @@ func (e *Evaluator) VisitNotExpression(
 	return !value
 }
 
-// VisitParenthesizedExpression unary_expr : '(' or_expr ')' # ParenthesizedExpression
-func (e *Evaluator) VisitParenthesizedExpression(
+func (e *evaluator) VisitParenthesizedExpression(
 	ctx *ruleparser.ParenthesizedExpressionContext,
 ) any {
 	return e.Visit(ctx.Or_expr())
 }
 
-// VisitComparisonExpression unary_expr : comparison # ComparisonExpression
-func (e *Evaluator) VisitComparisonExpression(
+func (e *evaluator) VisitComparisonExpression(
 	ctx *ruleparser.ComparisonExpressionContext,
 ) any {
 	return e.Visit(ctx.Comparison())
 }
 
-func (e *Evaluator) VisitNumberComparison(
+func (e *evaluator) VisitNumberComparison(
 	ctx *ruleparser.NumberComparisonContext,
 ) any {
 	key := ctx.Identifier().GetText()
 
-	raw, err := Resolve(e.Data, key)
+	raw, err := resolve(e.data, key)
 	if err != nil {
-		e.Err = err
+		e.err = err
 		return false
 	}
 
 	actual, err := toFloat64(raw)
 	if err != nil {
-		e.Err = fmt.Errorf("variable %s: %w", key, err)
+		e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
 		return false
 	}
 
@@ -140,7 +130,7 @@ func (e *Evaluator) VisitNumberComparison(
 		ctx.Constant().GetText(), 64,
 	)
 	if err != nil {
-		e.Err = err
+		e.err = err
 		return false
 	}
 
@@ -158,7 +148,7 @@ func (e *Evaluator) VisitNumberComparison(
 	case ctx.EQ() != nil:
 		operator, result = "==", actual == expected
 	default:
-		e.Err = fmt.Errorf("unsupported numeric operator")
+		e.err = fmt.Errorf("unsupported numeric operator")
 		return false
 	}
 
@@ -172,14 +162,14 @@ func (e *Evaluator) VisitNumberComparison(
 	return result
 }
 
-func (e *Evaluator) VisitStringComparison(
+func (e *evaluator) VisitStringComparison(
 	ctx *ruleparser.StringComparisonContext,
 ) any {
 	key := ctx.Identifier().GetText()
 
-	actual, err := Resolve(e.Data, key)
+	actual, err := resolve(e.data, key)
 	if err != nil {
-		e.Err = err
+		e.err = err
 		return false
 	}
 
@@ -187,15 +177,15 @@ func (e *Evaluator) VisitStringComparison(
 		ctx.String_literal().GetText(),
 	)
 	if err != nil {
-		e.Err = err
+		e.err = err
 		return false
 	}
 
 	value, ok := actual.(string)
 	if !ok {
-		e.Err = fmt.Errorf(
-			"variable %s must be a string, got %T",
-			key, actual,
+		e.err = fmt.Errorf(
+			"variable %s must be a string, got %T: %w",
+			key, actual, ErrTypeMismatch,
 		)
 		return false
 	}

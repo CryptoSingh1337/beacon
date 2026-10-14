@@ -1,6 +1,9 @@
 package rules
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestCompile_ValidExpression(t *testing.T) {
 	valid := []string{
@@ -27,7 +30,7 @@ func TestCompile_ValidExpression(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Compile(%q): unexpected error: %v", expression, err)
 			}
-			if rule == nil || rule.Tree == nil {
+			if rule == nil || rule.tree == nil {
 				t.Fatalf("Compile(%q): expected a compiled rule, got nil", expression)
 			}
 		})
@@ -37,7 +40,7 @@ func TestCompile_ValidExpression(t *testing.T) {
 func TestCompile_InvalidExpression(t *testing.T) {
 	invalid := []string{
 		``,
-		`not Rider.active == "true"`, // not requires parentheses
+		`not Rider.active == "true"`,
 		`Rider.age >`,
 		`== 20`,
 		`Rider.age >< 20`,
@@ -58,8 +61,12 @@ func TestCompile_InvalidExpression(t *testing.T) {
 	}
 	for _, expression := range invalid {
 		t.Run(expression, func(t *testing.T) {
-			if _, err := Compile(expression); err == nil {
+			_, err := Compile(expression)
+			if err == nil {
 				t.Fatalf("Compile(%q): expected error, got nil", expression)
+			}
+			if !errors.Is(err, ErrSyntax) {
+				t.Fatalf("Compile(%q): error %v does not wrap ErrSyntax", expression, err)
 			}
 		})
 	}

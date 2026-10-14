@@ -7,13 +7,15 @@ import (
 	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
-type CompiledRule struct {
-	Expression string
-	Tree       ruleparser.IRootContext
+type Rule struct {
+	expression string
+	tree       ruleparser.IRootContext
 }
 
-// treeValue renders the parse tree only when the log record is actually
-// emitted, so building the string costs nothing when debug logging is off.
+func (r *Rule) Expression() string {
+	return r.expression
+}
+
 type treeValue struct {
 	tree ruleparser.IRootContext
 }
@@ -23,22 +25,22 @@ func (v treeValue) LogValue() slog.Value {
 	return slog.StringValue(v.tree.ToStringTree(p.GetRuleNames(), p))
 }
 
-func (r *CompiledRule) Evaluate(data map[string]any) (bool, error) {
-	evaluator := NewEvaluator(data)
+func (r *Rule) Evaluate(data map[string]any) (bool, error) {
+	e := newEvaluator(data)
 
 	slog.Debug("evaluating rule",
-		"expression", r.Expression,
-		"tree", treeValue{r.Tree},
+		"expression", r.expression,
+		"tree", treeValue{r.tree},
 	)
 
-	result := evaluator.Visit(r.Tree)
+	result := e.Visit(r.tree)
 
-	if evaluator.Err != nil {
+	if e.err != nil {
 		slog.Debug("rule evaluation failed",
-			"expression", r.Expression,
-			"error", evaluator.Err,
+			"expression", r.expression,
+			"error", e.err,
 		)
-		return false, evaluator.Err
+		return false, e.err
 	}
 
 	value, ok := result.(bool)
@@ -49,7 +51,7 @@ func (r *CompiledRule) Evaluate(data map[string]any) (bool, error) {
 	}
 
 	slog.Debug("rule evaluated",
-		"expression", r.Expression,
+		"expression", r.expression,
 		"result", value,
 	)
 

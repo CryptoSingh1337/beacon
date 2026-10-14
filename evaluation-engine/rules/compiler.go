@@ -10,8 +10,6 @@ import (
 	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
-// errorCollector records syntax errors from the lexer and parser instead of
-// printing them to stderr like antlr's default ConsoleErrorListener.
 type errorCollector struct {
 	*antlr.DefaultErrorListener
 	errs []error
@@ -23,7 +21,7 @@ func (c *errorCollector) SyntaxError(
 	c.errs = append(c.errs, fmt.Errorf("line %d:%d %s", line, column, msg))
 }
 
-func Compile(expression string) (*CompiledRule, error) {
+func Compile(expression string) (*Rule, error) {
 	collector := &errorCollector{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 
 	input := antlr.NewInputStream(expression)
@@ -41,14 +39,14 @@ func Compile(expression string) (*CompiledRule, error) {
 
 	tree := p.Root()
 	if len(collector.errs) > 0 {
-		err := fmt.Errorf("invalid expression %q: %w", expression, errors.Join(collector.errs...))
+		err := fmt.Errorf("invalid expression %q: %w: %w", expression, ErrSyntax, errors.Join(collector.errs...))
 		slog.Debug("rule compilation failed", "expression", expression, "error", err)
 		return nil, err
 	}
 
 	slog.Debug("rule compiled", "expression", expression)
-	return &CompiledRule{
-		Expression: expression,
-		Tree:       tree,
+	return &Rule{
+		expression: expression,
+		tree:       tree,
 	}, nil
 }
