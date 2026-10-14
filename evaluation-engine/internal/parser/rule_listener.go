@@ -1,0 +1,75 @@
+// Code generated from Rule.g4 by ANTLR 4.13.2. DO NOT EDIT.
+
+package parser // Rule
+import "github.com/antlr4-go/antlr/v4"
+
+// RuleListener is a complete listener for a parse tree produced by RuleParser.
+type RuleListener interface {
+	antlr.ParseTreeListener
+
+	// EnterRoot is called when entering the root production.
+	EnterRoot(c *RootContext)
+
+	// EnterOrExpression is called when entering the OrExpression production.
+	EnterOrExpression(c *OrExpressionContext)
+
+	// EnterAndExpression is called when entering the AndExpression production.
+	EnterAndExpression(c *AndExpressionContext)
+
+	// EnterNotExpression is called when entering the NotExpression production.
+	EnterNotExpression(c *NotExpressionContext)
+
+	// EnterParenthesizedExpression is called when entering the ParenthesizedExpression production.
+	EnterParenthesizedExpression(c *ParenthesizedExpressionContext)
+
+	// EnterComparisonExpression is called when entering the ComparisonExpression production.
+	EnterComparisonExpression(c *ComparisonExpressionContext)
+
+	// EnterNumberComparison is called when entering the NumberComparison production.
+	EnterNumberComparison(c *NumberComparisonContext)
+
+	// EnterStringComparison is called when entering the StringComparison production.
+	EnterStringComparison(c *StringComparisonContext)
+
+	// EnterIdentifier is called when entering the identifier production.
+	EnterIdentifier(c *IdentifierContext)
+
+	// EnterStringLiteral is called when entering the StringLiteral production.
+	EnterStringLiteral(c *StringLiteralContext)
+
+	// EnterConstant is called when entering the constant production.
+	EnterConstant(c *ConstantContext)
+
+	// ExitRoot is called when exiting the root production.
+	ExitRoot(c *RootContext)
+
+	// ExitOrExpression is called when exiting the OrExpression production.
+	ExitOrExpression(c *OrExpressionContext)
+
+	// ExitAndExpression is called when exiting the AndExpression production.
+	ExitAndExpression(c *AndExpressionContext)
+
+	// ExitNotExpression is called when exiting the NotExpression production.
+	ExitNotExpression(c *NotExpressionContext)
+
+	// ExitParenthesizedExpression is called when exiting the ParenthesizedExpression production.
+	ExitParenthesizedExpression(c *ParenthesizedExpressionContext)
+
+	// ExitComparisonExpression is called when exiting the ComparisonExpression production.
+	ExitComparisonExpression(c *ComparisonExpressionContext)
+
+	// ExitNumberComparison is called when exiting the NumberComparison production.
+	ExitNumberComparison(c *NumberComparisonContext)
+
+	// ExitStringComparison is called when exiting the StringComparison production.
+	ExitStringComparison(c *StringComparisonContext)
+
+	// ExitIdentifier is called when exiting the identifier production.
+	ExitIdentifier(c *IdentifierContext)
+
+	// ExitStringLiteral is called when exiting the StringLiteral production.
+	ExitStringLiteral(c *StringLiteralContext)
+
+	// ExitConstant is called when exiting the constant production.
+	ExitConstant(c *ConstantContext)
+}
