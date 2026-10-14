@@ -25,6 +25,7 @@ func NewApi() *Api {
 	e.GET("/healthz", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, nil)
 	})
+	e.POST("/evaluate", evaluate)
 	return api
 }
 

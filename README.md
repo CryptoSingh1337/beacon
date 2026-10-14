@@ -99,6 +99,28 @@ The server listens on `0.0.0.0:8080` by default. Check it with:
 curl localhost:8080/healthz
 ```
 
+#### Evaluating a rule
+
+`POST /evaluate` compiles a rule and evaluates it against the given data:
+
+```sh
+curl -X POST localhost:8080/evaluate \
+  -H 'Content-Type: application/json' \
+  -d '{"rule": "Rider.city == \"Bangalore\" and Rider.age > 20", "data": {"Rider": {"city": "Bangalore", "age": 40}}}'
+```
+
+```json
+{"data": {"result": true}, "error": null}
+```
+
+| Status | When                                                                     |
+|--------|--------------------------------------------------------------------------|
+| `200`  | The rule was evaluated; `data.result` holds the outcome                  |
+| `400`  | The body is not valid JSON, `rule` is missing, or the rule has a syntax error |
+| `422`  | An identifier is missing from `data`, or a value has the wrong type      |
+
+On error, `data` is `null` and `error.message` describes the problem.
+
 #### Configuration
 
 When `GO_ENV=PROD`, settings are read from environment variables. Otherwise they are read from a `.env` file in
