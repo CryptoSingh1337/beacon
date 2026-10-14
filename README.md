@@ -1,0 +1,101 @@
+# Beacon
+
+Beacon is a rule evaluation platform written in Go. Rules are boolean expressions over nested data, such as
+`Rider.city == "BANGALORE" and Rider.age > 20`. They are parsed with an ANTLR grammar, compiled once, and evaluated
+against JSON-like input.
+
+## Repository layout
+
+| Path                 | Description                                                    |
+|----------------------|----------------------------------------------------------------|
+| `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator         |
+| `server/`            | HTTP API built on [Echo](https://echo.labstack.com/)           |
+
+Each directory is its own Go module.
+
+## Rule language
+
+```
+Rider.age > 20 and Rider.age < 60
+(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
+Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
+```
+
+- **Identifiers**: dotted paths into the input data, e.g. `Rider.address.city`.
+- **Numeric comparisons**: `>`, `<`, `>=`, `<=`, `==` against a number literal (`20`, `-5`, `20.5`).
+- **String comparisons**: `==` against a double-quoted string literal. Escapes such as `\"` are supported.
+- **Logical operators**: `and`, `or`, and `not(...)`. `not` always requires parentheses.
+- **Grouping**: parentheses.
+
+Precedence from highest to lowest is `not` / parentheses, then `and`, then `or`.
+
+The full grammar is in [`evaluation-engine/internal/parser/Rule.g4`](evaluation-engine/internal/parser/Rule.g4).
+Valid and invalid sample expressions are in [`evaluation-engine/examples/grammer`](evaluation-engine/examples/grammer).
+
+### Usage
+
+```go
+rule, err := rules.Compile(`Rider.city == "Bangalore" and Rider.age > 20`)
+if err != nil {
+	// syntax error(s), e.g. "line 1:11 missing NUMBER at '<EOF>'"
+}
+
+ok, err := rule.Evaluate(map[string]any{
+	"Rider": map[string]any{"city": "Bangalore", "age": 40},
+})
+// ok == true
+```
+
+A compiled rule can be evaluated many times. Evaluation returns an error if an identifier is missing from the
+data or has the wrong type for the comparison.
+
+## Getting started
+
+### Prerequisites
+
+- Go 1.27+
+- Java 11+. This is only needed to regenerate the parser.
+
+### Evaluation engine
+
+```sh
+cd evaluation-engine
+go test ./...
+```
+
+Logging is configured through `LOG_LEVEL` (`debug`, `info`, `warn`, `error`) and `LOG_FORMAT` (`text`, `json`).
+
+#### Regenerating the parser
+
+After changing `Rule.g4`, run:
+
+```sh
+cd evaluation-engine/internal/parser
+go generate
+```
+
+This runs the vendored ANTLR jar in `evaluation-engine/third_party/antlr/`.
+
+### Server
+
+```sh
+cd server
+go run ./cmd
+```
+
+The server listens on `0.0.0.0:8080` by default. Check it with:
+
+```sh
+curl localhost:8080/healthz
+```
+
+#### Configuration
+
+When `GO_ENV=PROD`, settings are read from environment variables. Otherwise they are read from a `.env` file in
+the working directory, if one exists.
+
+| Variable      | Default   | Description                |
+|---------------|-----------|----------------------------|
+| `SERVER_ADDR` | `0.0.0.0` | Address to bind            |
+| `SERVER_PORT` | `8080`    | Port to listen on          |
+| `DEBUG_MODE`  | `false`   | Enable debug-level logging |
