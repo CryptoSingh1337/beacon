@@ -106,6 +106,21 @@ Only `rules` is public. The parser is internal, so it can change or be replaced 
 go test ./...
 ```
 
+### Benchmarks
+
+Benchmarks for `Compile`, `Evaluate` (serial, parallel and error paths) and `EvaluationEngine.Evaluate` live in
+`rules/bench_test.go` and `engine_test.go`. To run them and write a metrics report:
+
+```sh
+go run ./cmd/benchreport
+```
+
+Each run writes `report.md` (time, throughput, memory and allocations per benchmark, plus a compile vs evaluate
+comparison) and `raw.txt` (the raw `go test` output) to `bench-results/<timestamp>/`, which is ignored by git. Flags:
+`-count` (default 5), `-benchtime` (default `1s`), `-bench` (name regexp, default `.`), `-pkg` (default `./...`)
+and `-out` (default `bench-results`). To compare two runs, pass their `raw.txt` files to
+[benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat).
+
 ### Regenerating the parser
 
 After changing `Rule.g4`, run:
