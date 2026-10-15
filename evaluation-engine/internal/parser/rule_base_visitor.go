@@ -47,7 +47,7 @@ func (v *BaseRuleVisitor) VisitIdentifier(ctx *IdentifierContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseRuleVisitor) VisitString_literal(ctx *String_literalContext) interface{} {
+func (v *BaseRuleVisitor) VisitStringLiteral(ctx *StringLiteralContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 

@@ -80,11 +80,11 @@ func (s *BaseRuleListener) EnterIdentifier(ctx *IdentifierContext) {}
 // ExitIdentifier is called when production identifier is exited.
 func (s *BaseRuleListener) ExitIdentifier(ctx *IdentifierContext) {}
 
-// EnterString_literal is called when production string_literal is entered.
-func (s *BaseRuleListener) EnterString_literal(ctx *String_literalContext) {}
+// EnterStringLiteral is called when production StringLiteral is entered.
+func (s *BaseRuleListener) EnterStringLiteral(ctx *StringLiteralContext) {}
 
-// ExitString_literal is called when production string_literal is exited.
-func (s *BaseRuleListener) ExitString_literal(ctx *String_literalContext) {}
+// ExitStringLiteral is called when production StringLiteral is exited.
+func (s *BaseRuleListener) ExitStringLiteral(ctx *StringLiteralContext) {}
 
 // EnterConstant is called when production constant is entered.
 func (s *BaseRuleListener) EnterConstant(ctx *ConstantContext) {}

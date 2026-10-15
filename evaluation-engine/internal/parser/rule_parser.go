@@ -1517,10 +1517,6 @@ type IString_literalContext interface {
 
 	// GetParser returns the parser.
 	GetParser() antlr.Parser
-
-	// Getter signatures
-	STRING() antlr.TerminalNode
-
 	// IsString_literalContext differentiates from other interfaces.
 	IsString_literalContext()
 }
@@ -1557,8 +1553,8 @@ func NewString_literalContext(parser antlr.Parser, parent antlr.ParserRuleContex
 
 func (s *String_literalContext) GetParser() antlr.Parser { return s.parser }
 
-func (s *String_literalContext) STRING() antlr.TerminalNode {
-	return s.GetToken(RuleParserSTRING, 0)
+func (s *String_literalContext) CopyAll(ctx *String_literalContext) {
+	s.CopyFrom(&ctx.BaseParserRuleContext)
 }
 
 func (s *String_literalContext) GetRuleContext() antlr.RuleContext {
@@ -1569,22 +1565,44 @@ func (s *String_literalContext) ToStringTree(ruleNames []string, recog antlr.Rec
 	return antlr.TreesStringTree(s, ruleNames, recog)
 }
 
-func (s *String_literalContext) EnterRule(listener antlr.ParseTreeListener) {
+type StringLiteralContext struct {
+	String_literalContext
+}
+
+func NewStringLiteralContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *StringLiteralContext {
+	var p = new(StringLiteralContext)
+
+	InitEmptyString_literalContext(&p.String_literalContext)
+	p.parser = parser
+	p.CopyAll(ctx.(*String_literalContext))
+
+	return p
+}
+
+func (s *StringLiteralContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *StringLiteralContext) STRING() antlr.TerminalNode {
+	return s.GetToken(RuleParserSTRING, 0)
+}
+
+func (s *StringLiteralContext) EnterRule(listener antlr.ParseTreeListener) {
 	if listenerT, ok := listener.(RuleListener); ok {
-		listenerT.EnterString_literal(s)
+		listenerT.EnterStringLiteral(s)
 	}
 }
 
-func (s *String_literalContext) ExitRule(listener antlr.ParseTreeListener) {
+func (s *StringLiteralContext) ExitRule(listener antlr.ParseTreeListener) {
 	if listenerT, ok := listener.(RuleListener); ok {
-		listenerT.ExitString_literal(s)
+		listenerT.ExitStringLiteral(s)
 	}
 }
 
-func (s *String_literalContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
+func (s *StringLiteralContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
 	switch t := visitor.(type) {
 	case RuleVisitor:
-		return t.VisitString_literal(s)
+		return t.VisitStringLiteral(s)
 
 	default:
 		return t.VisitChildren(s)
@@ -1594,6 +1612,7 @@ func (s *String_literalContext) Accept(visitor antlr.ParseTreeVisitor) interface
 func (p *RuleParser) String_literal() (localctx IString_literalContext) {
 	localctx = NewString_literalContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 12, RuleParserRULE_string_literal)
+	localctx = NewStringLiteralContext(p, localctx)
 	p.EnterOuterAlt(localctx, 1)
 	{
 		p.SetState(67)

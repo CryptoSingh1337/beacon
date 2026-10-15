@@ -37,8 +37,8 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#identifier.
 	VisitIdentifier(ctx *IdentifierContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#string_literal.
-	VisitString_literal(ctx *String_literalContext) interface{}
+	// Visit a parse tree produced by RuleParser#StringLiteral.
+	VisitStringLiteral(ctx *StringLiteralContext) interface{}
 
 	// Visit a parse tree produced by RuleParser#constant.
 	VisitConstant(ctx *ConstantContext) interface{}

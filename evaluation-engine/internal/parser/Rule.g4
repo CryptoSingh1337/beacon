@@ -29,7 +29,7 @@ identifier
 	;
 
 string_literal
-    : STRING
+    : STRING                                            # StringLiteral
     ;
 
 constant
