@@ -6,8 +6,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	evaluationengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
-	"github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
+	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 	apiutils "github.com/CryptoSingh1337/beacon/server/internal/api/utils"
 )
 
@@ -21,10 +20,10 @@ type EvaluateResponse struct {
 }
 
 type EvaluatorHandler struct {
-	engine *evaluationengine.EvaluationEngine
+	engine *evalengine.EvaluationEngine
 }
 
-func NewEvaluatorHandler(engine *evaluationengine.EvaluationEngine) *EvaluatorHandler {
+func NewEvaluatorHandler(engine *evalengine.EvaluationEngine) *EvaluatorHandler {
 	return &EvaluatorHandler{engine: engine}
 }
 
@@ -40,9 +39,9 @@ func (h *EvaluatorHandler) Evaluate(c echo.Context) error {
 	result, err := h.engine.Evaluate(req.Rule, req.Data)
 	if err != nil {
 		status := http.StatusInternalServerError
-		if errors.Is(err, rules.ErrSyntax) {
+		if errors.Is(err, evalengine.ErrSyntax) {
 			status = http.StatusBadRequest
-		} else if errors.Is(err, rules.ErrUnknownIdentifier) || errors.Is(err, rules.ErrTypeMismatch) {
+		} else if errors.Is(err, evalengine.ErrUnknownIdentifier) || errors.Is(err, evalengine.ErrTypeMismatch) {
 			status = http.StatusUnprocessableEntity
 		}
 		return errorResponse(c, status, err.Error())

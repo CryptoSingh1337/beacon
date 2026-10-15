@@ -1,7 +1,7 @@
 package evaluation_engine
 
 import (
-	"github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
+	"github.com/CryptoSingh1337/beacon/evaluation-engine/internal/rules"
 )
 
 type EvaluationEngine struct {

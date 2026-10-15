@@ -9,7 +9,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	evaluationengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 )
 
 type evaluateResult struct {
@@ -24,7 +24,7 @@ type evaluateResult struct {
 func postEvaluate(t *testing.T, body string) (int, evaluateResult) {
 	t.Helper()
 	e := echo.New()
-	h := NewEvaluatorHandler(evaluationengine.NewEngine())
+	h := NewEvaluatorHandler(evalengine.NewEngine())
 	e.POST("/evaluate", h.Evaluate)
 
 	req := httptest.NewRequest(http.MethodPost, "/evaluate", strings.NewReader(body))
