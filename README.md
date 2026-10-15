@@ -112,6 +112,16 @@ go test ./...
 The engine logs compilation and evaluation details at debug level through the default `slog` logger. It never
 configures logging; the application that imports it does.
 
+#### Benchmarks
+
+The latest benchmark results are in [`evaluation-engine/benchmark/report.md`](evaluation-engine/benchmark/report.md).
+To run the benchmarks and update that report:
+
+```sh
+cd evaluation-engine
+go run ./cmd/benchreport
+```
+
 #### Regenerating the parser
 
 After changing `Rule.g4`, run:

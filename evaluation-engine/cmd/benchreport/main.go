@@ -42,6 +42,7 @@ func main() {
 	bench := flag.String("bench", ".", "benchmark name regexp, passed to go test")
 	pkgs := flag.String("pkg", "./...", "packages to benchmark")
 	out := flag.String("out", "bench-results", "directory the report is written to")
+	latest := flag.String("latest", filepath.Join("benchmark", "report.md"), "path the report is also copied to, empty to skip")
 	flag.Parse()
 
 	dir := filepath.Join(*out, time.Now().Format("20060102-150405"))
@@ -82,6 +83,17 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("wrote %s and %s", reportPath, rawPath)
+
+	if *latest == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(*latest), 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(*latest, []byte(report), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("copied %s to %s", reportPath, *latest)
 }
 
 var procsSuffix = regexp.MustCompile(`-(\d+)$`)

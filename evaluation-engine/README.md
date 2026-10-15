@@ -116,9 +116,11 @@ go run ./cmd/benchreport
 ```
 
 Each run writes `report.md` (time, throughput, memory and allocations per benchmark, plus a compile vs evaluate
-comparison) and `raw.txt` (the raw `go test` output) to `bench-results/<timestamp>/`, which is ignored by git. Flags:
-`-count` (default 5), `-benchtime` (default `1s`), `-bench` (name regexp, default `.`), `-pkg` (default `./...`)
-and `-out` (default `bench-results`). To compare two runs, pass their `raw.txt` files to
+comparison) and `raw.txt` (the raw `go test` output) to `bench-results/<timestamp>/`, which is ignored by git. It
+also copies `report.md` to [`benchmark/report.md`](benchmark/report.md), which is committed and holds the latest
+results. Flags: `-count` (default 5), `-benchtime` (default `1s`), `-bench` (name regexp, default `.`), `-pkg`
+(default `./...`), `-out` (default `bench-results`) and `-latest` (where the report is copied, default
+`benchmark/report.md`; empty to skip). To compare two runs, pass their `raw.txt` files to
 [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat).
 
 ### Regenerating the parser
