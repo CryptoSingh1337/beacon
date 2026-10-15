@@ -21,6 +21,7 @@ unary_expr
 comparison
     : identifier (GT | LT | EQ | GTE | LTE) constant    # NumberComparison
     | identifier EQ string_literal                      # StringComparison
+    | identifier IN ONE OF array_value                  # InOneOfComparison
     ;
 
 identifier
@@ -28,16 +29,25 @@ identifier
 	;
 
 string_literal
-    : STRING                                            # StringLiteral
+    : STRING
     ;
 
 constant
 	: NUMBER
 	;
 
+array_value
+    : '[' values+=NUMBER (',' values+=NUMBER)* ']'      # NumberArray
+    | '[' values+=STRING (',' values+=STRING)* ']'      # StringArray
+    ;
+
 AND : 'and';
 OR  : 'or';
 NOT : 'not';
+
+IN      : 'in';
+ONE     : 'one';
+OF      : 'of';
 
 GTE : '>=';
 LTE : '<=';

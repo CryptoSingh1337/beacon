@@ -31,14 +31,23 @@ type RuleListener interface {
 	// EnterStringComparison is called when entering the StringComparison production.
 	EnterStringComparison(c *StringComparisonContext)
 
+	// EnterInOneOfComparison is called when entering the InOneOfComparison production.
+	EnterInOneOfComparison(c *InOneOfComparisonContext)
+
 	// EnterIdentifier is called when entering the identifier production.
 	EnterIdentifier(c *IdentifierContext)
 
-	// EnterStringLiteral is called when entering the StringLiteral production.
-	EnterStringLiteral(c *StringLiteralContext)
+	// EnterString_literal is called when entering the string_literal production.
+	EnterString_literal(c *String_literalContext)
 
 	// EnterConstant is called when entering the constant production.
 	EnterConstant(c *ConstantContext)
+
+	// EnterNumberArray is called when entering the NumberArray production.
+	EnterNumberArray(c *NumberArrayContext)
+
+	// EnterStringArray is called when entering the StringArray production.
+	EnterStringArray(c *StringArrayContext)
 
 	// ExitRoot is called when exiting the root production.
 	ExitRoot(c *RootContext)
@@ -64,12 +73,21 @@ type RuleListener interface {
 	// ExitStringComparison is called when exiting the StringComparison production.
 	ExitStringComparison(c *StringComparisonContext)
 
+	// ExitInOneOfComparison is called when exiting the InOneOfComparison production.
+	ExitInOneOfComparison(c *InOneOfComparisonContext)
+
 	// ExitIdentifier is called when exiting the identifier production.
 	ExitIdentifier(c *IdentifierContext)
 
-	// ExitStringLiteral is called when exiting the StringLiteral production.
-	ExitStringLiteral(c *StringLiteralContext)
+	// ExitString_literal is called when exiting the string_literal production.
+	ExitString_literal(c *String_literalContext)
 
 	// ExitConstant is called when exiting the constant production.
 	ExitConstant(c *ConstantContext)
+
+	// ExitNumberArray is called when exiting the NumberArray production.
+	ExitNumberArray(c *NumberArrayContext)
+
+	// ExitStringArray is called when exiting the StringArray production.
+	ExitStringArray(c *StringArrayContext)
 }

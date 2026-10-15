@@ -31,12 +31,21 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#StringComparison.
 	VisitStringComparison(ctx *StringComparisonContext) interface{}
 
+	// Visit a parse tree produced by RuleParser#InOneOfComparison.
+	VisitInOneOfComparison(ctx *InOneOfComparisonContext) interface{}
+
 	// Visit a parse tree produced by RuleParser#identifier.
 	VisitIdentifier(ctx *IdentifierContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#StringLiteral.
-	VisitStringLiteral(ctx *StringLiteralContext) interface{}
+	// Visit a parse tree produced by RuleParser#string_literal.
+	VisitString_literal(ctx *String_literalContext) interface{}
 
 	// Visit a parse tree produced by RuleParser#constant.
 	VisitConstant(ctx *ConstantContext) interface{}
+
+	// Visit a parse tree produced by RuleParser#NumberArray.
+	VisitNumberArray(ctx *NumberArrayContext) interface{}
+
+	// Visit a parse tree produced by RuleParser#StringArray.
+	VisitStringArray(ctx *StringArrayContext) interface{}
 }

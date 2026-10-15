@@ -200,6 +200,75 @@ func (e *evaluator) VisitStringComparison(
 	return result
 }
 
+func (e *evaluator) VisitInOneOfComparison(
+	ctx *ruleparser.InOneOfComparisonContext,
+) any {
+	key := ctx.Identifier().GetText()
+
+	raw, err := resolve(e.data, key)
+	if err != nil {
+		e.err = err
+		return false
+	}
+
+	var actual any
+	var result bool
+	switch array := ctx.Array_value().(type) {
+	case *ruleparser.NumberArrayContext:
+		value, err := toFloat64(raw)
+		if err != nil {
+			e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
+			return false
+		}
+		actual = value
+
+		for _, token := range array.GetValues() {
+			expected, err := strconv.ParseFloat(token.GetText(), 64)
+			if err != nil {
+				e.err = err
+				return false
+			}
+			if value == expected {
+				result = true
+				break
+			}
+		}
+	case *ruleparser.StringArrayContext:
+		value, ok := raw.(string)
+		if !ok {
+			e.err = fmt.Errorf(
+				"variable %s must be a string, got %T: %w",
+				key, raw, ErrTypeMismatch,
+			)
+			return false
+		}
+		actual = value
+
+		for _, token := range array.GetValues() {
+			expected, err := strconv.Unquote(token.GetText())
+			if err != nil {
+				e.err = err
+				return false
+			}
+			if value == expected {
+				result = true
+				break
+			}
+		}
+	default:
+		e.err = fmt.Errorf("unsupported array for %q", key)
+		return false
+	}
+
+	slog.Debug("in one of comparison",
+		"identifier", key,
+		"actual", actual,
+		"expected", ctx.Array_value().GetText(),
+		"result", result,
+	)
+	return result
+}
+
 func toFloat64(value any) (float64, error) {
 	switch v := value.(type) {
 	case int:

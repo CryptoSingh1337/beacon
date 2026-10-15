@@ -198,6 +198,10 @@ var validExpressions = []struct {
 	{"identifier/keyword as later segment", `Rider.and.or.not == "x"`},
 	{"identifier/keyword as first segment", `and.value > 1`},
 	{"identifier/uppercase keywords", `AND > 1 and OR < 2 and NOT == "x"`},
+	{"identifier/in one of prefix", `index > 1 and oneself < 2 and offset == "x"`},
+	{"identifier/in one of as later segment", `Rider.in.one.of == "x"`},
+	{"identifier/in one of as first segment", `in.value > 1 and one.value < 2 and of.value == "x"`},
+	{"identifier/uppercase in one of", `IN > 1 and ONE < 2 and OF == "x"`},
 
 	{"string/empty", `x == ""`},
 	{"string/whitespace only", `x == "   "`},
@@ -212,6 +216,18 @@ var validExpressions = []struct {
 	{"string/numeric content", `x == "20"`},
 	{"string/unicode", `Rider.city == "बेंगलुरु"`},
 	{"string/emoji", `x == "🚀"`},
+
+	{"in one of/numbers", `Rider.age in one of [18, 21, 30]`},
+	{"in one of/single number", `x in one of [1]`},
+	{"in one of/negative and decimal", `x in one of [-1, 2.5, 0]`},
+	{"in one of/strings", `Rider.city in one of ["BLR", "DEL"]`},
+	{"in one of/single string", `x in one of ["a"]`},
+	{"in one of/escaped and empty strings", `x in one of ["a\"b", ""]`},
+	{"in one of/no spaces in array", `x in one of [1,2,3]`},
+	{"in one of/extra whitespace", "x in\none  of\t[ 1 ,\n 2 ]"},
+	{"in one of/nested identifier", `Rider.address.city in one of ["BLR"]`},
+	{"in one of/with logic", `Rider.age > 18 and Rider.city in one of ["BLR"] or not(x in one of [1])`},
+	{"in one of/grouped", `(x in one of [1, 2])`},
 
 	{"logical/and", `a > 1 and b < 2`},
 	{"logical/or", `a > 1 or b < 2`},
@@ -304,7 +320,7 @@ var invalidExpressions = []struct {
 	{"number/scientific", `x > 1e5`, syntactic},
 	{"number/hex", `x > 0x1F`, syntactic},
 	{"number/underscore separator", `x > 1_000`, lexicalAndSyntactic},
-	{"number/comma separator", `x > 1,000`, lexicalAndSyntactic},
+	{"number/comma separator", `x > 1,000`, syntactic},
 	{"number/space separator", `x > 1 000`, syntactic},
 
 	{"identifier/leading digit", `1abc > 1`, syntactic},
@@ -315,12 +331,15 @@ var invalidExpressions = []struct {
 	{"identifier/leading dot", `.Rider > 1`, lexical},
 	{"identifier/double dot", `Rider..age > 1`, lexicalAndSyntactic},
 	{"identifier/segment starts with digit", `Rider.1st > 1`, lexicalAndSyntactic},
-	{"identifier/index access", `Rider[0] > 1`, lexicalAndSyntactic},
+	{"identifier/index access", `Rider[0] > 1`, syntactic},
 	{"identifier/dollar sign", `$x > 1`, lexical},
 	{"identifier/non ascii", `नाम > 1`, lexicalAndSyntactic},
 	{"identifier/keyword and", `and > 1`, syntactic},
 	{"identifier/keyword or", `or == "x"`, syntactic},
 	{"identifier/keyword not", `not > 1`, syntactic},
+	{"identifier/keyword in", `in > 1`, syntactic},
+	{"identifier/keyword one", `one == "x"`, syntactic},
+	{"identifier/keyword of", `of < 2`, syntactic},
 
 	{"string/unterminated", `x == "abc`, lexicalAndSyntactic},
 	{"string/closing quote escaped", `x == "abc\"`, lexicalAndSyntactic},
@@ -330,6 +349,27 @@ var invalidExpressions = []struct {
 	{"string/raw carriage return inside", "x == \"a\rb\"", lexicalAndSyntactic},
 	{"string/adjacent literals", `x == "a" "b"`, syntactic},
 	{"string/concatenation", `x == "a" + "b"`, lexicalAndSyntactic},
+
+	{"in one of/empty array", `x in one of []`, syntactic},
+	{"in one of/mixed number first", `x in one of [1, "a"]`, syntactic},
+	{"in one of/mixed string first", `x in one of ["a", 1]`, syntactic},
+	{"in one of/trailing comma", `x in one of [1,]`, syntactic},
+	{"in one of/leading comma", `x in one of [,1]`, syntactic},
+	{"in one of/missing comma", `x in one of [1 2]`, syntactic},
+	{"in one of/unclosed", `x in one of [1, 2`, syntactic},
+	{"in one of/unopened", `x in one of 1, 2]`, syntactic},
+	{"in one of/no brackets", `x in one of 1`, syntactic},
+	{"in one of/parens instead of brackets", `x in one of (1, 2)`, syntactic},
+	{"in one of/identifier element", `x in one of [a, b]`, syntactic},
+	{"in one of/nested array", `x in one of [[1]]`, syntactic},
+	{"in one of/missing one", `x in of [1]`, syntactic},
+	{"in one of/in only", `x in [1]`, syntactic},
+	{"in one of/wrong order", `x one of in [1]`, syntactic},
+	{"in one of/uppercase", `x IN ONE OF [1]`, syntactic},
+	{"in one of/missing identifier", `in one of [1]`, syntactic},
+	{"in one of/array on left", `[1] in one of x`, syntactic},
+	{"in one of/chained comparison", `x in one of [1] > 0`, syntactic},
+	{"in one of/semicolon separator", `x in one of [1; 2]`, lexicalAndSyntactic},
 
 	{"logical/trailing and", `a > 1 and`, syntactic},
 	{"logical/leading and", `and a > 1`, syntactic},
@@ -366,7 +406,7 @@ var invalidExpressions = []struct {
 	{"grouping/trailing and inside", `(a > 1 and)`, syntactic},
 	{"grouping/leading and inside", `(and a > 1)`, syntactic},
 	{"grouping/reversed parens", `)a > 1(`, syntactic},
-	{"grouping/square brackets", `[a > 1]`, lexical},
+	{"grouping/square brackets", `[a > 1]`, syntactic},
 	{"grouping/curly braces", `{a > 1}`, lexical},
 
 	{"trailing/semicolon", `a > 1;`, lexical},
@@ -422,6 +462,9 @@ func TestParseTreeShape(t *testing.T) {
 		{"not applies only to its group", `not(a > 1) or b > 2`, `(or (not [a > 1]) [b > 2])`},
 		{"double not", `not(not(a > 1))`, `(not (not [a > 1]))`},
 		{"whitespace does not change shape", "a>1\n\tor  b>2", `(or [a > 1] [b > 2])`},
+		{"in one of is one comparison", `x in one of [1, 2]`, `[x in one of [1,2]]`},
+		{"in one of inside and", `a > 1 and b in one of ["x", "y"]`, `(and [a > 1] [b in one of ["x","y"]])`},
+		{"in one of inside not", `not(a in one of [1])`, `(not [a in one of [1]])`},
 		{
 			"realistic rule",
 			`Rider.city == "BLR" and (Rider.age >= 18 and Rider.age <= 60) or not(Rider.blocked == "true")`,
@@ -501,6 +544,62 @@ func TestComparisonOperands(t *testing.T) {
 	}
 }
 
+func TestInOneOfOperands(t *testing.T) {
+	tests := []struct {
+		expr       string
+		wantIdent  string
+		wantValues []string
+		wantString bool
+	}{
+		{`Rider.age in one of [18, 21]`, "Rider.age", []string{"18", "21"}, false},
+		{`x in one of [-1.5]`, "x", []string{"-1.5"}, false},
+		{`Rider.city in one of ["BLR", "DEL"]`, "Rider.city", []string{`"BLR"`, `"DEL"`}, true},
+		{`x in one of ["a\"b", ""]`, "x", []string{`"a\"b"`, `""`}, true},
+		{`x in one of ["20"]`, "x", []string{`"20"`}, true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.expr, func(t *testing.T) {
+			r := parse(tc.expr)
+			if r.errorKind() != none {
+				t.Fatalf("%q failed to parse:\n%s", tc.expr, r.errorReport())
+			}
+			unary := andTerms(orTerms(r.tree.Or_expr())[0])[0]
+			cmp, ok := unary.(*parser.ComparisonExpressionContext).Comparison().(*parser.InOneOfComparisonContext)
+			if !ok {
+				t.Fatalf("expected an in one of comparison, got %T", unary)
+			}
+
+			var tokens []antlr.Token
+			switch a := cmp.Array_value().(type) {
+			case *parser.StringArrayContext:
+				if !tc.wantString {
+					t.Fatalf("expected a number array, got a string array")
+				}
+				tokens = a.GetValues()
+			case *parser.NumberArrayContext:
+				if tc.wantString {
+					t.Fatalf("expected a string array, got a number array")
+				}
+				tokens = a.GetValues()
+			default:
+				t.Fatalf("unexpected array alternative %T", a)
+			}
+
+			values := make([]string, len(tokens))
+			for i, tok := range tokens {
+				values[i] = tok.GetText()
+			}
+			if ident := cmp.Identifier().GetText(); ident != tc.wantIdent {
+				t.Errorf("identifier: got %q, want %q", ident, tc.wantIdent)
+			}
+			if !slices.Equal(values, tc.wantValues) {
+				t.Errorf("values: got %q, want %q", values, tc.wantValues)
+			}
+		})
+	}
+}
+
 func TestLexerTokens(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -522,6 +621,10 @@ func TestLexerTokens(t *testing.T) {
 		{"escaped backslash ends string", `"\\" x`, "STRING VARIABLE"},
 		{"adjacent strings", `"a""b"`, "STRING STRING"},
 		{"parens", `(not)`, "'(' NOT ')'"},
+		{"in one of keywords", `in one of`, "IN ONE OF"},
+		{"in one of vs identifiers", `inner oneway often in.x one.x of.x`, "VARIABLE VARIABLE VARIABLE VARIABLE VARIABLE VARIABLE"},
+		{"in one of are case sensitive", `IN One oF`, "VARIABLE VARIABLE VARIABLE"},
+		{"array", `[1, "a"]`, "'[' NUMBER ',' STRING ']'"},
 		{"whitespace is skipped", " \t\r\n", ""},
 	}
 

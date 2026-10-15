@@ -68,20 +68,38 @@ func (s *BaseRuleListener) EnterStringComparison(ctx *StringComparisonContext) {
 // ExitStringComparison is called when production StringComparison is exited.
 func (s *BaseRuleListener) ExitStringComparison(ctx *StringComparisonContext) {}
 
+// EnterInOneOfComparison is called when production InOneOfComparison is entered.
+func (s *BaseRuleListener) EnterInOneOfComparison(ctx *InOneOfComparisonContext) {}
+
+// ExitInOneOfComparison is called when production InOneOfComparison is exited.
+func (s *BaseRuleListener) ExitInOneOfComparison(ctx *InOneOfComparisonContext) {}
+
 // EnterIdentifier is called when production identifier is entered.
 func (s *BaseRuleListener) EnterIdentifier(ctx *IdentifierContext) {}
 
 // ExitIdentifier is called when production identifier is exited.
 func (s *BaseRuleListener) ExitIdentifier(ctx *IdentifierContext) {}
 
-// EnterStringLiteral is called when production StringLiteral is entered.
-func (s *BaseRuleListener) EnterStringLiteral(ctx *StringLiteralContext) {}
+// EnterString_literal is called when production string_literal is entered.
+func (s *BaseRuleListener) EnterString_literal(ctx *String_literalContext) {}
 
-// ExitStringLiteral is called when production StringLiteral is exited.
-func (s *BaseRuleListener) ExitStringLiteral(ctx *StringLiteralContext) {}
+// ExitString_literal is called when production string_literal is exited.
+func (s *BaseRuleListener) ExitString_literal(ctx *String_literalContext) {}
 
 // EnterConstant is called when production constant is entered.
 func (s *BaseRuleListener) EnterConstant(ctx *ConstantContext) {}
 
 // ExitConstant is called when production constant is exited.
 func (s *BaseRuleListener) ExitConstant(ctx *ConstantContext) {}
+
+// EnterNumberArray is called when production NumberArray is entered.
+func (s *BaseRuleListener) EnterNumberArray(ctx *NumberArrayContext) {}
+
+// ExitNumberArray is called when production NumberArray is exited.
+func (s *BaseRuleListener) ExitNumberArray(ctx *NumberArrayContext) {}
+
+// EnterStringArray is called when production StringArray is entered.
+func (s *BaseRuleListener) EnterStringArray(ctx *StringArrayContext) {}
+
+// ExitStringArray is called when production StringArray is exited.
+func (s *BaseRuleListener) ExitStringArray(ctx *StringArrayContext) {}

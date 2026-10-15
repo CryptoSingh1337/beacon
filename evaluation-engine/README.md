@@ -53,6 +53,7 @@ When `Evaluate` returns an error, the result is always `false`. Evaluation stops
 Rider.age > 20 and Rider.age < 60
 (Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
+Rider.city in one of ["BANGALORE", "DELHI"] and Rider.age in one of [18, 21]
 ```
 
 | Element           | Syntax                                                           | Notes                                                                                                                       |
@@ -60,8 +61,12 @@ Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 | Identifier        | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive |
 | Number comparison | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                      |
 | String comparison | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                            |
+| Membership        | `in one of [...]` against a list of numbers or strings           | True when the value equals any element, using the same rules as `==`. The list must be non-empty and hold one type only     |
 | Logical operators | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                              |
 | Grouping          | `( ... )`                                                        |                                                                                                                             |
+
+`and`, `or`, `not`, `in`, `one` and `of` are reserved, so they cannot be used as a bare identifier. They can still
+appear as one segment of a dotted path, as in `Rider.in` or `one.value`.
 
 Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
 in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.

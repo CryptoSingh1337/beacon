@@ -32,43 +32,55 @@ var RuleParserStaticData struct {
 func ruleParserInit() {
 	staticData := &RuleParserStaticData
 	staticData.LiteralNames = []string{
-		"", "'('", "')'", "'and'", "'or'", "'not'", "'>='", "'<='", "'=='",
-		"'>'", "'<'",
+		"", "'('", "')'", "'['", "','", "']'", "'and'", "'or'", "'not'", "'in'",
+		"'one'", "'of'", "'>='", "'<='", "'=='", "'>'", "'<'",
 	}
 	staticData.SymbolicNames = []string{
-		"", "", "", "AND", "OR", "NOT", "GTE", "LTE", "EQ", "GT", "LT", "VARIABLE",
-		"STRING", "NUMBER", "WS",
+		"", "", "", "", "", "", "AND", "OR", "NOT", "IN", "ONE", "OF", "GTE",
+		"LTE", "EQ", "GT", "LT", "VARIABLE", "STRING", "NUMBER", "WS",
 	}
 	staticData.RuleNames = []string{
 		"root", "or_expr", "and_expr", "unary_expr", "comparison", "identifier",
-		"string_literal", "constant",
+		"string_literal", "constant", "array_value",
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
-		4, 1, 14, 64, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
-		4, 2, 5, 7, 5, 2, 6, 7, 6, 2, 7, 7, 7, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1,
-		1, 5, 1, 23, 8, 1, 10, 1, 12, 1, 26, 9, 1, 1, 2, 1, 2, 1, 2, 5, 2, 31,
-		8, 2, 10, 2, 12, 2, 34, 9, 2, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3,
-		1, 3, 1, 3, 1, 3, 3, 3, 46, 8, 3, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1,
-		4, 1, 4, 3, 4, 56, 8, 4, 1, 5, 1, 5, 1, 6, 1, 6, 1, 7, 1, 7, 1, 7, 0, 0,
-		8, 0, 2, 4, 6, 8, 10, 12, 14, 0, 1, 1, 0, 6, 10, 60, 0, 16, 1, 0, 0, 0,
-		2, 19, 1, 0, 0, 0, 4, 27, 1, 0, 0, 0, 6, 45, 1, 0, 0, 0, 8, 55, 1, 0, 0,
-		0, 10, 57, 1, 0, 0, 0, 12, 59, 1, 0, 0, 0, 14, 61, 1, 0, 0, 0, 16, 17,
-		3, 2, 1, 0, 17, 18, 5, 0, 0, 1, 18, 1, 1, 0, 0, 0, 19, 24, 3, 4, 2, 0,
-		20, 21, 5, 4, 0, 0, 21, 23, 3, 4, 2, 0, 22, 20, 1, 0, 0, 0, 23, 26, 1,
-		0, 0, 0, 24, 22, 1, 0, 0, 0, 24, 25, 1, 0, 0, 0, 25, 3, 1, 0, 0, 0, 26,
-		24, 1, 0, 0, 0, 27, 32, 3, 6, 3, 0, 28, 29, 5, 3, 0, 0, 29, 31, 3, 6, 3,
-		0, 30, 28, 1, 0, 0, 0, 31, 34, 1, 0, 0, 0, 32, 30, 1, 0, 0, 0, 32, 33,
-		1, 0, 0, 0, 33, 5, 1, 0, 0, 0, 34, 32, 1, 0, 0, 0, 35, 36, 5, 5, 0, 0,
-		36, 37, 5, 1, 0, 0, 37, 38, 3, 2, 1, 0, 38, 39, 5, 2, 0, 0, 39, 46, 1,
-		0, 0, 0, 40, 41, 5, 1, 0, 0, 41, 42, 3, 2, 1, 0, 42, 43, 5, 2, 0, 0, 43,
-		46, 1, 0, 0, 0, 44, 46, 3, 8, 4, 0, 45, 35, 1, 0, 0, 0, 45, 40, 1, 0, 0,
-		0, 45, 44, 1, 0, 0, 0, 46, 7, 1, 0, 0, 0, 47, 48, 3, 10, 5, 0, 48, 49,
-		7, 0, 0, 0, 49, 50, 3, 14, 7, 0, 50, 56, 1, 0, 0, 0, 51, 52, 3, 10, 5,
-		0, 52, 53, 5, 8, 0, 0, 53, 54, 3, 12, 6, 0, 54, 56, 1, 0, 0, 0, 55, 47,
-		1, 0, 0, 0, 55, 51, 1, 0, 0, 0, 56, 9, 1, 0, 0, 0, 57, 58, 5, 11, 0, 0,
-		58, 11, 1, 0, 0, 0, 59, 60, 5, 12, 0, 0, 60, 13, 1, 0, 0, 0, 61, 62, 5,
-		13, 0, 0, 62, 15, 1, 0, 0, 0, 4, 24, 32, 45, 55,
+		4, 1, 20, 94, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
+		4, 2, 5, 7, 5, 2, 6, 7, 6, 2, 7, 7, 7, 2, 8, 7, 8, 1, 0, 1, 0, 1, 0, 1,
+		1, 1, 1, 1, 1, 5, 1, 25, 8, 1, 10, 1, 12, 1, 28, 9, 1, 1, 2, 1, 2, 1, 2,
+		5, 2, 33, 8, 2, 10, 2, 12, 2, 36, 9, 2, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1,
+		3, 1, 3, 1, 3, 1, 3, 1, 3, 3, 3, 48, 8, 3, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4,
+		1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 3, 4, 64, 8, 4, 1,
+		5, 1, 5, 1, 6, 1, 6, 1, 7, 1, 7, 1, 8, 1, 8, 1, 8, 1, 8, 5, 8, 76, 8, 8,
+		10, 8, 12, 8, 79, 9, 8, 1, 8, 1, 8, 1, 8, 1, 8, 1, 8, 5, 8, 86, 8, 8, 10,
+		8, 12, 8, 89, 9, 8, 1, 8, 3, 8, 92, 8, 8, 1, 8, 0, 0, 9, 0, 2, 4, 6, 8,
+		10, 12, 14, 16, 0, 1, 1, 0, 12, 16, 93, 0, 18, 1, 0, 0, 0, 2, 21, 1, 0,
+		0, 0, 4, 29, 1, 0, 0, 0, 6, 47, 1, 0, 0, 0, 8, 63, 1, 0, 0, 0, 10, 65,
+		1, 0, 0, 0, 12, 67, 1, 0, 0, 0, 14, 69, 1, 0, 0, 0, 16, 91, 1, 0, 0, 0,
+		18, 19, 3, 2, 1, 0, 19, 20, 5, 0, 0, 1, 20, 1, 1, 0, 0, 0, 21, 26, 3, 4,
+		2, 0, 22, 23, 5, 7, 0, 0, 23, 25, 3, 4, 2, 0, 24, 22, 1, 0, 0, 0, 25, 28,
+		1, 0, 0, 0, 26, 24, 1, 0, 0, 0, 26, 27, 1, 0, 0, 0, 27, 3, 1, 0, 0, 0,
+		28, 26, 1, 0, 0, 0, 29, 34, 3, 6, 3, 0, 30, 31, 5, 6, 0, 0, 31, 33, 3,
+		6, 3, 0, 32, 30, 1, 0, 0, 0, 33, 36, 1, 0, 0, 0, 34, 32, 1, 0, 0, 0, 34,
+		35, 1, 0, 0, 0, 35, 5, 1, 0, 0, 0, 36, 34, 1, 0, 0, 0, 37, 38, 5, 8, 0,
+		0, 38, 39, 5, 1, 0, 0, 39, 40, 3, 2, 1, 0, 40, 41, 5, 2, 0, 0, 41, 48,
+		1, 0, 0, 0, 42, 43, 5, 1, 0, 0, 43, 44, 3, 2, 1, 0, 44, 45, 5, 2, 0, 0,
+		45, 48, 1, 0, 0, 0, 46, 48, 3, 8, 4, 0, 47, 37, 1, 0, 0, 0, 47, 42, 1,
+		0, 0, 0, 47, 46, 1, 0, 0, 0, 48, 7, 1, 0, 0, 0, 49, 50, 3, 10, 5, 0, 50,
+		51, 7, 0, 0, 0, 51, 52, 3, 14, 7, 0, 52, 64, 1, 0, 0, 0, 53, 54, 3, 10,
+		5, 0, 54, 55, 5, 14, 0, 0, 55, 56, 3, 12, 6, 0, 56, 64, 1, 0, 0, 0, 57,
+		58, 3, 10, 5, 0, 58, 59, 5, 9, 0, 0, 59, 60, 5, 10, 0, 0, 60, 61, 5, 11,
+		0, 0, 61, 62, 3, 16, 8, 0, 62, 64, 1, 0, 0, 0, 63, 49, 1, 0, 0, 0, 63,
+		53, 1, 0, 0, 0, 63, 57, 1, 0, 0, 0, 64, 9, 1, 0, 0, 0, 65, 66, 5, 17, 0,
+		0, 66, 11, 1, 0, 0, 0, 67, 68, 5, 18, 0, 0, 68, 13, 1, 0, 0, 0, 69, 70,
+		5, 19, 0, 0, 70, 15, 1, 0, 0, 0, 71, 72, 5, 3, 0, 0, 72, 77, 5, 19, 0,
+		0, 73, 74, 5, 4, 0, 0, 74, 76, 5, 19, 0, 0, 75, 73, 1, 0, 0, 0, 76, 79,
+		1, 0, 0, 0, 77, 75, 1, 0, 0, 0, 77, 78, 1, 0, 0, 0, 78, 80, 1, 0, 0, 0,
+		79, 77, 1, 0, 0, 0, 80, 92, 5, 5, 0, 0, 81, 82, 5, 3, 0, 0, 82, 87, 5,
+		18, 0, 0, 83, 84, 5, 4, 0, 0, 84, 86, 5, 18, 0, 0, 85, 83, 1, 0, 0, 0,
+		86, 89, 1, 0, 0, 0, 87, 85, 1, 0, 0, 0, 87, 88, 1, 0, 0, 0, 88, 90, 1,
+		0, 0, 0, 89, 87, 1, 0, 0, 0, 90, 92, 5, 5, 0, 0, 91, 71, 1, 0, 0, 0, 91,
+		81, 1, 0, 0, 0, 92, 17, 1, 0, 0, 0, 7, 26, 34, 47, 63, 77, 87, 91,
 	}
 	deserializer := antlr.NewATNDeserializer(nil)
 	staticData.atn = deserializer.Deserialize(staticData.serializedATN)
@@ -109,18 +121,24 @@ const (
 	RuleParserEOF      = antlr.TokenEOF
 	RuleParserT__0     = 1
 	RuleParserT__1     = 2
-	RuleParserAND      = 3
-	RuleParserOR       = 4
-	RuleParserNOT      = 5
-	RuleParserGTE      = 6
-	RuleParserLTE      = 7
-	RuleParserEQ       = 8
-	RuleParserGT       = 9
-	RuleParserLT       = 10
-	RuleParserVARIABLE = 11
-	RuleParserSTRING   = 12
-	RuleParserNUMBER   = 13
-	RuleParserWS       = 14
+	RuleParserT__2     = 3
+	RuleParserT__3     = 4
+	RuleParserT__4     = 5
+	RuleParserAND      = 6
+	RuleParserOR       = 7
+	RuleParserNOT      = 8
+	RuleParserIN       = 9
+	RuleParserONE      = 10
+	RuleParserOF       = 11
+	RuleParserGTE      = 12
+	RuleParserLTE      = 13
+	RuleParserEQ       = 14
+	RuleParserGT       = 15
+	RuleParserLT       = 16
+	RuleParserVARIABLE = 17
+	RuleParserSTRING   = 18
+	RuleParserNUMBER   = 19
+	RuleParserWS       = 20
 )
 
 // RuleParser rules.
@@ -133,6 +151,7 @@ const (
 	RuleParserRULE_identifier     = 5
 	RuleParserRULE_string_literal = 6
 	RuleParserRULE_constant       = 7
+	RuleParserRULE_array_value    = 8
 )
 
 // IRootContext is an interface to support dynamic dispatch.
@@ -237,11 +256,11 @@ func (p *RuleParser) Root() (localctx IRootContext) {
 	p.EnterRule(localctx, 0, RuleParserRULE_root)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(16)
+		p.SetState(18)
 		p.Or_expr()
 	}
 	{
-		p.SetState(17)
+		p.SetState(19)
 		p.Match(RuleParserEOF)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -413,10 +432,10 @@ func (p *RuleParser) Or_expr() (localctx IOr_exprContext) {
 	localctx = NewOrExpressionContext(p, localctx)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(19)
+		p.SetState(21)
 		p.And_expr()
 	}
-	p.SetState(24)
+	p.SetState(26)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -425,7 +444,7 @@ func (p *RuleParser) Or_expr() (localctx IOr_exprContext) {
 
 	for _la == RuleParserOR {
 		{
-			p.SetState(20)
+			p.SetState(22)
 			p.Match(RuleParserOR)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -433,11 +452,11 @@ func (p *RuleParser) Or_expr() (localctx IOr_exprContext) {
 			}
 		}
 		{
-			p.SetState(21)
+			p.SetState(23)
 			p.And_expr()
 		}
 
-		p.SetState(26)
+		p.SetState(28)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -609,10 +628,10 @@ func (p *RuleParser) And_expr() (localctx IAnd_exprContext) {
 	localctx = NewAndExpressionContext(p, localctx)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(27)
+		p.SetState(29)
 		p.Unary_expr()
 	}
-	p.SetState(32)
+	p.SetState(34)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -621,7 +640,7 @@ func (p *RuleParser) And_expr() (localctx IAnd_exprContext) {
 
 	for _la == RuleParserAND {
 		{
-			p.SetState(28)
+			p.SetState(30)
 			p.Match(RuleParserAND)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -629,11 +648,11 @@ func (p *RuleParser) And_expr() (localctx IAnd_exprContext) {
 			}
 		}
 		{
-			p.SetState(29)
+			p.SetState(31)
 			p.Unary_expr()
 		}
 
-		p.SetState(34)
+		p.SetState(36)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -883,7 +902,7 @@ func (s *NotExpressionContext) Accept(visitor antlr.ParseTreeVisitor) interface{
 func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 	localctx = NewUnary_exprContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 6, RuleParserRULE_unary_expr)
-	p.SetState(45)
+	p.SetState(47)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -894,7 +913,7 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 		localctx = NewNotExpressionContext(p, localctx)
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(35)
+			p.SetState(37)
 			p.Match(RuleParserNOT)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -902,7 +921,7 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 			}
 		}
 		{
-			p.SetState(36)
+			p.SetState(38)
 			p.Match(RuleParserT__0)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -910,11 +929,11 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 			}
 		}
 		{
-			p.SetState(37)
+			p.SetState(39)
 			p.Or_expr()
 		}
 		{
-			p.SetState(38)
+			p.SetState(40)
 			p.Match(RuleParserT__1)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -926,7 +945,7 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 		localctx = NewParenthesizedExpressionContext(p, localctx)
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(40)
+			p.SetState(42)
 			p.Match(RuleParserT__0)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -934,11 +953,11 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 			}
 		}
 		{
-			p.SetState(41)
+			p.SetState(43)
 			p.Or_expr()
 		}
 		{
-			p.SetState(42)
+			p.SetState(44)
 			p.Match(RuleParserT__1)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -950,7 +969,7 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 		localctx = NewComparisonExpressionContext(p, localctx)
 		p.EnterOuterAlt(localctx, 3)
 		{
-			p.SetState(44)
+			p.SetState(46)
 			p.Comparison()
 		}
 
@@ -1194,12 +1213,96 @@ func (s *NumberComparisonContext) Accept(visitor antlr.ParseTreeVisitor) interfa
 	}
 }
 
+type InOneOfComparisonContext struct {
+	ComparisonContext
+}
+
+func NewInOneOfComparisonContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *InOneOfComparisonContext {
+	var p = new(InOneOfComparisonContext)
+
+	InitEmptyComparisonContext(&p.ComparisonContext)
+	p.parser = parser
+	p.CopyAll(ctx.(*ComparisonContext))
+
+	return p
+}
+
+func (s *InOneOfComparisonContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *InOneOfComparisonContext) Identifier() IIdentifierContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IIdentifierContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IIdentifierContext)
+}
+
+func (s *InOneOfComparisonContext) IN() antlr.TerminalNode {
+	return s.GetToken(RuleParserIN, 0)
+}
+
+func (s *InOneOfComparisonContext) ONE() antlr.TerminalNode {
+	return s.GetToken(RuleParserONE, 0)
+}
+
+func (s *InOneOfComparisonContext) OF() antlr.TerminalNode {
+	return s.GetToken(RuleParserOF, 0)
+}
+
+func (s *InOneOfComparisonContext) Array_value() IArray_valueContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IArray_valueContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IArray_valueContext)
+}
+
+func (s *InOneOfComparisonContext) EnterRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.EnterInOneOfComparison(s)
+	}
+}
+
+func (s *InOneOfComparisonContext) ExitRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.ExitInOneOfComparison(s)
+	}
+}
+
+func (s *InOneOfComparisonContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
+	switch t := visitor.(type) {
+	case RuleVisitor:
+		return t.VisitInOneOfComparison(s)
+
+	default:
+		return t.VisitChildren(s)
+	}
+}
+
 func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 	localctx = NewComparisonContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 8, RuleParserRULE_comparison)
 	var _la int
 
-	p.SetState(55)
+	p.SetState(63)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1210,14 +1313,14 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 		localctx = NewNumberComparisonContext(p, localctx)
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(47)
+			p.SetState(49)
 			p.Identifier()
 		}
 		{
-			p.SetState(48)
+			p.SetState(50)
 			_la = p.GetTokenStream().LA(1)
 
-			if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&1984) != 0) {
+			if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&126976) != 0) {
 				p.GetErrorHandler().RecoverInline(p)
 			} else {
 				p.GetErrorHandler().ReportMatch(p)
@@ -1225,7 +1328,7 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 			}
 		}
 		{
-			p.SetState(49)
+			p.SetState(51)
 			p.Constant()
 		}
 
@@ -1233,11 +1336,11 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 		localctx = NewStringComparisonContext(p, localctx)
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(51)
+			p.SetState(53)
 			p.Identifier()
 		}
 		{
-			p.SetState(52)
+			p.SetState(54)
 			p.Match(RuleParserEQ)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1245,8 +1348,44 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 			}
 		}
 		{
-			p.SetState(53)
+			p.SetState(55)
 			p.String_literal()
+		}
+
+	case 3:
+		localctx = NewInOneOfComparisonContext(p, localctx)
+		p.EnterOuterAlt(localctx, 3)
+		{
+			p.SetState(57)
+			p.Identifier()
+		}
+		{
+			p.SetState(58)
+			p.Match(RuleParserIN)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(59)
+			p.Match(RuleParserONE)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(60)
+			p.Match(RuleParserOF)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(61)
+			p.Array_value()
 		}
 
 	case antlr.ATNInvalidAltNumber:
@@ -1351,7 +1490,7 @@ func (p *RuleParser) Identifier() (localctx IIdentifierContext) {
 	p.EnterRule(localctx, 10, RuleParserRULE_identifier)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(57)
+		p.SetState(65)
 		p.Match(RuleParserVARIABLE)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1378,6 +1517,10 @@ type IString_literalContext interface {
 
 	// GetParser returns the parser.
 	GetParser() antlr.Parser
+
+	// Getter signatures
+	STRING() antlr.TerminalNode
+
 	// IsString_literalContext differentiates from other interfaces.
 	IsString_literalContext()
 }
@@ -1414,8 +1557,8 @@ func NewString_literalContext(parser antlr.Parser, parent antlr.ParserRuleContex
 
 func (s *String_literalContext) GetParser() antlr.Parser { return s.parser }
 
-func (s *String_literalContext) CopyAll(ctx *String_literalContext) {
-	s.CopyFrom(&ctx.BaseParserRuleContext)
+func (s *String_literalContext) STRING() antlr.TerminalNode {
+	return s.GetToken(RuleParserSTRING, 0)
 }
 
 func (s *String_literalContext) GetRuleContext() antlr.RuleContext {
@@ -1426,44 +1569,22 @@ func (s *String_literalContext) ToStringTree(ruleNames []string, recog antlr.Rec
 	return antlr.TreesStringTree(s, ruleNames, recog)
 }
 
-type StringLiteralContext struct {
-	String_literalContext
-}
-
-func NewStringLiteralContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *StringLiteralContext {
-	var p = new(StringLiteralContext)
-
-	InitEmptyString_literalContext(&p.String_literalContext)
-	p.parser = parser
-	p.CopyAll(ctx.(*String_literalContext))
-
-	return p
-}
-
-func (s *StringLiteralContext) GetRuleContext() antlr.RuleContext {
-	return s
-}
-
-func (s *StringLiteralContext) STRING() antlr.TerminalNode {
-	return s.GetToken(RuleParserSTRING, 0)
-}
-
-func (s *StringLiteralContext) EnterRule(listener antlr.ParseTreeListener) {
+func (s *String_literalContext) EnterRule(listener antlr.ParseTreeListener) {
 	if listenerT, ok := listener.(RuleListener); ok {
-		listenerT.EnterStringLiteral(s)
+		listenerT.EnterString_literal(s)
 	}
 }
 
-func (s *StringLiteralContext) ExitRule(listener antlr.ParseTreeListener) {
+func (s *String_literalContext) ExitRule(listener antlr.ParseTreeListener) {
 	if listenerT, ok := listener.(RuleListener); ok {
-		listenerT.ExitStringLiteral(s)
+		listenerT.ExitString_literal(s)
 	}
 }
 
-func (s *StringLiteralContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
+func (s *String_literalContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
 	switch t := visitor.(type) {
 	case RuleVisitor:
-		return t.VisitStringLiteral(s)
+		return t.VisitString_literal(s)
 
 	default:
 		return t.VisitChildren(s)
@@ -1473,10 +1594,9 @@ func (s *StringLiteralContext) Accept(visitor antlr.ParseTreeVisitor) interface{
 func (p *RuleParser) String_literal() (localctx IString_literalContext) {
 	localctx = NewString_literalContext(p, p.GetParserRuleContext(), p.GetState())
 	p.EnterRule(localctx, 12, RuleParserRULE_string_literal)
-	localctx = NewStringLiteralContext(p, localctx)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(59)
+		p.SetState(67)
 		p.Match(RuleParserSTRING)
 		if p.HasError() {
 			// Recognition error - abort rule
@@ -1582,12 +1702,347 @@ func (p *RuleParser) Constant() (localctx IConstantContext) {
 	p.EnterRule(localctx, 14, RuleParserRULE_constant)
 	p.EnterOuterAlt(localctx, 1)
 	{
-		p.SetState(61)
+		p.SetState(69)
 		p.Match(RuleParserNUMBER)
 		if p.HasError() {
 			// Recognition error - abort rule
 			goto errorExit
 		}
+	}
+
+errorExit:
+	if p.HasError() {
+		v := p.GetError()
+		localctx.SetException(v)
+		p.GetErrorHandler().ReportError(p, v)
+		p.GetErrorHandler().Recover(p, v)
+		p.SetError(nil)
+	}
+	p.ExitRule()
+	return localctx
+	goto errorExit // Trick to prevent compiler error if the label is not used
+}
+
+// IArray_valueContext is an interface to support dynamic dispatch.
+type IArray_valueContext interface {
+	antlr.ParserRuleContext
+
+	// GetParser returns the parser.
+	GetParser() antlr.Parser
+	// IsArray_valueContext differentiates from other interfaces.
+	IsArray_valueContext()
+}
+
+type Array_valueContext struct {
+	antlr.BaseParserRuleContext
+	parser antlr.Parser
+}
+
+func NewEmptyArray_valueContext() *Array_valueContext {
+	var p = new(Array_valueContext)
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, nil, -1)
+	p.RuleIndex = RuleParserRULE_array_value
+	return p
+}
+
+func InitEmptyArray_valueContext(p *Array_valueContext) {
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, nil, -1)
+	p.RuleIndex = RuleParserRULE_array_value
+}
+
+func (*Array_valueContext) IsArray_valueContext() {}
+
+func NewArray_valueContext(parser antlr.Parser, parent antlr.ParserRuleContext, invokingState int) *Array_valueContext {
+	var p = new(Array_valueContext)
+
+	antlr.InitBaseParserRuleContext(&p.BaseParserRuleContext, parent, invokingState)
+
+	p.parser = parser
+	p.RuleIndex = RuleParserRULE_array_value
+
+	return p
+}
+
+func (s *Array_valueContext) GetParser() antlr.Parser { return s.parser }
+
+func (s *Array_valueContext) CopyAll(ctx *Array_valueContext) {
+	s.CopyFrom(&ctx.BaseParserRuleContext)
+}
+
+func (s *Array_valueContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *Array_valueContext) ToStringTree(ruleNames []string, recog antlr.Recognizer) string {
+	return antlr.TreesStringTree(s, ruleNames, recog)
+}
+
+type StringArrayContext struct {
+	Array_valueContext
+	_STRING antlr.Token
+	values  []antlr.Token
+}
+
+func NewStringArrayContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *StringArrayContext {
+	var p = new(StringArrayContext)
+
+	InitEmptyArray_valueContext(&p.Array_valueContext)
+	p.parser = parser
+	p.CopyAll(ctx.(*Array_valueContext))
+
+	return p
+}
+
+func (s *StringArrayContext) Get_STRING() antlr.Token { return s._STRING }
+
+func (s *StringArrayContext) Set_STRING(v antlr.Token) { s._STRING = v }
+
+func (s *StringArrayContext) GetValues() []antlr.Token { return s.values }
+
+func (s *StringArrayContext) SetValues(v []antlr.Token) { s.values = v }
+
+func (s *StringArrayContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *StringArrayContext) AllSTRING() []antlr.TerminalNode {
+	return s.GetTokens(RuleParserSTRING)
+}
+
+func (s *StringArrayContext) STRING(i int) antlr.TerminalNode {
+	return s.GetToken(RuleParserSTRING, i)
+}
+
+func (s *StringArrayContext) EnterRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.EnterStringArray(s)
+	}
+}
+
+func (s *StringArrayContext) ExitRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.ExitStringArray(s)
+	}
+}
+
+func (s *StringArrayContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
+	switch t := visitor.(type) {
+	case RuleVisitor:
+		return t.VisitStringArray(s)
+
+	default:
+		return t.VisitChildren(s)
+	}
+}
+
+type NumberArrayContext struct {
+	Array_valueContext
+	_NUMBER antlr.Token
+	values  []antlr.Token
+}
+
+func NewNumberArrayContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *NumberArrayContext {
+	var p = new(NumberArrayContext)
+
+	InitEmptyArray_valueContext(&p.Array_valueContext)
+	p.parser = parser
+	p.CopyAll(ctx.(*Array_valueContext))
+
+	return p
+}
+
+func (s *NumberArrayContext) Get_NUMBER() antlr.Token { return s._NUMBER }
+
+func (s *NumberArrayContext) Set_NUMBER(v antlr.Token) { s._NUMBER = v }
+
+func (s *NumberArrayContext) GetValues() []antlr.Token { return s.values }
+
+func (s *NumberArrayContext) SetValues(v []antlr.Token) { s.values = v }
+
+func (s *NumberArrayContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *NumberArrayContext) AllNUMBER() []antlr.TerminalNode {
+	return s.GetTokens(RuleParserNUMBER)
+}
+
+func (s *NumberArrayContext) NUMBER(i int) antlr.TerminalNode {
+	return s.GetToken(RuleParserNUMBER, i)
+}
+
+func (s *NumberArrayContext) EnterRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.EnterNumberArray(s)
+	}
+}
+
+func (s *NumberArrayContext) ExitRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.ExitNumberArray(s)
+	}
+}
+
+func (s *NumberArrayContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
+	switch t := visitor.(type) {
+	case RuleVisitor:
+		return t.VisitNumberArray(s)
+
+	default:
+		return t.VisitChildren(s)
+	}
+}
+
+func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
+	localctx = NewArray_valueContext(p, p.GetParserRuleContext(), p.GetState())
+	p.EnterRule(localctx, 16, RuleParserRULE_array_value)
+	var _la int
+
+	p.SetState(91)
+	p.GetErrorHandler().Sync(p)
+	if p.HasError() {
+		goto errorExit
+	}
+
+	switch p.GetInterpreter().AdaptivePredict(p.BaseParser, p.GetTokenStream(), 6, p.GetParserRuleContext()) {
+	case 1:
+		localctx = NewNumberArrayContext(p, localctx)
+		p.EnterOuterAlt(localctx, 1)
+		{
+			p.SetState(71)
+			p.Match(RuleParserT__2)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(72)
+
+			var _m = p.Match(RuleParserNUMBER)
+
+			localctx.(*NumberArrayContext)._NUMBER = _m
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		localctx.(*NumberArrayContext).values = append(localctx.(*NumberArrayContext).values, localctx.(*NumberArrayContext)._NUMBER)
+		p.SetState(77)
+		p.GetErrorHandler().Sync(p)
+		if p.HasError() {
+			goto errorExit
+		}
+		_la = p.GetTokenStream().LA(1)
+
+		for _la == RuleParserT__3 {
+			{
+				p.SetState(73)
+				p.Match(RuleParserT__3)
+				if p.HasError() {
+					// Recognition error - abort rule
+					goto errorExit
+				}
+			}
+			{
+				p.SetState(74)
+
+				var _m = p.Match(RuleParserNUMBER)
+
+				localctx.(*NumberArrayContext)._NUMBER = _m
+				if p.HasError() {
+					// Recognition error - abort rule
+					goto errorExit
+				}
+			}
+			localctx.(*NumberArrayContext).values = append(localctx.(*NumberArrayContext).values, localctx.(*NumberArrayContext)._NUMBER)
+
+			p.SetState(79)
+			p.GetErrorHandler().Sync(p)
+			if p.HasError() {
+				goto errorExit
+			}
+			_la = p.GetTokenStream().LA(1)
+		}
+		{
+			p.SetState(80)
+			p.Match(RuleParserT__4)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+
+	case 2:
+		localctx = NewStringArrayContext(p, localctx)
+		p.EnterOuterAlt(localctx, 2)
+		{
+			p.SetState(81)
+			p.Match(RuleParserT__2)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(82)
+
+			var _m = p.Match(RuleParserSTRING)
+
+			localctx.(*StringArrayContext)._STRING = _m
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		localctx.(*StringArrayContext).values = append(localctx.(*StringArrayContext).values, localctx.(*StringArrayContext)._STRING)
+		p.SetState(87)
+		p.GetErrorHandler().Sync(p)
+		if p.HasError() {
+			goto errorExit
+		}
+		_la = p.GetTokenStream().LA(1)
+
+		for _la == RuleParserT__3 {
+			{
+				p.SetState(83)
+				p.Match(RuleParserT__3)
+				if p.HasError() {
+					// Recognition error - abort rule
+					goto errorExit
+				}
+			}
+			{
+				p.SetState(84)
+
+				var _m = p.Match(RuleParserSTRING)
+
+				localctx.(*StringArrayContext)._STRING = _m
+				if p.HasError() {
+					// Recognition error - abort rule
+					goto errorExit
+				}
+			}
+			localctx.(*StringArrayContext).values = append(localctx.(*StringArrayContext).values, localctx.(*StringArrayContext)._STRING)
+
+			p.SetState(89)
+			p.GetErrorHandler().Sync(p)
+			if p.HasError() {
+				goto errorExit
+			}
+			_la = p.GetTokenStream().LA(1)
+		}
+		{
+			p.SetState(90)
+			p.Match(RuleParserT__4)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+
+	case antlr.ATNInvalidAltNumber:
+		goto errorExit
 	}
 
 errorExit:

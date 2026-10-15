@@ -2,7 +2,10 @@ package rules
 
 import (
 	"errors"
+	"strings"
 	"testing"
+
+	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 func riderData() map[string]any {
@@ -77,6 +80,22 @@ func TestRule_Evaluate(t *testing.T) {
 		{"nested parentheses", `((Rider.age == 40) and (Rider.city == "Bangalore"))`, true},
 		{"combined", `Rider.age == 40 and Rider.city == "Bangalore" and not(Rider.age > 60)`, true},
 
+		{"in one of number match", `Rider.age in one of [18, 40, 60]`, true},
+		{"in one of number no match", `Rider.age in one of [18, 60]`, false},
+		{"in one of single number", `Rider.age in one of [40]`, true},
+		{"in one of int vs decimal constant", `Rider.age in one of [40.0]`, true},
+		{"in one of float64 value", `Rider.rating in one of [4, 4.5]`, true},
+		{"in one of int64 value", `Rider.trips in one of [120]`, true},
+		{"in one of float32 value", `Rider.score in one of [-2.5]`, true},
+		{"in one of string match", `Rider.city in one of ["Delhi", "Bangalore"]`, true},
+		{"in one of string no match", `Rider.city in one of ["Delhi", "Mumbai"]`, false},
+		{"in one of string case-sensitive", `Rider.city in one of ["BANGALORE"]`, false},
+		{"in one of escaped quotes", `Rider.note in one of ["x", "Bangalore \"Central\""]`, true},
+		{"in one of numeric-looking string", `Rider.address.pincode in one of ["560001"]`, true},
+		{"in one of inside and", `Rider.age > 30 and Rider.city in one of ["Bangalore"]`, true},
+		{"in one of inside or", `Rider.age > 60 or Rider.gender in one of ["MALE", "FEMALE"]`, true},
+		{"in one of inside not", `not(Rider.city in one of ["Delhi", "Mumbai"])`, true},
+
 		{"and short-circuit skips missing", `Rider.age == 20 and Rider.missing > 1`, false},
 		{"or short-circuit skips missing", `Rider.age == 40 or Rider.missing > 1`, true},
 	}
@@ -113,6 +132,12 @@ func TestRule_Evaluate_Error(t *testing.T) {
 		{"string comparison on number", `Rider.age == "40"`, ErrTypeMismatch},
 		{"string comparison on nil", `Rider.phone == "123"`, ErrTypeMismatch},
 		{"string comparison on object", `Rider.address == "Bangalore"`, ErrTypeMismatch},
+		{"in one of unknown identifier", `Rider.missing in one of [1]`, ErrUnknownIdentifier},
+		{"in one of numbers on string", `Rider.city in one of [1, 2]`, ErrTypeMismatch},
+		{"in one of numbers on nil", `Rider.phone in one of [1]`, ErrTypeMismatch},
+		{"in one of strings on number", `Rider.age in one of ["40"]`, ErrTypeMismatch},
+		{"in one of strings on nil", `Rider.phone in one of ["123"]`, ErrTypeMismatch},
+		{"in one of strings on object", `Rider.address in one of ["Bangalore"]`, ErrTypeMismatch},
 		{"error inside not", `not(Rider.missing > 1)`, ErrUnknownIdentifier},
 		{"error inside parentheses", `(Rider.missing > 1)`, ErrUnknownIdentifier},
 		{"error on and right side", `Rider.age == 40 and Rider.missing > 1`, ErrUnknownIdentifier},
@@ -135,6 +160,67 @@ func TestRule_Evaluate_Error(t *testing.T) {
 				t.Fatalf("Evaluate(%q): error %v does not wrap %v", tt.expression, err, tt.want)
 			}
 		})
+	}
+}
+
+func TestRule_Evaluate_InvalidLiteral(t *testing.T) {
+	outOfRange := "1" + strings.Repeat("0", 400)
+
+	tests := []struct {
+		name       string
+		expression string
+	}{
+		{"number out of range", `Rider.age > ` + outOfRange},
+		{"string invalid escape", `Rider.city == "\q"`},
+		{"in one of number out of range", `Rider.age in one of [` + outOfRange + `, 40]`},
+		{"in one of string invalid escape", `Rider.city in one of ["\q", "Bangalore"]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rule, err := Compile(tt.expression)
+			if err != nil {
+				t.Fatalf("Compile(%q): unexpected error: %v", tt.expression, err)
+			}
+			got, err := rule.Evaluate(riderData())
+			if err == nil {
+				t.Fatalf("Evaluate(%q) = %v, expected error", tt.expression, got)
+			}
+			if got {
+				t.Fatalf("Evaluate(%q) = true alongside error %v, want false", tt.expression, err)
+			}
+		})
+	}
+}
+
+func TestRule_Expression(t *testing.T) {
+	const expression = `Rider.age > 1 and Rider.city == "Bangalore"`
+	rule, err := Compile(expression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rule.Expression(); got != expression {
+		t.Fatalf("Expression() = %q, want %q", got, expression)
+	}
+}
+
+func TestTreeValue_LogValue(t *testing.T) {
+	rule, err := Compile(`Rider.age > 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `(root (or_expr (and_expr (unary_expr (comparison (identifier Rider.age) > (constant 1))))) <EOF>)`
+	if got := (treeValue{rule.tree}).LogValue().String(); got != want {
+		t.Fatalf("LogValue() = %s, want %s", got, want)
+	}
+}
+
+func TestRule_Evaluate_NonBooleanResult(t *testing.T) {
+	root := ruleparser.NewEmptyRootContext()
+	root.AddChild(ruleparser.NewEmptyOr_exprContext())
+
+	rule := &Rule{expression: "malformed", tree: root}
+	if got, err := rule.Evaluate(riderData()); err == nil || got {
+		t.Fatalf("Evaluate = %v, %v; want false and an error", got, err)
 	}
 }
 
