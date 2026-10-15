@@ -45,9 +45,9 @@ AND : 'and';
 OR  : 'or';
 NOT : 'not';
 
-IN      : 'in';
-ONE     : 'one';
-OF      : 'of';
+IN  : 'in';
+ONE : 'one';
+OF  : 'of';
 
 GTE : '>=';
 LTE : '<=';
