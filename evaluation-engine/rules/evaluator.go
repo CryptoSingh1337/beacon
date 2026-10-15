@@ -33,6 +33,14 @@ func resolve(data map[string]any, path string) (any, error) {
 	return current, nil
 }
 
+type textValue struct {
+	tree antlr.ParseTree
+}
+
+func (v textValue) LogValue() slog.Value {
+	return slog.StringValue(v.tree.GetText())
+}
+
 type evaluator struct {
 	*ruleparser.BaseRuleVisitor
 	data map[string]any
@@ -263,7 +271,7 @@ func (e *evaluator) VisitInOneOfComparison(
 	slog.Debug("in one of comparison",
 		"identifier", key,
 		"actual", actual,
-		"expected", ctx.Array_value().GetText(),
+		"expected", textValue{ctx.Array_value()},
 		"result", result,
 	)
 	return result
