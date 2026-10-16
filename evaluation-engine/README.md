@@ -12,38 +12,40 @@ SDK can both use it and evaluate a rule the same way.
 
 ## Usage
 
+The package name is `evaluation_engine`, so import it with a shorter alias:
+
 ```go
-import "github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
+import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 ```
 
 ```go
-rule, err := rules.Compile(`Rider.city == "Bangalore" and Rider.age > 20`)
-if err != nil {
-	// errors.Is(err, rules.ErrSyntax) == true
-}
+engine := evalengine.NewEngine()
 
-ok, err := rule.Evaluate(map[string]any{
+ok, err := engine.Evaluate(`Rider.city == "Bangalore" and Rider.age > 20`, map[string]any{
 	"Rider": map[string]any{"city": "Bangalore", "age": 40},
 })
+if err != nil {
+	// errors.Is(err, evalengine.ErrSyntax) == true for a malformed expression
+}
 // ok == true
 ```
 
-`Compile` parses the expression once. The resulting `*rules.Rule` is immutable and safe for concurrent use, so
-compile a rule when it is created or updated and reuse it for every evaluation. `rule.Expression()` returns the
-source expression.
+`Evaluate` compiles the expression and then evaluates it against the data, so the expression is compiled again on
+every call.
 
-`Evaluate` takes the data as `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON
-object. Nested objects must be `map[string]any` as well.
+The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested
+objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
+`encoding/json` produces.
 
 ### Errors
 
-Every error wraps one of these sentinel errors, so check for them with `errors.Is`:
+Every error from `Evaluate` wraps one of these sentinel errors, so check for them with `errors.Is`:
 
-| Error                        | Returned by | When                                                                                                                             |
-|------------------------------|-------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `rules.ErrSyntax`            | `Compile`   | The expression doesn't match the grammar. The message lists every syntax error found, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
-| `rules.ErrUnknownIdentifier` | `Evaluate`  | An identifier is missing from the data                                                                                           |
-| `rules.ErrTypeMismatch`      | `Evaluate`  | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                               |
+| Error                             | When                                                                                                                             |
+|-----------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
+| `evalengine.ErrSyntax`            | The expression doesn't match the grammar. The message lists every syntax error found, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
+| `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                           |
+| `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                               |
 
 When `Evaluate` returns an error, the result is always `false`. Evaluation stops at the first error.
 
@@ -54,19 +56,21 @@ Rider.age > 20 and Rider.age < 60
 (Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 Rider.city in one of ["BANGALORE", "DELHI"] and Rider.age in one of [18, 21]
+Rider.tags in all of ["vip", "new"]
 ```
 
-| Element           | Syntax                                                           | Notes                                                                                                                       |
-|-------------------|------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| Identifier        | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive |
-| Number comparison | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                      |
-| String comparison | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                            |
-| Membership        | `in one of [...]` against a list of numbers or strings           | True when the value equals any element, using the same rules as `==`. The list must be non-empty and hold one type only     |
-| Logical operators | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                              |
-| Grouping          | `( ... )`                                                        |                                                                                                                             |
+| Element           | Syntax                                                           | Notes                                                                                                                                                                                                 |
+|-------------------|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Identifier        | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive                                                                           |
+| Number comparison | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                                                                                                |
+| String comparison | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                                                                                                      |
+| One of            | `in one of [...]` against a list of numbers or strings           | True when the value equals any element, using the same rules as `==`. The list must be non-empty and hold one type only                                                                               |
+| All of            | `in all of [...]` against a list of numbers or strings           | The value must be an array or slice. True when it contains every element, in any order; extra values are allowed. Elements are compared like `==`, and the list follows the same rules as `in one of` |
+| Logical operators | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                                                                                                        |
+| Grouping          | `( ... )`                                                        |                                                                                                                                                                                                       |
 
-`and`, `or`, `not`, `in`, `one` and `of` are reserved, so they cannot be used as a bare identifier. They can still
-appear as one segment of a dotted path, as in `Rider.in` or `one.value`.
+`and`, `or`, `not`, `in`, `one`, `all` and `of` are reserved, so they cannot be used as a bare identifier. They
+can still appear as one segment of a dotted path, as in `Rider.in` or `one.value`.
 
 Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
 in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.
@@ -74,8 +78,8 @@ in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated
 The language does not support `!=`, ordering comparisons on strings, booleans, or comparing two identifiers.
 Booleans can be stored as strings and compared with `==`, as in `Rider.active == "true"`.
 
-The full grammar is in [`internal/parser/Rule.g4`](internal/parser/Rule.g4). Valid and invalid sample expressions,
-with the expected results, are in [`examples/grammer`](examples/grammer).
+The full grammar is in [`internal/parser/Rule.g4`](internal/parser/Rule.g4). Test cases for every operator, including
+error cases, are in [`internal/rules/rule_test.go`](internal/rules/rule_test.go).
 
 ## Logging
 
@@ -86,14 +90,16 @@ through the default `slog` logger. It never configures logging itself; the appli
 
 ### Layout
 
-| Path                   | Description                                                        |
-|------------------------|--------------------------------------------------------------------|
-| `rules/`               | The public package: `Compile`, `Rule`, `Evaluate` and the errors   |
-| `internal/parser/`     | The ANTLR grammar and the Go parser generated from it              |
-| `examples/grammer/`    | Sample expressions and their expected results                      |
-| `third_party/antlr/`   | The vendored ANTLR tool used to generate the parser                |
+| Path                     | Description                                                                 |
+|--------------------------|-----------------------------------------------------------------------------|
+| `engine.go`, `errors.go` | The public package: `NewEngine`, `EvaluationEngine.Evaluate` and the errors |
+| `internal/rules/`        | The rule compiler and evaluator                                             |
+| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                       |
+| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                     |
+| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                         |
 
-Only `rules` is public. The parser is internal, so it can change or be replaced without affecting callers.
+Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
+without affecting callers.
 
 ### Prerequisites
 
@@ -109,7 +115,7 @@ go test ./...
 ### Benchmarks
 
 Benchmarks for `Compile`, `Evaluate` (serial, parallel and error paths) and `EvaluationEngine.Evaluate` live in
-`rules/bench_test.go` and `engine_test.go`. To run them and write a metrics report:
+`internal/rules/bench_test.go` and `engine_test.go`. To run them and write a metrics report:
 
 ```sh
 go run ./cmd/benchreport

@@ -20,6 +20,9 @@ func benchData() map[string]any {
 			"gender": "FEMALE",
 			"active": "true",
 			"rating": 4.8,
+			"slots":  []int{9, 18, 21},
+			"tags":   []string{"new", "vip", "beta"},
+			"zones":  zoneNames(100),
 			"address": map[string]any{
 				"city": "BANGALORE",
 				"geo": map[string]any{
@@ -47,6 +50,22 @@ func largeList(n int) string {
 	return "Rider.city in one of [" + strings.Join(values, ", ") + "]"
 }
 
+func zoneNames(n int) []string {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = fmt.Sprintf("ZONE%d", i)
+	}
+	return names
+}
+
+func largeAllOfList(n int) string {
+	values := make([]string, n)
+	for i, name := range zoneNames(n) {
+		values[i] = fmt.Sprintf("%q", name)
+	}
+	return "Rider.zones in all of [" + strings.Join(values, ", ") + "]"
+}
+
 func benchCases() []benchCase {
 	data := benchData()
 	return []benchCase{
@@ -59,6 +78,9 @@ func benchCases() []benchCase {
 		{"in_one_of_numbers", `Rider.age in one of [18, 21, 30, 40]`, data},
 		{"in_one_of_strings", `Rider.city in one of ["DELHI", "MUMBAI", "BANGALORE"]`, data},
 		{"in_one_of_100", largeList(100), data},
+		{"in_all_of_numbers", `Rider.slots in all of [9, 18]`, data},
+		{"in_all_of_strings", `Rider.tags in all of ["vip", "new"]`, data},
+		{"in_all_of_100", largeAllOfList(100), data},
 		{"chain_50", longChain(50), data},
 	}
 }

@@ -35,7 +35,7 @@ The rule compiler and evaluator live in `evaluation-engine/`, so the server and 
 
 | Component                          | State                                         |
 |------------------------------------|-----------------------------------------------|
-| Rule language, compiler, evaluator | Done (`evaluation-engine/rules`)              |
+| Rule language, compiler, evaluator | Done (`evaluation-engine`)                    |
 | HTTP server                        | Done, with health check and `POST /evaluate`  |
 | Flag and rule management API       | Planned                                       |
 | SSE update stream                  | Planned                                       |
@@ -51,11 +51,11 @@ The rule compiler and evaluator live in `evaluation-engine/`, so the server and 
 Each directory is its own Go module. The `go.work` file at the root links them for local development, so changes in
 one module are picked up by the others without publishing a version.
 
-`evaluation-engine` is a library. Its only public package is `evaluation-engine/rules`, and everything else,
-including the generated parser, is under `internal/`. Other modules import it as:
+`evaluation-engine` is a library. Its only public package is the module root, and everything else, including the
+compiler, evaluator and generated parser, is under `internal/`. Other modules import it as:
 
 ```go
-import "github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
+import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 ```
 
 ## Rule language
@@ -64,36 +64,36 @@ import "github.com/CryptoSingh1337/beacon/evaluation-engine/rules"
 Rider.age > 20 and Rider.age < 60
 (Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
+Rider.city in one of ["BANGALORE", "DELHI"] and Rider.tags in all of ["vip", "new"]
 ```
 
 - **Identifiers**: dotted paths into the input data, e.g. `Rider.address.city`.
 - **Numeric comparisons**: `>`, `<`, `>=`, `<=`, `==` against a number literal (`20`, `-5`, `20.5`).
 - **String comparisons**: `==` against a double-quoted string literal. Escapes such as `\"` are supported.
+- **Membership**: `in one of [...]` is true when the value equals any element of the list. `in all of [...]` is true
+  when the value is an array that contains every element of the list, in any order. A list holds only numbers or only
+  strings.
 - **Logical operators**: `and`, `or`, and `not(...)`. `not` always requires parentheses.
 - **Grouping**: parentheses.
 
 Precedence from highest to lowest is `not` / parentheses, then `and`, then `or`.
 
 The full grammar is in [`evaluation-engine/internal/parser/Rule.g4`](evaluation-engine/internal/parser/Rule.g4).
-Valid and invalid sample expressions are in [`evaluation-engine/examples/grammer`](evaluation-engine/examples/grammer).
 
 ### Usage
 
 ```go
-rule, err := rules.Compile(`Rider.city == "Bangalore" and Rider.age > 20`)
-if errors.Is(err, rules.ErrSyntax) {
-	// syntax error(s), e.g. "line 1:11 missing NUMBER at '<EOF>'"
-}
+engine := evalengine.NewEngine()
 
-ok, err := rule.Evaluate(map[string]any{
+ok, err := engine.Evaluate(`Rider.city == "Bangalore" and Rider.age > 20`, map[string]any{
 	"Rider": map[string]any{"city": "Bangalore", "age": 40},
 })
 // ok == true
 ```
 
-A compiled rule is immutable and safe for concurrent use, so compile it once and evaluate it many times.
-Evaluation returns an error wrapping `rules.ErrUnknownIdentifier` if an identifier is missing from the data, or
-`rules.ErrTypeMismatch` if a value has the wrong type for the comparison.
+`Evaluate` compiles the expression on every call. It returns an error wrapping `evalengine.ErrSyntax` if the
+expression has a syntax error, `evalengine.ErrUnknownIdentifier` if an identifier is missing from the data, or
+`evalengine.ErrTypeMismatch` if a value has the wrong type for the comparison.
 
 ## Getting started
 
