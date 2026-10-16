@@ -19,6 +19,9 @@ func riderData() map[string]any {
 			"gender": "MALE",
 			"note":   `Bangalore "Central"`,
 			"phone":  nil,
+			"slots":  []int{9, 18},
+			"tags":   []string{"vip", "new"},
+			"labels": []any{"a", "b"},
 			"address": map[string]any{
 				"city":    "Bangalore",
 				"pincode": "560001",
@@ -96,6 +99,18 @@ func TestRule_Evaluate(t *testing.T) {
 		{"in one of inside or", `Rider.age > 60 or Rider.gender in one of ["MALE", "FEMALE"]`, true},
 		{"in one of inside not", `not(Rider.city in one of ["Delhi", "Mumbai"])`, true},
 
+		{"in all of number match", `Rider.slots in all of [9, 18]`, true},
+		{"in all of number any order", `Rider.slots in all of [18, 9]`, true},
+		{"in all of number subset", `Rider.slots in all of [9]`, true},
+		{"in all of number missing value", `Rider.slots in all of [9, 21]`, false},
+		{"in all of number superset", `Rider.slots in all of [9, 18, 21]`, false},
+		{"in all of string match", `Rider.tags in all of ["vip", "new"]`, true},
+		{"in all of string any order", `Rider.tags in all of ["new", "vip"]`, true},
+		{"in all of string subset", `Rider.tags in all of ["vip"]`, true},
+		{"in all of string missing value", `Rider.tags in all of ["vip", "old"]`, false},
+		{"in all of string case-sensitive", `Rider.tags in all of ["VIP", "new"]`, false},
+		{"in all of string any slice", `Rider.labels in all of ["b", "a"]`, true},
+
 		{"and short-circuit skips missing", `Rider.age == 20 and Rider.missing > 1`, false},
 		{"or short-circuit skips missing", `Rider.age == 40 or Rider.missing > 1`, true},
 	}
@@ -138,6 +153,12 @@ func TestRule_Evaluate_Error(t *testing.T) {
 		{"in one of strings on number", `Rider.age in one of ["40"]`, ErrTypeMismatch},
 		{"in one of strings on nil", `Rider.phone in one of ["123"]`, ErrTypeMismatch},
 		{"in one of strings on object", `Rider.address in one of ["Bangalore"]`, ErrTypeMismatch},
+		{"in all of unknown identifier", `Rider.missing in all of [1]`, ErrUnknownIdentifier},
+		{"in all of numbers on scalar", `Rider.age in all of [40]`, ErrTypeMismatch},
+		{"in all of numbers on string slice", `Rider.tags in all of [1, 2]`, ErrTypeMismatch},
+		{"in all of strings on scalar", `Rider.city in all of ["Bangalore"]`, ErrTypeMismatch},
+		{"in all of strings on number slice", `Rider.slots in all of ["9", "18"]`, ErrTypeMismatch},
+		{"in all of strings on nil", `Rider.phone in all of ["123"]`, ErrTypeMismatch},
 		{"error inside not", `not(Rider.missing > 1)`, ErrUnknownIdentifier},
 		{"error inside parentheses", `(Rider.missing > 1)`, ErrUnknownIdentifier},
 		{"error on and right side", `Rider.age == 40 and Rider.missing > 1`, ErrUnknownIdentifier},
@@ -174,6 +195,8 @@ func TestRule_Evaluate_InvalidLiteral(t *testing.T) {
 		{"string invalid escape", `Rider.city == "\q"`},
 		{"in one of number out of range", `Rider.age in one of [` + outOfRange + `, 40]`},
 		{"in one of string invalid escape", `Rider.city in one of ["\q", "Bangalore"]`},
+		{"in all of number out of range", `Rider.slots in all of [` + outOfRange + `, 9]`},
+		{"in all of string invalid escape", `Rider.tags in all of ["\q", "vip"]`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

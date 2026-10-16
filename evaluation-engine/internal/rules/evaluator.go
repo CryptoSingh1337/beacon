@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -277,6 +278,59 @@ func (e *evaluator) VisitInOneOfComparison(
 	return result
 }
 
+func (e *evaluator) VisitInAllOfComparison(
+	ctx *ruleparser.InAllOfComparisonContext,
+) any {
+	key := ctx.VARIABLE().GetText()
+
+	raw, err := resolve(e.data, key)
+	if err != nil {
+		e.err = err
+		return false
+	}
+	var actual any
+	var result bool
+	switch array := ctx.Array_value().(type) {
+	case *ruleparser.NumberArrayContext:
+		value, err := toFloat64Slice(raw)
+		if err != nil {
+			e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
+			return false
+		}
+		actual = value
+		expected, err := parseNumberTokens(array.GetValues())
+		if err != nil {
+			e.err = err
+			return false
+		}
+		result = containsAll(value, expected)
+	case *ruleparser.StringArrayContext:
+		value, err := toStringSlice(raw)
+		if err != nil {
+			e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
+			return false
+		}
+		actual = value
+		expected, err := parseStringTokens(array.GetValues())
+		if err != nil {
+			e.err = err
+			return false
+		}
+		result = containsAll(value, expected)
+	default:
+		e.err = fmt.Errorf("unsupported array for %q", key)
+		return false
+	}
+
+	slog.Debug("in all of comparison",
+		"identifier", key,
+		"actual", actual,
+		"expected", textValue{ctx.Array_value()},
+		"result", result,
+	)
+	return result
+}
+
 func toFloat64(value any) (float64, error) {
 	switch v := value.(type) {
 	case int:
@@ -292,4 +346,75 @@ func toFloat64(value any) (float64, error) {
 	default:
 		return 0, fmt.Errorf("expected a number, got %T", value)
 	}
+}
+
+func toFloat64Slice(value any) ([]float64, error) {
+	v := reflect.ValueOf(value)
+	if !v.IsValid() || (v.Kind() != reflect.Slice && v.Kind() != reflect.Array) {
+		return nil, fmt.Errorf("expected an array or slice, got %T", value)
+	}
+	result := make([]float64, v.Len())
+	for i := 0; i < v.Len(); i++ {
+		n, err := toFloat64(v.Index(i).Interface())
+		if err != nil {
+			return nil, fmt.Errorf("element at index %d: %w", i, err)
+		}
+		result[i] = n
+	}
+	return result, nil
+}
+
+func toStringSlice(value any) ([]string, error) {
+	v := reflect.ValueOf(value)
+	if !v.IsValid() || (v.Kind() != reflect.Slice && v.Kind() != reflect.Array) {
+		return nil, fmt.Errorf("expected an array or slice, got %T", value)
+	}
+	result := make([]string, v.Len())
+	for i := 0; i < v.Len(); i++ {
+		element := v.Index(i).Interface()
+		s, ok := element.(string)
+		if !ok {
+			return nil, fmt.Errorf("element at index %d: expected a string, got %T", i, element)
+		}
+		result[i] = s
+	}
+	return result, nil
+}
+
+func parseNumberTokens(tokens []antlr.Token) ([]float64, error) {
+	result := make([]float64, len(tokens))
+	for i, token := range tokens {
+		n, err := strconv.ParseFloat(token.GetText(), 64)
+		if err != nil {
+			return nil, err
+		}
+		result[i] = n
+	}
+	return result, nil
+}
+
+func parseStringTokens(tokens []antlr.Token) ([]string, error) {
+	result := make([]string, len(tokens))
+	for i, token := range tokens {
+		s, err := strconv.Unquote(token.GetText())
+		if err != nil {
+			return nil, err
+		}
+		result[i] = s
+	}
+	return result, nil
+}
+
+func containsAll[T comparable](actual, expected []T) bool {
+	present := make(map[T]struct{}, len(actual))
+	for _, v := range actual {
+		present[v] = struct{}{}
+	}
+
+	for _, v := range expected {
+		if _, ok := present[v]; !ok {
+			return false
+		}
+	}
+	return true
 }

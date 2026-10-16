@@ -22,6 +22,7 @@ comparison
     : VARIABLE (GT | LT | EQ | GTE | LTE) NUMBER        # NumberComparison
     | VARIABLE EQ STRING                                # StringComparison
     | VARIABLE IN ONE OF array_value                    # InOneOfComparison
+    | VARIABLE IN ALL OF array_value                    # InAllOfComparison
     ;
 
 array_value
@@ -35,6 +36,7 @@ NOT : 'not';
 
 IN  : 'in';
 ONE : 'one';
+ALL : 'all';
 OF  : 'of';
 
 GTE : '>=';

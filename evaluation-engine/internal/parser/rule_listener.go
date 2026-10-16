@@ -34,6 +34,9 @@ type RuleListener interface {
 	// EnterInOneOfComparison is called when entering the InOneOfComparison production.
 	EnterInOneOfComparison(c *InOneOfComparisonContext)
 
+	// EnterInAllOfComparison is called when entering the InAllOfComparison production.
+	EnterInAllOfComparison(c *InAllOfComparisonContext)
+
 	// EnterNumberArray is called when entering the NumberArray production.
 	EnterNumberArray(c *NumberArrayContext)
 
@@ -66,6 +69,9 @@ type RuleListener interface {
 
 	// ExitInOneOfComparison is called when exiting the InOneOfComparison production.
 	ExitInOneOfComparison(c *InOneOfComparisonContext)
+
+	// ExitInAllOfComparison is called when exiting the InAllOfComparison production.
+	ExitInAllOfComparison(c *InAllOfComparisonContext)
 
 	// ExitNumberArray is called when exiting the NumberArray production.
 	ExitNumberArray(c *NumberArrayContext)

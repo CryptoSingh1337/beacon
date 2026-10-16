@@ -91,6 +91,7 @@ func TestResolve(t *testing.T) {
 			"city":    city,
 			"phone":   nil,
 			"tags":    []string{"new"},
+			"numbers": []float64{40},
 			"manager": nil,
 		},
 		"active": true,

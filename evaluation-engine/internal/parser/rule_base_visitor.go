@@ -43,6 +43,10 @@ func (v *BaseRuleVisitor) VisitInOneOfComparison(ctx *InOneOfComparisonContext) 
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseRuleVisitor) VisitInAllOfComparison(ctx *InAllOfComparisonContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseRuleVisitor) VisitNumberArray(ctx *NumberArrayContext) interface{} {
 	return v.VisitChildren(ctx)
 }

@@ -74,6 +74,12 @@ func (s *BaseRuleListener) EnterInOneOfComparison(ctx *InOneOfComparisonContext)
 // ExitInOneOfComparison is called when production InOneOfComparison is exited.
 func (s *BaseRuleListener) ExitInOneOfComparison(ctx *InOneOfComparisonContext) {}
 
+// EnterInAllOfComparison is called when production InAllOfComparison is entered.
+func (s *BaseRuleListener) EnterInAllOfComparison(ctx *InAllOfComparisonContext) {}
+
+// ExitInAllOfComparison is called when production InAllOfComparison is exited.
+func (s *BaseRuleListener) ExitInAllOfComparison(ctx *InAllOfComparisonContext) {}
+
 // EnterNumberArray is called when production NumberArray is entered.
 func (s *BaseRuleListener) EnterNumberArray(ctx *NumberArrayContext) {}
 

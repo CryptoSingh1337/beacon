@@ -33,48 +33,51 @@ func ruleParserInit() {
 	staticData := &RuleParserStaticData
 	staticData.LiteralNames = []string{
 		"", "'('", "')'", "'['", "','", "']'", "'and'", "'or'", "'not'", "'in'",
-		"'one'", "'of'", "'>='", "'<='", "'=='", "'>'", "'<'",
+		"'one'", "'all'", "'of'", "'>='", "'<='", "'=='", "'>'", "'<'",
 	}
 	staticData.SymbolicNames = []string{
-		"", "", "", "", "", "", "AND", "OR", "NOT", "IN", "ONE", "OF", "GTE",
-		"LTE", "EQ", "GT", "LT", "VARIABLE", "STRING", "NUMBER", "WS",
+		"", "", "", "", "", "", "AND", "OR", "NOT", "IN", "ONE", "ALL", "OF",
+		"GTE", "LTE", "EQ", "GT", "LT", "VARIABLE", "STRING", "NUMBER", "WS",
 	}
 	staticData.RuleNames = []string{
 		"root", "or_expr", "and_expr", "unary_expr", "comparison", "array_value",
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
-		4, 1, 20, 79, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
+		4, 1, 21, 84, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
 		4, 2, 5, 7, 5, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 5, 1, 19, 8, 1, 10,
 		1, 12, 1, 22, 9, 1, 1, 2, 1, 2, 1, 2, 5, 2, 27, 8, 2, 10, 2, 12, 2, 30,
 		9, 2, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 3, 3,
 		42, 8, 3, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 1,
-		4, 3, 4, 55, 8, 4, 1, 5, 1, 5, 1, 5, 1, 5, 5, 5, 61, 8, 5, 10, 5, 12, 5,
-		64, 9, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 5, 5, 71, 8, 5, 10, 5, 12, 5, 74,
-		9, 5, 1, 5, 3, 5, 77, 8, 5, 1, 5, 0, 0, 6, 0, 2, 4, 6, 8, 10, 0, 1, 1,
-		0, 12, 16, 81, 0, 12, 1, 0, 0, 0, 2, 15, 1, 0, 0, 0, 4, 23, 1, 0, 0, 0,
-		6, 41, 1, 0, 0, 0, 8, 54, 1, 0, 0, 0, 10, 76, 1, 0, 0, 0, 12, 13, 3, 2,
-		1, 0, 13, 14, 5, 0, 0, 1, 14, 1, 1, 0, 0, 0, 15, 20, 3, 4, 2, 0, 16, 17,
-		5, 7, 0, 0, 17, 19, 3, 4, 2, 0, 18, 16, 1, 0, 0, 0, 19, 22, 1, 0, 0, 0,
-		20, 18, 1, 0, 0, 0, 20, 21, 1, 0, 0, 0, 21, 3, 1, 0, 0, 0, 22, 20, 1, 0,
-		0, 0, 23, 28, 3, 6, 3, 0, 24, 25, 5, 6, 0, 0, 25, 27, 3, 6, 3, 0, 26, 24,
-		1, 0, 0, 0, 27, 30, 1, 0, 0, 0, 28, 26, 1, 0, 0, 0, 28, 29, 1, 0, 0, 0,
-		29, 5, 1, 0, 0, 0, 30, 28, 1, 0, 0, 0, 31, 32, 5, 8, 0, 0, 32, 33, 5, 1,
-		0, 0, 33, 34, 3, 2, 1, 0, 34, 35, 5, 2, 0, 0, 35, 42, 1, 0, 0, 0, 36, 37,
-		5, 1, 0, 0, 37, 38, 3, 2, 1, 0, 38, 39, 5, 2, 0, 0, 39, 42, 1, 0, 0, 0,
-		40, 42, 3, 8, 4, 0, 41, 31, 1, 0, 0, 0, 41, 36, 1, 0, 0, 0, 41, 40, 1,
-		0, 0, 0, 42, 7, 1, 0, 0, 0, 43, 44, 5, 17, 0, 0, 44, 45, 7, 0, 0, 0, 45,
-		55, 5, 19, 0, 0, 46, 47, 5, 17, 0, 0, 47, 48, 5, 14, 0, 0, 48, 55, 5, 18,
-		0, 0, 49, 50, 5, 17, 0, 0, 50, 51, 5, 9, 0, 0, 51, 52, 5, 10, 0, 0, 52,
-		53, 5, 11, 0, 0, 53, 55, 3, 10, 5, 0, 54, 43, 1, 0, 0, 0, 54, 46, 1, 0,
-		0, 0, 54, 49, 1, 0, 0, 0, 55, 9, 1, 0, 0, 0, 56, 57, 5, 3, 0, 0, 57, 62,
-		5, 19, 0, 0, 58, 59, 5, 4, 0, 0, 59, 61, 5, 19, 0, 0, 60, 58, 1, 0, 0,
-		0, 61, 64, 1, 0, 0, 0, 62, 60, 1, 0, 0, 0, 62, 63, 1, 0, 0, 0, 63, 65,
-		1, 0, 0, 0, 64, 62, 1, 0, 0, 0, 65, 77, 5, 5, 0, 0, 66, 67, 5, 3, 0, 0,
-		67, 72, 5, 18, 0, 0, 68, 69, 5, 4, 0, 0, 69, 71, 5, 18, 0, 0, 70, 68, 1,
-		0, 0, 0, 71, 74, 1, 0, 0, 0, 72, 70, 1, 0, 0, 0, 72, 73, 1, 0, 0, 0, 73,
-		75, 1, 0, 0, 0, 74, 72, 1, 0, 0, 0, 75, 77, 5, 5, 0, 0, 76, 56, 1, 0, 0,
-		0, 76, 66, 1, 0, 0, 0, 77, 11, 1, 0, 0, 0, 7, 20, 28, 41, 54, 62, 72, 76,
+		4, 1, 4, 1, 4, 1, 4, 1, 4, 1, 4, 3, 4, 60, 8, 4, 1, 5, 1, 5, 1, 5, 1, 5,
+		5, 5, 66, 8, 5, 10, 5, 12, 5, 69, 9, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 5,
+		5, 76, 8, 5, 10, 5, 12, 5, 79, 9, 5, 1, 5, 3, 5, 82, 8, 5, 1, 5, 0, 0,
+		6, 0, 2, 4, 6, 8, 10, 0, 1, 1, 0, 13, 17, 87, 0, 12, 1, 0, 0, 0, 2, 15,
+		1, 0, 0, 0, 4, 23, 1, 0, 0, 0, 6, 41, 1, 0, 0, 0, 8, 59, 1, 0, 0, 0, 10,
+		81, 1, 0, 0, 0, 12, 13, 3, 2, 1, 0, 13, 14, 5, 0, 0, 1, 14, 1, 1, 0, 0,
+		0, 15, 20, 3, 4, 2, 0, 16, 17, 5, 7, 0, 0, 17, 19, 3, 4, 2, 0, 18, 16,
+		1, 0, 0, 0, 19, 22, 1, 0, 0, 0, 20, 18, 1, 0, 0, 0, 20, 21, 1, 0, 0, 0,
+		21, 3, 1, 0, 0, 0, 22, 20, 1, 0, 0, 0, 23, 28, 3, 6, 3, 0, 24, 25, 5, 6,
+		0, 0, 25, 27, 3, 6, 3, 0, 26, 24, 1, 0, 0, 0, 27, 30, 1, 0, 0, 0, 28, 26,
+		1, 0, 0, 0, 28, 29, 1, 0, 0, 0, 29, 5, 1, 0, 0, 0, 30, 28, 1, 0, 0, 0,
+		31, 32, 5, 8, 0, 0, 32, 33, 5, 1, 0, 0, 33, 34, 3, 2, 1, 0, 34, 35, 5,
+		2, 0, 0, 35, 42, 1, 0, 0, 0, 36, 37, 5, 1, 0, 0, 37, 38, 3, 2, 1, 0, 38,
+		39, 5, 2, 0, 0, 39, 42, 1, 0, 0, 0, 40, 42, 3, 8, 4, 0, 41, 31, 1, 0, 0,
+		0, 41, 36, 1, 0, 0, 0, 41, 40, 1, 0, 0, 0, 42, 7, 1, 0, 0, 0, 43, 44, 5,
+		18, 0, 0, 44, 45, 7, 0, 0, 0, 45, 60, 5, 20, 0, 0, 46, 47, 5, 18, 0, 0,
+		47, 48, 5, 15, 0, 0, 48, 60, 5, 19, 0, 0, 49, 50, 5, 18, 0, 0, 50, 51,
+		5, 9, 0, 0, 51, 52, 5, 10, 0, 0, 52, 53, 5, 12, 0, 0, 53, 60, 3, 10, 5,
+		0, 54, 55, 5, 18, 0, 0, 55, 56, 5, 9, 0, 0, 56, 57, 5, 11, 0, 0, 57, 58,
+		5, 12, 0, 0, 58, 60, 3, 10, 5, 0, 59, 43, 1, 0, 0, 0, 59, 46, 1, 0, 0,
+		0, 59, 49, 1, 0, 0, 0, 59, 54, 1, 0, 0, 0, 60, 9, 1, 0, 0, 0, 61, 62, 5,
+		3, 0, 0, 62, 67, 5, 20, 0, 0, 63, 64, 5, 4, 0, 0, 64, 66, 5, 20, 0, 0,
+		65, 63, 1, 0, 0, 0, 66, 69, 1, 0, 0, 0, 67, 65, 1, 0, 0, 0, 67, 68, 1,
+		0, 0, 0, 68, 70, 1, 0, 0, 0, 69, 67, 1, 0, 0, 0, 70, 82, 5, 5, 0, 0, 71,
+		72, 5, 3, 0, 0, 72, 77, 5, 19, 0, 0, 73, 74, 5, 4, 0, 0, 74, 76, 5, 19,
+		0, 0, 75, 73, 1, 0, 0, 0, 76, 79, 1, 0, 0, 0, 77, 75, 1, 0, 0, 0, 77, 78,
+		1, 0, 0, 0, 78, 80, 1, 0, 0, 0, 79, 77, 1, 0, 0, 0, 80, 82, 5, 5, 0, 0,
+		81, 61, 1, 0, 0, 0, 81, 71, 1, 0, 0, 0, 82, 11, 1, 0, 0, 0, 7, 20, 28,
+		41, 59, 67, 77, 81,
 	}
 	deserializer := antlr.NewATNDeserializer(nil)
 	staticData.atn = deserializer.Deserialize(staticData.serializedATN)
@@ -123,16 +126,17 @@ const (
 	RuleParserNOT      = 8
 	RuleParserIN       = 9
 	RuleParserONE      = 10
-	RuleParserOF       = 11
-	RuleParserGTE      = 12
-	RuleParserLTE      = 13
-	RuleParserEQ       = 14
-	RuleParserGT       = 15
-	RuleParserLT       = 16
-	RuleParserVARIABLE = 17
-	RuleParserSTRING   = 18
-	RuleParserNUMBER   = 19
-	RuleParserWS       = 20
+	RuleParserALL      = 11
+	RuleParserOF       = 12
+	RuleParserGTE      = 13
+	RuleParserLTE      = 14
+	RuleParserEQ       = 15
+	RuleParserGT       = 16
+	RuleParserLT       = 17
+	RuleParserVARIABLE = 18
+	RuleParserSTRING   = 19
+	RuleParserNUMBER   = 20
+	RuleParserWS       = 21
 )
 
 // RuleParser rules.
@@ -1088,6 +1092,78 @@ func (s *StringComparisonContext) Accept(visitor antlr.ParseTreeVisitor) interfa
 	}
 }
 
+type InAllOfComparisonContext struct {
+	ComparisonContext
+}
+
+func NewInAllOfComparisonContext(parser antlr.Parser, ctx antlr.ParserRuleContext) *InAllOfComparisonContext {
+	var p = new(InAllOfComparisonContext)
+
+	InitEmptyComparisonContext(&p.ComparisonContext)
+	p.parser = parser
+	p.CopyAll(ctx.(*ComparisonContext))
+
+	return p
+}
+
+func (s *InAllOfComparisonContext) GetRuleContext() antlr.RuleContext {
+	return s
+}
+
+func (s *InAllOfComparisonContext) VARIABLE() antlr.TerminalNode {
+	return s.GetToken(RuleParserVARIABLE, 0)
+}
+
+func (s *InAllOfComparisonContext) IN() antlr.TerminalNode {
+	return s.GetToken(RuleParserIN, 0)
+}
+
+func (s *InAllOfComparisonContext) ALL() antlr.TerminalNode {
+	return s.GetToken(RuleParserALL, 0)
+}
+
+func (s *InAllOfComparisonContext) OF() antlr.TerminalNode {
+	return s.GetToken(RuleParserOF, 0)
+}
+
+func (s *InAllOfComparisonContext) Array_value() IArray_valueContext {
+	var t antlr.RuleContext
+	for _, ctx := range s.GetChildren() {
+		if _, ok := ctx.(IArray_valueContext); ok {
+			t = ctx.(antlr.RuleContext)
+			break
+		}
+	}
+
+	if t == nil {
+		return nil
+	}
+
+	return t.(IArray_valueContext)
+}
+
+func (s *InAllOfComparisonContext) EnterRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.EnterInAllOfComparison(s)
+	}
+}
+
+func (s *InAllOfComparisonContext) ExitRule(listener antlr.ParseTreeListener) {
+	if listenerT, ok := listener.(RuleListener); ok {
+		listenerT.ExitInAllOfComparison(s)
+	}
+}
+
+func (s *InAllOfComparisonContext) Accept(visitor antlr.ParseTreeVisitor) interface{} {
+	switch t := visitor.(type) {
+	case RuleVisitor:
+		return t.VisitInAllOfComparison(s)
+
+	default:
+		return t.VisitChildren(s)
+	}
+}
+
 type NumberComparisonContext struct {
 	ComparisonContext
 }
@@ -1233,7 +1309,7 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 	p.EnterRule(localctx, 8, RuleParserRULE_comparison)
 	var _la int
 
-	p.SetState(54)
+	p.SetState(59)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1255,7 +1331,7 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 			p.SetState(44)
 			_la = p.GetTokenStream().LA(1)
 
-			if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&126976) != 0) {
+			if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&253952) != 0) {
 				p.GetErrorHandler().RecoverInline(p)
 			} else {
 				p.GetErrorHandler().ReportMatch(p)
@@ -1336,6 +1412,46 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 		}
 		{
 			p.SetState(53)
+			p.Array_value()
+		}
+
+	case 4:
+		localctx = NewInAllOfComparisonContext(p, localctx)
+		p.EnterOuterAlt(localctx, 4)
+		{
+			p.SetState(54)
+			p.Match(RuleParserVARIABLE)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(55)
+			p.Match(RuleParserIN)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(56)
+			p.Match(RuleParserALL)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(57)
+			p.Match(RuleParserOF)
+			if p.HasError() {
+				// Recognition error - abort rule
+				goto errorExit
+			}
+		}
+		{
+			p.SetState(58)
 			p.Array_value()
 		}
 
@@ -1531,7 +1647,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 	p.EnterRule(localctx, 10, RuleParserRULE_array_value)
 	var _la int
 
-	p.SetState(76)
+	p.SetState(81)
 	p.GetErrorHandler().Sync(p)
 	if p.HasError() {
 		goto errorExit
@@ -1542,7 +1658,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 		localctx = NewNumberArrayContext(p, localctx)
 		p.EnterOuterAlt(localctx, 1)
 		{
-			p.SetState(56)
+			p.SetState(61)
 			p.Match(RuleParserT__2)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1550,7 +1666,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			}
 		}
 		{
-			p.SetState(57)
+			p.SetState(62)
 
 			var _m = p.Match(RuleParserNUMBER)
 
@@ -1561,7 +1677,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			}
 		}
 		localctx.(*NumberArrayContext).values = append(localctx.(*NumberArrayContext).values, localctx.(*NumberArrayContext)._NUMBER)
-		p.SetState(62)
+		p.SetState(67)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1570,7 +1686,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 
 		for _la == RuleParserT__3 {
 			{
-				p.SetState(58)
+				p.SetState(63)
 				p.Match(RuleParserT__3)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -1578,7 +1694,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 				}
 			}
 			{
-				p.SetState(59)
+				p.SetState(64)
 
 				var _m = p.Match(RuleParserNUMBER)
 
@@ -1590,7 +1706,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			}
 			localctx.(*NumberArrayContext).values = append(localctx.(*NumberArrayContext).values, localctx.(*NumberArrayContext)._NUMBER)
 
-			p.SetState(64)
+			p.SetState(69)
 			p.GetErrorHandler().Sync(p)
 			if p.HasError() {
 				goto errorExit
@@ -1598,7 +1714,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			_la = p.GetTokenStream().LA(1)
 		}
 		{
-			p.SetState(65)
+			p.SetState(70)
 			p.Match(RuleParserT__4)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1610,7 +1726,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 		localctx = NewStringArrayContext(p, localctx)
 		p.EnterOuterAlt(localctx, 2)
 		{
-			p.SetState(66)
+			p.SetState(71)
 			p.Match(RuleParserT__2)
 			if p.HasError() {
 				// Recognition error - abort rule
@@ -1618,7 +1734,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			}
 		}
 		{
-			p.SetState(67)
+			p.SetState(72)
 
 			var _m = p.Match(RuleParserSTRING)
 
@@ -1629,7 +1745,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			}
 		}
 		localctx.(*StringArrayContext).values = append(localctx.(*StringArrayContext).values, localctx.(*StringArrayContext)._STRING)
-		p.SetState(72)
+		p.SetState(77)
 		p.GetErrorHandler().Sync(p)
 		if p.HasError() {
 			goto errorExit
@@ -1638,7 +1754,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 
 		for _la == RuleParserT__3 {
 			{
-				p.SetState(68)
+				p.SetState(73)
 				p.Match(RuleParserT__3)
 				if p.HasError() {
 					// Recognition error - abort rule
@@ -1646,7 +1762,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 				}
 			}
 			{
-				p.SetState(69)
+				p.SetState(74)
 
 				var _m = p.Match(RuleParserSTRING)
 
@@ -1658,7 +1774,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			}
 			localctx.(*StringArrayContext).values = append(localctx.(*StringArrayContext).values, localctx.(*StringArrayContext)._STRING)
 
-			p.SetState(74)
+			p.SetState(79)
 			p.GetErrorHandler().Sync(p)
 			if p.HasError() {
 				goto errorExit
@@ -1666,7 +1782,7 @@ func (p *RuleParser) Array_value() (localctx IArray_valueContext) {
 			_la = p.GetTokenStream().LA(1)
 		}
 		{
-			p.SetState(75)
+			p.SetState(80)
 			p.Match(RuleParserT__4)
 			if p.HasError() {
 				// Recognition error - abort rule
