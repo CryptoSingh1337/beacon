@@ -34,15 +34,6 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#InOneOfComparison.
 	VisitInOneOfComparison(ctx *InOneOfComparisonContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#identifier.
-	VisitIdentifier(ctx *IdentifierContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#StringLiteral.
-	VisitStringLiteral(ctx *StringLiteralContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#constant.
-	VisitConstant(ctx *ConstantContext) interface{}
-
 	// Visit a parse tree produced by RuleParser#NumberArray.
 	VisitNumberArray(ctx *NumberArrayContext) interface{}
 

@@ -19,22 +19,10 @@ unary_expr
     ;
 
 comparison
-    : identifier (GT | LT | EQ | GTE | LTE) constant    # NumberComparison
-    | identifier EQ string_literal                      # StringComparison
-    | identifier IN ONE OF array_value                  # InOneOfComparison
+    : VARIABLE (GT | LT | EQ | GTE | LTE) NUMBER        # NumberComparison
+    | VARIABLE EQ STRING                                # StringComparison
+    | VARIABLE IN ONE OF array_value                    # InOneOfComparison
     ;
-
-identifier
-	: VARIABLE
-	;
-
-string_literal
-    : STRING                                            # StringLiteral
-    ;
-
-constant
-	: NUMBER
-	;
 
 array_value
     : '[' values+=NUMBER (',' values+=NUMBER)* ']'      # NumberArray

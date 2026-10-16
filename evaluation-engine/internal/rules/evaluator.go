@@ -120,7 +120,7 @@ func (e *evaluator) VisitComparisonExpression(
 func (e *evaluator) VisitNumberComparison(
 	ctx *ruleparser.NumberComparisonContext,
 ) any {
-	key := ctx.Identifier().GetText()
+	key := ctx.VARIABLE().GetText()
 
 	raw, err := resolve(e.data, key)
 	if err != nil {
@@ -135,7 +135,7 @@ func (e *evaluator) VisitNumberComparison(
 	}
 
 	expected, err := strconv.ParseFloat(
-		ctx.Constant().GetText(), 64,
+		ctx.NUMBER().GetText(), 64,
 	)
 	if err != nil {
 		e.err = err
@@ -173,7 +173,7 @@ func (e *evaluator) VisitNumberComparison(
 func (e *evaluator) VisitStringComparison(
 	ctx *ruleparser.StringComparisonContext,
 ) any {
-	key := ctx.Identifier().GetText()
+	key := ctx.VARIABLE().GetText()
 
 	actual, err := resolve(e.data, key)
 	if err != nil {
@@ -182,7 +182,7 @@ func (e *evaluator) VisitStringComparison(
 	}
 
 	expected, err := strconv.Unquote(
-		ctx.String_literal().GetText(),
+		ctx.STRING().GetText(),
 	)
 	if err != nil {
 		e.err = err
@@ -211,7 +211,7 @@ func (e *evaluator) VisitStringComparison(
 func (e *evaluator) VisitInOneOfComparison(
 	ctx *ruleparser.InOneOfComparisonContext,
 ) any {
-	key := ctx.Identifier().GetText()
+	key := ctx.VARIABLE().GetText()
 
 	raw, err := resolve(e.data, key)
 	if err != nil {

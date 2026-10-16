@@ -43,18 +43,6 @@ func (v *BaseRuleVisitor) VisitInOneOfComparison(ctx *InOneOfComparisonContext) 
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseRuleVisitor) VisitIdentifier(ctx *IdentifierContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitStringLiteral(ctx *StringLiteralContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitConstant(ctx *ConstantContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
 func (v *BaseRuleVisitor) VisitNumberArray(ctx *NumberArrayContext) interface{} {
 	return v.VisitChildren(ctx)
 }

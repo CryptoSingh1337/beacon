@@ -74,24 +74,6 @@ func (s *BaseRuleListener) EnterInOneOfComparison(ctx *InOneOfComparisonContext)
 // ExitInOneOfComparison is called when production InOneOfComparison is exited.
 func (s *BaseRuleListener) ExitInOneOfComparison(ctx *InOneOfComparisonContext) {}
 
-// EnterIdentifier is called when production identifier is entered.
-func (s *BaseRuleListener) EnterIdentifier(ctx *IdentifierContext) {}
-
-// ExitIdentifier is called when production identifier is exited.
-func (s *BaseRuleListener) ExitIdentifier(ctx *IdentifierContext) {}
-
-// EnterStringLiteral is called when production StringLiteral is entered.
-func (s *BaseRuleListener) EnterStringLiteral(ctx *StringLiteralContext) {}
-
-// ExitStringLiteral is called when production StringLiteral is exited.
-func (s *BaseRuleListener) ExitStringLiteral(ctx *StringLiteralContext) {}
-
-// EnterConstant is called when production constant is entered.
-func (s *BaseRuleListener) EnterConstant(ctx *ConstantContext) {}
-
-// ExitConstant is called when production constant is exited.
-func (s *BaseRuleListener) ExitConstant(ctx *ConstantContext) {}
-
 // EnterNumberArray is called when production NumberArray is entered.
 func (s *BaseRuleListener) EnterNumberArray(ctx *NumberArrayContext) {}
 

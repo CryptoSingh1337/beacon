@@ -208,7 +208,7 @@ func TestTreeValue_LogValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `(root (or_expr (and_expr (unary_expr (comparison (identifier Rider.age) > (constant 1))))) <EOF>)`
+	const want = `(root (or_expr (and_expr (unary_expr (comparison Rider.age > 1)))) <EOF>)`
 	if got := (treeValue{rule.tree}).LogValue().String(); got != want {
 		t.Fatalf("LogValue() = %s, want %s", got, want)
 	}

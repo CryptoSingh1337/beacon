@@ -34,15 +34,6 @@ type RuleListener interface {
 	// EnterInOneOfComparison is called when entering the InOneOfComparison production.
 	EnterInOneOfComparison(c *InOneOfComparisonContext)
 
-	// EnterIdentifier is called when entering the identifier production.
-	EnterIdentifier(c *IdentifierContext)
-
-	// EnterStringLiteral is called when entering the StringLiteral production.
-	EnterStringLiteral(c *StringLiteralContext)
-
-	// EnterConstant is called when entering the constant production.
-	EnterConstant(c *ConstantContext)
-
 	// EnterNumberArray is called when entering the NumberArray production.
 	EnterNumberArray(c *NumberArrayContext)
 
@@ -75,15 +66,6 @@ type RuleListener interface {
 
 	// ExitInOneOfComparison is called when exiting the InOneOfComparison production.
 	ExitInOneOfComparison(c *InOneOfComparisonContext)
-
-	// ExitIdentifier is called when exiting the identifier production.
-	ExitIdentifier(c *IdentifierContext)
-
-	// ExitStringLiteral is called when exiting the StringLiteral production.
-	ExitStringLiteral(c *StringLiteralContext)
-
-	// ExitConstant is called when exiting the constant production.
-	ExitConstant(c *ConstantContext)
 
 	// ExitNumberArray is called when exiting the NumberArray production.
 	ExitNumberArray(c *NumberArrayContext)

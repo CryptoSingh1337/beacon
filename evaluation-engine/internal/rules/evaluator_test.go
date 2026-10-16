@@ -52,8 +52,8 @@ func TestEvaluator_UnsupportedNumericOperator(t *testing.T) {
 	parsed := comparisonOf(t, `Rider.age > 1`).(*ruleparser.NumberComparisonContext)
 
 	ctx := ruleparser.NewNumberComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
-	ctx.AddChild(parsed.Identifier())
-	ctx.AddChild(parsed.Constant())
+	ctx.AddTokenNode(parsed.VARIABLE().GetSymbol())
+	ctx.AddTokenNode(parsed.NUMBER().GetSymbol())
 
 	e := newEvaluator(riderData())
 	if got := e.VisitNumberComparison(ctx); got != false {
@@ -68,7 +68,7 @@ func TestEvaluator_UnsupportedArray(t *testing.T) {
 	parsed := comparisonOf(t, `Rider.age in one of [40]`).(*ruleparser.InOneOfComparisonContext)
 
 	ctx := ruleparser.NewInOneOfComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
-	ctx.AddChild(parsed.Identifier())
+	ctx.AddTokenNode(parsed.VARIABLE().GetSymbol())
 	ctx.AddChild(ruleparser.NewEmptyArray_valueContext())
 
 	e := newEvaluator(riderData())

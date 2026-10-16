@@ -524,12 +524,12 @@ func TestComparisonOperands(t *testing.T) {
 				if !tc.wantString {
 					t.Fatalf("expected a number comparison, got a string comparison")
 				}
-				ident, value = c.Identifier().GetText(), c.String_literal().GetText()
+				ident, value = c.VARIABLE().GetText(), c.STRING().GetText()
 			case *parser.NumberComparisonContext:
 				if tc.wantString {
 					t.Fatalf("expected a string comparison, got a number comparison")
 				}
-				ident, value = c.Identifier().GetText(), c.Constant().GetText()
+				ident, value = c.VARIABLE().GetText(), c.NUMBER().GetText()
 			default:
 				t.Fatalf("unexpected comparison alternative %T", cmp)
 			}
@@ -590,7 +590,7 @@ func TestInOneOfOperands(t *testing.T) {
 			for i, tok := range tokens {
 				values[i] = tok.GetText()
 			}
-			if ident := cmp.Identifier().GetText(); ident != tc.wantIdent {
+			if ident := cmp.VARIABLE().GetText(); ident != tc.wantIdent {
 				t.Errorf("identifier: got %q, want %q", ident, tc.wantIdent)
 			}
 			if !slices.Equal(values, tc.wantValues) {
