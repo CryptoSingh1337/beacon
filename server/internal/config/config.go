@@ -2,6 +2,7 @@ package config
 
 import (
 	"log"
+	"log/slog"
 	"os"
 	"strings"
 )
@@ -61,10 +62,12 @@ func Init() {
 		}
 	}
 	validate()
+	slog.Info("Configuration loaded", "config", AppConfig)
 }
 
 func validate() {
 	if AppConfig.Addr == "" || AppConfig.Port == "" {
-		log.Fatal("Invalid configuration")
+		slog.Error("Invalid configuration")
+		panic("Invalid configuration")
 	}
 }

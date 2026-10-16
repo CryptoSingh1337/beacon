@@ -8,8 +8,6 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/api/handler"
-	apiutils "github.com/CryptoSingh1337/beacon/server/internal/api/utils"
-	"github.com/CryptoSingh1337/beacon/server/internal/config"
 )
 
 type Api struct {
@@ -19,7 +17,6 @@ type Api struct {
 
 func NewApi() *Api {
 	api := &Api{}
-	apiutils.NewLogger(config.AppConfig.DebugMode, config.AppConfig.LogFile)
 	e := initHttpServer()
 	e.HideBanner = true
 	e.HidePort = true
@@ -37,6 +34,5 @@ func NewApi() *Api {
 func initHttpServer() *echo.Echo {
 	e := echo.New()
 	e.Use(middleware.Recover())
-	e.Use(apiutils.LoggingMiddleware)
 	return e
 }

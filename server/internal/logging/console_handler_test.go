@@ -1,4 +1,4 @@
-package utils
+package logging
 
 import (
 	"bytes"
@@ -25,8 +25,8 @@ func TestConsoleHandler_Format(t *testing.T) {
 	if m == nil {
 		t.Fatalf("line %q does not match %s", buf.String(), pattern)
 	}
-	if name := m[2]; name != ".b.s.i.a.utils.TestConsoleHandler_Format" {
-		t.Fatalf("logger name = %q, want the last 40 characters of g.C.b.s.i.a.utils.TestConsoleHandler_Format", name)
+	if name := m[2]; name != ".b.s.i.logging.TestConsoleHandler_Format" {
+		t.Fatalf("logger name = %q, want the last 40 characters of g.C.b.s.i.logging.TestConsoleHandler_Format", name)
 	}
 }
 

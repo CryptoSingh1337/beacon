@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -13,10 +14,12 @@ import (
 	"github.com/CryptoSingh1337/beacon/server/internal/api"
 	apiutils "github.com/CryptoSingh1337/beacon/server/internal/api/utils"
 	"github.com/CryptoSingh1337/beacon/server/internal/config"
+	"github.com/CryptoSingh1337/beacon/server/internal/logging"
 )
 
 type App struct {
 	Api      *api.Api
+	Logger   *slog.Logger
 	shutdown chan os.Signal
 }
 
@@ -27,7 +30,9 @@ func LoadConfig() {
 func NewApp() *App {
 	LoadConfig()
 	app := &App{}
+	app.Logger = logging.NewLogger(config.AppConfig.DebugMode, config.AppConfig.LogFile)
 	app.Api = api.NewApi()
+	app.Api.Server.Use(apiutils.LoggingMiddleware(app.Logger))
 	app.shutdown = make(chan os.Signal, 1)
 	signal.Notify(app.shutdown, os.Interrupt, syscall.SIGTERM)
 	return app
@@ -36,9 +41,9 @@ func NewApp() *App {
 func (app *App) Start() {
 	go func() {
 		addr := net.JoinHostPort(config.AppConfig.Addr, config.AppConfig.Port)
-		apiutils.Logger.Info("starting server", "addr", addr)
+		app.Logger.Info("starting server", "addr", addr)
 		if err := app.Api.Server.Start(addr); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			apiutils.Logger.Error("server stopped unexpectedly", "error", err)
+			app.Logger.Error("server stopped unexpectedly", "error", err)
 			os.Exit(1)
 		}
 	}()
