@@ -68,6 +68,6 @@ func Init() {
 func validate() {
 	if AppConfig.Addr == "" || AppConfig.Port == "" {
 		slog.Error("Invalid configuration")
-		panic("Invalid configuration")
+		os.Exit(1)
 	}
 }
