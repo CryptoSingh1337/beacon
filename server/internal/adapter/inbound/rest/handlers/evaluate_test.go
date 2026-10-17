@@ -1,16 +1,33 @@
-package handler
+package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v4"
 
-	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 )
+
+type stubEvaluator struct {
+	result bool
+	err    error
+	called bool
+	rule   string
+	data   map[string]any
+}
+
+func (s *stubEvaluator) Evaluate(_ context.Context, rule string, data map[string]any) (bool, error) {
+	s.called, s.rule, s.data = true, rule, data
+	return s.result, s.err
+}
 
 type evaluateResult struct {
 	Data *struct {
@@ -21,11 +38,10 @@ type evaluateResult struct {
 	} `json:"error"`
 }
 
-func postEvaluate(t *testing.T, body string) (int, evaluateResult) {
+func postEvaluate(t *testing.T, evaluator *stubEvaluator, body string) (int, evaluateResult) {
 	t.Helper()
 	e := echo.New()
-	h := NewEvaluatorHandler(evalengine.NewEngine())
-	e.POST("/evaluate", h.Evaluate)
+	e.POST("/evaluate", NewEvaluatorHandler(evaluator).Evaluate)
 
 	req := httptest.NewRequest(http.MethodPost, "/evaluate", strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -40,64 +56,60 @@ func postEvaluate(t *testing.T, body string) (int, evaluateResult) {
 }
 
 func TestEvaluate(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want bool
-	}{
-		{
-			"true",
-			`{"rule": "Rider.city == \"Bangalore\" and Rider.age > 20", "data": {"Rider": {"city": "Bangalore", "age": 40}}}`,
-			true,
-		},
-		{
-			"false",
-			`{"rule": "Rider.age > 50", "data": {"Rider": {"age": 40}}}`,
-			false,
-		},
-		{
-			"nested and decimal",
-			`{"rule": "Rider.address.city == \"BLR\" and Rider.rating >= 4.5", "data": {"Rider": {"address": {"city": "BLR"}, "rating": 4.5}}}`,
-			true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			status, res := postEvaluate(t, tt.body)
+	for _, want := range []bool{true, false} {
+		t.Run(fmt.Sprint(want), func(t *testing.T) {
+			evaluator := &stubEvaluator{result: want}
+			status, res := postEvaluate(t, evaluator, `{"rule": "Rider.age > 20", "data": {"Rider": {"age": 40}}}`)
 			if status != http.StatusOK {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 			}
 			if res.Error != nil {
 				t.Fatalf("unexpected error: %s", res.Error.Message)
 			}
-			if res.Data == nil || res.Data.Result != tt.want {
-				t.Fatalf("result = %+v, want %v", res.Data, tt.want)
+			if res.Data == nil || res.Data.Result != want {
+				t.Fatalf("result = %+v, want %v", res.Data, want)
+			}
+			if evaluator.rule != "Rider.age > 20" {
+				t.Fatalf("rule = %q, want %q", evaluator.rule, "Rider.age > 20")
+			}
+			wantData := map[string]any{"Rider": map[string]any{"age": float64(40)}}
+			if !reflect.DeepEqual(evaluator.data, wantData) {
+				t.Fatalf("data = %v, want %v", evaluator.data, wantData)
 			}
 		})
 	}
 }
 
 func TestEvaluate_Error(t *testing.T) {
+	const validBody = `{"rule": "Rider.age > 1", "data": {}}`
 	tests := []struct {
-		name   string
-		body   string
-		status int
+		name       string
+		body       string
+		err        error
+		status     int
+		wantCalled bool
 	}{
-		{"malformed json", `{"rule": `, http.StatusBadRequest},
-		{"missing rule", `{"data": {}}`, http.StatusBadRequest},
-		{"syntax error", `{"rule": "Rider.age >", "data": {}}`, http.StatusBadRequest},
-		{"unknown identifier", `{"rule": "Rider.age > 1", "data": {"Rider": {}}}`, http.StatusUnprocessableEntity},
-		{"missing data", `{"rule": "Rider.age > 1"}`, http.StatusUnprocessableEntity},
-		{"type mismatch", `{"rule": "Rider.age > 1", "data": {"Rider": {"age": "forty"}}}`, http.StatusUnprocessableEntity},
+		{"malformed json", `{"rule": `, nil, http.StatusBadRequest, false},
+		{"missing rule", `{"data": {}}`, nil, http.StatusBadRequest, false},
+		{"invalid rule", validBody, fmt.Errorf("%w: syntax error", domain.ErrInvalidRule), http.StatusBadRequest, true},
+		{"invalid data", validBody, fmt.Errorf("%w: type mismatch", domain.ErrInvalidData), http.StatusUnprocessableEntity, true},
+		{"unexpected error", validBody, errors.New("boom"), http.StatusInternalServerError, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			status, res := postEvaluate(t, tt.body)
+			evaluator := &stubEvaluator{err: tt.err}
+			status, res := postEvaluate(t, evaluator, tt.body)
 			if status != tt.status {
 				t.Fatalf("status = %d, want %d", status, tt.status)
 			}
+			if evaluator.called != tt.wantCalled {
+				t.Fatalf("evaluator called = %v, want %v", evaluator.called, tt.wantCalled)
+			}
 			if res.Error == nil || res.Error.Message == "" {
 				t.Fatal("expected an error message")
+			}
+			if tt.err != nil && res.Error.Message != tt.err.Error() {
+				t.Fatalf("message = %q, want %q", res.Error.Message, tt.err.Error())
 			}
 			if res.Data != nil {
 				t.Fatalf("data = %+v, want null", res.Data)

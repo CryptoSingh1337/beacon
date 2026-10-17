@@ -58,6 +58,62 @@ compiler, evaluator and generated parser, is under `internal/`. Other modules im
 import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 ```
 
+### Server architecture
+
+The server uses the ports and adapters (hexagonal) pattern. All paths below are relative to `server/`.
+
+| Path                                      | Role                                                                             |
+|-------------------------------------------|----------------------------------------------------------------------------------|
+| `cmd/`                                    | Composition root: builds dependencies, services and adapters and connects them   |
+| `internal/core/domain/`                   | Domain types and errors                                                          |
+| `internal/core/port/`                     | Inbound ports that adapters call, and outbound ports that core depends on        |
+| `internal/core/service/`                  | Implementations of the inbound ports                                             |
+| `internal/adapter/inbound/rest/`          | Echo server, routes and middleware                                               |
+| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and domain error to HTTP status mapping    |
+| `internal/adapter/outbound/`              | Implementations of outbound ports, such as repositories (none yet)               |
+
+`cmd/init.go` connects the layers, and dependencies only flow one way:
+
+```
+outbound adapters, engine ──▶ service.Dependencies ──▶ service.New ──▶ port.Services ──▶ rest.NewServer
+```
+
+- `service.Dependencies` holds everything services need: the engine now, and repositories and other outbound ports
+  later.
+- `service.New` passes each service only the dependencies it needs and returns them together as `port.Services`.
+- `port.Services` holds every inbound port. Inbound adapters take this one value, so adding a service never changes
+  their constructors.
+- `rest/routes.go` is the single list of HTTP routes.
+
+Two rules keep the layers apart: code under `internal/core/` never imports an adapter, `config`, `logging` or Echo,
+and adapters depend on `port` interfaces, never on `service` types. To check, run these in `server/`; they print
+nothing when the rules hold:
+
+```sh
+go list -deps ./internal/core/... | grep -E 'server/internal/(adapter|config|logging)|labstack'
+go list -deps ./internal/adapter/... | grep 'server/internal/core/service'
+```
+
+The evaluation engine is domain logic with no I/O, so core services call it directly instead of through a port. They
+translate its errors into `domain` errors, so adapters depend only on core.
+
+#### Adding a service
+
+1. Define its interface in `internal/core/port/inbound.go` and add a field for it to `port.Services`.
+2. Implement it in `internal/core/service/`, with a constructor that takes only what this service uses.
+3. Construct it in `service.New` from the fields of `Dependencies`.
+4. Add a handler in `internal/adapter/inbound/rest/handlers/` and register its routes in `rest/routes.go`. If the
+   service returns new domain errors, map them to status codes in `handlers/errors.go`.
+
+#### Adding a repository
+
+1. Define its interface in `internal/core/port/outbound.go`, using `domain` types only.
+2. Implement it in `internal/adapter/outbound/<technology>/`, for example `postgres/`. Translate driver errors, such
+   as `sql.ErrNoRows`, into `domain` errors so core never sees them.
+3. Add a field for it to `service.Dependencies` and pass it to the services that use it in `service.New`.
+4. Construct it in `cmd/init.go`. If it holds a resource such as a connection pool, close it in `App.Stop` after the
+   HTTP server has shut down.
+
 ## Rule language
 
 ```
@@ -185,7 +241,7 @@ the working directory, if one exists.
 Console logs use the Spring Boot layout:
 
 ```
-2026-10-15T02:11:30.259+05:30  INFO 19896 --- [beacon-server] g.C.b.s.i.a.utils.LoggingMiddleware      : Request method=POST uri=/evaluate status=200 latency=1.058ms
+2026-10-15T02:11:30.259+05:30  INFO 19896 --- [beacon-server] g.C.b.s.i.a.i.rest.LoggingMiddleware     : Request method=POST uri=/evaluate status=200 latency=1.058ms
 ```
 
 The logger name is the calling function, with its package path abbreviated to one letter per segment. When

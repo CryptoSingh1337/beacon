@@ -1,6 +1,6 @@
-package utils
+package handlers
 
-import "encoding/json"
+import "github.com/labstack/echo/v4"
 
 type Response[T any] struct {
 	Data  T      `json:"data"`
@@ -26,10 +26,6 @@ func CreateResponse[T any](data T, err *Error) Response[T] {
 	}
 }
 
-func ToJsonB(data any) ([]byte, error) {
-	val, err := json.Marshal(data)
-	if err != nil {
-		return []byte{}, err
-	}
-	return val, nil
+func errorResponse(c echo.Context, status int, message string) error {
+	return c.JSON(status, CreateResponse[any](nil, NewError(message)))
 }

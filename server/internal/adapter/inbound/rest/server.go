@@ -1,38 +1,32 @@
-package api
+package rest
 
 import (
-	"net/http"
+	"context"
+	"log/slog"
 
-	evaluationengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 
-	"github.com/CryptoSingh1337/beacon/server/internal/api/handler"
+	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
 )
 
-type Api struct {
-	Server           *echo.Echo
-	EvaluationEngine *evaluationengine.EvaluationEngine
+type Server struct {
+	echo *echo.Echo
 }
 
-func NewApi() *Api {
-	api := &Api{}
-	e := initHttpServer()
+func NewServer(services port.Services, logger *slog.Logger) *Server {
+	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
-	api.Server = e
-	api.EvaluationEngine = evaluationengine.NewEngine()
-
-	e.GET("/healthz", func(c echo.Context) error {
-		return c.JSON(http.StatusOK, nil)
-	})
-	h := handler.NewEvaluatorHandler(api.EvaluationEngine)
-	e.POST("/evaluate", h.Evaluate)
-	return api
+	e.Use(LoggingMiddleware(logger), middleware.Recover())
+	registerRoutes(e, services)
+	return &Server{echo: e}
 }
 
-func initHttpServer() *echo.Echo {
-	e := echo.New()
-	e.Use(middleware.Recover())
-	return e
+func (s *Server) Start(addr string) error {
+	return s.echo.Start(addr)
+}
+
+func (s *Server) Shutdown(ctx context.Context) error {
+	return s.echo.Shutdown(ctx)
 }

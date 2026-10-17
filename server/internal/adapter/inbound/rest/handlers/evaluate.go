@@ -1,13 +1,11 @@
-package handler
+package handlers
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
 
-	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
-	apiutils "github.com/CryptoSingh1337/beacon/server/internal/api/utils"
+	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
 )
 
 type EvaluateRequest struct {
@@ -20,11 +18,11 @@ type EvaluateResponse struct {
 }
 
 type EvaluatorHandler struct {
-	engine *evalengine.EvaluationEngine
+	evaluator port.RuleEvaluator
 }
 
-func NewEvaluatorHandler(engine *evalengine.EvaluationEngine) *EvaluatorHandler {
-	return &EvaluatorHandler{engine: engine}
+func NewEvaluatorHandler(evaluator port.RuleEvaluator) *EvaluatorHandler {
+	return &EvaluatorHandler{evaluator: evaluator}
 }
 
 func (h *EvaluatorHandler) Evaluate(c echo.Context) error {
@@ -36,20 +34,10 @@ func (h *EvaluatorHandler) Evaluate(c echo.Context) error {
 		return errorResponse(c, http.StatusBadRequest, "rule is required")
 	}
 
-	result, err := h.engine.Evaluate(req.Rule, req.Data)
+	result, err := h.evaluator.Evaluate(c.Request().Context(), req.Rule, req.Data)
 	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, evalengine.ErrSyntax) {
-			status = http.StatusBadRequest
-		} else if errors.Is(err, evalengine.ErrUnknownIdentifier) || errors.Is(err, evalengine.ErrTypeMismatch) {
-			status = http.StatusUnprocessableEntity
-		}
-		return errorResponse(c, status, err.Error())
+		return errorResponse(c, statusFor(err), err.Error())
 	}
 
-	return c.JSON(http.StatusOK, apiutils.CreateResponse(EvaluateResponse{Result: result}, nil))
-}
-
-func errorResponse(c echo.Context, status int, message string) error {
-	return c.JSON(status, apiutils.CreateResponse[any](nil, apiutils.NewError(message)))
+	return c.JSON(http.StatusOK, CreateResponse(EvaluateResponse{Result: result}, nil))
 }
