@@ -1,0 +1,202 @@
+entity User {
+    id Long
+    name String required
+    email String required unique
+    password String
+    image String
+    isDeleted Boolean required
+    isLocked Boolean required
+    credentialExpired Boolean required
+    emailVerified Boolean required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity UserIdentity {
+    id Long
+    userId Long required
+    provider AuthProvider required
+    providerSubject String required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity UserMetadata {
+    id Long
+    userId Long required
+    key String required
+    value String required
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+enum AuthProvider {
+    GOOGLE, GITHUB
+}
+
+entity Project {
+    id Long
+    name String required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity ApiKey {
+    id Long
+    name String required
+    keyHash String required unique
+    keyPrefix String required
+    projectId Long required
+    lastUsedAt Instant
+    expiresAt Instant
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity Role {
+    id Long
+    name String required unique
+    description String
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity RolePermission {
+    id Long
+    roleId Long required
+    permissionId Long required
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity UserSubjectRole {
+    id Long
+    userId Long required
+    roleId Long required
+    subjectId Long required
+    subjectType SubjectType required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity Permission {
+    id Long
+    name String required unique
+    description String
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity UserPermissionOverride {
+    id Long
+    userId Long required
+    permissionId Long required
+    effect Effect required
+    subjectType SubjectType required
+    subjectId Long required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity Environment {
+    id Long
+    name String required
+    description String
+    projectId Long required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity Flag {
+    id Long
+    key String required
+    name String required
+    description String
+    type FlagType required
+    enabled Boolean required
+    ruleExpression TextBlob
+    value TextBlob required
+    environmentId Long required
+    startsAt Instant
+    endsAt Instant
+    version Integer required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+entity FlagVersion {
+    id Long
+    flagId Long required
+    version Integer required
+    snapshot TextBlob required
+    createdBy Long required
+    createdAt Instant required
+}
+
+entity RolloutStrategy {
+    id Long
+    flagId Long required unique
+    type RolloutStrategyType required
+    /** JSON with a required "schema" key ("v1", "v2", ...) naming its layout; the evaluator picks a parser by type and schema. */
+    config TextBlob required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
+enum Effect {
+    ALLOW, DENY
+}
+
+enum SubjectType {
+    PROJECT
+}
+
+enum FlagType {
+    BOOLEAN, STRING, NUMBER, JSON
+}
+
+enum RolloutStrategyType {
+    PERCENTAGE, GRADUAL
+}
+
+relationship OneToMany {
+    User{id} to UserIdentity{userId}
+    User{id} to UserMetadata{userId}
+    User{id} to UserSubjectRole{userId}
+    User{id} to UserPermissionOverride{userId}
+    Role{id} to RolePermission{roleId}
+    Permission{id} to RolePermission{permissionId}
+    Permission{id} to UserPermissionOverride{permissionId}
+    Project{id} to Environment{projectId}
+    Project{id} to ApiKey{projectId}
+    Environment{id} to Flag{environmentId}
+    Flag{id} to FlagVersion{flagId}
+}
+
+relationship OneToOne {
+    Flag{id} to RolloutStrategy{flagId}
+}
