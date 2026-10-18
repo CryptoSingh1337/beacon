@@ -1,17 +1,19 @@
 entity User {
     id Long
     name String required
+    /** Unique case-insensitively among non-deleted users: store as citext, or index lower(email). */
     email String required unique
     password String
     image String
+    emailVerifiedAt Instant
+    passwordChangedAt Instant
+    lockedUntil Instant
     isDeleted Boolean required
-    isLocked Boolean required
-    credentialExpired Boolean required
-    emailVerified Boolean required
     createdAt Instant required
     updatedAt Instant required
 }
 
+/** Unique (provider, providerSubject). */
 entity UserIdentity {
     id Long
     userId Long required
@@ -21,6 +23,7 @@ entity UserIdentity {
     updatedAt Instant required
 }
 
+/** Unique (userId, key) among non-deleted rows. */
 entity UserMetadata {
     id Long
     userId Long required
@@ -35,6 +38,10 @@ enum AuthProvider {
     GOOGLE, GITHUB
 }
 
+/**
+ * Deleting a project soft-deletes its environments, flags, API keys and pending invitations; its API keys stop authenticating immediately.
+ * UserSubjectRole and UserPermissionOverride rows whose subject is the project or one of its environments have no foreign key and are soft-deleted explicitly.
+ */
 entity Project {
     id Long
     name String required
@@ -51,6 +58,7 @@ entity ApiKey {
     keyHash String required unique
     keyPrefix String required
     projectId Long required
+    /** Updated at most once a minute per key, not on every request. */
     lastUsedAt Instant
     expiresAt Instant
     isDeleted Boolean required
@@ -60,8 +68,34 @@ entity ApiKey {
     updatedAt Instant required
 }
 
+/** Unique (apiKeyId, permissionId). */
+entity ApiKeyScope {
+    id Long
+    apiKeyId Long required
+    permissionId Long required
+    createdBy Long required
+    createdAt Instant required
+}
+
+/** At most one pending invitation (not accepted, not deleted) per project and email, compared case-insensitively. */
+entity Invitation {
+    id Long
+    projectId Long required
+    email String required
+    roleId Long required
+    tokenHash String required unique
+    expiresAt Instant required
+    acceptedAt Instant
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long required
+    createdAt Instant required
+    updatedAt Instant required
+}
+
 entity Role {
     id Long
+    /** Unique among non-deleted roles. */
     name String required unique
     description String
     isDeleted Boolean required
@@ -69,6 +103,7 @@ entity Role {
     updatedAt Instant required
 }
 
+/** Unique (roleId, permissionId) among non-deleted rows. */
 entity RolePermission {
     id Long
     roleId Long required
@@ -78,6 +113,11 @@ entity RolePermission {
     updatedAt Instant required
 }
 
+/**
+ * Unique (userId, subjectType, subjectId) among non-deleted rows: one role per user per subject.
+ * A project always keeps at least one OWNER: leaving, removal or a role change that would drop the last OWNER is rejected.
+ * An ENVIRONMENT-level role replaces the user's PROJECT-level role for that environment and requires a PROJECT-level role.
+ */
 entity UserSubjectRole {
     id Long
     userId Long required
@@ -93,6 +133,7 @@ entity UserSubjectRole {
 
 entity Permission {
     id Long
+    /** Unique among non-deleted permissions. */
     name String required unique
     description String
     isDeleted Boolean required
@@ -100,6 +141,10 @@ entity Permission {
     updatedAt Instant required
 }
 
+/**
+ * Unique (userId, permissionId, subjectType, subjectId) among non-deleted rows.
+ * A DENY override always wins, at any subject level, over role grants and ALLOW overrides.
+ */
 entity UserPermissionOverride {
     id Long
     userId Long required
@@ -116,6 +161,8 @@ entity UserPermissionOverride {
 
 entity Environment {
     id Long
+    /** Derived from name at creation: lowercased, whitespace replaced with _. Unique per project and never changes. */
+    key String required maxlength(64) pattern(/^[a-z0-9_-]+$/)
     name String required
     description String
     projectId Long required
@@ -126,9 +173,11 @@ entity Environment {
     updatedAt Instant required
 }
 
+/** endsAt must be after startsAt when both are set. */
 entity Flag {
     id Long
-    key String required
+    /** Unique per environment among non-deleted flags and never changes after creation. */
+    key String required maxlength(64) pattern(/^[a-z0-9_-]+$/)
     name String required
     description String
     type FlagType required
@@ -138,6 +187,8 @@ entity Flag {
     environmentId Long required
     startsAt Instant
     endsAt Instant
+    /** Updated from batched SDK usage reports; does not bump version or updatedAt. */
+    lastEvaluatedAt Instant
     version Integer required
     isDeleted Boolean required
     createdBy Long required
@@ -146,10 +197,12 @@ entity Flag {
     updatedAt Instant required
 }
 
+/** Unique (flagId, version). */
 entity FlagVersion {
     id Long
     flagId Long required
     version Integer required
+    /** JSON with a required "schema" key ("v1", "v2", ...) naming its layout. */
     snapshot TextBlob required
     createdBy Long required
     createdAt Instant required
@@ -172,7 +225,7 @@ enum Effect {
 }
 
 enum SubjectType {
-    PROJECT
+    PROJECT, ENVIRONMENT
 }
 
 enum FlagType {
@@ -189,10 +242,14 @@ relationship OneToMany {
     User{id} to UserSubjectRole{userId}
     User{id} to UserPermissionOverride{userId}
     Role{id} to RolePermission{roleId}
+    Role{id} to Invitation{roleId}
     Permission{id} to RolePermission{permissionId}
     Permission{id} to UserPermissionOverride{permissionId}
+    Permission{id} to ApiKeyScope{permissionId}
     Project{id} to Environment{projectId}
     Project{id} to ApiKey{projectId}
+    Project{id} to Invitation{projectId}
+    ApiKey{id} to ApiKeyScope{apiKeyId}
     Environment{id} to Flag{environmentId}
     Flag{id} to FlagVersion{flagId}
 }
