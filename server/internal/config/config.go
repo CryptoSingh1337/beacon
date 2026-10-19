@@ -14,9 +14,11 @@ type Config struct {
 			Addr string `mapstructure:"addr"`
 			Port string `mapstructure:"port"`
 		} `mapstructure:"server"`
-		DebugMode bool   `mapstructure:"debug_mode"`
-		LogFile   string `mapstructure:"log_file"`
-		Jwt       struct {
+		DebugMode       bool     `mapstructure:"debug_mode"`
+		LogFile         string   `mapstructure:"log_file"`
+		WhitelistedPath []string `mapstructure:"whitelisted_path"`
+		VersionHeader   string   `mapstructure:"version_header"`
+		Jwt             struct {
 			Audience    string `mapstructure:"audience"`
 			Issuer      string `mapstructure:"issuer"`
 			AccessToken struct {

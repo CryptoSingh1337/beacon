@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/adapter/inbound/rest"
 	"github.com/CryptoSingh1337/beacon/server/internal/config"
@@ -24,6 +25,10 @@ func NewServer(services port.Services, logger *slog.Logger) *Server {
 		AllowOrigins: []string{"http://localhost:8080"},
 	}))
 	e.Use(echojwt.WithConfig(echojwt.Config{
+		Skipper: func(c *echo.Context) bool {
+			path := c.Request().URL.Path
+			return slices.Contains(config.AppConfig.Api.WhitelistedPath, path)
+		},
 		SigningKey: config.AppConfig.Api.Jwt.AccessToken.Secret,
 		NewClaimsFunc: func(c *echo.Context) jwt.Claims {
 			return jwt.MapClaims{}

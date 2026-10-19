@@ -13,3 +13,8 @@ api:
     refresh_token:
       exp: 172800
       secret: 123456
+  whitelisted_path:
+    - /evaluate
+    - /sign-in
+    - /sign-out
+  version_header: X-API-Version

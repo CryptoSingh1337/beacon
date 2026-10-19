@@ -28,15 +28,15 @@ func NewEvaluatorHandler(evaluator port.RuleEvaluator) *EvaluatorHandler {
 func (h *EvaluatorHandler) Evaluate(c *echo.Context) error {
 	var req EvaluateRequest
 	if err := c.Bind(&req); err != nil {
-		return errorResponse(c, http.StatusBadRequest, "invalid request body")
+		return ErrorResponse(c, http.StatusBadRequest, "invalid request body")
 	}
 	if req.Rule == "" {
-		return errorResponse(c, http.StatusBadRequest, "rule is required")
+		return ErrorResponse(c, http.StatusBadRequest, "rule is required")
 	}
 
 	result, err := h.evaluator.Evaluate(c.Request().Context(), req.Rule, req.Data)
 	if err != nil {
-		return errorResponse(c, statusFor(err), err.Error())
+		return ErrorResponse(c, statusFor(err), err.Error())
 	}
 
 	return c.JSON(http.StatusOK, CreateResponse(EvaluateResponse{Result: result}, nil))
