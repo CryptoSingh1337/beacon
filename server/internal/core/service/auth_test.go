@@ -1,0 +1,384 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
+)
+
+var now = time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+
+type fakeUsers struct {
+	users  map[uint64]domain.User
+	nextId uint64
+}
+
+func (f *fakeUsers) FindById(_ context.Context, id uint64) (domain.User, error) {
+	user, ok := f.users[id]
+	if !ok {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return user, nil
+}
+
+func (f *fakeUsers) FindByEmail(_ context.Context, email string) (domain.User, error) {
+	for _, user := range f.users {
+		if !user.IsDeleted && strings.EqualFold(user.Email, email) {
+			return user, nil
+		}
+	}
+	return domain.User{}, domain.ErrNotFound
+}
+
+func (f *fakeUsers) Create(ctx context.Context, user domain.User) (domain.User, error) {
+	if _, err := f.FindByEmail(ctx, user.Email); err == nil {
+		return domain.User{}, domain.ErrEmailTaken
+	}
+	f.nextId++
+	user.Id = f.nextId
+	f.users[user.Id] = user
+	return user, nil
+}
+
+func (f *fakeUsers) Update(_ context.Context, user domain.User) (domain.User, error) {
+	if _, ok := f.users[user.Id]; !ok {
+		return domain.User{}, domain.ErrNotFound
+	}
+	f.users[user.Id] = user
+	return user, nil
+}
+
+type fakeIdentities struct {
+	identities []domain.UserIdentity
+}
+
+func (f *fakeIdentities) FindByProviderSubject(_ context.Context, provider domain.AuthProvider, subject string) (domain.UserIdentity, error) {
+	for _, identity := range f.identities {
+		if identity.Provider == provider && identity.ProviderSubject == subject {
+			return identity, nil
+		}
+	}
+	return domain.UserIdentity{}, domain.ErrNotFound
+}
+
+func (f *fakeIdentities) Create(_ context.Context, identity domain.UserIdentity) (domain.UserIdentity, error) {
+	identity.Id = uint64(len(f.identities) + 1)
+	f.identities = append(f.identities, identity)
+	return identity, nil
+}
+
+type fakeHasher struct {
+	compares int
+}
+
+func (f *fakeHasher) Hash(password string) (string, error) {
+	return "hashed:" + password, nil
+}
+
+func (f *fakeHasher) Compare(hash string, password string) error {
+	f.compares++
+	if hash != "hashed:"+password {
+		return domain.ErrInvalidCredentials
+	}
+	return nil
+}
+
+type authFixture struct {
+	svc        *AuthDomainService
+	users      *fakeUsers
+	identities *fakeIdentities
+	hasher     *fakeHasher
+}
+
+func newAuthFixture(users ...domain.User) authFixture {
+	f := authFixture{
+		users:      &fakeUsers{users: map[uint64]domain.User{}},
+		identities: &fakeIdentities{},
+		hasher:     &fakeHasher{},
+	}
+	for _, user := range users {
+		f.users.users[user.Id] = user
+		f.users.nextId = max(f.users.nextId, user.Id)
+	}
+	f.svc = NewAuthDomainService(f.users, f.identities, f.hasher)
+	f.svc.now = func() time.Time { return now }
+	return f
+}
+
+func ptr[T any](v T) *T {
+	return &v
+}
+
+func passwordUser(id uint64, email string, password string) domain.User {
+	return domain.User{Id: id, Name: "Alice", Email: email, Password: ptr("hashed:" + password), CreatedAt: now}
+}
+
+func TestRegister(t *testing.T) {
+	f := newAuthFixture()
+	user, err := f.svc.Register(context.Background(), domain.SignUpCommand{
+		Name:     "  Alice ",
+		Email:    " Alice@Example.COM ",
+		Password: "correct-horse",
+	})
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	if user.Id == 0 || user.Name != "Alice" || user.Email != "alice@example.com" {
+		t.Fatalf("user = %+v, want trimmed name and lowercased email", user)
+	}
+	if user.Password == nil || *user.Password != "hashed:correct-horse" {
+		t.Fatalf("password = %v, want the hash", user.Password)
+	}
+	if user.PasswordChangedAt == nil || !user.PasswordChangedAt.Equal(now) {
+		t.Fatalf("password changed at = %v, want %v", user.PasswordChangedAt, now)
+	}
+	if user.EmailVerifiedAt != nil {
+		t.Fatalf("email verified at = %v, want nil", user.EmailVerifiedAt)
+	}
+}
+
+func TestRegister_Invalid(t *testing.T) {
+	tests := []struct {
+		name    string
+		command domain.SignUpCommand
+	}{
+		{"missing name", domain.SignUpCommand{Name: " ", Email: "a@example.com", Password: "password1"}},
+		{"invalid email", domain.SignUpCommand{Name: "A", Email: "not-an-email", Password: "password1"}},
+		{"email with display name", domain.SignUpCommand{Name: "A", Email: "A <a@example.com>", Password: "password1"}},
+		{"short password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: "short"}},
+		{"long password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: strings.Repeat("x", 73)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture()
+			_, err := f.svc.Register(context.Background(), tt.command)
+			if !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
+			}
+			if len(f.users.users) != 0 {
+				t.Fatalf("created %d users, want 0", len(f.users.users))
+			}
+		})
+	}
+}
+
+func TestRegister_DuplicateEmail(t *testing.T) {
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+	_, err := f.svc.Register(context.Background(), domain.SignUpCommand{
+		Name:     "Alice",
+		Email:    "ALICE@example.com",
+		Password: "password2",
+	})
+	if !errors.Is(err, domain.ErrEmailTaken) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrEmailTaken)
+	}
+}
+
+func TestAuthenticate(t *testing.T) {
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+	user, err := f.svc.Authenticate(context.Background(), " Alice@Example.com", "password1")
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if user.Id != 1 {
+		t.Fatalf("user id = %d, want 1", user.Id)
+	}
+}
+
+func TestAuthenticate_Error(t *testing.T) {
+	locked := passwordUser(1, "alice@example.com", "password1")
+	locked.LockedUntil = ptr(now.Add(time.Hour))
+	expiredLock := passwordUser(1, "alice@example.com", "password1")
+	expiredLock.LockedUntil = ptr(now.Add(-time.Hour))
+	googleOnly := domain.User{Id: 1, Name: "Alice", Email: "alice@example.com", CreatedAt: now}
+	deleted := passwordUser(1, "alice@example.com", "password1")
+	deleted.IsDeleted = true
+
+	tests := []struct {
+		name     string
+		user     domain.User
+		email    string
+		password string
+		want     error
+	}{
+		{"wrong password", passwordUser(1, "alice@example.com", "password1"), "alice@example.com", "nope", domain.ErrInvalidCredentials},
+		{"unknown email", passwordUser(1, "alice@example.com", "password1"), "bob@example.com", "password1", domain.ErrInvalidCredentials},
+		{"google only account", googleOnly, "alice@example.com", "password1", domain.ErrInvalidCredentials},
+		{"deleted account", deleted, "alice@example.com", "password1", domain.ErrInvalidCredentials},
+		{"locked with right password", locked, "alice@example.com", "password1", domain.ErrUserLocked},
+		{"locked with wrong password", locked, "alice@example.com", "nope", domain.ErrInvalidCredentials},
+		{"expired lock", expiredLock, "alice@example.com", "password1", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(tt.user)
+			_, err := f.svc.Authenticate(context.Background(), tt.email, tt.password)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if f.hasher.compares != 1 {
+				t.Fatalf("hash compares = %d, want 1 so timing does not reveal the account", f.hasher.compares)
+			}
+		})
+	}
+}
+
+func googleIdentity() domain.ExternalIdentity {
+	return domain.ExternalIdentity{
+		Provider:      domain.GOOGLE,
+		Subject:       "google-123",
+		Email:         "Alice@Example.com",
+		EmailVerified: true,
+		Name:          "Alice G",
+		Picture:       "https://example.com/alice.png",
+	}
+}
+
+func TestResolveExternalIdentity_NewUser(t *testing.T) {
+	f := newAuthFixture()
+	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	if err != nil {
+		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if user.Id == 0 || user.Email != "alice@example.com" || user.Name != "Alice G" || user.Image != "https://example.com/alice.png" {
+		t.Fatalf("user = %+v", user)
+	}
+	if user.Password != nil {
+		t.Fatalf("password = %v, want nil", *user.Password)
+	}
+	if user.EmailVerifiedAt == nil {
+		t.Fatal("email verified at is nil, want set")
+	}
+	if len(f.identities.identities) != 1 || f.identities.identities[0].UserId != user.Id || f.identities.identities[0].ProviderSubject != "google-123" {
+		t.Fatalf("identities = %+v", f.identities.identities)
+	}
+}
+
+func TestResolveExternalIdentity_NameFallsBackToEmail(t *testing.T) {
+	f := newAuthFixture()
+	identity := googleIdentity()
+	identity.Name = ""
+	user, err := f.svc.ResolveExternalIdentity(context.Background(), identity)
+	if err != nil {
+		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if user.Name != "alice" {
+		t.Fatalf("name = %q, want %q", user.Name, "alice")
+	}
+}
+
+func TestResolveExternalIdentity_ExistingIdentity(t *testing.T) {
+	f := newAuthFixture(domain.User{Id: 7, Name: "Alice", Email: "old@example.com", CreatedAt: now})
+	f.identities.identities = []domain.UserIdentity{{Id: 1, UserId: 7, Provider: domain.GOOGLE, ProviderSubject: "google-123"}}
+
+	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	if err != nil {
+		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if user.Id != 7 {
+		t.Fatalf("user id = %d, want 7", user.Id)
+	}
+	if len(f.users.users) != 1 || len(f.identities.identities) != 1 {
+		t.Fatalf("users = %d, identities = %d, want 1 and 1", len(f.users.users), len(f.identities.identities))
+	}
+}
+
+func TestResolveExternalIdentity_LinksVerifiedAccount(t *testing.T) {
+	existing := passwordUser(3, "alice@example.com", "password1")
+	existing.EmailVerifiedAt = ptr(now.Add(-time.Hour))
+	f := newAuthFixture(existing)
+
+	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	if err != nil {
+		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if user.Id != 3 {
+		t.Fatalf("user id = %d, want 3", user.Id)
+	}
+	if user.Password == nil {
+		t.Fatal("password was cleared on a verified account")
+	}
+	if len(f.identities.identities) != 1 || f.identities.identities[0].UserId != 3 {
+		t.Fatalf("identities = %+v, want one linked to user 3", f.identities.identities)
+	}
+}
+
+func TestResolveExternalIdentity_LinksUnverifiedAccount(t *testing.T) {
+	f := newAuthFixture(passwordUser(3, "alice@example.com", "password1"))
+
+	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	if err != nil {
+		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	stored := f.users.users[3]
+	if user.Password != nil || stored.Password != nil {
+		t.Fatal("password kept on an unverified account, want it cleared")
+	}
+	if stored.EmailVerifiedAt == nil || !stored.EmailVerifiedAt.Equal(now) {
+		t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, now)
+	}
+	if len(f.identities.identities) != 1 || f.identities.identities[0].UserId != 3 {
+		t.Fatalf("identities = %+v, want one linked to user 3", f.identities.identities)
+	}
+}
+
+func TestResolveExternalIdentity_Error(t *testing.T) {
+	locked := passwordUser(3, "alice@example.com", "password1")
+	locked.EmailVerifiedAt = ptr(now)
+	locked.LockedUntil = ptr(now.Add(time.Hour))
+	unverified := googleIdentity()
+	unverified.EmailVerified = false
+
+	tests := []struct {
+		name     string
+		users    []domain.User
+		identity domain.ExternalIdentity
+		want     error
+	}{
+		{"unverified google email", nil, unverified, domain.ErrEmailNotVerified},
+		{"locked account", []domain.User{locked}, googleIdentity(), domain.ErrUserLocked},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(tt.users...)
+			_, err := f.svc.ResolveExternalIdentity(context.Background(), tt.identity)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetActiveUser(t *testing.T) {
+	deleted := passwordUser(2, "deleted@example.com", "password1")
+	deleted.IsDeleted = true
+	locked := passwordUser(3, "locked@example.com", "password1")
+	locked.LockedUntil = ptr(now.Add(time.Hour))
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"), deleted, locked)
+
+	tests := []struct {
+		name string
+		id   uint64
+		want error
+	}{
+		{"active", 1, nil},
+		{"deleted", 2, domain.ErrInvalidToken},
+		{"locked", 3, domain.ErrUserLocked},
+		{"missing", 99, domain.ErrInvalidToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user, err := f.svc.GetActiveUser(context.Background(), tt.id)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if tt.want == nil && user.Id != tt.id {
+				t.Fatalf("user id = %d, want %d", user.Id, tt.id)
+			}
+		})
+	}
+}

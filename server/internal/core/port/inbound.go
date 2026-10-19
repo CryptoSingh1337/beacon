@@ -8,6 +8,7 @@ import (
 
 type Services struct {
 	EvaluatorService EvaluatorService
+	AuthService      AuthService
 }
 
 type EvaluatorService interface {
@@ -17,4 +18,6 @@ type EvaluatorService interface {
 type AuthService interface {
 	SignIn(ctx context.Context, query domain.SignInQuery) (string, string, error)
 	SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error)
+	SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (string, string, error)
+	RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error)
 }

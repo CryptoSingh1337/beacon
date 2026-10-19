@@ -1,0 +1,62 @@
+package postgres
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
+)
+
+const userColumns = `id, name, email, password, image, email_verified_at, password_changed_at,
+	locked_until, is_deleted, created_at, updated_at`
+
+type UserRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
+	return &UserRepository{pool: pool}
+}
+
+func (r *UserRepository) FindById(ctx context.Context, id uint64) (domain.User, error) {
+	return r.queryOne(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id)
+}
+
+func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domain.User, error) {
+	return r.queryOne(ctx, `SELECT `+userColumns+` FROM users WHERE lower(email) = lower($1) AND NOT is_deleted`, email)
+}
+
+func (r *UserRepository) Create(ctx context.Context, user domain.User) (domain.User, error) {
+	e := toUserEntity(user)
+	return r.queryOne(ctx, `
+		INSERT INTO users (name, email, password, image, email_verified_at, password_changed_at,
+			locked_until, is_deleted, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING `+userColumns,
+		e.Name, e.Email, e.Password, e.Image, e.EmailVerifiedAt, e.PasswordChangedAt,
+		e.LockedUntil, e.IsDeleted, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *UserRepository) Update(ctx context.Context, user domain.User) (domain.User, error) {
+	e := toUserEntity(user)
+	return r.queryOne(ctx, `
+		UPDATE users SET name = $2, email = $3, password = $4, image = $5, email_verified_at = $6,
+			password_changed_at = $7, locked_until = $8, is_deleted = $9, updated_at = $10
+		WHERE id = $1
+		RETURNING `+userColumns,
+		e.Id, e.Name, e.Email, e.Password, e.Image, e.EmailVerifiedAt,
+		e.PasswordChangedAt, e.LockedUntil, e.IsDeleted, e.UpdatedAt,
+	)
+}
+
+func (r *UserRepository) queryOne(ctx context.Context, sql string, args ...any) (domain.User, error) {
+	rows, _ := conn(ctx, r.pool).Query(ctx, sql, args...)
+	entity, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[UserEntity])
+	if err != nil {
+		return domain.User{}, translate(err)
+	}
+	return toUserDomain(entity), nil
+}

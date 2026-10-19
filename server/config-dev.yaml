@@ -9,12 +9,21 @@ api:
     issuer: beacon
     access_token:
       exp: 10800
-      secret: 123456
+      secret: dev-access-token-secret
     refresh_token:
       exp: 172800
-      secret: 123456
+      secret: dev-refresh-token-secret
+  oauth:
+    google:
+      client_id: ""
   whitelisted_path:
+    - /healthz
     - /evaluate
+    - /sign-up
     - /sign-in
+    - /sign-in/google
     - /sign-out
+    - /refresh-token
   version_header: X-API-Version
+database:
+  url: postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable

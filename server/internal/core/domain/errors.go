@@ -3,6 +3,13 @@ package domain
 import "errors"
 
 var (
-	ErrInvalidRule = errors.New("invalid rule")
-	ErrInvalidData = errors.New("data does not fit rule")
+	ErrInvalidRule        = errors.New("invalid rule")
+	ErrInvalidData        = errors.New("data does not fit rule")
+	ErrInvalidInput       = errors.New("invalid input")
+	ErrNotFound           = errors.New("not found")
+	ErrEmailTaken         = errors.New("email is already registered")
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrInvalidToken       = errors.New("invalid or expired token")
+	ErrUserLocked         = errors.New("account is locked")
+	ErrEmailNotVerified   = errors.New("email is not verified")
 )

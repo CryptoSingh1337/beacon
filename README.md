@@ -37,6 +37,7 @@ The rule compiler and evaluator live in `evaluation-engine/`, so the server and 
 |------------------------------------|-----------------------------------------------|
 | Rule language, compiler, evaluator | Done (`evaluation-engine`)                    |
 | HTTP server                        | Done, with health check and `POST /evaluate`  |
+| Authentication                     | Done: email/password, Google, JWT refresh     |
 | Flag and rule management API       | Planned                                       |
 | SSE update stream                  | Planned                                       |
 | Service SDK                        | Planned                                       |
@@ -67,20 +68,23 @@ The server uses the ports and adapters (hexagonal) pattern. All paths below are 
 | `cmd/`                                    | Composition root: builds dependencies, services and adapters and connects them   |
 | `internal/core/domain/`                   | Domain types and errors                                                          |
 | `internal/core/port/`                     | Inbound ports that adapters call, and outbound ports that core depends on        |
-| `internal/core/service/`                  | Implementations of the inbound ports                                             |
+| `internal/core/service/`                  | Domain services: business rules, using outbound ports                            |
+| `internal/application/`                   | Implementations of the inbound ports: orchestrate domain services, transactions and tokens |
 | `internal/adapter/inbound/rest/`          | Echo server, routes and middleware                                               |
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and domain error to HTTP status mapping    |
-| `internal/adapter/outbound/`              | Implementations of outbound ports, such as repositories (none yet)               |
+| `internal/adapter/outbound/`              | Implementations of outbound ports: `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `evaluationengine` |
+| `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format |
 
 `cmd/init.go` connects the layers, and dependencies only flow one way:
 
 ```
-outbound adapters, engine ──▶ service.Dependencies ──▶ service.New ──▶ port.Services ──▶ rest.NewServer
+outbound adapters ──▶ service.New ──▶ application.New ──▶ port.Services ──▶ rest.NewServer
 ```
 
-- `service.Dependencies` holds everything services need: the engine now, and repositories and other outbound ports
-  later.
-- `service.New` passes each service only the dependencies it needs and returns them together as `port.Services`.
+- `service.Dependencies` holds the outbound ports domain services need: the evaluation engine, repositories and the
+  password hasher. `service.New` passes each domain service only what it uses.
+- `application.Dependencies` holds the domain services plus the ports only orchestration needs: the transactor, token
+  issuer and identity verifier. `application.New` returns every application service together as `port.Services`.
 - `port.Services` holds every inbound port. Inbound adapters take this one value, so adding a service never changes
   their constructors.
 - `rest/routes.go` is the single list of HTTP routes.
@@ -94,22 +98,25 @@ go list -deps ./internal/core/... | grep -E 'server/internal/(adapter|config|log
 go list -deps ./internal/adapter/... | grep 'server/internal/core/service'
 ```
 
-The evaluation engine is domain logic with no I/O, so core services call it directly instead of through a port. They
-translate its errors into `domain` errors, so adapters depend only on core.
+The evaluation engine sits behind the `EvaluationEngine` outbound port. Its adapter translates engine errors into
+`domain` errors, so core and inbound adapters depend only on core.
 
 #### Adding a service
 
 1. Define its interface in `internal/core/port/inbound.go` and add a field for it to `port.Services`.
-2. Implement it in `internal/core/service/`, with a constructor that takes only what this service uses.
-3. Construct it in `service.New` from the fields of `Dependencies`.
+2. Put its business rules in a domain service in `internal/core/service/`, with a constructor that takes only what it
+   uses, and construct it in `service.New`.
+3. Implement the inbound port in `internal/application/`, calling the domain service and wrapping work that must be
+   atomic in `Transactor.WithinTx`. Construct it in `application.New`.
 4. Add a handler in `internal/adapter/inbound/rest/handlers/` and register its routes in `rest/routes.go`. If the
    service returns new domain errors, map them to status codes in `handlers/errors.go`.
 
 #### Adding a repository
 
 1. Define its interface in `internal/core/port/outbound.go`, using `domain` types only.
-2. Implement it in `internal/adapter/outbound/<technology>/`, for example `postgres/`. Translate driver errors, such
-   as `sql.ErrNoRows`, into `domain` errors so core never sees them.
+2. Implement it in `internal/adapter/outbound/<technology>/`, for example `postgres/`. Run queries through
+   `conn(ctx, pool)` so they join a transaction when one is open, and translate driver errors, such as
+   `pgx.ErrNoRows`, into `domain` errors with `translate` so core never sees them.
 3. Add a field for it to `service.Dependencies` and pass it to the services that use it in `service.New`.
 4. Construct it in `cmd/init.go`. If it holds a resource such as a connection pool, close it in `App.Stop` after the
    HTTP server has shut down.
@@ -156,6 +163,7 @@ expression has a syntax error, `evalengine.ErrUnknownIdentifier` if an identifie
 ### Prerequisites
 
 - Go 1.27+
+- PostgreSQL and the [`migrate`](https://github.com/golang-migrate/migrate) CLI, for the server
 - Java 11+. This is only needed to regenerate the parser.
 
 ### Evaluation engine
@@ -191,16 +199,28 @@ This runs the vendored ANTLR jar in `evaluation-engine/third_party/antlr/`.
 
 ### Server
 
+Start PostgreSQL and apply the migrations:
+
 ```sh
+docker run -d --name beacon-db -p 5432:5432 -e POSTGRES_USER=beacon -e POSTGRES_PASSWORD=beacon postgres:17
 cd server
-go run ./cmd
+migrate -path migrations -database "postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable" up
 ```
 
-The server listens on `0.0.0.0:8080` by default. Check it with:
+Then run the server:
+
+```sh
+GO_ENV=dev go run ./cmd
+```
+
+With `config-dev.yaml` the server listens on `localhost:8080`. Check it with:
 
 ```sh
 curl localhost:8080/healthz
 ```
+
+To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. They truncate the `users` and
+`user_identities` tables, so point them at a database you don't mind losing. Without it, they are skipped.
 
 #### Evaluating a rule
 
@@ -224,17 +244,59 @@ curl -X POST localhost:8080/evaluate \
 
 On error, `data` is `null` and `error.message` describes the problem.
 
+#### Authentication
+
+Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. The
+auth routes are whitelisted, take a JSON body and need the `X-API-Version: 1.0` header.
+
+| Route                  | Body                          | Success                                             |
+|------------------------|-------------------------------|-----------------------------------------------------|
+| `POST /sign-up`        | `{name, email, password}`     | `201` with the user (never the password)            |
+| `POST /sign-in`        | `{email, password}`           | `200` with `{access_token, refresh_token, token_type}` |
+| `POST /sign-in/google` | `{id_token}`                  | `200` with a token pair                             |
+| `POST /refresh-token`  | `{refresh_token}`             | `200` with a new token pair                         |
+
+```sh
+curl -X POST localhost:8080/sign-in \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
+  -d '{"email": "alice@example.com", "password": "correct-horse"}'
+```
+
+| Status | When                                                                                     |
+|--------|------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, a field is missing, the email is invalid, or the password is not 8 to 72 bytes |
+| `401`  | Wrong email or password, or an invalid or expired token                                  |
+| `403`  | The account is locked, or the Google account's email is not verified                     |
+| `409`  | The email is already registered                                                          |
+
+- Emails are compared case-insensitively and stored lowercased. Passwords are hashed with bcrypt.
+- Access and refresh tokens are HS256 JWTs signed with separate secrets. Each carries a `token_type` claim, so one
+  can't be used as the other. Refresh is stateless: the old refresh token stays valid until it expires.
+- For Google sign-in, the client gets an ID token from
+  [Google Identity Services](https://developers.google.com/identity/gsi/web) and posts it. The server checks the
+  signature, issuer, audience (`api.oauth.google.client_id`) and expiry against Google's published keys.
+  - The first Google sign-in creates a user, or links to an existing account with the same email. Linking to an
+    account whose email was never verified removes that account's password, so whoever registered the email first
+    can't keep access.
+
 #### Configuration
 
-When `GO_ENV=PROD`, settings are read from environment variables. Otherwise they are read from a `.env` file in
-the working directory, if one exists.
+Settings are read from `config-$GO_ENV.yaml` in the working directory, for example `config-dev.yaml`. Any key can be
+overridden by an environment variable: uppercase the key and replace dots with underscores, so `database.url`
+becomes `DATABASE_URL`. Use this for secrets in deployed environments.
 
-| Variable      | Default           | Description                                   |
-|---------------|-------------------|-----------------------------------------------|
-| `SERVER_ADDR` | `0.0.0.0`         | Address to bind                               |
-| `SERVER_PORT` | `8080`            | Port to listen on                             |
-| `DEBUG_MODE`  | `false`           | Enable debug-level logging                    |
-| `LOG_FILE`    | `logs/server.log` | JSON log file. Only used when `GO_ENV=PROD`   |
+| Key                                                     | Description                                         |
+|---------------------------------------------------------|-----------------------------------------------------|
+| `api.server.addr`, `api.server.port`                    | Address and port to listen on                       |
+| `api.debug_mode`                                        | Enable debug-level logging                          |
+| `api.log_file`                                          | JSON log file. Only used when `GO_ENV=PROD`         |
+| `api.whitelisted_path`                                  | Paths that don't need an access token               |
+| `api.version_header`                                    | Header that selects the API version                 |
+| `api.jwt.issuer`, `api.jwt.audience`                    | `iss` and `aud` of issued tokens                    |
+| `api.jwt.access_token.secret`, `.exp`                   | Access token signing secret and lifetime in seconds |
+| `api.jwt.refresh_token.secret`, `.exp`                  | Refresh token signing secret and lifetime in seconds |
+| `api.oauth.google.client_id`                            | Google OAuth client ID that ID tokens must be issued for |
+| `database.url`                                          | PostgreSQL connection URL                           |
 
 #### Logging
 

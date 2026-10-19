@@ -7,7 +7,6 @@ import (
 
 	"github.com/CryptoSingh1337/beacon/server/internal/adapter/inbound/rest"
 	"github.com/CryptoSingh1337/beacon/server/internal/config"
-	"github.com/golang-jwt/jwt/v5"
 	echojwt "github.com/labstack/echo-jwt/v5"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -19,19 +18,18 @@ type Server struct {
 	Echo *echo.Echo
 }
 
-func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) *Server {
+func NewServer(cfg *config.Config, services port.Services, parseAccessToken func(string) (uint64, error), logger *slog.Logger) *Server {
 	e := echo.New()
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins: []string{"http://localhost:8080"},
+		AllowOrigins: []string{"http://localhost:3000"},
 	}))
 	e.Use(echojwt.WithConfig(echojwt.Config{
 		Skipper: func(c *echo.Context) bool {
 			path := c.Request().URL.Path
 			return slices.Contains(cfg.Api.WhitelistedPath, path)
 		},
-		SigningKey: cfg.Api.Jwt.AccessToken.Secret,
-		NewClaimsFunc: func(c *echo.Context) jwt.Claims {
-			return jwt.MapClaims{}
+		ParseTokenFunc: func(c *echo.Context, auth string) (any, error) {
+			return parseAccessToken(auth)
 		},
 	}))
 	e.Use(middleware.RequestID(), middleware.Secure())

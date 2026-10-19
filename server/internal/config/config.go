@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/util"
 	"github.com/spf13/viper"
@@ -30,7 +31,15 @@ type Config struct {
 				Secret string `mapstructure:"secret"`
 			} `mapstructure:"refresh_token"`
 		} `mapstructure:"jwt"`
+		OAuth struct {
+			Google struct {
+				ClientId string `mapstructure:"client_id"`
+			} `mapstructure:"google"`
+		} `mapstructure:"oauth"`
 	} `mapstructure:"api"`
+	Database struct {
+		Url string `mapstructure:"url"`
+	} `mapstructure:"database"`
 }
 
 func Load() *Config {
@@ -41,6 +50,7 @@ func Load() *Config {
 	viperCfg.SetConfigName(configName)
 	viperCfg.SetConfigType("yaml")
 	viperCfg.AddConfigPath(".")
+	viperCfg.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	viperCfg.AutomaticEnv()
 	err := viperCfg.ReadInConfig()
 	if err != nil {
@@ -60,6 +70,10 @@ func Load() *Config {
 func validate(cfg *Config) {
 	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" {
 		slog.Error("Invalid configuration")
+		os.Exit(1)
+	}
+	if cfg.Database.Url == "" || cfg.Api.Jwt.AccessToken.Secret == "" || cfg.Api.Jwt.RefreshToken.Secret == "" {
+		slog.Error("Invalid configuration: database url and jwt secrets are required")
 		os.Exit(1)
 	}
 }

@@ -1,5 +1,11 @@
 package domain
 
 type SignUpCommand struct {
-	Email string
+	Name     string
+	Email    string
+	Password string
+}
+
+type GoogleSignInCommand struct {
+	IdToken string
 }

@@ -5,6 +5,10 @@ type SignInQuery struct {
 	Password string
 }
 
+type RefreshTokenQuery struct {
+	RefreshToken string
+}
+
 type EvaluateQuery struct {
 	Rule string
 	Data map[string]any

@@ -1,0 +1,125 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
+)
+
+func newTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("BEACON_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("BEACON_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := NewPool(ctx, url)
+	if err != nil {
+		t.Fatalf("connecting: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(ctx, `TRUNCATE users, user_identities RESTART IDENTITY CASCADE`); err != nil {
+		t.Fatalf("truncating: %v", err)
+	}
+	return pool
+}
+
+func newUser(email string) domain.User {
+	password := "hash"
+	return domain.User{Name: "Alice", Email: email, Password: &password, CreatedAt: time.Now().UTC()}
+}
+
+func TestUserRepository(t *testing.T) {
+	ctx := context.Background()
+	users := NewUserRepository(newTestPool(t))
+
+	created, err := users.Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if created.Id == 0 || created.Password == nil || *created.Password != "hash" {
+		t.Fatalf("created = %+v", created)
+	}
+
+	found, err := users.FindByEmail(ctx, "ALICE@example.com")
+	if err != nil || found.Id != created.Id {
+		t.Fatalf("FindByEmail = %+v, %v, want user %d", found, err, created.Id)
+	}
+
+	if _, err := users.Create(ctx, newUser("Alice@Example.com")); !errors.Is(err, domain.ErrEmailTaken) {
+		t.Fatalf("duplicate Create err = %v, want %v", err, domain.ErrEmailTaken)
+	}
+
+	verifiedAt := time.Now().UTC()
+	found.Password = nil
+	found.EmailVerifiedAt = &verifiedAt
+	updated, err := users.Update(ctx, found)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if updated.Password != nil || updated.EmailVerifiedAt == nil {
+		t.Fatalf("updated = %+v, want no password and a verified email", updated)
+	}
+
+	if _, err := users.FindById(ctx, 999); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById missing err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestUserIdentityRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create user: %v", err)
+	}
+	identities := NewUserIdentityRepository(pool)
+
+	created, err := identities.Create(ctx, domain.UserIdentity{
+		UserId:          user.Id,
+		Provider:        domain.GITHUB,
+		ProviderSubject: "subject-1",
+		CreatedAt:       time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	found, err := identities.FindByProviderSubject(ctx, domain.GITHUB, "subject-1")
+	if err != nil || found.Id != created.Id || found.UserId != user.Id || found.Provider != domain.GITHUB {
+		t.Fatalf("FindByProviderSubject = %+v, %v", found, err)
+	}
+
+	if _, err := identities.FindByProviderSubject(ctx, domain.GOOGLE, "subject-1"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("other provider err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestTransactor_RollsBack(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	users := NewUserRepository(pool)
+	boom := errors.New("boom")
+
+	err := NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
+		if _, err := users.Create(ctx, newUser("alice@example.com")); err != nil {
+			return err
+		}
+		if _, err := users.FindByEmail(ctx, "alice@example.com"); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("WithinTx err = %v, want %v", err, boom)
+	}
+	if _, err := users.FindByEmail(ctx, "alice@example.com"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("after rollback err = %v, want %v", err, domain.ErrNotFound)
+	}
+}

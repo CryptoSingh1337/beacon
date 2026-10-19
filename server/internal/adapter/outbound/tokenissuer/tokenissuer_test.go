@@ -1,0 +1,144 @@
+package tokenissuer
+
+import (
+	"encoding/base64"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
+)
+
+func testConfig() Config {
+	return Config{
+		Issuer:        "beacon",
+		Audience:      "localhost",
+		AccessSecret:  []byte("access-secret"),
+		AccessTTL:     time.Hour,
+		RefreshSecret: []byte("refresh-secret"),
+		RefreshTTL:    24 * time.Hour,
+	}
+}
+
+func TestIssue_RoundTrip(t *testing.T) {
+	issuer := New(testConfig())
+	access, refresh, err := issuer.Issue(42)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	if id, err := issuer.ParseAccessToken(access); err != nil || id != 42 {
+		t.Fatalf("ParseAccessToken = %d, %v, want 42", id, err)
+	}
+	if id, err := issuer.ParseRefreshToken(refresh); err != nil || id != 42 {
+		t.Fatalf("ParseRefreshToken = %d, %v, want 42", id, err)
+	}
+}
+
+func TestIssue_UniqueTokens(t *testing.T) {
+	issuer := New(testConfig())
+	first, _, _ := issuer.Issue(42)
+	second, _, _ := issuer.Issue(42)
+	if first == second {
+		t.Fatal("two tokens issued in the same second are identical, want distinct jti")
+	}
+}
+
+func TestParse_Rejects(t *testing.T) {
+	sameSecret := testConfig()
+	sameSecret.RefreshSecret = sameSecret.AccessSecret
+	otherSecret := testConfig()
+	otherSecret.AccessSecret = []byte("other-access-secret")
+	otherSecret.RefreshSecret = []byte("other-refresh-secret")
+	otherAudience := testConfig()
+	otherAudience.Audience = "example.com"
+	otherIssuer := testConfig()
+	otherIssuer.Issuer = "someone-else"
+
+	tests := []struct {
+		name   string
+		signer Config
+		parser Config
+		parse  func(i *Issuer, access, refresh string) error
+	}{
+		{"access used as refresh", sameSecret, sameSecret, func(i *Issuer, access, _ string) error {
+			_, err := i.ParseRefreshToken(access)
+			return err
+		}},
+		{"refresh used as access", sameSecret, sameSecret, func(i *Issuer, _, refresh string) error {
+			_, err := i.ParseAccessToken(refresh)
+			return err
+		}},
+		{"wrong access secret", testConfig(), otherSecret, func(i *Issuer, access, _ string) error {
+			_, err := i.ParseAccessToken(access)
+			return err
+		}},
+		{"wrong refresh secret", testConfig(), otherSecret, func(i *Issuer, _, refresh string) error {
+			_, err := i.ParseRefreshToken(refresh)
+			return err
+		}},
+		{"wrong audience", otherAudience, testConfig(), func(i *Issuer, access, _ string) error {
+			_, err := i.ParseAccessToken(access)
+			return err
+		}},
+		{"wrong issuer", otherIssuer, testConfig(), func(i *Issuer, access, _ string) error {
+			_, err := i.ParseAccessToken(access)
+			return err
+		}},
+		{"tampered subject", testConfig(), testConfig(), func(i *Issuer, access, _ string) error {
+			parts := strings.Split(access, ".")
+			payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+			if err != nil {
+				return err
+			}
+			payload = []byte(strings.Replace(string(payload), `"sub":"42"`, `"sub":"1"`, 1))
+			parts[1] = base64.RawURLEncoding.EncodeToString(payload)
+			_, err = i.ParseAccessToken(strings.Join(parts, "."))
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			access, refresh, err := New(tt.signer).Issue(42)
+			if err != nil {
+				t.Fatalf("Issue: %v", err)
+			}
+			if err := tt.parse(New(tt.parser), access, refresh); !errors.Is(err, domain.ErrInvalidToken) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+			}
+		})
+	}
+}
+
+func TestParse_Expired(t *testing.T) {
+	signer := New(testConfig())
+	signer.now = func() time.Time { return time.Now().Add(-2 * time.Hour) }
+	access, _, err := signer.Issue(42)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	if _, err := New(testConfig()).ParseAccessToken(access); !errors.Is(err, domain.ErrInvalidToken) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+	}
+}
+
+func TestParse_AlgNone(t *testing.T) {
+	cfg := testConfig()
+	token, err := jwt.NewWithClaims(jwt.SigningMethodNone, claims{
+		TokenType: accessTokenType,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "42",
+			Issuer:    cfg.Issuer,
+			Audience:  jwt.ClaimStrings{cfg.Audience},
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
+	if err != nil {
+		t.Fatalf("signing: %v", err)
+	}
+	if _, err := New(cfg).ParseAccessToken(token); !errors.Is(err, domain.ErrInvalidToken) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+	}
+}

@@ -18,6 +18,28 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 			"1.0": evaluator.Evaluate,
 		},
 	))
+
+	auth := handlers.NewAuthHandler(services.AuthService)
+	e.POST("/sign-up", versioned(versionHeader,
+		map[string]echo.HandlerFunc{
+			"1.0": auth.SignUp,
+		},
+	))
+	e.POST("/sign-in", versioned(versionHeader,
+		map[string]echo.HandlerFunc{
+			"1.0": auth.SignIn,
+		},
+	))
+	e.POST("/sign-in/google", versioned(versionHeader,
+		map[string]echo.HandlerFunc{
+			"1.0": auth.SignInWithGoogle,
+		},
+	))
+	e.POST("/refresh-token", versioned(versionHeader,
+		map[string]echo.HandlerFunc{
+			"1.0": auth.RefreshToken,
+		},
+	))
 }
 
 func versioned(header string, _handlers map[string]echo.HandlerFunc) echo.HandlerFunc {

@@ -6,11 +6,20 @@ import (
 )
 
 type Dependencies struct {
-	DomainServices service.Services
+	DomainServices   service.Services
+	Transactor       port.Transactor
+	TokenIssuer      port.TokenIssuer
+	IdentityVerifier port.IdentityVerifier
 }
 
 func New(deps Dependencies) port.Services {
 	return port.Services{
 		EvaluatorService: NewEvaluatorApplicationService(deps.DomainServices.Evaluator),
+		AuthService: NewAuthApplicationService(
+			deps.DomainServices.Auth,
+			deps.Transactor,
+			deps.TokenIssuer,
+			deps.IdentityVerifier,
+		),
 	}
 }

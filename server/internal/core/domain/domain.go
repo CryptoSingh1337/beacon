@@ -62,6 +62,15 @@ type UserIdentity struct {
 	UpdatedAt       *time.Time
 }
 
+type ExternalIdentity struct {
+	Provider      AuthProvider
+	Subject       string
+	Email         string
+	EmailVerified bool
+	Name          string
+	Picture       string
+}
+
 type UserMetadata struct {
 	Id        uint64
 	UserId    uint64

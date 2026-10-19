@@ -1,4 +1,183 @@
 package service
 
-type Auth struct {
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
+)
+
+const (
+	minPasswordLength = 8
+	maxPasswordLength = 72
+)
+
+type AuthDomainService struct {
+	users      port.UserRepository
+	identities port.UserIdentityRepository
+	hasher     port.PasswordHasher
+	dummyHash  func() (string, error)
+	now        func() time.Time
+}
+
+func NewAuthDomainService(users port.UserRepository, identities port.UserIdentityRepository, hasher port.PasswordHasher) *AuthDomainService {
+	return &AuthDomainService{
+		users:      users,
+		identities: identities,
+		hasher:     hasher,
+		dummyHash: sync.OnceValues(func() (string, error) {
+			return hasher.Hash("beacon-dummy-password")
+		}),
+		now: time.Now,
+	}
+}
+
+func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
+	name := strings.TrimSpace(command.Name)
+	if name == "" {
+		return domain.User{}, fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
+	}
+	email, err := normalizeEmail(command.Email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if len(command.Password) < minPasswordLength {
+		return domain.User{}, fmt.Errorf("%w: password must be at least %d characters", domain.ErrInvalidInput, minPasswordLength)
+	}
+	if len(command.Password) > maxPasswordLength {
+		return domain.User{}, fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordLength)
+	}
+	hash, err := s.hasher.Hash(command.Password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	now := s.now()
+	return s.users.Create(ctx, domain.User{
+		Name:              name,
+		Email:             email,
+		Password:          &hash,
+		PasswordChangedAt: &now,
+		CreatedAt:         now,
+	})
+}
+
+func (s *AuthDomainService) Authenticate(ctx context.Context, email string, password string) (domain.User, error) {
+	user, err := s.users.FindByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && (user.IsDeleted || user.Password == nil)) {
+		if hash, err := s.dummyHash(); err == nil {
+			_ = s.hasher.Compare(hash, password)
+		}
+		return domain.User{}, domain.ErrInvalidCredentials
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err := s.hasher.Compare(*user.Password, password); err != nil {
+		return domain.User{}, err
+	}
+	if s.isLocked(user) {
+		return domain.User{}, domain.ErrUserLocked
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
+	if !external.EmailVerified {
+		return domain.User{}, domain.ErrEmailNotVerified
+	}
+	user, err := s.findOrCreateByIdentity(ctx, external)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if user.IsDeleted {
+		return domain.User{}, fmt.Errorf("%w: account was deleted", domain.ErrNotFound)
+	}
+	if s.isLocked(user) {
+		return domain.User{}, domain.ErrUserLocked
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domain.User, error) {
+	user, err := s.users.FindById(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	if user.IsDeleted {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	if s.isLocked(user) {
+		return domain.User{}, domain.ErrUserLocked
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
+	identity, err := s.identities.FindByProviderSubject(ctx, external.Provider, external.Subject)
+	if err == nil {
+		return s.users.FindById(ctx, identity.UserId)
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, err
+	}
+	email, err := normalizeEmail(external.Email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	now := s.now()
+	user, err := s.users.FindByEmail(ctx, email)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		name := strings.TrimSpace(external.Name)
+		if name == "" {
+			name, _, _ = strings.Cut(email, "@")
+		}
+		user, err = s.users.Create(ctx, domain.User{
+			Name:            name,
+			Email:           email,
+			Image:           external.Picture,
+			EmailVerifiedAt: &now,
+			CreatedAt:       now,
+		})
+	case err == nil && user.EmailVerifiedAt == nil:
+		user.Password = nil
+		user.EmailVerifiedAt = &now
+		user.UpdatedAt = &now
+		user, err = s.users.Update(ctx, user)
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	_, err = s.identities.Create(ctx, domain.UserIdentity{
+		UserId:          user.Id,
+		Provider:        external.Provider,
+		ProviderSubject: external.Subject,
+		CreatedAt:       now,
+	})
+	if err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) isLocked(user domain.User) bool {
+	return user.LockedUntil != nil && user.LockedUntil.After(s.now())
+}
+
+func normalizeEmail(email string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email {
+		return "", fmt.Errorf("%w: email is invalid", domain.ErrInvalidInput)
+	}
+	return email, nil
 }
