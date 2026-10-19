@@ -4,22 +4,26 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			start := time.Now()
 			err := next(c)
 			if err != nil {
 				// Let echo write the error response so the logged status is the real one.
-				c.Error(err)
+				return err
+			}
+			response, err := echo.UnwrapResponse(c.Response())
+			if err != nil {
+				return err
 			}
 			attrs := []any{
 				slog.String("method", c.Request().Method),
 				slog.String("uri", c.Request().URL.Path),
-				slog.Int("status", c.Response().Status),
+				slog.Int("status", response.Status),
 				slog.Duration("latency", time.Since(start)),
 			}
 			if c.Request().URL.RawQuery != "" {

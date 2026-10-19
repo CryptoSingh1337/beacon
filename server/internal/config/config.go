@@ -1,72 +1,60 @@
 package config
 
 import (
-	"log"
 	"log/slog"
 	"os"
-	"strings"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/util"
+	"github.com/spf13/viper"
 )
 
 type Config struct {
-	Addr      string
-	Port      string
-	DebugMode bool
-	LogFile   string
+	Api struct {
+		Server struct {
+			Addr string `mapstructure:"addr"`
+			Port string `mapstructure:"port"`
+		} `mapstructure:"server"`
+		DebugMode bool   `mapstructure:"debug_mode"`
+		LogFile   string `mapstructure:"log_file"`
+		Jwt       struct {
+			Audience    string `mapstructure:"audience"`
+			Issuer      string `mapstructure:"issuer"`
+			AccessToken struct {
+				Exp    int64  `mapstructure:"exp"`
+				Secret string `mapstructure:"secret"`
+			} `mapstructure:"access_token"`
+			RefreshToken struct {
+				Exp    int64  `mapstructure:"exp"`
+				Secret string `mapstructure:"secret"`
+			} `mapstructure:"refresh_token"`
+		} `mapstructure:"jwt"`
+	} `mapstructure:"api"`
 }
 
 var AppConfig *Config
 
 func Init() {
-	AppConfig = &Config{
-		Addr: "0.0.0.0",
-		Port: "8080",
-	}
+	viperCfg := viper.New()
+	AppConfig = &Config{}
 	env := os.Getenv("GO_ENV")
-	if env == "PROD" {
-		AppConfig.LogFile = "logs/server.log"
-		if env := os.Getenv("LOG_FILE"); env != "" {
-			AppConfig.LogFile = env
-		}
-		if env := os.Getenv("SERVER_ADDR"); env != "" {
-			AppConfig.Addr = env
-		}
-		if env := os.Getenv("SERVER_PORT"); env != "" {
-			AppConfig.Port = env
-		}
-		if env := os.Getenv("DEBUG_MODE"); env != "" {
-			AppConfig.DebugMode = env == "true"
-		}
-	} else {
-		data, err := os.ReadFile(".env")
-		if err != nil && !os.IsNotExist(err) {
-			log.Fatal(err)
-		}
-		lines := strings.SplitSeq(string(data), "\n")
-		for line := range lines {
-			line = strings.TrimSpace(line)
-			if len(line) == 0 || strings.HasPrefix(line, "#") {
-				continue
-			}
-			key, value, ok := strings.Cut(line, "=")
-			if !ok {
-				continue
-			}
-			switch key {
-			case "SERVER_ADDR":
-				AppConfig.Addr = value
-			case "SERVER_PORT":
-				AppConfig.Port = value
-			case "DEBUG_MODE":
-				AppConfig.DebugMode = value == "true"
-			}
-		}
+	configName := "config-" + env
+	viperCfg.SetConfigName(configName)
+	viperCfg.SetConfigType("yaml")
+	viperCfg.AddConfigPath(".")
+	viperCfg.AutomaticEnv()
+	err := viperCfg.ReadInConfig()
+	if err != nil {
+		util.MustFatal(err)
+	}
+	err = viperCfg.Unmarshal(&AppConfig)
+	if env != "PROD" {
+		slog.Info("Configuration loaded", "config", AppConfig)
 	}
 	validate()
-	slog.Info("Configuration loaded", "config", AppConfig)
 }
 
 func validate() {
-	if AppConfig.Addr == "" || AppConfig.Port == "" {
+	if AppConfig.Api.Server.Addr == "" || AppConfig.Api.Server.Port == "" {
 		slog.Error("Invalid configuration")
 		os.Exit(1)
 	}

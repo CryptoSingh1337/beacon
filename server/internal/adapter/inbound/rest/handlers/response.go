@@ -1,6 +1,6 @@
 package handlers
 
-import "github.com/labstack/echo/v4"
+import "github.com/labstack/echo/v5"
 
 type Response[T any] struct {
 	Data  T      `json:"data"`
@@ -26,6 +26,6 @@ func CreateResponse[T any](data T, err *Error) Response[T] {
 	}
 }
 
-func errorResponse(c echo.Context, status int, message string) error {
+func errorResponse(c *echo.Context, status int, message string) error {
 	return c.JSON(status, CreateResponse[any](nil, NewError(message)))
 }

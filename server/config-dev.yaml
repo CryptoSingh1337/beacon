@@ -1,0 +1,15 @@
+api:
+  enabled: true
+  server:
+    addr: localhost
+    port: 8080
+  debug_mode: true
+  jwt:
+    audience: localhost
+    issuer: beacon
+    access_token:
+      exp: 10800
+      secret: 123456
+    refresh_token:
+      exp: 172800
+      secret: 123456

@@ -3,7 +3,7 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
 )
@@ -25,7 +25,7 @@ func NewEvaluatorHandler(evaluator port.RuleEvaluator) *EvaluatorHandler {
 	return &EvaluatorHandler{evaluator: evaluator}
 }
 
-func (h *EvaluatorHandler) Evaluate(c echo.Context) error {
+func (h *EvaluatorHandler) Evaluate(c *echo.Context) error {
 	var req EvaluateRequest
 	if err := c.Bind(&req); err != nil {
 		return errorResponse(c, http.StatusBadRequest, "invalid request body")
