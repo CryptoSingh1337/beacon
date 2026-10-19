@@ -4,13 +4,13 @@ entity User {
     /** Unique case-insensitively among non-deleted users: store as citext, or index lower(email). */
     email String required unique
     password String
-    image String
+    image String required
     emailVerifiedAt Instant
     passwordChangedAt Instant
     lockedUntil Instant
     isDeleted Boolean required
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 /** Unique (provider, providerSubject). */
@@ -20,7 +20,7 @@ entity UserIdentity {
     provider AuthProvider required
     providerSubject String required
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 /** Unique (userId, key) among non-deleted rows. */
@@ -31,7 +31,7 @@ entity UserMetadata {
     value String required
     isDeleted Boolean required
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 enum AuthProvider {
@@ -45,11 +45,12 @@ enum AuthProvider {
 entity Project {
     id Long
     name String required
+    description String
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 entity ApiKey {
@@ -63,16 +64,17 @@ entity ApiKey {
     expiresAt Instant
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
-/** Unique (apiKeyId, permissionId). */
+/** Unique (apiKeyId, permissionId) among non-deleted rows. */
 entity ApiKeyScope {
     id Long
     apiKeyId Long required
     permissionId Long required
+    isDeleted Boolean required
     createdBy Long required
     createdAt Instant required
 }
@@ -88,19 +90,19 @@ entity Invitation {
     acceptedAt Instant
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 entity Role {
     id Long
     /** Unique among non-deleted roles. */
     name String required unique
-    description String
+    description String required
     isDeleted Boolean required
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 /** Unique (roleId, permissionId) among non-deleted rows. */
@@ -110,7 +112,7 @@ entity RolePermission {
     permissionId Long required
     isDeleted Boolean required
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 /**
@@ -126,19 +128,19 @@ entity UserSubjectRole {
     subjectType SubjectType required
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 entity Permission {
     id Long
     /** Unique among non-deleted permissions. */
     name String required unique
-    description String
+    description String required
     isDeleted Boolean required
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 /**
@@ -154,9 +156,9 @@ entity UserPermissionOverride {
     subjectId Long required
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 entity Environment {
@@ -168,12 +170,12 @@ entity Environment {
     projectId Long required
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
-/** endsAt must be after startsAt when both are set. */
+/** startsAt defaults to the current time; endsAt must be after startsAt when set. */
 entity Flag {
     id Long
     /** Unique per environment among non-deleted flags and never changes after creation. */
@@ -182,19 +184,19 @@ entity Flag {
     description String
     type FlagType required
     enabled Boolean required
-    ruleExpression TextBlob
+    expression TextBlob
     value TextBlob required
     environmentId Long required
-    startsAt Instant
+    startsAt Instant required
     endsAt Instant
     /** Updated from batched SDK usage reports; does not bump version or updatedAt. */
     lastEvaluatedAt Instant
     version Integer required
     isDeleted Boolean required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 /** Unique (flagId, version). */
@@ -215,9 +217,9 @@ entity RolloutStrategy {
     /** JSON with a required "schema" key ("v1", "v2", ...) naming its layout; the evaluator picks a parser by type and schema. */
     config TextBlob required
     createdBy Long required
-    updatedBy Long required
+    updatedBy Long
     createdAt Instant required
-    updatedAt Instant required
+    updatedAt Instant
 }
 
 enum Effect {

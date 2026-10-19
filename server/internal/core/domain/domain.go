@@ -1,0 +1,231 @@
+package domain
+
+import "time"
+
+type AuthProvider int
+
+const (
+	GOOGLE AuthProvider = iota
+	GITHUB
+)
+
+type SubjectType int
+
+const (
+	PROJECT SubjectType = iota
+	ENVIRONMENT
+)
+
+type Effect int
+
+const (
+	ALLOW Effect = iota
+	DENY
+)
+
+type FlagType int
+
+const (
+	BOOLEAN FlagType = iota
+	STRING
+	NUMBER
+	JSON
+)
+
+type RolloutStrategyType int
+
+const (
+	PERCENTAGE RolloutStrategyType = iota
+	GRADUAL
+)
+
+type User struct {
+	Id                uint64
+	Name              string
+	Email             string
+	Password          *string
+	Image             string
+	EmailVerifiedAt   *time.Time
+	PasswordChangedAt *time.Time
+	LockedUntil       *time.Time
+	IsDeleted         bool
+	CreatedAt         time.Time
+	UpdatedAt         *time.Time
+}
+
+type UserIdentity struct {
+	Id              uint64
+	UserId          uint64
+	Provider        AuthProvider
+	ProviderSubject string
+	CreatedAt       time.Time
+	UpdatedAt       *time.Time
+}
+
+type UserMetadata struct {
+	Id        uint64
+	UserId    uint64
+	Key       string
+	Value     string
+	IsDeleted bool
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type Role struct {
+	Id          uint64
+	Name        string
+	Description string
+	IsDeleted   bool
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type Permission struct {
+	Id          uint64
+	Name        string
+	Description string
+	IsDeleted   bool
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type RolePermission struct {
+	Id           uint64
+	RoleId       uint64
+	PermissionId uint64
+	IsDeleted    bool
+	CreatedAt    time.Time
+	UpdatedAt    *time.Time
+}
+
+type UserSubjectRole struct {
+	Id          uint64
+	UserId      uint64
+	RoleId      uint64
+	SubjectId   uint64
+	SubjectType SubjectType
+	IsDeleted   bool
+	CreatedBy   uint64
+	UpdatedBy   *uint64
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type UserPermissionOverride struct {
+	Id           uint64
+	UserId       uint64
+	PermissionId uint64
+	Effect       Effect
+	SubjectType  SubjectType
+	SubjectId    uint64
+	IsDeleted    bool
+	CreatedBy    uint64
+	UpdatedBy    *uint64
+	CreatedAt    time.Time
+	UpdatedAt    *time.Time
+}
+
+type Invitation struct {
+	Id         uint64
+	ProjectId  uint64
+	Email      string
+	RoleId     uint64
+	TokenHash  string
+	ExpiresAt  time.Time
+	AcceptedAt *time.Time
+	IsDeleted  bool
+	CreatedBy  uint64
+	UpdatedBy  *uint64
+	CreatedAt  time.Time
+	UpdatedAt  *time.Time
+}
+
+type Project struct {
+	Id          uint64
+	Name        string
+	Description *string
+	IsDeleted   bool
+	CreatedBy   uint64
+	UpdatedBy   *uint64
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type Environment struct {
+	Id          uint64
+	ProjectId   uint64
+	Key         string
+	Name        string
+	Description *string
+	IsDeleted   bool
+	CreatedBy   uint64
+	UpdatedBy   *uint64
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type Flag struct {
+	Id              uint64
+	EnvironmentId   uint64
+	Key             string
+	Name            string
+	Description     *string
+	Type            FlagType
+	Enabled         bool
+	Expression      *string
+	Value           string
+	StartsAt        time.Time
+	EndsAt          *time.Time
+	LastEvaluatedAt *time.Time
+	Version         uint64
+	IsDeleted       bool
+	CreatedBy       uint64
+	UpdatedBy       *uint64
+	CreatedAt       time.Time
+	UpdatedAt       *time.Time
+}
+
+type FlagVersion struct {
+	Id        uint64
+	FlagId    uint64
+	Version   uint64
+	Snapshot  string
+	CreatedBy uint64
+	CreatedAt time.Time
+}
+
+type RolloutStrategy struct {
+	Id        uint64
+	FlagId    uint64
+	Type      RolloutStrategyType
+	Config    string
+	CreatedBy uint64
+	UpdatedBy *uint64
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type ApiKey struct {
+	Id         uint64
+	Name       string
+	KeyHash    string
+	KeyPrefix  string
+	ProjectId  uint64
+	LastUsedAt *time.Time
+	ExpiresAt  *time.Time
+	IsDeleted  bool
+	CreatedBy  uint64
+	UpdatedBy  *uint64
+	CreatedAt  time.Time
+	UpdatedAt  *time.Time
+}
+
+type ApiKeyScope struct {
+	Id           uint64
+	ApiKeyId     uint64
+	PermissionId uint64
+	IsDeleted    bool
+	CreatedBy    uint64
+	CreatedAt    time.Time
+}
