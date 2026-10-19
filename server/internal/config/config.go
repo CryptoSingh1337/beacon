@@ -33,11 +33,9 @@ type Config struct {
 	} `mapstructure:"api"`
 }
 
-var AppConfig *Config
-
-func Init() {
+func Load() *Config {
 	viperCfg := viper.New()
-	AppConfig = &Config{}
+	cfg := &Config{}
 	env := os.Getenv("GO_ENV")
 	configName := "config-" + env
 	viperCfg.SetConfigName(configName)
@@ -48,15 +46,19 @@ func Init() {
 	if err != nil {
 		util.MustFatal(err)
 	}
-	err = viperCfg.Unmarshal(&AppConfig)
-	if env != "PROD" {
-		slog.Info("Configuration loaded", "config", AppConfig)
+	err = viperCfg.Unmarshal(cfg)
+	if err != nil {
+		util.MustFatal(err)
 	}
-	validate()
+	if env != "PROD" {
+		slog.Info("Configuration loaded", "config", cfg)
+	}
+	validate(cfg)
+	return cfg
 }
 
-func validate() {
-	if AppConfig.Api.Server.Addr == "" || AppConfig.Api.Server.Port == "" {
+func validate(cfg *Config) {
+	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" {
 		slog.Error("Invalid configuration")
 		os.Exit(1)
 	}

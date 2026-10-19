@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 	"github.com/labstack/echo/v5"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
@@ -18,10 +19,10 @@ type EvaluateResponse struct {
 }
 
 type EvaluatorHandler struct {
-	evaluator port.RuleEvaluator
+	evaluator port.EvaluatorService
 }
 
-func NewEvaluatorHandler(evaluator port.RuleEvaluator) *EvaluatorHandler {
+func NewEvaluatorHandler(evaluator port.EvaluatorService) *EvaluatorHandler {
 	return &EvaluatorHandler{evaluator: evaluator}
 }
 
@@ -34,7 +35,8 @@ func (h *EvaluatorHandler) Evaluate(c *echo.Context) error {
 		return ErrorResponse(c, http.StatusBadRequest, "rule is required")
 	}
 
-	result, err := h.evaluator.Evaluate(c.Request().Context(), req.Rule, req.Data)
+	query := domain.EvaluateQuery{Rule: req.Rule, Data: req.Data}
+	result, err := h.evaluator.Evaluate(c.Request().Context(), query)
 	if err != nil {
 		return ErrorResponse(c, statusFor(err), err.Error())
 	}

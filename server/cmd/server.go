@@ -19,7 +19,7 @@ type Server struct {
 	Echo *echo.Echo
 }
 
-func NewServer(services port.Services, logger *slog.Logger) *Server {
+func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) *Server {
 	e := echo.New()
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: []string{"http://localhost:8080"},
@@ -27,16 +27,16 @@ func NewServer(services port.Services, logger *slog.Logger) *Server {
 	e.Use(echojwt.WithConfig(echojwt.Config{
 		Skipper: func(c *echo.Context) bool {
 			path := c.Request().URL.Path
-			return slices.Contains(config.AppConfig.Api.WhitelistedPath, path)
+			return slices.Contains(cfg.Api.WhitelistedPath, path)
 		},
-		SigningKey: config.AppConfig.Api.Jwt.AccessToken.Secret,
+		SigningKey: cfg.Api.Jwt.AccessToken.Secret,
 		NewClaimsFunc: func(c *echo.Context) jwt.Claims {
 			return jwt.MapClaims{}
 		},
 	}))
 	e.Use(middleware.RequestID(), middleware.Secure())
 	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
-	rest.RegisterRoutes(e, services)
+	rest.RegisterRoutes(e, services, cfg.Api.VersionHeader)
 	return &Server{Echo: e}
 }
 

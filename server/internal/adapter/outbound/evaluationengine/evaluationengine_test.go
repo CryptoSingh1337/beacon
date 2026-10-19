@@ -1,4 +1,4 @@
-package service
+package evaluationengine
 
 import (
 	"context"
@@ -35,10 +35,10 @@ func TestEvaluate(t *testing.T) {
 			true,
 		},
 	}
-	s := NewEvaluator(evalengine.NewEngine())
+	e := New(evalengine.NewEngine())
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Evaluate(context.Background(), tt.rule, tt.data)
+			got, err := e.Evaluate(context.Background(), tt.rule, tt.data)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -61,10 +61,10 @@ func TestEvaluate_Error(t *testing.T) {
 		{"missing data", `Rider.age > 1`, nil, domain.ErrInvalidData},
 		{"type mismatch", `Rider.age > 1`, map[string]any{"Rider": map[string]any{"age": "forty"}}, domain.ErrInvalidData},
 	}
-	s := NewEvaluator(evalengine.NewEngine())
+	e := New(evalengine.NewEngine())
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Evaluate(context.Background(), tt.rule, tt.data)
+			got, err := e.Evaluate(context.Background(), tt.rule, tt.data)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("error = %v, want %v", err, tt.want)
 			}

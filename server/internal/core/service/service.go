@@ -1,16 +1,17 @@
 package service
 
-import (
-	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
-	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
-)
+import "github.com/CryptoSingh1337/beacon/server/internal/core/port"
 
 type Dependencies struct {
-	Engine *evalengine.EvaluationEngine
+	EvaluationEngine port.EvaluationEngine
 }
 
-func New(deps Dependencies) port.Services {
-	return port.Services{
-		Evaluator: NewEvaluator(deps.Engine),
+type Services struct {
+	Evaluator *EvaluatorDomainService
+}
+
+func New(deps Dependencies) Services {
+	return Services{
+		Evaluator: NewEvaluatorDomainService(deps.EvaluationEngine),
 	}
 }

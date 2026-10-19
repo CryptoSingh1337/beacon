@@ -12,29 +12,35 @@ import (
 	"time"
 
 	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+	"github.com/CryptoSingh1337/beacon/server/internal/adapter/outbound/evaluationengine"
+	"github.com/CryptoSingh1337/beacon/server/internal/application"
 	"github.com/CryptoSingh1337/beacon/server/internal/config"
 	"github.com/CryptoSingh1337/beacon/server/internal/core/service"
 	"github.com/CryptoSingh1337/beacon/server/internal/logging"
 )
 
 type App struct {
+	Config   *config.Config
 	Server   *Server
 	Logger   *slog.Logger
 	shutdown chan os.Signal
 }
 
-func LoadConfig() {
-	config.Init()
+func LoadConfig() *config.Config {
+	return config.Load()
 }
 
 func NewApp() *App {
-	LoadConfig()
 	app := &App{}
-	app.Logger = logging.NewLogger(config.AppConfig.Api.DebugMode, config.AppConfig.Api.LogFile)
-	services := service.New(service.Dependencies{
-		Engine: evalengine.NewEngine(),
+	app.Config = LoadConfig()
+	app.Logger = logging.NewLogger(app.Config.Api.DebugMode, app.Config.Api.LogFile)
+	domainServices := service.New(service.Dependencies{
+		EvaluationEngine: evaluationengine.New(evalengine.NewEngine()),
 	})
-	app.Server = NewServer(services, app.Logger)
+	applicationServices := application.New(application.Dependencies{
+		DomainServices: domainServices,
+	})
+	app.Server = NewServer(app.Config, applicationServices, app.Logger)
 	app.Server.Echo.Logger = app.Logger
 	app.shutdown = make(chan os.Signal, 1)
 	signal.Notify(app.shutdown, os.Interrupt, syscall.SIGTERM)
@@ -43,7 +49,7 @@ func NewApp() *App {
 
 func (app *App) Start() {
 	go func() {
-		addr := net.JoinHostPort(config.AppConfig.Api.Server.Addr, config.AppConfig.Api.Server.Port)
+		addr := net.JoinHostPort(app.Config.Api.Server.Addr, app.Config.Api.Server.Port)
 		app.Logger.Info("Starting server", "addr", addr)
 		if err := app.Server.Start(addr); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			app.Logger.Error("server stopped unexpectedly", "error", err)

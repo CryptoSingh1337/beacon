@@ -24,8 +24,8 @@ type stubEvaluator struct {
 	data   map[string]any
 }
 
-func (s *stubEvaluator) Evaluate(_ context.Context, rule string, data map[string]any) (bool, error) {
-	s.called, s.rule, s.data = true, rule, data
+func (s *stubEvaluator) Evaluate(_ context.Context, query domain.EvaluateQuery) (bool, error) {
+	s.called, s.rule, s.data = true, query.Rule, query.Data
 	return s.result, s.err
 }
 
