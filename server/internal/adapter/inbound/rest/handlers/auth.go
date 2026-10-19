@@ -67,14 +67,21 @@ func (h *AuthHandler) SignUp(c *echo.Context) error {
 		return domainErrorResponse(c, err)
 	}
 
-	return c.JSON(http.StatusCreated, CreateResponse(UserResponse{
-		Id:              user.Id,
-		Name:            user.Name,
-		Email:           user.Email,
-		Image:           user.Image,
-		EmailVerifiedAt: user.EmailVerifiedAt,
-		CreatedAt:       user.CreatedAt,
-	}, nil))
+	return c.JSON(http.StatusCreated, CreateResponse(newUserResponse(user), nil))
+}
+
+func (h *AuthHandler) CurrentUser(c *echo.Context) error {
+	userId, ok := c.Get("user").(uint64)
+	if !ok {
+		return domainErrorResponse(c, domain.ErrInvalidToken)
+	}
+
+	user, err := h.auth.CurrentUser(c.Request().Context(), domain.CurrentUserQuery{UserId: userId})
+	if err != nil {
+		return domainErrorResponse(c, err)
+	}
+
+	return c.JSON(http.StatusOK, CreateResponse(newUserResponse(user), nil))
 }
 
 func (h *AuthHandler) SignIn(c *echo.Context) error {
@@ -128,4 +135,15 @@ func tokenResponse(c *echo.Context, access string, refresh string, err error) er
 		RefreshToken: refresh,
 		TokenType:    "Bearer",
 	}, nil))
+}
+
+func newUserResponse(user domain.User) UserResponse {
+	return UserResponse{
+		Id:              user.Id,
+		Name:            user.Name,
+		Email:           user.Email,
+		Image:           user.Image,
+		EmailVerifiedAt: user.EmailVerifiedAt,
+		CreatedAt:       user.CreatedAt,
+	}
 }

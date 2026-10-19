@@ -4,10 +4,10 @@ import type { FooterColumn } from '@nuxt/ui'
 const columns: FooterColumn[] = [{
   label: 'Product',
   children: [
-    { label: 'How it works', to: '#how-it-works', active: false },
-    { label: 'Rule language', to: '#rules', active: false },
-    { label: 'Features', to: '#features', active: false },
-    { label: 'Roadmap', to: '#roadmap', active: false }
+    { label: 'How it works', to: '/#how-it-works', active: false },
+    { label: 'Rule language', to: '/#rules', active: false },
+    { label: 'Features', to: '/#features', active: false },
+    { label: 'Roadmap', to: '/#roadmap', active: false }
   ]
 }, {
   label: 'Resources',

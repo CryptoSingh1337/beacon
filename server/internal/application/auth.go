@@ -58,3 +58,7 @@ func (s *AuthApplicationService) RefreshToken(ctx context.Context, query domain.
 	}
 	return s.tokens.Issue(user.Id)
 }
+
+func (s *AuthApplicationService) CurrentUser(ctx context.Context, query domain.CurrentUserQuery) (domain.User, error) {
+	return s.auth.GetActiveUser(ctx, query.UserId)
+}

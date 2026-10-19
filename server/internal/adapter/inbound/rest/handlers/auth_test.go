@@ -23,6 +23,7 @@ type stubAuth struct {
 	signIn  domain.SignInQuery
 	google  domain.GoogleSignInCommand
 	refresh domain.RefreshTokenQuery
+	current domain.CurrentUserQuery
 }
 
 func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -53,6 +54,20 @@ func (s *stubAuth) SignInWithGoogle(_ context.Context, command domain.GoogleSign
 func (s *stubAuth) RefreshToken(_ context.Context, query domain.RefreshTokenQuery) (string, string, error) {
 	s.called, s.refresh = true, query
 	return s.tokens()
+}
+
+func (s *stubAuth) CurrentUser(_ context.Context, query domain.CurrentUserQuery) (domain.User, error) {
+	s.called, s.current = true, query
+	if s.err != nil {
+		return domain.User{}, s.err
+	}
+	return domain.User{
+		Id:        query.UserId,
+		Name:      "Alice",
+		Email:     "alice@example.com",
+		Image:     "https://example.com/alice.png",
+		CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+	}, nil
 }
 
 func (s *stubAuth) tokens() (string, string, error) {
@@ -184,6 +199,75 @@ func TestAuth_Error(t *testing.T) {
 			}
 			if res.Data != nil {
 				t.Fatalf("data = %v, want null", res.Data)
+			}
+		})
+	}
+}
+
+func getCurrentUser(t *testing.T, auth *stubAuth, userId any) (int, authResult) {
+	t.Helper()
+	h := NewAuthHandler(auth)
+	e := echo.New()
+	e.GET("/me", h.CurrentUser, func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			if userId != nil {
+				c.Set("user", userId)
+			}
+			return next(c)
+		}
+	})
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/me", nil))
+
+	var res authResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("decoding response %q: %v", rec.Body.String(), err)
+	}
+	return rec.Code, res
+}
+
+func TestCurrentUser(t *testing.T) {
+	auth := &stubAuth{}
+	status, res := getCurrentUser(t, auth, uint64(7))
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if auth.current != (domain.CurrentUserQuery{UserId: 7}) {
+		t.Fatalf("query = %+v, want user 7", auth.current)
+	}
+	want := map[string]any{"id": float64(7), "name": "Alice", "email": "alice@example.com", "image": "https://example.com/alice.png"}
+	for k, v := range want {
+		if res.Data[k] != v {
+			t.Fatalf("data[%q] = %v, want %v", k, res.Data[k], v)
+		}
+	}
+}
+
+func TestCurrentUser_Error(t *testing.T) {
+	tests := []struct {
+		name       string
+		userId     any
+		err        error
+		status     int
+		wantCalled bool
+	}{
+		{"no user in context", nil, nil, http.StatusUnauthorized, false},
+		{"deleted user", uint64(7), domain.ErrInvalidToken, http.StatusUnauthorized, true},
+		{"locked user", uint64(7), domain.ErrUserLocked, http.StatusForbidden, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth := &stubAuth{err: tt.err}
+			status, res := getCurrentUser(t, auth, tt.userId)
+			if status != tt.status {
+				t.Fatalf("status = %d, want %d", status, tt.status)
+			}
+			if auth.called != tt.wantCalled {
+				t.Fatalf("service called = %v, want %v", auth.called, tt.wantCalled)
+			}
+			if res.Error == nil || res.Data != nil {
+				t.Fatalf("response = %+v, want an error and no data", res)
 			}
 		})
 	}

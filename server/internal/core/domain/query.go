@@ -13,3 +13,7 @@ type EvaluateQuery struct {
 	Rule string
 	Data map[string]any
 }
+
+type CurrentUserQuery struct {
+	UserId uint64
+}

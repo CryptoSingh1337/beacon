@@ -40,6 +40,11 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 			"1.0": auth.RefreshToken,
 		},
 	))
+	e.GET("/me", versioned(versionHeader,
+		map[string]echo.HandlerFunc{
+			"1.0": auth.CurrentUser,
+		},
+	))
 }
 
 func versioned(header string, _handlers map[string]echo.HandlerFunc) echo.HandlerFunc {

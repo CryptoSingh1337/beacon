@@ -38,6 +38,7 @@ The rule compiler and evaluator live in `evaluation-engine/`, so the server and 
 | Rule language, compiler, evaluator | Done (`evaluation-engine`)                    |
 | HTTP server                        | Done, with health check and `POST /evaluate`  |
 | Authentication                     | Done: email/password, Google, JWT refresh     |
+| Web client                         | Landing page, login and signup (`client`)     |
 | Flag and rule management API       | Planned                                       |
 | SSE update stream                  | Planned                                       |
 | Service SDK                        | Planned                                       |
@@ -48,6 +49,7 @@ The rule compiler and evaluator live in `evaluation-engine/`, so the server and 
 |----------------------|-------------------------------------------------------------------------------------------------------|
 | `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator. See its [README](evaluation-engine/README.md) |
 | `server/`            | HTTP API built on [Echo](https://echo.labstack.com/)                                                  |
+| `client/`            | Web app built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/)                        |
 
 Each directory is its own Go module. The `go.work` file at the root links them for local development, so changes in
 one module are picked up by the others without publishing a version.
@@ -163,7 +165,8 @@ expression has a syntax error, `evalengine.ErrUnknownIdentifier` if an identifie
 ### Prerequisites
 
 - Go 1.27+
-- PostgreSQL and the [`migrate`](https://github.com/golang-migrate/migrate) CLI, for the server
+- Docker with Compose, for the server's PostgreSQL
+- Node.js 24 and pnpm, for the client
 - Java 11+. This is only needed to regenerate the parser.
 
 ### Evaluation engine
@@ -202,10 +205,13 @@ This runs the vendored ANTLR jar in `evaluation-engine/third_party/antlr/`.
 Start PostgreSQL and apply the migrations:
 
 ```sh
-docker run -d --name beacon-db -p 5432:5432 -e POSTGRES_USER=beacon -e POSTGRES_PASSWORD=beacon postgres:17
 cd server
-migrate -path migrations -database "postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable" up
+docker compose up -d
 ```
+
+This starts PostgreSQL 18 on `localhost:5432` with its data in the `beacon-db-data` volume, then runs the migrations
+from `migrations/` once the database is healthy. Rerun `docker compose up migrate` after adding a migration.
+`docker compose down` keeps the data; `docker compose down -v` deletes it.
 
 Then run the server:
 
@@ -246,8 +252,8 @@ On error, `data` is `null` and `error.message` describes the problem.
 
 #### Authentication
 
-Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. The
-auth routes are whitelisted, take a JSON body and need the `X-API-Version: 1.0` header.
+Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. All
+auth routes need the `X-API-Version: 1.0` header. Every route except `GET /me` is whitelisted and takes a JSON body.
 
 | Route                  | Body                          | Success                                             |
 |------------------------|-------------------------------|-----------------------------------------------------|
@@ -255,6 +261,7 @@ auth routes are whitelisted, take a JSON body and need the `X-API-Version: 1.0` 
 | `POST /sign-in`        | `{email, password}`           | `200` with `{access_token, refresh_token, token_type}` |
 | `POST /sign-in/google` | `{id_token}`                  | `200` with a token pair                             |
 | `POST /refresh-token`  | `{refresh_token}`             | `200` with a new token pair                         |
+| `GET /me`              | None. Needs an access token   | `200` with the signed-in user                       |
 
 ```sh
 curl -X POST localhost:8080/sign-in \
@@ -309,3 +316,46 @@ Console logs use the Spring Boot layout:
 The logger name is the calling function, with its package path abbreviated to one letter per segment. When
 `GO_ENV=PROD`, the same records are also appended to `LOG_FILE` as JSON lines. File logging is never enabled in
 local development.
+
+### Client
+
+With the server running, start the client on `localhost:3000`:
+
+```sh
+cd client
+pnpm install
+pnpm dev
+```
+
+Settings come from environment variables, which can go in `client/.env`. `client/.env.example` lists them.
+
+| Variable                          | Description                                                                |
+|-----------------------------------|----------------------------------------------------------------------------|
+| `NUXT_SESSION_PASSWORD`           | Secret of at least 32 characters that encrypts the session cookie. `pnpm dev` generates one into `.env` |
+| `NUXT_BEACON_API_URL`             | URL of the Beacon server. Defaults to `http://localhost:8080`              |
+| `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                 |
+| `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth client secret, for Google sign-in                             |
+
+#### Authentication
+
+Sessions are handled with [nuxt-auth-utils](https://nuxt.com/modules/auth-utils). The browser only talks to the
+Nuxt server, and the Nuxt server calls the Beacon server:
+
+1. The login and signup forms post to `/api/auth/sign-in` and `/api/auth/sign-up`. Those routes call `POST /sign-in`
+   (after `POST /sign-up` for signup), then `GET /me` with the new access token.
+2. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
+   part, so browser code never sees them.
+3. The session lasts 3 hours, the same as the access token. Signing out clears the cookie. The server has no sign-out
+   route, because its tokens are stateless.
+
+Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Pages make API calls
+through the `useApi` composable, which shows a toast on success and on error.
+
+Google sign-in starts at `/auth/google`. It redirects to Google, then sends the ID token Google returns to
+`POST /sign-in/google`. To set it up:
+
+1. In the Google Cloud console, create an OAuth client of type "Web application" with the redirect URI
+   `http://localhost:3000/auth/google`.
+2. Put its ID and secret in `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`.
+3. Set the server's `api.oauth.google.client_id` (or `API_OAUTH_GOOGLE_CLIENT_ID`) to the same client ID. The server
+   rejects ID tokens issued for any other client.
