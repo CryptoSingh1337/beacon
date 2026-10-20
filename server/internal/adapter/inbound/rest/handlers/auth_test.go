@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -23,7 +22,6 @@ type stubAuth struct {
 	signIn  domain.SignInQuery
 	google  domain.GoogleSignInCommand
 	refresh domain.RefreshTokenQuery
-	current domain.CurrentUserQuery
 }
 
 func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -31,12 +29,11 @@ func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (doma
 	if s.err != nil {
 		return domain.User{}, s.err
 	}
-	password := "hashed-secret"
 	return domain.User{
 		Id:        1,
 		Name:      command.Name,
 		Email:     command.Email,
-		Password:  &password,
+		Password:  new("hashed-secret"),
 		CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
 	}, nil
 }
@@ -60,20 +57,6 @@ func (s *stubAuth) VerifyAccessToken(_ context.Context, _ domain.VerifyAccessTok
 	return domain.User{}, s.err
 }
 
-func (s *stubAuth) CurrentUser(_ context.Context, query domain.CurrentUserQuery) (domain.User, error) {
-	s.called, s.current = true, query
-	if s.err != nil {
-		return domain.User{}, s.err
-	}
-	return domain.User{
-		Id:        query.UserId,
-		Name:      "Alice",
-		Email:     "alice@example.com",
-		Image:     "https://example.com/alice.png",
-		CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
-	}, nil
-}
-
 func (s *stubAuth) tokens() (string, string, error) {
 	if s.err != nil {
 		return "", "", s.err
@@ -81,14 +64,7 @@ func (s *stubAuth) tokens() (string, string, error) {
 	return "access", "refresh", nil
 }
 
-type authResult struct {
-	Data  map[string]any `json:"data"`
-	Error *struct {
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, string, authResult) {
+func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, string, result[map[string]any]) {
 	t.Helper()
 	h := NewAuthHandler(auth)
 	e := echo.New()
@@ -99,14 +75,7 @@ func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, stri
 
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-
-	var res authResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("decoding response %q: %v", rec.Body.String(), err)
-	}
-	return rec.Code, rec.Body.String(), res
+	return serve[map[string]any](t, e, req)
 }
 
 func TestSignUp(t *testing.T) {
@@ -208,37 +177,32 @@ func TestAuth_Error(t *testing.T) {
 	}
 }
 
-func getCurrentUser(t *testing.T, auth *stubAuth, userId any) (int, authResult) {
+func getCurrentUser(t *testing.T, user any) (int, result[map[string]any]) {
 	t.Helper()
-	h := NewAuthHandler(auth)
 	e := echo.New()
-	e.GET("/me", h.CurrentUser, func(next echo.HandlerFunc) echo.HandlerFunc {
+	e.GET("/me", NewAuthHandler(&stubAuth{}).CurrentUser, func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			if userId != nil {
-				c.Set("user", userId)
+			if user != nil {
+				c.Set("user", user)
 			}
 			return next(c)
 		}
 	})
 
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/me", nil))
-
-	var res authResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("decoding response %q: %v", rec.Body.String(), err)
-	}
-	return rec.Code, res
+	status, _, res := serve[map[string]any](t, e, httptest.NewRequest(http.MethodGet, "/me", nil))
+	return status, res
 }
 
 func TestCurrentUser(t *testing.T) {
-	auth := &stubAuth{}
-	status, res := getCurrentUser(t, auth, uint64(7))
+	status, res := getCurrentUser(t, domain.User{
+		Id:        7,
+		Name:      "Alice",
+		Email:     "alice@example.com",
+		Image:     "https://example.com/alice.png",
+		CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+	})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
-	}
-	if auth.current != (domain.CurrentUserQuery{UserId: 7}) {
-		t.Fatalf("query = %+v, want user 7", auth.current)
 	}
 	want := map[string]any{"id": float64(7), "name": "Alice", "email": "alice@example.com", "image": "https://example.com/alice.png"}
 	for k, v := range want {
@@ -248,31 +212,12 @@ func TestCurrentUser(t *testing.T) {
 	}
 }
 
-func TestCurrentUser_Error(t *testing.T) {
-	tests := []struct {
-		name       string
-		userId     any
-		err        error
-		status     int
-		wantCalled bool
-	}{
-		{"no user in context", nil, nil, http.StatusUnauthorized, false},
-		{"deleted user", uint64(7), domain.ErrInvalidToken, http.StatusUnauthorized, true},
-		{"locked user", uint64(7), domain.ErrUserLocked, http.StatusForbidden, true},
+func TestCurrentUser_NoUser(t *testing.T) {
+	status, res := getCurrentUser(t, nil)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", status, http.StatusUnauthorized)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			auth := &stubAuth{err: tt.err}
-			status, res := getCurrentUser(t, auth, tt.userId)
-			if status != tt.status {
-				t.Fatalf("status = %d, want %d", status, tt.status)
-			}
-			if auth.called != tt.wantCalled {
-				t.Fatalf("service called = %v, want %v", auth.called, tt.wantCalled)
-			}
-			if res.Error == nil || res.Data != nil {
-				t.Fatalf("response = %+v, want an error and no data", res)
-			}
-		})
+	if res.Error == nil || res.Data != nil {
+		t.Fatalf("response = %+v, want an error and no data", res)
 	}
 }

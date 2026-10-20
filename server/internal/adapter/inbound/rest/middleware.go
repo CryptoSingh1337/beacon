@@ -1,40 +1,59 @@
 package rest
 
 import (
+	"errors"
 	"log/slog"
-	"time"
+	"net/http"
+	"slices"
 
+	echojwt "github.com/labstack/echo-jwt/v5"
 	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
+
+	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
 )
 
 func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			start := time.Now()
-			err := next(c)
-			if err != nil {
-				// Let echo write the error response so the logged status is the real one.
-				return err
+	return middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
+		LogMethod:   true,
+		LogURI:      true,
+		LogStatus:   true,
+		LogLatency:  true,
+		HandleError: true,
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			level := slog.LevelInfo
+			if v.Status >= http.StatusInternalServerError {
+				level = slog.LevelError
 			}
-			response, err := echo.UnwrapResponse(c.Response())
-			if err != nil {
-				return err
+			attrs := []slog.Attr{
+				slog.String("method", v.Method),
+				slog.String("uri", v.URI),
+				slog.Int("status", v.Status),
+				slog.Duration("latency", v.Latency),
 			}
-			attrs := []any{
-				slog.String("method", c.Request().Method),
-				slog.String("uri", c.Request().URL.Path),
-				slog.Int("status", response.Status),
-				slog.Duration("latency", time.Since(start)),
+			if v.Error != nil {
+				attrs = append(attrs, slog.String("error", v.Error.Error()))
 			}
-			if c.Request().URL.RawQuery != "" {
-				attrs = append(attrs, slog.String("query", c.Request().URL.RawQuery))
-			}
-			if err != nil {
-				logger.Error("Request", append(attrs, slog.String("error", err.Error()))...)
-				return nil
-			}
-			logger.Info("Request", attrs...)
+			logger.LogAttrs(c.Request().Context(), level, "Request", attrs...)
 			return nil
-		}
-	}
+		},
+	})
+}
+
+func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.MiddlewareFunc {
+	return echojwt.WithConfig(echojwt.Config{
+		Skipper: func(c *echo.Context) bool {
+			return slices.Contains(publicPaths, c.Request().URL.Path)
+		},
+		ParseTokenFunc: func(c *echo.Context, token string) (any, error) {
+			return auth.VerifyAccessToken(c.Request().Context(), domain.VerifyAccessTokenQuery{AccessToken: token})
+		},
+		ErrorHandler: func(c *echo.Context, err error) error {
+			if errors.Is(err, echojwt.ErrJWTMissing) {
+				return echojwt.ErrJWTMissing
+			}
+			return err
+		},
+	})
 }

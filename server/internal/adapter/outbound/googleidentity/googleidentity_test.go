@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -39,9 +40,7 @@ func sign(t *testing.T, key *rsa.PrivateKey, override jwt.MapClaims) string {
 		"name":           "Alice",
 		"picture":        "https://example.com/alice.png",
 	}
-	for k, v := range override {
-		claims[k] = v
-	}
+	maps.Copy(claims, override)
 	token, err := jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
 	if err != nil {
 		t.Fatalf("signing: %v", err)
@@ -50,7 +49,7 @@ func sign(t *testing.T, key *rsa.PrivateKey, override jwt.MapClaims) string {
 }
 
 func newVerifier(key *rsa.PrivateKey) *Verifier {
-	return NewWithKeySet(&oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}}, clientId)
+	return newWithKeySet(&oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}}, clientId)
 }
 
 func TestVerify(t *testing.T) {

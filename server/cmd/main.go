@@ -1,15 +1,19 @@
 package main
 
-import "os"
+import (
+	"context"
+	"os"
+	"os/signal"
+	"syscall"
+)
 
 func main() {
-	a := NewApp()
-	a.Start()
-	sig := <-a.shutdown
-	a.Logger.Info("shutdown signal received", "signal", sig)
-	if err := a.Stop(); err != nil {
-		a.Logger.Error("failed to gracefully shutdown", "error", err)
+	app := NewApp()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := app.Run(ctx); err != nil {
+		app.Logger.Error("server stopped unexpectedly", "error", err)
 		os.Exit(1)
 	}
-	a.Logger.Info("shutdown complete")
+	app.Logger.Info("shutdown complete")
 }

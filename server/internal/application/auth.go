@@ -66,7 +66,3 @@ func (s *AuthApplicationService) VerifyAccessToken(ctx context.Context, query do
 	}
 	return s.auth.GetActiveUser(ctx, userId)
 }
-
-func (s *AuthApplicationService) CurrentUser(ctx context.Context, query domain.CurrentUserQuery) (domain.User, error) {
-	return s.auth.GetActiveUser(ctx, query.UserId)
-}

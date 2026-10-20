@@ -20,13 +20,8 @@ func NewLogger(debug bool, logFile string) *slog.Logger {
 
 	var handler slog.Handler = NewConsoleHandler(os.Stdout, appName, level)
 	if logFile != "" {
-		if err := os.MkdirAll(filepath.Dir(logFile), 0o755); err != nil {
-			util.MustFatal(err)
-		}
-		file, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-		if err != nil {
-			util.MustFatal(err)
-		}
+		util.MustFatal(os.MkdirAll(filepath.Dir(logFile), 0o755))
+		file := util.MustFatalWithReturn(os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644))
 		fileHandler := slog.NewJSONHandler(file, &slog.HandlerOptions{Level: level}).
 			WithAttrs([]slog.Attr{slog.String("app", appName), slog.Int("pid", os.Getpid())})
 		handler = slog.NewMultiHandler(handler, fileHandler)

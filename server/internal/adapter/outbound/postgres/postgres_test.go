@@ -31,8 +31,7 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 }
 
 func newUser(email string) domain.User {
-	password := "hash"
-	return domain.User{Name: "Alice", Email: email, Password: &password, CreatedAt: time.Now().UTC()}
+	return domain.User{Name: "Alice", Email: email, Password: new("hash"), CreatedAt: time.Now().UTC()}
 }
 
 func TestUserRepository(t *testing.T) {

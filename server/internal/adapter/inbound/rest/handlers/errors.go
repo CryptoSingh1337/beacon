@@ -2,13 +2,14 @@ package handlers
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 )
+
+var errInvalidBody = echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 
 func statusFor(err error) int {
 	switch {
@@ -25,14 +26,22 @@ func statusFor(err error) int {
 	case errors.Is(err, domain.ErrEmailTaken):
 		return http.StatusConflict
 	}
+	if status := echo.StatusCode(err); status != 0 {
+		return status
+	}
 	return http.StatusInternalServerError
 }
 
-func DomainErrorResponse(c *echo.Context, err error) error {
-	status := statusFor(err)
-	if status == http.StatusInternalServerError {
-		slog.ErrorContext(c.Request().Context(), "request failed", "uri", c.Request().URL.Path, "error", err)
-		return ErrorResponse(c, status, "internal server error")
+func ErrorHandler(c *echo.Context, err error) {
+	if response, _ := echo.UnwrapResponse(c.Response()); response != nil && response.Committed {
+		return
 	}
-	return ErrorResponse(c, status, err.Error())
+	status, message := statusFor(err), err.Error()
+	if httpErr, ok := errors.AsType[*echo.HTTPError](err); ok {
+		message = httpErr.Message
+	}
+	if status == http.StatusInternalServerError {
+		message = "internal server error"
+	}
+	_ = c.JSON(status, Response{Error: &Error{Message: message}})
 }

@@ -46,7 +46,7 @@ func (h *ConsoleHandler) Handle(_ context.Context, r slog.Record) error {
 	fmt.Fprintf(&b, " %5s ", r.Level.String())
 	b.WriteString(h.header)
 	b.WriteByte(' ')
-	b.WriteString(fitLoggerName(h.loggerName(r.PC)))
+	b.WriteString(h.loggerName(r.PC))
 	b.WriteString(" : ")
 	b.WriteString(r.Message)
 	b.WriteString(h.attrs)
@@ -83,14 +83,15 @@ func (h *ConsoleHandler) WithGroup(name string) slog.Handler {
 }
 
 func (h *ConsoleHandler) loggerName(pc uintptr) string {
-	if pc == 0 {
-		return "main"
-	}
 	if name, ok := h.names.Load(pc); ok {
 		return name.(string)
 	}
-	frame, _ := runtime.CallersFrames([]uintptr{pc}).Next()
-	name := abbreviateFunction(frame.Function)
+	function := "main"
+	if pc != 0 {
+		frame, _ := runtime.CallersFrames([]uintptr{pc}).Next()
+		function = frame.Function
+	}
+	name := fitLoggerName(abbreviateFunction(function))
 	h.names.Store(pc, name)
 	return name
 }
@@ -113,12 +114,10 @@ func abbreviateFunction(function string) string {
 	}
 
 	var b strings.Builder
-	if dir != "" {
-		for segment := range strings.SplitSeq(dir, "/") {
-			if segment != "" {
-				b.WriteByte(segment[0])
-				b.WriteByte('.')
-			}
+	for segment := range strings.SplitSeq(dir, "/") {
+		if segment != "" {
+			b.WriteByte(segment[0])
+			b.WriteByte('.')
 		}
 	}
 	b.WriteString(strings.Join(parts, "."))

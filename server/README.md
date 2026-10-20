@@ -10,15 +10,23 @@ in PostgreSQL and evaluates rules with the [evaluation engine](../evaluation-eng
 
 ## Getting started
 
-Start PostgreSQL and apply the migrations:
+Start PostgreSQL:
 
 ```sh
 docker compose up -d
 ```
 
-This starts PostgreSQL 18 on `localhost:5432` with its data in the `beacon-db-data` volume, then runs the migrations
-from `migrations/` once the database is healthy. Rerun `docker compose up migrate` after adding a migration.
-`docker compose down` keeps the data; `docker compose down -v` deletes it.
+This starts PostgreSQL 18 on `localhost:5432` in the `beacon-db` container, with its data in `volume/postgres`.
+`docker compose down` keeps the data. To start over, run it and then delete `volume/postgres`.
+
+Apply the migrations from `migrations/`:
+
+```sh
+go run ./cmd/migrate -database_url 'postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable'
+```
+
+`-database_url` defaults to `DATABASE_URL`. Rerun the command after adding a migration, or pass `-down` to roll back
+every migration.
 
 Then run the server:
 
@@ -37,15 +45,16 @@ To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. 
 
 ## Configuration
 
-Settings are read from `config-$GO_ENV.yaml` in the working directory, for example `config-dev.yaml`. Any key can be
-overridden by an environment variable: uppercase the key and replace dots with underscores, so `database.url`
-becomes `DATABASE_URL`. Use this for secrets in deployed environments.
+Settings are read from `config-$GO_ENV.yaml` in the working directory, for example `config-dev.yaml`. An environment
+variable can override any key that appears in that file: uppercase the key and replace dots with underscores, so
+`database.url` becomes `DATABASE_URL`. Use this for secrets in deployed environments. A key missing from the file
+ignores its environment variable, so list it in the file, even with an empty value, to set it from the environment.
 
 | Key                                    | Description                                              |
 |----------------------------------------|----------------------------------------------------------|
 | `api.server.addr`, `api.server.port`   | Address and port to listen on                            |
 | `api.debug_mode`                       | Enable debug-level logging                               |
-| `api.log_file`                         | JSON log file. Only used when `GO_ENV=PROD`              |
+| `api.log_file`                         | File that logs are also appended to, as JSON lines       |
 | `api.whitelisted_path`                 | Paths that don't need an access token                    |
 | `api.version_header`                   | Header that selects the API version                      |
 | `api.jwt.issuer`, `api.jwt.audience`   | `iss` and `aud` of issued tokens                         |
@@ -56,18 +65,25 @@ becomes `DATABASE_URL`. Use this for secrets in deployed environments.
 
 ## API
 
+Every route except `GET /healthz` needs the `X-API-Version: 1.0` header (named by `api.version_header`). Without it,
+the server answers `400` with `Unsupported API version`.
+
+Successful responses put their payload in `data`. Every error, including an unknown route (`404`) or wrong method
+(`405`), has the shape `{"error": {"message": "..."}}` with no `data`. A `500` always says `internal server error`;
+the cause is in the server log.
+
 ### Evaluating a rule
 
 `POST /evaluate` compiles a rule and evaluates it against the given data:
 
 ```sh
 curl -X POST localhost:8080/evaluate \
-  -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
   -d '{"rule": "Rider.city == \"Bangalore\" and Rider.age > 20", "data": {"Rider": {"city": "Bangalore", "age": 40}}}'
 ```
 
 ```json
-{"data": {"result": true}, "error": null}
+{"data": {"result": true}}
 ```
 
 | Status | When                                                                          |
@@ -76,12 +92,10 @@ curl -X POST localhost:8080/evaluate \
 | `400`  | The body is not valid JSON, `rule` is missing, or the rule has a syntax error |
 | `422`  | An identifier is missing from `data`, or a value has the wrong type           |
 
-On error, `data` is `null` and `error.message` describes the problem.
-
 ### Authentication
 
-Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. All
-auth routes need the `X-API-Version: 1.0` header. Every route except `GET /me` is whitelisted and takes a JSON body.
+Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. Of the
+auth routes, only `GET /me` needs one; the others are whitelisted and take a JSON body.
 
 | Route                  | Body                        | Success                                                |
 |------------------------|-----------------------------|--------------------------------------------------------|
@@ -101,7 +115,8 @@ curl -X POST localhost:8080/sign-in \
 |--------|------------------------------------------------------------------------------------------------------------|
 | `400`  | The body is not valid JSON, a field is missing, the email is invalid, or the password is not 8 to 72 bytes |
 | `401`  | Wrong email or password, or an invalid or expired token                                                    |
-| `403`  | The account is locked, or the Google account's email is not verified                                       |
+| `403`  | The account is locked, or its email (for Google sign-in, the Google account's email) is not verified       |
+| `404`  | Google sign-in for an account that was deleted                                                             |
 | `409`  | The email is already registered                                                                            |
 
 - Emails are compared case-insensitively and stored lowercased. Passwords are hashed with bcrypt.
@@ -122,9 +137,11 @@ Console logs use the Spring Boot layout:
 2026-10-15T02:11:30.259+05:30  INFO 19896 --- [beacon-server] g.C.b.s.i.a.i.rest.LoggingMiddleware     : Request method=POST uri=/evaluate status=200 latency=1.058ms
 ```
 
-The logger name is the calling function, with its package path abbreviated to one letter per segment. When
-`GO_ENV=PROD`, the same records are also appended to `LOG_FILE` as JSON lines. File logging is never enabled in
-local development.
+The logger name is the calling function, with its package path abbreviated to one letter per segment. Every request is
+logged once, with `error=...` when it failed; server errors are logged at `ERROR`.
+
+When `api.log_file` is set, the same records are also appended to that file as JSON lines. `config-dev.yaml` leaves it
+out, so local development logs only to the console.
 
 ## Architecture
 
@@ -132,20 +149,21 @@ The server uses the ports and adapters (hexagonal) pattern.
 
 | Path                                      | Role                                                                                                                                |
 |-------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
-| `cmd/`                                    | Composition root: builds dependencies, services and adapters and connects them                                                      |
+| `cmd/`                                    | Composition root: builds dependencies, services, adapters and the Echo server and connects them                                     |
+| `cmd/migrate/`                            | Applies or rolls back the SQL migrations                                                                                            |
 | `internal/core/domain/`                   | Domain types and errors                                                                                                             |
 | `internal/core/port/`                     | Inbound ports that adapters call, and outbound ports that core depends on                                                           |
 | `internal/core/service/`                  | Domain services: business rules, using outbound ports                                                                               |
 | `internal/application/`                   | Implementations of the inbound ports: orchestrate domain services, transactions and tokens                                          |
-| `internal/adapter/inbound/rest/`          | Echo server, routes and middleware                                                                                                  |
-| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and domain error to HTTP status mapping                                                       |
+| `internal/adapter/inbound/rest/`          | Routes, and middleware for request logging and access tokens                                                                        |
+| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that turns errors into HTTP responses                                   |
 | `internal/adapter/outbound/`              | Implementations of outbound ports: `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `evaluationengine` |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                |
 
 `cmd/init.go` connects the layers, and dependencies only flow one way:
 
 ```
-outbound adapters ──▶ service.New ──▶ application.New ──▶ port.Services ──▶ rest.NewServer
+outbound adapters ──▶ service.New ──▶ application.New ──▶ port.Services ──▶ NewServer
 ```
 
 - `service.Dependencies` holds the outbound ports domain services need: the evaluation engine, repositories and the
@@ -175,15 +193,16 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port. Its adap
    uses, and construct it in `service.New`.
 3. Implement the inbound port in `internal/application/`, calling the domain service and wrapping work that must be
    atomic in `Transactor.WithinTx`. Construct it in `application.New`.
-4. Add a handler in `internal/adapter/inbound/rest/handlers/` and register its routes in `rest/routes.go`. If the
-   service returns new domain errors, map them to status codes in `handlers/errors.go`.
+4. Add a handler in `internal/adapter/inbound/rest/handlers/` and register its routes, wrapped in `v1(...)`, in
+   `rest/routes.go`. Return errors from the handler instead of writing error responses. If the service returns new
+   domain errors, map them to status codes in `statusFor` in `handlers/errors.go`.
 
 ### Adding a repository
 
 1. Define its interface in `internal/core/port/outbound.go`, using `domain` types only.
-2. Implement it in `internal/adapter/outbound/<technology>/`, for example `postgres/`. Run queries through
-   `conn(ctx, pool)` so they join a transaction when one is open, and translate driver errors, such as
-   `pgx.ErrNoRows`, into `domain` errors with `translate` so core never sees them.
+2. Implement it in `internal/adapter/outbound/<technology>/`, for example `postgres/`. Run single-row queries through
+   `queryOne`, which uses `conn(ctx, pool)` to join a transaction when one is open and `translate` to turn driver
+   errors, such as `pgx.ErrNoRows`, into `domain` errors so core never sees them.
 3. Add a field for it to `service.Dependencies` and pass it to the services that use it in `service.New`.
-4. Construct it in `cmd/init.go`. If it holds a resource such as a connection pool, close it in `App.Stop` after the
-   HTTP server has shut down.
+4. Construct it in `cmd/init.go`. If it holds a resource such as a connection pool, close it with a `defer` in
+   `App.Run`, which returns after the HTTP server has shut down.

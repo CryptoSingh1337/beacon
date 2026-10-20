@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 	"strings"
@@ -52,28 +53,19 @@ func Load() *Config {
 	viperCfg.AddConfigPath(".")
 	viperCfg.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	viperCfg.AutomaticEnv()
-	err := viperCfg.ReadInConfig()
-	if err != nil {
-		util.MustFatal(err)
-	}
-	err = viperCfg.Unmarshal(cfg)
-	if err != nil {
-		util.MustFatal(err)
-	}
+	util.MustFatal(viperCfg.ReadInConfig())
+	util.MustFatal(viperCfg.Unmarshal(cfg))
 	if env != "PROD" {
 		slog.Info("Configuration loaded", "config", cfg)
 	}
-	validate(cfg)
+	util.MustFatal(validate(cfg))
 	return cfg
 }
 
-func validate(cfg *Config) {
-	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" {
-		slog.Error("Invalid configuration")
-		os.Exit(1)
+func validate(cfg *Config) error {
+	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" || cfg.Database.Url == "" ||
+		cfg.Api.Jwt.AccessToken.Secret == "" || cfg.Api.Jwt.RefreshToken.Secret == "" {
+		return errors.New("invalid configuration: server addr and port, database url and jwt secrets are required")
 	}
-	if cfg.Database.Url == "" || cfg.Api.Jwt.AccessToken.Secret == "" || cfg.Api.Jwt.RefreshToken.Secret == "" {
-		slog.Error("Invalid configuration: database url and jwt secrets are required")
-		os.Exit(1)
-	}
+	return nil
 }

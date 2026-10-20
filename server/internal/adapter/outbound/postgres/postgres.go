@@ -58,6 +58,16 @@ func conn(ctx context.Context, pool *pgxpool.Pool) querier {
 	return pool
 }
 
+func queryOne[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E) D, sql string, args ...any) (D, error) {
+	rows, _ := conn(ctx, pool).Query(ctx, sql, args...)
+	entity, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[E])
+	if err != nil {
+		var zero D
+		return zero, translate(err)
+	}
+	return toDomain(entity), nil
+}
+
 func translate(err error) error {
 	var pgErr *pgconn.PgError
 	switch {

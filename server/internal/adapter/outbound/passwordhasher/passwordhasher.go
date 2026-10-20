@@ -8,20 +8,15 @@ import (
 	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 )
 
-type Hasher struct {
-	cost int
-}
+type Hasher struct{}
 
 func New() *Hasher {
-	return &Hasher{cost: bcrypt.DefaultCost}
+	return &Hasher{}
 }
 
 func (h *Hasher) Hash(password string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), h.cost)
-	if err != nil {
-		return "", err
-	}
-	return string(hash), nil
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(hash), err
 }
 
 func (h *Hasher) Compare(hash string, password string) error {

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,30 +28,15 @@ func (s *stubEvaluator) Evaluate(_ context.Context, query domain.EvaluateQuery) 
 	return s.result, s.err
 }
 
-type evaluateResult struct {
-	Data *struct {
-		Result bool `json:"result"`
-	} `json:"data"`
-	Error *struct {
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-func postEvaluate(t *testing.T, evaluator *stubEvaluator, body string) (int, evaluateResult) {
+func postEvaluate(t *testing.T, evaluator *stubEvaluator, body string) (int, result[*EvaluateResponse]) {
 	t.Helper()
 	e := echo.New()
 	e.POST("/evaluate", NewEvaluatorHandler(evaluator).Evaluate)
 
 	req := httptest.NewRequest(http.MethodPost, "/evaluate", strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-
-	var res evaluateResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
-		t.Fatalf("decoding response %q: %v", rec.Body.String(), err)
-	}
-	return rec.Code, res
+	status, _, res := serve[*EvaluateResponse](t, e, req)
+	return status, res
 }
 
 func TestEvaluate(t *testing.T) {
@@ -87,13 +71,14 @@ func TestEvaluate_Error(t *testing.T) {
 		body       string
 		err        error
 		status     int
+		message    string
 		wantCalled bool
 	}{
-		{"malformed json", `{"rule": `, nil, http.StatusBadRequest, false},
-		{"missing rule", `{"data": {}}`, nil, http.StatusBadRequest, false},
-		{"invalid rule", validBody, fmt.Errorf("%w: syntax error", domain.ErrInvalidRule), http.StatusBadRequest, true},
-		{"invalid data", validBody, fmt.Errorf("%w: type mismatch", domain.ErrInvalidData), http.StatusUnprocessableEntity, true},
-		{"unexpected error", validBody, errors.New("boom"), http.StatusInternalServerError, true},
+		{"malformed json", `{"rule": `, nil, http.StatusBadRequest, "invalid request body", false},
+		{"missing rule", `{"data": {}}`, nil, http.StatusBadRequest, "rule is required", false},
+		{"invalid rule", validBody, fmt.Errorf("%w: syntax error", domain.ErrInvalidRule), http.StatusBadRequest, "invalid rule: syntax error", true},
+		{"invalid data", validBody, fmt.Errorf("%w: type mismatch", domain.ErrInvalidData), http.StatusUnprocessableEntity, "data does not fit rule: type mismatch", true},
+		{"unexpected error", validBody, errors.New("boom"), http.StatusInternalServerError, "internal server error", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,11 +90,8 @@ func TestEvaluate_Error(t *testing.T) {
 			if evaluator.called != tt.wantCalled {
 				t.Fatalf("evaluator called = %v, want %v", evaluator.called, tt.wantCalled)
 			}
-			if res.Error == nil || res.Error.Message == "" {
-				t.Fatal("expected an error message")
-			}
-			if tt.err != nil && res.Error.Message != tt.err.Error() {
-				t.Fatalf("message = %q, want %q", res.Error.Message, tt.err.Error())
+			if res.Error == nil || res.Error.Message != tt.message {
+				t.Fatalf("error = %+v, want message %q", res.Error, tt.message)
 			}
 			if res.Data != nil {
 				t.Fatalf("data = %+v, want null", res.Data)

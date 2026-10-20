@@ -29,17 +29,17 @@ func NewEvaluatorHandler(evaluator port.EvaluatorService) *EvaluatorHandler {
 func (h *EvaluatorHandler) Evaluate(c *echo.Context) error {
 	var req EvaluateRequest
 	if err := c.Bind(&req); err != nil {
-		return ErrorResponse(c, http.StatusBadRequest, "invalid request body")
+		return errInvalidBody
 	}
 	if req.Rule == "" {
-		return ErrorResponse(c, http.StatusBadRequest, "rule is required")
+		return echo.NewHTTPError(http.StatusBadRequest, "rule is required")
 	}
 
 	query := domain.EvaluateQuery{Rule: req.Rule, Data: req.Data}
 	result, err := h.evaluator.Evaluate(c.Request().Context(), query)
 	if err != nil {
-		return ErrorResponse(c, statusFor(err), err.Error())
+		return err
 	}
 
-	return c.JSON(http.StatusOK, CreateResponse(EvaluateResponse{Result: result}, nil))
+	return c.JSON(http.StatusOK, Response{Data: EvaluateResponse{Result: result}})
 }

@@ -55,42 +55,36 @@ func NewAuthHandler(auth port.AuthService) *AuthHandler {
 func (h *AuthHandler) SignUp(c *echo.Context) error {
 	var req SignUpRequest
 	if err := c.Bind(&req); err != nil {
-		return ErrorResponse(c, http.StatusBadRequest, "invalid request body")
+		return errInvalidBody
 	}
 	if req.Name == "" || req.Email == "" || req.Password == "" {
-		return ErrorResponse(c, http.StatusBadRequest, "name, email and password are required")
+		return echo.NewHTTPError(http.StatusBadRequest, "name, email and password are required")
 	}
 
 	command := domain.SignUpCommand{Name: req.Name, Email: req.Email, Password: req.Password}
 	user, err := h.auth.SignUp(c.Request().Context(), command)
 	if err != nil {
-		return DomainErrorResponse(c, err)
+		return err
 	}
 
-	return c.JSON(http.StatusCreated, CreateResponse(newUserResponse(user), nil))
+	return c.JSON(http.StatusCreated, Response{Data: newUserResponse(user)})
 }
 
 func (h *AuthHandler) CurrentUser(c *echo.Context) error {
-	userId, ok := c.Get("user").(uint64)
+	user, ok := c.Get("user").(domain.User)
 	if !ok {
-		return DomainErrorResponse(c, domain.ErrInvalidToken)
+		return domain.ErrInvalidToken
 	}
-
-	user, err := h.auth.CurrentUser(c.Request().Context(), domain.CurrentUserQuery{UserId: userId})
-	if err != nil {
-		return DomainErrorResponse(c, err)
-	}
-
-	return c.JSON(http.StatusOK, CreateResponse(newUserResponse(user), nil))
+	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
 }
 
 func (h *AuthHandler) SignIn(c *echo.Context) error {
 	var req SignInRequest
 	if err := c.Bind(&req); err != nil {
-		return ErrorResponse(c, http.StatusBadRequest, "invalid request body")
+		return errInvalidBody
 	}
 	if req.Email == "" || req.Password == "" {
-		return ErrorResponse(c, http.StatusBadRequest, "email and password are required")
+		return echo.NewHTTPError(http.StatusBadRequest, "email and password are required")
 	}
 
 	query := domain.SignInQuery{Email: req.Email, Password: req.Password}
@@ -101,10 +95,10 @@ func (h *AuthHandler) SignIn(c *echo.Context) error {
 func (h *AuthHandler) SignInWithGoogle(c *echo.Context) error {
 	var req GoogleSignInRequest
 	if err := c.Bind(&req); err != nil {
-		return ErrorResponse(c, http.StatusBadRequest, "invalid request body")
+		return errInvalidBody
 	}
 	if req.IdToken == "" {
-		return ErrorResponse(c, http.StatusBadRequest, "id_token is required")
+		return echo.NewHTTPError(http.StatusBadRequest, "id_token is required")
 	}
 
 	command := domain.GoogleSignInCommand{IdToken: req.IdToken}
@@ -115,10 +109,10 @@ func (h *AuthHandler) SignInWithGoogle(c *echo.Context) error {
 func (h *AuthHandler) RefreshToken(c *echo.Context) error {
 	var req RefreshTokenRequest
 	if err := c.Bind(&req); err != nil {
-		return ErrorResponse(c, http.StatusBadRequest, "invalid request body")
+		return errInvalidBody
 	}
 	if req.RefreshToken == "" {
-		return ErrorResponse(c, http.StatusBadRequest, "refresh_token is required")
+		return echo.NewHTTPError(http.StatusBadRequest, "refresh_token is required")
 	}
 
 	query := domain.RefreshTokenQuery{RefreshToken: req.RefreshToken}
@@ -128,13 +122,13 @@ func (h *AuthHandler) RefreshToken(c *echo.Context) error {
 
 func tokenResponse(c *echo.Context, access string, refresh string, err error) error {
 	if err != nil {
-		return DomainErrorResponse(c, err)
+		return err
 	}
-	return c.JSON(http.StatusOK, CreateResponse(TokenResponse{
+	return c.JSON(http.StatusOK, Response{Data: TokenResponse{
 		AccessToken:  access,
 		RefreshToken: refresh,
 		TokenType:    "Bearer",
-	}, nil))
+	}})
 }
 
 func newUserResponse(user domain.User) UserResponse {

@@ -26,10 +26,10 @@ type Verifier struct {
 }
 
 func New(ctx context.Context, clientId string) *Verifier {
-	return NewWithKeySet(oidc.NewRemoteKeySet(ctx, jwksUrl), clientId)
+	return newWithKeySet(oidc.NewRemoteKeySet(ctx, jwksUrl), clientId)
 }
 
-func NewWithKeySet(keySet oidc.KeySet, clientId string) *Verifier {
+func newWithKeySet(keySet oidc.KeySet, clientId string) *Verifier {
 	return &Verifier{verifier: oidc.NewVerifier(issuer, keySet, &oidc.Config{ClientID: clientId})}
 }
 

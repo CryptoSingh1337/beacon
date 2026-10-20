@@ -1,5 +1,4 @@
 api:
-  enabled: true
   server:
     addr: localhost
     port: 8080
@@ -22,7 +21,6 @@ api:
     - /sign-up
     - /sign-in
     - /sign-in/google
-    - /sign-out
     - /refresh-token
   version_header: X-API-Version
 database:

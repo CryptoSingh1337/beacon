@@ -9,15 +9,6 @@ func MustFatal(err error) {
 }
 
 func MustFatalWithReturn[T any](data T, err error) T {
-	if err != nil {
-		log.Fatal(err)
-	}
-	return data
-}
-
-func MustPanicWithReturn[T any](data T, err error) T {
-	if err != nil {
-		panic(err)
-	}
+	MustFatal(err)
 	return data
 }
