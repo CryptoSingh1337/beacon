@@ -25,6 +25,8 @@ func statusFor(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrEmailTaken):
 		return http.StatusConflict
+	case errors.Is(err, domain.ErrTooManyAttempts):
+		return http.StatusTooManyRequests
 	}
 	if status := echo.StatusCode(err); status != 0 {
 		return status

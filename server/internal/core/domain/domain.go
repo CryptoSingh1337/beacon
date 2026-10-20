@@ -39,7 +39,10 @@ const (
 	GRADUAL    RolloutStrategyType = "GRADUAL"
 )
 
-const EmailVerificationExpiresAt = "email_verification_expires_at"
+const (
+	EmailVerificationExpiresAt = "email_verification_expires_at"
+	FailedSignInAttempts       = "failed_sign_in_attempts"
+)
 
 type User struct {
 	Id                uint64

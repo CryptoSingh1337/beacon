@@ -223,6 +223,7 @@ func TestAuth_Error(t *testing.T) {
 		{"sign-in missing email", "/sign-in", `{"password": "password1"}`, nil, http.StatusBadRequest, "email and password are required", false},
 		{"sign-in bad credentials", "/sign-in", signIn, domain.ErrInvalidCredentials, http.StatusUnauthorized, domain.ErrInvalidCredentials.Error(), true},
 		{"sign-in locked", "/sign-in", signIn, domain.ErrUserLocked, http.StatusForbidden, domain.ErrUserLocked.Error(), true},
+		{"sign-in too many attempts", "/sign-in", signIn, domain.ErrTooManyAttempts, http.StatusTooManyRequests, domain.ErrTooManyAttempts.Error(), true},
 		{"sign-in unexpected error", "/sign-in", signIn, errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"google missing token", "/sign-in/google", `{}`, nil, http.StatusBadRequest, "id_token is required", false},
 		{"google invalid token", "/sign-in/google", `{"id_token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},

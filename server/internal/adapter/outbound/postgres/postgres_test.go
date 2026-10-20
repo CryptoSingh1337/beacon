@@ -146,6 +146,22 @@ func TestUserMetadataRepository(t *testing.T) {
 	if err != nil || found.Id != first.Id || found.Value != "second" {
 		t.Fatalf("FindByKey = %+v, %v", found, err)
 	}
+
+	increments := []struct {
+		at          time.Time
+		resetBefore time.Time
+		want        string
+	}{
+		{now, now.Add(-time.Minute), "1"},
+		{now.Add(time.Second), now.Add(-time.Minute), "2"},
+		{now.Add(2 * time.Second), now.Add(2 * time.Second), "1"},
+	}
+	for _, tt := range increments {
+		incremented, err := metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, tt.at, tt.resetBefore)
+		if err != nil || incremented.Value != tt.want {
+			t.Fatalf("Increment = %+v, %v, want value %q", incremented, err, tt.want)
+		}
+	}
 }
 
 func TestTransactor_RollsBack(t *testing.T) {

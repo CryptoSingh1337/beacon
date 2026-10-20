@@ -85,6 +85,11 @@ instead:
 Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Pages make API calls
 through the `useApi` composable, which shows a toast on success and on error.
 
+Every call from `beaconFetch` to Beacon carries the browser's IP in `X-Forwarded-For`: the incoming header, if there is
+one, followed by the socket address. Beacon uses it to rate-limit sign-up, sign-in and forgot password per IP. It also
+blocks password sign-in for an account after 5 failed attempts. Both answer `429`, which the user sees as a toast. See
+the server's [sign-in protection](../server/README.md#sign-in-protection).
+
 Google sign-in starts at `/auth/google`. It redirects to Google, then sends the ID token Google returns to
 `POST /sign-in/google`. To set it up:
 

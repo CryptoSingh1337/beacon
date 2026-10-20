@@ -9,6 +9,8 @@ import (
 	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
 )
 
+const authRequestsPerMinute = 10
+
 func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) {
 	v1 := func(handler echo.HandlerFunc) echo.HandlerFunc {
 		return versioned(versionHeader, map[string]echo.HandlerFunc{"1.0": handler})
@@ -19,13 +21,14 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	evaluator := handlers.NewEvaluatorHandler(services.EvaluatorService)
 	e.POST("/evaluate", v1(evaluator.Evaluate))
 
+	authLimit := RateLimitMiddleware(authRequestsPerMinute)
 	auth := handlers.NewAuthHandler(services.AuthService)
-	e.POST("/sign-up", v1(auth.SignUp))
-	e.POST("/sign-in", v1(auth.SignIn))
+	e.POST("/sign-up", v1(auth.SignUp), authLimit)
+	e.POST("/sign-in", v1(auth.SignIn), authLimit)
 	e.POST("/sign-in/google", v1(auth.SignInWithGoogle))
 	e.POST("/refresh-token", v1(auth.RefreshToken))
 	e.POST("/verify-email", v1(auth.VerifyEmail))
-	e.POST("/forgot-password", v1(auth.ForgotPassword))
+	e.POST("/forgot-password", v1(auth.ForgotPassword), authLimit)
 	e.POST("/reset-password", v1(auth.ResetPassword))
 	e.GET("/me", v1(auth.CurrentUser))
 }

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -35,5 +36,18 @@ func (r *UserMetadataRepository) Upsert(ctx context.Context, metadata domain.Use
 		DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
 		RETURNING `+userMetadataColumns,
 		e.UserId, e.Key, e.Value, e.IsDeleted, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *UserMetadataRepository) Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time) (domain.UserMetadata, error) {
+	return queryOne(ctx, r.pool, toUserMetadataDomain, `
+		INSERT INTO user_metadata (user_id, key, value, is_deleted, created_at, updated_at)
+		VALUES ($1, $2, '1', FALSE, $3, $3)
+		ON CONFLICT (user_id, key) WHERE NOT is_deleted
+		DO UPDATE SET value = CASE WHEN user_metadata.updated_at >= $4
+				THEN user_metadata.value::integer + 1 ELSE 1 END::text,
+			updated_at = EXCLUDED.updated_at
+		RETURNING `+userMetadataColumns,
+		userId, key, now, resetBefore,
 	)
 }

@@ -12,4 +12,5 @@ var (
 	ErrInvalidToken       = errors.New("invalid or expired token")
 	ErrUserLocked         = errors.New("account is locked")
 	ErrEmailNotVerified   = errors.New("email is not verified")
+	ErrTooManyAttempts    = errors.New("too many failed sign-in attempts, try again later")
 )

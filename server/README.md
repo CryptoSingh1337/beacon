@@ -51,24 +51,24 @@ variable can override any key that appears in that file: uppercase the key and r
 `database.url` becomes `DATABASE_URL`. Use this for secrets in deployed environments. A key missing from the file
 ignores its environment variable, so list it in the file, even with an empty value, to set it from the environment.
 
-| Key                                         | Description                                                        |
-|---------------------------------------------|--------------------------------------------------------------------|
-| `api.server.addr`, `api.server.port`        | Address and port to listen on                                      |
-| `api.debug_mode`                            | Enable debug-level logging                                         |
-| `api.log_file`                              | File that logs are also appended to, as JSON lines                 |
-| `api.whitelisted_path`                      | Paths that don't need an access token                              |
-| `api.version_header`                        | Header that selects the API version                                |
-| `api.jwt.issuer`, `api.jwt.audience`        | `iss` and `aud` of issued tokens                                   |
-| `api.jwt.access_token.secret`, `.exp`       | Access token signing secret and lifetime in seconds                |
-| `api.jwt.refresh_token.secret`, `.exp`      | Refresh token signing secret and lifetime in seconds               |
-| `api.jwt.email_verification.secret`, `.exp` | Email verification token signing secret and lifetime in seconds    |
-| `api.jwt.password_reset.secret`, `.exp`     | Password reset token signing secret and lifetime in seconds        |
-| `api.oauth.google.client_id`                | Google OAuth client ID that ID tokens must be issued for           |
-| `database.url`                              | PostgreSQL connection URL                                          |
-| `mail.host`, `mail.port`                    | SMTP server that sends emails                                      |
-| `mail.username`, `mail.password`            | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD` |
-| `mail.from`                                 | Sender of emails, such as `Beacon <no-reply@beacon.dev>`           |
-| `mail.verify_url`                           | Client page that verification links open, with `?token=` appended  |
+| Key                                         | Description                                                         |
+|---------------------------------------------|---------------------------------------------------------------------|
+| `api.server.addr`, `api.server.port`        | Address and port to listen on                                       |
+| `api.debug_mode`                            | Enable debug-level logging                                          |
+| `api.log_file`                              | File that logs are also appended to, as JSON lines                  |
+| `api.whitelisted_path`                      | Paths that don't need an access token                               |
+| `api.version_header`                        | Header that selects the API version                                 |
+| `api.jwt.issuer`, `api.jwt.audience`        | `iss` and `aud` of issued tokens                                    |
+| `api.jwt.access_token.secret`, `.exp`       | Access token signing secret and lifetime in seconds                 |
+| `api.jwt.refresh_token.secret`, `.exp`      | Refresh token signing secret and lifetime in seconds                |
+| `api.jwt.email_verification.secret`, `.exp` | Email verification token signing secret and lifetime in seconds     |
+| `api.jwt.password_reset.secret`, `.exp`     | Password reset token signing secret and lifetime in seconds         |
+| `api.oauth.google.client_id`                | Google OAuth client ID that ID tokens must be issued for            |
+| `database.url`                              | PostgreSQL connection URL                                           |
+| `mail.host`, `mail.port`                    | SMTP server that sends emails                                       |
+| `mail.username`, `mail.password`            | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD`  |
+| `mail.from`                                 | Sender of emails, such as `Beacon <no-reply@beacon.dev>`            |
+| `mail.verify_url`                           | Client page that verification links open, with `?token=` appended   |
 | `mail.reset_password_url`                   | Client page that password reset links open, with `?token=` appended |
 
 ## API
@@ -129,6 +129,7 @@ curl -X POST localhost:8080/sign-in \
 | `403`  | The account is locked, or its email (for Google sign-in, the Google account's email) is not verified       |
 | `404`  | Google sign-in for an account that was deleted                                                             |
 | `409`  | The email is already registered                                                                            |
+| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                |
 
 - Emails are compared case-insensitively and stored lowercased. Passwords are hashed with bcrypt.
 - Access and refresh tokens are HS256 JWTs signed with separate secrets. Each carries a `token_type` claim, so one
@@ -172,9 +173,34 @@ changes are a reset or Google sign-in removing the password of an unverified acc
    `api.jwt.password_reset.secret`. It expires after `api.jwt.password_reset.exp` seconds.
 3. The client page posts the token and a new password to `POST /reset-password`. The server saves the password, sets
    `password_changed_at`, and increments `version` in SQL (`version = version + 1`). It also sets `email_verified_at`
-   if it was empty, since opening the link proves the user owns the inbox.
+   if it was empty, since opening the link proves the user owns the inbox, and clears the failed sign-in count (see
+   [Sign-in protection](#sign-in-protection)).
 4. A bad or expired token, or one whose `version` is no longer current, answers `401`. A reset link therefore works
    once, and also stops working after any other reset.
+
+### Sign-in protection
+
+Password sign-in is limited per account:
+
+- Attempts are counted in `user_metadata` under `failed_sign_in_attempts`. The count goes up in one SQL statement before
+  the password is checked, so parallel requests can't get past the limit.
+- After 5 attempts, `POST /sign-in` answers `429` without checking the password. An attempt within 15 minutes of the
+  previous one adds to the count; after 15 minutes with no attempt, it starts again at 1.
+- A successful sign-in or a password reset sets the count back to 0.
+- Only password sign-in is blocked. Existing tokens and Google sign-in keep working. `users.locked_until`, which blocks
+  everything with `403`, is separate and is never set by this.
+- Unknown emails aren't counted, but a `429` does reveal that an account exists.
+
+`POST /sign-up`, `POST /sign-in` and `POST /forgot-password` are also limited per IP: together, 10 requests a minute.
+Past that they answer `429` with `rate limit exceeded` and a `Retry-After` header. The counts are kept in memory, so
+with several server instances each one limits separately.
+
+The client IP is read from `X-Forwarded-For` only through peers on loopback, link-local or private addresses (Echo's
+`ExtractIPFromXFFHeader`). It is the nearest address that isn't one of those, so a client that connects directly
+can't spoof it. The Nuxt server forwards the browser's IP this way.
+
+The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `internal/core/service/auth.go`, and
+`authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.
 
 ## Logging
 

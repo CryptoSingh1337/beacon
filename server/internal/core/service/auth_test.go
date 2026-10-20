@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -107,6 +109,17 @@ func (f *fakeMetadata) FindByKey(_ context.Context, userId uint64, key string) (
 func (f *fakeMetadata) Upsert(_ context.Context, metadata domain.UserMetadata) (domain.UserMetadata, error) {
 	f.rows[metadataKey{metadata.UserId, metadata.Key}] = metadata
 	return metadata, nil
+}
+
+func (f *fakeMetadata) Increment(_ context.Context, userId uint64, key string, at time.Time, resetBefore time.Time) (domain.UserMetadata, error) {
+	count := 1
+	if row, ok := f.rows[metadataKey{userId, key}]; ok && !row.UpdatedAt.Before(resetBefore) {
+		previous, _ := strconv.Atoi(row.Value)
+		count = previous + 1
+	}
+	row := domain.UserMetadata{UserId: userId, Key: key, Value: strconv.Itoa(count), CreatedAt: at, UpdatedAt: &at}
+	f.rows[metadataKey{userId, key}] = row
+	return row, nil
 }
 
 type fakeHasher struct {
@@ -262,6 +275,45 @@ func TestAuthenticate_Error(t *testing.T) {
 			}
 			if f.hasher.compares != 1 {
 				t.Fatalf("hash compares = %d, want 1 so timing does not reveal the account", f.hasher.compares)
+			}
+		})
+	}
+}
+
+func TestAuthenticate_FailedAttempts(t *testing.T) {
+	failures := slices.Repeat([]string{"nope"}, maxSignInAttempts)
+	tests := []struct {
+		name     string
+		attempts []string
+		wait     time.Duration
+		password string
+		want     error
+	}{
+		{"wrong password up to the limit", failures[1:], 0, "nope", domain.ErrInvalidCredentials},
+		{"right password past the limit", failures, 0, "password1", domain.ErrTooManyAttempts},
+		{"before the lock expires", failures, signInLockDuration, "password1", domain.ErrTooManyAttempts},
+		{"after the lock expires", failures, signInLockDuration + time.Second, "password1", nil},
+		{"success clears earlier failures", slices.Concat(failures[1:], []string{"password1"}, failures[1:]), 0, "nope", domain.ErrInvalidCredentials},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+			for _, password := range tt.attempts {
+				_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", password)
+			}
+			f.svc.now = func() time.Time { return now.Add(tt.wait) }
+			compares := f.hasher.compares
+
+			_, err := f.svc.Authenticate(context.Background(), "alice@example.com", tt.password)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			wantCompares := 1
+			if errors.Is(tt.want, domain.ErrTooManyAttempts) {
+				wantCompares = 0
+			}
+			if f.hasher.compares-compares != wantCompares {
+				t.Fatalf("hash compares = %d, want %d", f.hasher.compares-compares, wantCompares)
 			}
 		})
 	}
@@ -572,6 +624,9 @@ func TestResetPassword(t *testing.T) {
 			}
 			if stored.EmailVerifiedAt == nil || !stored.EmailVerifiedAt.Equal(tt.wantVerifiedAt) {
 				t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, tt.wantVerifiedAt)
+			}
+			if attempts := f.metadata.rows[metadataKey{1, domain.FailedSignInAttempts}].Value; attempts != "0" {
+				t.Fatalf("failed sign-in attempts = %q, want %q", attempts, "0")
 			}
 
 			if _, err := f.svc.ResetPassword(context.Background(), alice, "other-password"); !errors.Is(err, domain.ErrInvalidToken) {

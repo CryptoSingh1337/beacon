@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,8 +16,10 @@ import (
 )
 
 const (
-	minPasswordLength = 8
-	maxPasswordLength = 72
+	minPasswordLength  = 8
+	maxPasswordLength  = 72
+	maxSignInAttempts  = 5
+	signInLockDuration = 15 * time.Minute
 )
 
 type AuthDomainService struct {
@@ -79,7 +82,13 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err != nil {
 		return domain.User{}, err
 	}
+	if err := s.countSignInAttempt(ctx, user.Id); err != nil {
+		return domain.User{}, err
+	}
 	if err := s.hasher.Compare(*user.Password, password); err != nil {
+		return domain.User{}, err
+	}
+	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
 		return domain.User{}, err
 	}
 	return user, s.checkAccess(user)
@@ -152,7 +161,10 @@ func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User,
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, domain.ErrInvalidToken
 	}
-	return updated, err
+	if err != nil {
+		return domain.User{}, err
+	}
+	return updated, s.clearSignInAttempts(ctx, updated.Id)
 }
 
 func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
@@ -245,6 +257,34 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		return domain.User{}, err
 	}
 	return user, nil
+}
+
+func (s *AuthDomainService) countSignInAttempt(ctx context.Context, userId uint64) error {
+	now := s.now()
+	metadata, err := s.metadata.Increment(ctx, userId, domain.FailedSignInAttempts, now, now.Add(-signInLockDuration))
+	if err != nil {
+		return err
+	}
+	attempts, err := strconv.Atoi(metadata.Value)
+	if err != nil {
+		return err
+	}
+	if attempts > maxSignInAttempts {
+		return domain.ErrTooManyAttempts
+	}
+	return nil
+}
+
+func (s *AuthDomainService) clearSignInAttempts(ctx context.Context, userId uint64) error {
+	now := s.now()
+	_, err := s.metadata.Upsert(ctx, domain.UserMetadata{
+		UserId:    userId,
+		Key:       domain.FailedSignInAttempts,
+		Value:     "0",
+		CreatedAt: now,
+		UpdatedAt: &now,
+	})
+	return err
 }
 
 func (s *AuthDomainService) checkAccess(user domain.User) error {

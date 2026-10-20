@@ -41,6 +41,13 @@ func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 	})
 }
 
+func RateLimitMiddleware(requestsPerMinute int) echo.MiddlewareFunc {
+	return middleware.RateLimiter(middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+		Rate:  float64(requestsPerMinute) / 60,
+		Burst: requestsPerMinute,
+	}))
+}
+
 func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.MiddlewareFunc {
 	return echojwt.WithConfig(echojwt.Config{
 		Skipper: func(c *echo.Context) bool {

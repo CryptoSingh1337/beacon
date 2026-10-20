@@ -115,7 +115,14 @@ func (s *AuthApplicationService) ResetPassword(ctx context.Context, command doma
 	if err != nil {
 		return domain.User{}, err
 	}
-	return s.auth.ResetPassword(ctx, user, command.Password)
+	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		user, err = s.auth.ResetPassword(ctx, user, command.Password)
+		return err
+	})
+	if err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
 }
 
 func (s *AuthApplicationService) tokenUser(ctx context.Context, find func(context.Context, uint64) (domain.User, error), userId uint64, version uint64) (domain.User, error) {

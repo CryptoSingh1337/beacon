@@ -16,6 +16,7 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 	e := echo.New()
 	e.Logger = logger
 	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.IPExtractor = echo.ExtractIPFromXFFHeader()
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: []string{"http://localhost:3000"},
 	}))
