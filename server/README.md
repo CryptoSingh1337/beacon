@@ -159,8 +159,11 @@ A password account can't sign in until its email is verified.
 
 Every user has a `version`, starting at 1. Access, refresh and password reset tokens carry the `version` they were
 issued for. When the server validates one of them, it compares that `version` with the user's in the database and
-answers `401` if they differ. A password reset increments `version`, so every token issued before it stops working,
-which signs the user out of every session.
+answers `401` if they differ. Every password change increments `version`, so every token issued before it stops
+working, which signs the user out of every session. The only query that writes `password` is
+`UserRepository.UpdatePassword`, which also runs `version = version + 1`. It only updates the row if `version` is
+still the one the caller read, so two concurrent requests with the same reset link can't both succeed. Password
+changes are a reset or Google sign-in removing the password of an unverified account.
 
 1. `POST /forgot-password` emails an HTML link to `mail.reset_password_url?token=<jwt>` if a password account has that
    email. It answers `200` either way, so it doesn't reveal which emails are registered. Every request sends a new

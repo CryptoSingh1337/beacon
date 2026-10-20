@@ -42,12 +42,11 @@ func (r *UserRepository) Create(ctx context.Context, user domain.User) (domain.U
 func (r *UserRepository) Update(ctx context.Context, user domain.User) (domain.User, error) {
 	e := toUserEntity(user)
 	return queryOne(ctx, r.pool, toUserDomain, `
-		UPDATE users SET name = $2, email = $3, password = $4, image = $5, email_verified_at = $6,
-			password_changed_at = $7, locked_until = $8, is_deleted = $9, updated_at = $10
+		UPDATE users SET name = $2, email = $3, image = $4, email_verified_at = $5, locked_until = $6,
+			is_deleted = $7, updated_at = $8
 		WHERE id = $1
 		RETURNING `+userColumns,
-		e.Id, e.Name, e.Email, e.Password, e.Image, e.EmailVerifiedAt,
-		e.PasswordChangedAt, e.LockedUntil, e.IsDeleted, e.UpdatedAt,
+		e.Id, e.Name, e.Email, e.Image, e.EmailVerifiedAt, e.LockedUntil, e.IsDeleted, e.UpdatedAt,
 	)
 }
 
@@ -56,8 +55,8 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, user domain.User) (
 	return queryOne(ctx, r.pool, toUserDomain, `
 		UPDATE users SET password = $2, password_changed_at = $3, email_verified_at = $4, updated_at = $5,
 			version = version + 1
-		WHERE id = $1
+		WHERE id = $1 AND version = $6
 		RETURNING `+userColumns,
-		e.Id, e.Password, e.PasswordChangedAt, e.EmailVerifiedAt, e.UpdatedAt,
+		e.Id, e.Password, e.PasswordChangedAt, e.EmailVerifiedAt, e.UpdatedAt, e.Version,
 	)
 }

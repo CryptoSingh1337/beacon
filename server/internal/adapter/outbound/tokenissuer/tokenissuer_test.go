@@ -39,6 +39,13 @@ func TestIssue_RoundTrip(t *testing.T) {
 	if id, version, err := issuer.ParseRefreshToken(refresh); err != nil || id != 42 || version != 3 {
 		t.Fatalf("ParseRefreshToken = %d, %d, %v, want 42 and version 3", id, version, err)
 	}
+	reset, err := issuer.IssuePasswordResetToken(42, 3)
+	if err != nil {
+		t.Fatalf("IssuePasswordResetToken: %v", err)
+	}
+	if id, version, err := issuer.ParsePasswordResetToken(reset); err != nil || id != 42 || version != 3 {
+		t.Fatalf("ParsePasswordResetToken = %d, %d, %v, want 42 and version 3", id, version, err)
+	}
 }
 
 func TestIssue_UniqueTokens(t *testing.T) {
@@ -145,9 +152,10 @@ func TestIssueVerificationToken_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestParseVerificationToken_Rejects(t *testing.T) {
+func TestParseEmailedToken_Rejects(t *testing.T) {
 	sameSecret := testConfig()
 	sameSecret.VerificationSecret = sameSecret.AccessSecret
+	sameSecret.PasswordResetSecret = sameSecret.AccessSecret
 	issuer := New(sameSecret)
 	access, _, err := issuer.Issue(42, 1)
 	if err != nil {
@@ -157,11 +165,19 @@ func TestParseVerificationToken_Rejects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueVerificationToken: %v", err)
 	}
+	reset, err := issuer.IssuePasswordResetToken(42, 1)
+	if err != nil {
+		t.Fatalf("IssuePasswordResetToken: %v", err)
+	}
 	expiredSigner := New(sameSecret)
 	expiredSigner.now = func() time.Time { return time.Now().Add(-25 * time.Hour) }
-	expired, _, err := expiredSigner.IssueVerificationToken("alice@example.com")
+	expiredVerification, _, err := expiredSigner.IssueVerificationToken("alice@example.com")
 	if err != nil {
 		t.Fatalf("IssueVerificationToken: %v", err)
+	}
+	expiredReset, err := expiredSigner.IssuePasswordResetToken(42, 1)
+	if err != nil {
+		t.Fatalf("IssuePasswordResetToken: %v", err)
 	}
 
 	tests := []struct {
@@ -176,54 +192,10 @@ func TestParseVerificationToken_Rejects(t *testing.T) {
 			_, _, err := issuer.ParseAccessToken(verification)
 			return err
 		}},
-		{"expired", func() error {
-			_, err := issuer.ParseVerificationToken(expired)
+		{"expired verification", func() error {
+			_, err := issuer.ParseVerificationToken(expiredVerification)
 			return err
 		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if err := tt.parse(); !errors.Is(err, domain.ErrInvalidToken) {
-				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
-			}
-		})
-	}
-}
-
-func TestIssuePasswordResetToken_RoundTrip(t *testing.T) {
-	issuer := New(testConfig())
-	token, err := issuer.IssuePasswordResetToken(42, 3)
-	if err != nil {
-		t.Fatalf("IssuePasswordResetToken: %v", err)
-	}
-	if id, version, err := issuer.ParsePasswordResetToken(token); err != nil || id != 42 || version != 3 {
-		t.Fatalf("ParsePasswordResetToken = %d, %d, %v, want 42 and version 3", id, version, err)
-	}
-}
-
-func TestParsePasswordResetToken_Rejects(t *testing.T) {
-	sameSecret := testConfig()
-	sameSecret.PasswordResetSecret = sameSecret.AccessSecret
-	issuer := New(sameSecret)
-	access, _, err := issuer.Issue(42, 1)
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-	reset, err := issuer.IssuePasswordResetToken(42, 1)
-	if err != nil {
-		t.Fatalf("IssuePasswordResetToken: %v", err)
-	}
-	expiredSigner := New(sameSecret)
-	expiredSigner.now = func() time.Time { return time.Now().Add(-time.Hour) }
-	expired, err := expiredSigner.IssuePasswordResetToken(42, 1)
-	if err != nil {
-		t.Fatalf("IssuePasswordResetToken: %v", err)
-	}
-
-	tests := []struct {
-		name  string
-		parse func() error
-	}{
 		{"access used as password reset", func() error {
 			_, _, err := issuer.ParsePasswordResetToken(access)
 			return err
@@ -232,8 +204,8 @@ func TestParsePasswordResetToken_Rejects(t *testing.T) {
 			_, _, err := issuer.ParseAccessToken(reset)
 			return err
 		}},
-		{"expired", func() error {
-			_, _, err := issuer.ParsePasswordResetToken(expired)
+		{"expired password reset", func() error {
+			_, _, err := issuer.ParsePasswordResetToken(expiredReset)
 			return err
 		}},
 	}

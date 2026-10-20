@@ -22,18 +22,17 @@ func TestMessage(t *testing.T) {
 	}
 
 	tests := []struct {
-		name         string
-		subject      string
-		templateName string
-		pageUrl      string
-		wantLink     string
+		name     string
+		email    email
+		pageUrl  string
+		wantLink string
 	}{
-		{"verification", verificationSubject, "verification.html", m.cfg.VerifyUrl, `href="http://localhost:3000/verify-email?token=header.payload.signature"`},
-		{"password reset", passwordResetSubject, "password-reset.html", m.cfg.ResetPasswordUrl, `href="http://localhost:3000/reset-password?token=header.payload.signature"`},
+		{"verification", verificationEmail, m.cfg.VerifyUrl, `href="http://localhost:3000/verify-email?token=header.payload.signature"`},
+		{"password reset", passwordResetEmail, m.cfg.ResetPasswordUrl, `href="http://localhost:3000/reset-password?token=header.payload.signature"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			raw, err := m.message(domain.User{Name: "Alice", Email: "alice@example.com"}, tt.subject, tt.templateName, tt.pageUrl, "header.payload.signature")
+			raw, err := m.message(domain.User{Name: "Alice", Email: "alice@example.com"}, tt.email, tt.pageUrl, "header.payload.signature")
 			if err != nil {
 				t.Fatalf("message: %v", err)
 			}
@@ -45,7 +44,7 @@ func TestMessage(t *testing.T) {
 			headers := map[string]string{
 				"From":         `"Beacon" <no-reply@beacon.dev>`,
 				"To":           `"Alice" <alice@example.com>`,
-				"Subject":      tt.subject,
+				"Subject":      tt.email.Subject,
 				"Content-Type": "text/html; charset=UTF-8",
 			}
 			for name, want := range headers {
@@ -58,7 +57,7 @@ func TestMessage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decoding body: %v", err)
 			}
-			for _, want := range []string{"Hi Alice,", tt.wantLink} {
+			for _, want := range []string{"<title>" + tt.email.Subject + "</title>", "Hi Alice,", tt.email.Action, tt.wantLink} {
 				if !strings.Contains(string(body), want) {
 					t.Fatalf("body does not contain %q:\n%s", want, body)
 				}

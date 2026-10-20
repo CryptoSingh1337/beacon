@@ -65,7 +65,7 @@ func (s *AuthApplicationService) RefreshToken(ctx context.Context, query domain.
 	if err != nil {
 		return "", "", err
 	}
-	user, err := s.activeTokenUser(ctx, userId, version)
+	user, err := s.tokenUser(ctx, s.auth.GetActiveUser, userId, version)
 	if err != nil {
 		return "", "", err
 	}
@@ -77,7 +77,7 @@ func (s *AuthApplicationService) VerifyAccessToken(ctx context.Context, query do
 	if err != nil {
 		return domain.User{}, err
 	}
-	return s.activeTokenUser(ctx, userId, version)
+	return s.tokenUser(ctx, s.auth.GetActiveUser, userId, version)
 }
 
 func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error) {
@@ -111,18 +111,15 @@ func (s *AuthApplicationService) ResetPassword(ctx context.Context, command doma
 	if err != nil {
 		return domain.User{}, err
 	}
-	user, err := s.auth.FindTokenUser(ctx, userId)
+	user, err := s.tokenUser(ctx, s.auth.FindTokenUser, userId, version)
 	if err != nil {
 		return domain.User{}, err
-	}
-	if user.Version != version {
-		return domain.User{}, domain.ErrInvalidToken
 	}
 	return s.auth.ResetPassword(ctx, user, command.Password)
 }
 
-func (s *AuthApplicationService) activeTokenUser(ctx context.Context, userId uint64, version uint64) (domain.User, error) {
-	user, err := s.auth.GetActiveUser(ctx, userId)
+func (s *AuthApplicationService) tokenUser(ctx context.Context, find func(context.Context, uint64) (domain.User, error), userId uint64, version uint64) (domain.User, error) {
+	user, err := find(ctx, userId)
 	if err != nil {
 		return domain.User{}, err
 	}

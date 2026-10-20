@@ -69,8 +69,8 @@ func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpC
 }
 
 func (s *AuthDomainService) Authenticate(ctx context.Context, email string, password string) (domain.User, error) {
-	user, err := s.users.FindByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
-	if errors.Is(err, domain.ErrNotFound) || (err == nil && (user.IsDeleted || user.Password == nil)) {
+	user, err := s.FindPasswordAccount(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidInput) {
 		if hash, err := s.dummyHash(); err == nil {
 			_ = s.hasher.Compare(hash, password)
 		}
@@ -148,7 +148,11 @@ func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User,
 	if user.EmailVerifiedAt == nil {
 		user.EmailVerifiedAt = &now
 	}
-	return s.users.UpdatePassword(ctx, user)
+	updated, err := s.users.UpdatePassword(ctx, user)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return updated, err
 }
 
 func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
@@ -226,7 +230,7 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		user.Password = nil
 		user.EmailVerifiedAt = &now
 		user.UpdatedAt = &now
-		user, err = s.users.Update(ctx, user)
+		user, err = s.users.UpdatePassword(ctx, user)
 	}
 	if err != nil {
 		return domain.User{}, err
