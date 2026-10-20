@@ -2,7 +2,7 @@ import type { ButtonProps } from '@nuxt/ui'
 
 export const authProviders: ButtonProps[] = [{
   label: 'Google',
-  icon: 'i-thesvg-color-google',
+  icon: 'thesvg-color:google',
   to: '/auth/google',
   external: true,
   color: 'neutral',
