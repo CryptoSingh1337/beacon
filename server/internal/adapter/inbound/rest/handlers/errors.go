@@ -28,7 +28,7 @@ func statusFor(err error) int {
 	return http.StatusInternalServerError
 }
 
-func domainErrorResponse(c *echo.Context, err error) error {
+func DomainErrorResponse(c *echo.Context, err error) error {
 	status := statusFor(err)
 	if status == http.StatusInternalServerError {
 		slog.ErrorContext(c.Request().Context(), "request failed", "uri", c.Request().URL.Path, "error", err)

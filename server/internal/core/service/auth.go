@@ -81,8 +81,8 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err := s.hasher.Compare(*user.Password, password); err != nil {
 		return domain.User{}, err
 	}
-	if s.isLocked(user) {
-		return domain.User{}, domain.ErrUserLocked
+	if err := s.checkAccess(user); err != nil {
+		return domain.User{}, err
 	}
 	return user, nil
 }
@@ -98,8 +98,8 @@ func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, externa
 	if user.IsDeleted {
 		return domain.User{}, fmt.Errorf("%w: account was deleted", domain.ErrNotFound)
 	}
-	if s.isLocked(user) {
-		return domain.User{}, domain.ErrUserLocked
+	if err := s.checkAccess(user); err != nil {
+		return domain.User{}, err
 	}
 	return user, nil
 }
@@ -115,8 +115,8 @@ func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domai
 	if user.IsDeleted {
 		return domain.User{}, domain.ErrInvalidToken
 	}
-	if s.isLocked(user) {
-		return domain.User{}, domain.ErrUserLocked
+	if err := s.checkAccess(user); err != nil {
+		return domain.User{}, err
 	}
 	return user, nil
 }
@@ -169,8 +169,14 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 	return user, nil
 }
 
-func (s *AuthDomainService) isLocked(user domain.User) bool {
-	return user.LockedUntil != nil && user.LockedUntil.After(s.now())
+func (s *AuthDomainService) checkAccess(user domain.User) error {
+	if user.LockedUntil != nil && user.LockedUntil.After(s.now()) {
+		return domain.ErrUserLocked
+	}
+	if user.EmailVerifiedAt == nil {
+		return domain.ErrEmailNotVerified
+	}
+	return nil
 }
 
 func normalizeEmail(email string) (string, error) {

@@ -9,6 +9,10 @@ type RefreshTokenQuery struct {
 	RefreshToken string
 }
 
+type VerifyAccessTokenQuery struct {
+	AccessToken string
+}
+
 type EvaluateQuery struct {
 	Rule string
 	Data map[string]any

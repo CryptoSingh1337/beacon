@@ -62,14 +62,12 @@ func (i *Issuer) sign(userId uint64, tokenType string, secret []byte, ttl time.D
 	now := i.now()
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
 		TokenType: tokenType,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ID:        rand.Text(),
-			Subject:   strconv.FormatUint(userId, 10),
-			Issuer:    i.cfg.Issuer,
-			Audience:  jwt.ClaimStrings{i.cfg.Audience},
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
-		},
+		ID:        rand.Text(),
+		Subject:   strconv.FormatUint(userId, 10),
+		Issuer:    i.cfg.Issuer,
+		Audience:  jwt.ClaimStrings{i.cfg.Audience},
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 	}).SignedString(secret)
 }
 

@@ -56,6 +56,10 @@ func (s *stubAuth) RefreshToken(_ context.Context, query domain.RefreshTokenQuer
 	return s.tokens()
 }
 
+func (s *stubAuth) VerifyAccessToken(_ context.Context, _ domain.VerifyAccessTokenQuery) (domain.User, error) {
+	return domain.User{}, s.err
+}
+
 func (s *stubAuth) CurrentUser(_ context.Context, query domain.CurrentUserQuery) (domain.User, error) {
 	s.called, s.current = true, query
 	if s.err != nil {

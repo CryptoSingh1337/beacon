@@ -65,7 +65,7 @@ func NewApp() *App {
 		TokenIssuer:      tokens,
 		IdentityVerifier: googleidentity.New(ctx, app.Config.Api.OAuth.Google.ClientId),
 	})
-	app.Server = NewServer(app.Config, applicationServices, tokens.ParseAccessToken, app.Logger)
+	app.Server = NewServer(app.Config, applicationServices, app.Logger)
 	app.Server.Echo.Logger = app.Logger
 	app.shutdown = make(chan os.Signal, 1)
 	signal.Notify(app.shutdown, os.Interrupt, syscall.SIGTERM)

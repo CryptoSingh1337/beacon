@@ -33,6 +33,7 @@ type PasswordHasher interface {
 
 type TokenIssuer interface {
 	Issue(userId uint64) (string, string, error)
+	ParseAccessToken(token string) (uint64, error)
 	ParseRefreshToken(token string) (uint64, error)
 }
 

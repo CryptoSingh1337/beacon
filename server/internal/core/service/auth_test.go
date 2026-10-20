@@ -114,7 +114,7 @@ func ptr[T any](v T) *T {
 }
 
 func passwordUser(id uint64, email string, password string) domain.User {
-	return domain.User{Id: id, Name: "Alice", Email: email, Password: ptr("hashed:" + password), CreatedAt: now}
+	return domain.User{Id: id, Name: "Alice", Email: email, Password: ptr("hashed:" + password), EmailVerifiedAt: ptr(now), CreatedAt: now}
 }
 
 func TestRegister(t *testing.T) {
@@ -197,6 +197,8 @@ func TestAuthenticate_Error(t *testing.T) {
 	googleOnly := domain.User{Id: 1, Name: "Alice", Email: "alice@example.com", CreatedAt: now}
 	deleted := passwordUser(1, "alice@example.com", "password1")
 	deleted.IsDeleted = true
+	unverified := passwordUser(1, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
 
 	tests := []struct {
 		name     string
@@ -205,6 +207,8 @@ func TestAuthenticate_Error(t *testing.T) {
 		password string
 		want     error
 	}{
+		{"unverified with right password", unverified, "alice@example.com", "password1", domain.ErrEmailNotVerified},
+		{"unverified with wrong password", unverified, "alice@example.com", "nope", domain.ErrInvalidCredentials},
 		{"wrong password", passwordUser(1, "alice@example.com", "password1"), "alice@example.com", "nope", domain.ErrInvalidCredentials},
 		{"unknown email", passwordUser(1, "alice@example.com", "password1"), "bob@example.com", "password1", domain.ErrInvalidCredentials},
 		{"google only account", googleOnly, "alice@example.com", "password1", domain.ErrInvalidCredentials},
@@ -272,7 +276,7 @@ func TestResolveExternalIdentity_NameFallsBackToEmail(t *testing.T) {
 }
 
 func TestResolveExternalIdentity_ExistingIdentity(t *testing.T) {
-	f := newAuthFixture(domain.User{Id: 7, Name: "Alice", Email: "old@example.com", CreatedAt: now})
+	f := newAuthFixture(domain.User{Id: 7, Name: "Alice", Email: "old@example.com", EmailVerifiedAt: ptr(now), CreatedAt: now})
 	f.identities.identities = []domain.UserIdentity{{Id: 1, UserId: 7, Provider: domain.GOOGLE, ProviderSubject: "google-123"}}
 
 	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
@@ -308,7 +312,9 @@ func TestResolveExternalIdentity_LinksVerifiedAccount(t *testing.T) {
 }
 
 func TestResolveExternalIdentity_LinksUnverifiedAccount(t *testing.T) {
-	f := newAuthFixture(passwordUser(3, "alice@example.com", "password1"))
+	unverified := passwordUser(3, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(unverified)
 
 	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
 	if err != nil {
@@ -358,7 +364,9 @@ func TestGetActiveUser(t *testing.T) {
 	deleted.IsDeleted = true
 	locked := passwordUser(3, "locked@example.com", "password1")
 	locked.LockedUntil = ptr(now.Add(time.Hour))
-	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"), deleted, locked)
+	unverified := passwordUser(4, "unverified@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"), deleted, locked, unverified)
 
 	tests := []struct {
 		name string
@@ -368,6 +376,7 @@ func TestGetActiveUser(t *testing.T) {
 		{"active", 1, nil},
 		{"deleted", 2, domain.ErrInvalidToken},
 		{"locked", 3, domain.ErrUserLocked},
+		{"unverified", 4, domain.ErrEmailNotVerified},
 		{"missing", 99, domain.ErrInvalidToken},
 	}
 	for _, tt := range tests {
