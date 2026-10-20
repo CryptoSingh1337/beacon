@@ -27,6 +27,8 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: []string{"http://localhost:3000"},
 	}))
+	e.Use(middleware.RequestID(), middleware.Secure())
+	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
 	e.Use(echojwt.WithConfig(echojwt.Config{
 		Skipper: func(c *echo.Context) bool {
 			path := c.Request().URL.Path
@@ -47,8 +49,6 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 			return handlers.DomainErrorResponse(c, err)
 		},
 	}))
-	e.Use(middleware.RequestID(), middleware.Secure())
-	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
 	rest.RegisterRoutes(e, services, cfg.Api.VersionHeader)
 	return &Server{Echo: e}
 }
