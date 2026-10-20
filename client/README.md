@@ -1,64 +1,83 @@
-# Nuxt Starter Template
+# Client
 
-[![Nuxt UI](https://img.shields.io/badge/Made%20with-Nuxt%20UI-00DC82?logo=nuxt&labelColor=020420)](https://ui.nuxt.com)
+The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/). It has a landing page,
+login and signup.
 
-Use this template to get started with [Nuxt UI](https://ui.nuxt.com) quickly.
+## Prerequisites
 
-- [Live demo](https://starter-template.nuxt.dev/)
-- [Documentation](https://ui.nuxt.com/docs/getting-started/installation/nuxt)
+- Node.js 24 and pnpm
+- A running [Beacon server](../server/README.md)
 
-<a href="https://starter-template.nuxt.dev/" target="_blank">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://ui.nuxt.com/assets/templates/nuxt/starter-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://ui.nuxt.com/assets/templates/nuxt/starter-light.png">
-    <img alt="Nuxt Starter Template" src="https://ui.nuxt.com/assets/templates/nuxt/starter-light.png" width="830" height="466">
-  </picture>
-</a>
+## Getting started
 
-> The starter template for Vue is on https://github.com/nuxt-ui-templates/starter-vue.
+With the server running, start the client on `localhost:3000`:
 
-## Quick Start
-
-```bash [Terminal]
-npm create nuxt@latest -- -t ui
-```
-
-## Deploy your own
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-name=starter&repository-url=https%3A%2F%2Fgithub.com%2Fnuxt-ui-templates%2Fstarter&demo-image=https%3A%2F%2Fui.nuxt.com%2Fassets%2Ftemplates%2Fnuxt%2Fstarter-dark.png&demo-url=https%3A%2F%2Fstarter-template.nuxt.dev%2F&demo-title=Nuxt%20Starter%20Template&demo-description=A%20minimal%20template%20to%20get%20started%20with%20Nuxt%20UI.)
-
-## Setup
-
-Make sure to install the dependencies:
-
-```bash
+```sh
 pnpm install
-```
-
-## Development Server
-
-Start the development server on `http://localhost:3000`:
-
-```bash
 pnpm dev
 ```
 
-## Production
+| Command          | Description                          |
+|------------------|--------------------------------------|
+| `pnpm build`     | Build for production                 |
+| `pnpm preview`   | Preview the production build locally |
+| `pnpm lint`      | Run ESLint                           |
+| `pnpm typecheck` | Type-check with `vue-tsc`            |
 
-Build the application for production:
+## Configuration
 
-```bash
-pnpm build
-```
+Settings come from environment variables, which can go in `.env`. `.env.example` lists them.
 
-Locally preview production build:
+| Variable                          | Description                                                                                             |
+|-----------------------------------|---------------------------------------------------------------------------------------------------------|
+| `NUXT_SESSION_PASSWORD`           | Secret of at least 32 characters that encrypts the session cookie. `pnpm dev` generates one into `.env` |
+| `NUXT_BEACON_API_URL`             | URL of the Beacon server. Defaults to `http://localhost:8080`                                           |
+| `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                                              |
+| `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth client secret, for Google sign-in                                                          |
 
-```bash
-pnpm preview
-```
+## Authentication
 
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+Sessions are handled with [nuxt-auth-utils](https://nuxt.com/modules/auth-utils). The browser only talks to the
+Nuxt server, and the Nuxt server calls the Beacon server:
 
-## Renovate integration
+1. The login and signup forms post to `/api/auth/sign-in` and `/api/auth/sign-up`. Those routes call `POST /sign-in`
+   (after `POST /sign-up` for signup), then `GET /me` with the new access token.
+2. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
+   part, so browser code never sees them.
+3. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
+   clears the cookie. The Beacon server has no sign-out route, because its tokens are stateless.
 
-Install [Renovate GitHub app](https://github.com/apps/renovate/installations/select_target) on your repository and you are good to go.
+On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
+browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it
+once after hydration. `server/plugins/session.ts` hooks into that fetch and calls `GET /me`, so the header always shows
+the user's current name, email and image.
+
+Nuxt server routes call authenticated Beacon routes through `beaconSessionFetch` in `server/utils/beacon.ts`:
+
+- On a `401`, it calls `POST /refresh-token` with the session's refresh token, saves the new token pair and retries
+  once.
+- If the refresh is rejected, it clears the session and returns `401`, so the user is signed out. If the Beacon server
+  is unreachable, the session is kept.
+
+During SSR, nuxt-auth-utils reads the session with an internal request whose `Set-Cookie` header never reaches the
+browser, so tokens refreshed inside it would be lost. `server/middleware/session.ts` refreshes them on the page request
+instead:
+
+- It only runs for requests that accept `text/html` and carry a session cookie, so API calls, assets and signed-out
+  visitors skip it.
+- If the access token's `exp` has passed, it refreshes the token pair, or clears the session if the refresh is
+  rejected. The new cookie goes out with the page response.
+- It copies that cookie into the request's `cookie` header. The internal session read copies its headers from the page
+  request, so the hook calls `GET /me` with the new token and doesn't refresh a second time.
+
+Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Pages make API calls
+through the `useApi` composable, which shows a toast on success and on error.
+
+Google sign-in starts at `/auth/google`. It redirects to Google, then sends the ID token Google returns to
+`POST /sign-in/google`. To set it up:
+
+1. In the Google Cloud console, create an OAuth client of type "Web application" with the redirect URI
+   `http://localhost:3000/auth/google`.
+2. Put its ID and secret in `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`.
+3. Set the Beacon server's `api.oauth.google.client_id` (or `API_OAUTH_GOOGLE_CLIENT_ID`) to the same client ID. The
+   server rejects ID tokens issued for any other client. See its [configuration](../server/README.md#configuration).
