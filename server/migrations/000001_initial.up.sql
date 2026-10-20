@@ -17,7 +17,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_email_key ON users (lower(email)) WHERE 
 
 CREATE TABLE IF NOT EXISTS user_identities
 (
-    id               BIGSERIAL PRIMARY KEY NOT NULL,
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id          BIGINT                NOT NULL REFERENCES users (id),
     provider         VARCHAR(255)          NOT NULL,
     provider_subject VARCHAR(255)          NOT NULL,
