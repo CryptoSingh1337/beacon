@@ -16,6 +16,11 @@ type Services struct {
 func New(deps Dependencies) Services {
 	return Services{
 		Evaluator: NewEvaluatorDomainService(deps.EvaluationEngine),
-		Auth:      NewAuthDomainService(deps.Repositories.UserRepository, deps.Repositories.UserIdentityRepository, deps.PasswordHasher),
+		Auth: NewAuthDomainService(
+			deps.Repositories.UserRepository,
+			deps.Repositories.UserIdentityRepository,
+			deps.Repositories.UserMetadataRepository,
+			deps.PasswordHasher,
+		),
 	}
 }

@@ -2,6 +2,9 @@ package application
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
@@ -13,18 +16,28 @@ type AuthApplicationService struct {
 	transactor port.Transactor
 	tokens     port.TokenIssuer
 	verifier   port.IdentityVerifier
+	mailer     port.Mailer
 }
 
-func NewAuthApplicationService(auth *service.AuthDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier) *AuthApplicationService {
-	return &AuthApplicationService{auth: auth, transactor: transactor, tokens: tokens, verifier: verifier}
+func NewAuthApplicationService(auth *service.AuthDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer) *AuthApplicationService {
+	return &AuthApplicationService{auth: auth, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer}
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
-	return s.auth.Register(ctx, command)
+	user, err := s.auth.Register(ctx, command)
+	if err != nil {
+		return domain.User{}, err
+	}
+	s.sendVerificationEmail(ctx, user)
+	return user, nil
 }
 
 func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignInQuery) (string, string, error) {
 	user, err := s.auth.Authenticate(ctx, query.Email, query.Password)
+	if errors.Is(err, domain.ErrEmailNotVerified) {
+		s.sendVerificationEmail(ctx, user)
+		return "", "", fmt.Errorf("%w: check your inbox for the verification link", err)
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -65,4 +78,33 @@ func (s *AuthApplicationService) VerifyAccessToken(ctx context.Context, query do
 		return domain.User{}, err
 	}
 	return s.auth.GetActiveUser(ctx, userId)
+}
+
+func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error) {
+	email, err := s.tokens.ParseVerificationToken(command.Token)
+	if err != nil {
+		return domain.User{}, err
+	}
+	return s.auth.VerifyEmail(ctx, email)
+}
+
+func (s *AuthApplicationService) sendVerificationEmail(ctx context.Context, user domain.User) {
+	if err := s.deliverVerificationEmail(ctx, user); err != nil {
+		slog.ErrorContext(ctx, "Failed to send verification email", "user_id", user.Id, "error", err)
+	}
+}
+
+func (s *AuthApplicationService) deliverVerificationEmail(ctx context.Context, user domain.User) error {
+	due, err := s.auth.VerificationEmailDue(ctx, user)
+	if err != nil || !due {
+		return err
+	}
+	token, expiresAt, err := s.tokens.IssueVerificationToken(user.Email)
+	if err != nil {
+		return err
+	}
+	if err := s.mailer.SendVerificationEmail(ctx, user, token); err != nil {
+		return err
+	}
+	return s.auth.RecordVerificationEmail(ctx, user.Id, expiresAt)
 }

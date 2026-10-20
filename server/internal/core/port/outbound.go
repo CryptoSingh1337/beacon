@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"time"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 )
@@ -9,6 +10,7 @@ import (
 type Repositories struct {
 	UserRepository         UserRepository
 	UserIdentityRepository UserIdentityRepository
+	UserMetadataRepository UserMetadataRepository
 }
 
 type EvaluationEngine interface {
@@ -31,6 +33,11 @@ type UserIdentityRepository interface {
 	Create(ctx context.Context, identity domain.UserIdentity) (domain.UserIdentity, error)
 }
 
+type UserMetadataRepository interface {
+	FindByKey(ctx context.Context, userId uint64, key string) (domain.UserMetadata, error)
+	Upsert(ctx context.Context, metadata domain.UserMetadata) (domain.UserMetadata, error)
+}
+
 type PasswordHasher interface {
 	Hash(password string) (string, error)
 	Compare(hash string, password string) error
@@ -40,8 +47,14 @@ type TokenIssuer interface {
 	Issue(userId uint64) (string, string, error)
 	ParseAccessToken(token string) (uint64, error)
 	ParseRefreshToken(token string) (uint64, error)
+	IssueVerificationToken(email string) (string, time.Time, error)
+	ParseVerificationToken(token string) (string, error)
 }
 
 type IdentityVerifier interface {
 	Verify(ctx context.Context, idToken string) (domain.ExternalIdentity, error)
+}
+
+type Mailer interface {
+	SendVerificationEmail(ctx context.Context, user domain.User, token string) error
 }

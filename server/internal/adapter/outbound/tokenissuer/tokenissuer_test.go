@@ -14,12 +14,14 @@ import (
 
 func testConfig() Config {
 	return Config{
-		Issuer:        "beacon",
-		Audience:      "localhost",
-		AccessSecret:  []byte("access-secret"),
-		AccessTTL:     time.Hour,
-		RefreshSecret: []byte("refresh-secret"),
-		RefreshTTL:    24 * time.Hour,
+		Issuer:             "beacon",
+		Audience:           "localhost",
+		AccessSecret:       []byte("access-secret"),
+		AccessTTL:          time.Hour,
+		RefreshSecret:      []byte("refresh-secret"),
+		RefreshTTL:         24 * time.Hour,
+		VerificationSecret: []byte("verification-secret"),
+		VerificationTTL:    24 * time.Hour,
 	}
 }
 
@@ -121,6 +123,68 @@ func TestParse_Expired(t *testing.T) {
 	}
 	if _, err := New(testConfig()).ParseAccessToken(access); !errors.Is(err, domain.ErrInvalidToken) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+	}
+}
+
+func TestIssueVerificationToken_RoundTrip(t *testing.T) {
+	issuer := New(testConfig())
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	issuer.now = func() time.Time { return now }
+
+	token, expiresAt, err := issuer.IssueVerificationToken("alice@example.com")
+	if err != nil {
+		t.Fatalf("IssueVerificationToken: %v", err)
+	}
+	if !expiresAt.Equal(now.Add(24 * time.Hour)) {
+		t.Fatalf("expires at = %v, want %v", expiresAt, now.Add(24*time.Hour))
+	}
+	if email, err := issuer.ParseVerificationToken(token); err != nil || email != "alice@example.com" {
+		t.Fatalf("ParseVerificationToken = %q, %v, want alice@example.com", email, err)
+	}
+}
+
+func TestParseVerificationToken_Rejects(t *testing.T) {
+	sameSecret := testConfig()
+	sameSecret.VerificationSecret = sameSecret.AccessSecret
+	issuer := New(sameSecret)
+	access, _, err := issuer.Issue(42)
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	verification, _, err := issuer.IssueVerificationToken("alice@example.com")
+	if err != nil {
+		t.Fatalf("IssueVerificationToken: %v", err)
+	}
+	expiredSigner := New(sameSecret)
+	expiredSigner.now = func() time.Time { return time.Now().Add(-25 * time.Hour) }
+	expired, _, err := expiredSigner.IssueVerificationToken("alice@example.com")
+	if err != nil {
+		t.Fatalf("IssueVerificationToken: %v", err)
+	}
+
+	tests := []struct {
+		name  string
+		parse func() error
+	}{
+		{"access used as verification", func() error {
+			_, err := issuer.ParseVerificationToken(access)
+			return err
+		}},
+		{"verification used as access", func() error {
+			_, err := issuer.ParseAccessToken(verification)
+			return err
+		}},
+		{"expired", func() error {
+			_, err := issuer.ParseVerificationToken(expired)
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.parse(); !errors.Is(err, domain.ErrInvalidToken) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+			}
+		})
 	}
 }
 

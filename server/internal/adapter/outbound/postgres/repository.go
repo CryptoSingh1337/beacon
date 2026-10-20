@@ -9,5 +9,6 @@ func New(pool *pgxpool.Pool) port.Repositories {
 	return port.Repositories{
 		UserRepository:         NewUserRepository(pool),
 		UserIdentityRepository: NewUserIdentityRepository(pool),
+		UserMetadataRepository: NewUserMetadataRepository(pool),
 	}
 }

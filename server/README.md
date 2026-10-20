@@ -40,8 +40,9 @@ With `config-dev.yaml` the server listens on `localhost:8080`. Check it with:
 curl localhost:8080/healthz
 ```
 
-To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. They truncate the `users` and
-`user_identities` tables, so point them at a database you don't mind losing. Without it, they are skipped.
+To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. They truncate the `users`,
+`user_identities` and `user_metadata` tables, so point them at a database you don't mind losing. Without it, they are
+skipped.
 
 ## Configuration
 
@@ -50,18 +51,23 @@ variable can override any key that appears in that file: uppercase the key and r
 `database.url` becomes `DATABASE_URL`. Use this for secrets in deployed environments. A key missing from the file
 ignores its environment variable, so list it in the file, even with an empty value, to set it from the environment.
 
-| Key                                    | Description                                              |
-|----------------------------------------|----------------------------------------------------------|
-| `api.server.addr`, `api.server.port`   | Address and port to listen on                            |
-| `api.debug_mode`                       | Enable debug-level logging                               |
-| `api.log_file`                         | File that logs are also appended to, as JSON lines       |
-| `api.whitelisted_path`                 | Paths that don't need an access token                    |
-| `api.version_header`                   | Header that selects the API version                      |
-| `api.jwt.issuer`, `api.jwt.audience`   | `iss` and `aud` of issued tokens                         |
-| `api.jwt.access_token.secret`, `.exp`  | Access token signing secret and lifetime in seconds      |
-| `api.jwt.refresh_token.secret`, `.exp` | Refresh token signing secret and lifetime in seconds     |
-| `api.oauth.google.client_id`           | Google OAuth client ID that ID tokens must be issued for |
-| `database.url`                         | PostgreSQL connection URL                                |
+| Key                                         | Description                                                        |
+|---------------------------------------------|--------------------------------------------------------------------|
+| `api.server.addr`, `api.server.port`        | Address and port to listen on                                      |
+| `api.debug_mode`                            | Enable debug-level logging                                         |
+| `api.log_file`                              | File that logs are also appended to, as JSON lines                 |
+| `api.whitelisted_path`                      | Paths that don't need an access token                              |
+| `api.version_header`                        | Header that selects the API version                                |
+| `api.jwt.issuer`, `api.jwt.audience`        | `iss` and `aud` of issued tokens                                   |
+| `api.jwt.access_token.secret`, `.exp`       | Access token signing secret and lifetime in seconds                |
+| `api.jwt.refresh_token.secret`, `.exp`      | Refresh token signing secret and lifetime in seconds               |
+| `api.jwt.email_verification.secret`, `.exp` | Email verification token signing secret and lifetime in seconds    |
+| `api.oauth.google.client_id`                | Google OAuth client ID that ID tokens must be issued for           |
+| `database.url`                              | PostgreSQL connection URL                                          |
+| `mail.host`, `mail.port`                    | SMTP server that sends emails                                      |
+| `mail.username`, `mail.password`            | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD` |
+| `mail.from`                                 | Sender of emails, such as `Beacon <no-reply@beacon.dev>`           |
+| `mail.verify_url`                           | Client page that verification links open, with `?token=` appended  |
 
 ## API
 
@@ -104,6 +110,7 @@ auth routes, only `GET /me` needs one; the others are whitelisted and take a JSO
 | `POST /sign-in/google` | `{id_token}`                | `200` with a token pair                                |
 | `POST /refresh-token`  | `{refresh_token}`           | `200` with a new token pair                            |
 | `GET /me`              | None. Needs an access token | `200` with the signed-in user                          |
+| `POST /verify-email`   | `{token}`                   | `200` with the verified user                           |
 
 ```sh
 curl -X POST localhost:8080/sign-in \
@@ -128,6 +135,20 @@ curl -X POST localhost:8080/sign-in \
   - The first Google sign-in creates a user, or links to an existing account with the same email. Linking to an
     account whose email was never verified removes that account's password, so whoever registered the email first
     can't keep access.
+
+### Email verification
+
+A password account can't sign in until its email is verified.
+
+1. `POST /sign-up` emails an HTML link to `mail.verify_url?token=<jwt>`. The token is an HS256 JWT with
+   `token_type: email_verification` and the user's `email`, signed with `api.jwt.email_verification.secret`, and it
+   expires after `api.jwt.email_verification.exp` seconds.
+2. The server stores that expiry in `user_metadata` under `email_verification_expires_at`, and sends no other email
+   until it passes. A failed send is logged and doesn't fail sign-up.
+3. Signing in with the right password before verifying answers `403`. If the last link has expired, it also emails a
+   new one.
+4. The client page posts the token to `POST /verify-email`, which sets `email_verified_at`. Verifying twice succeeds;
+   a bad or expired token answers `401`.
 
 ## Logging
 

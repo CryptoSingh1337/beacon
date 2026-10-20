@@ -22,6 +22,7 @@ type stubAuth struct {
 	signIn  domain.SignInQuery
 	google  domain.GoogleSignInCommand
 	refresh domain.RefreshTokenQuery
+	verify  domain.VerifyEmailCommand
 }
 
 func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -57,6 +58,15 @@ func (s *stubAuth) VerifyAccessToken(_ context.Context, _ domain.VerifyAccessTok
 	return domain.User{}, s.err
 }
 
+func (s *stubAuth) VerifyEmail(_ context.Context, command domain.VerifyEmailCommand) (domain.User, error) {
+	s.called, s.verify = true, command
+	if s.err != nil {
+		return domain.User{}, s.err
+	}
+	verifiedAt := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
+	return domain.User{Id: 1, Name: "Alice", Email: "alice@example.com", EmailVerifiedAt: &verifiedAt, CreatedAt: verifiedAt}, nil
+}
+
 func (s *stubAuth) tokens() (string, string, error) {
 	if s.err != nil {
 		return "", "", s.err
@@ -72,6 +82,7 @@ func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, stri
 	e.POST("/sign-in", h.SignIn)
 	e.POST("/sign-in/google", h.SignInWithGoogle)
 	e.POST("/refresh-token", h.RefreshToken)
+	e.POST("/verify-email", h.VerifyEmail)
 
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -93,6 +104,20 @@ func TestSignUp(t *testing.T) {
 	}
 	if strings.Contains(body, "password") || strings.Contains(body, "hashed-secret") {
 		t.Fatalf("response leaks the password: %s", body)
+	}
+}
+
+func TestVerifyEmail(t *testing.T) {
+	auth := &stubAuth{}
+	status, _, res := postAuth(t, auth, "/verify-email", `{"token": "verification-token"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if auth.verify != (domain.VerifyEmailCommand{Token: "verification-token"}) {
+		t.Fatalf("command = %+v", auth.verify)
+	}
+	if res.Data["email"] != "alice@example.com" || res.Data["email_verified_at"] == nil {
+		t.Fatalf("data = %v, want the verified user", res.Data)
 	}
 }
 
@@ -156,6 +181,8 @@ func TestAuth_Error(t *testing.T) {
 		{"google unverified email", "/sign-in/google", `{"id_token": "x"}`, domain.ErrEmailNotVerified, http.StatusForbidden, domain.ErrEmailNotVerified.Error(), true},
 		{"refresh missing token", "/refresh-token", `{}`, nil, http.StatusBadRequest, "refresh_token is required", false},
 		{"refresh invalid token", "/refresh-token", `{"refresh_token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
+		{"verify missing token", "/verify-email", `{}`, nil, http.StatusBadRequest, "token is required", false},
+		{"verify invalid token", "/verify-email", `{"token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

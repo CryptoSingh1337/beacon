@@ -24,5 +24,9 @@ export const signUpSchema = z.object({
     )
 })
 
+export const verifyEmailSchema = z.object({
+  token: requiredString('Token')
+})
+
 export type SignIn = z.output<typeof signInSchema>
 export type SignUp = z.output<typeof signUpSchema>

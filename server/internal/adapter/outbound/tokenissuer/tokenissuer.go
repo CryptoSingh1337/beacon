@@ -11,21 +11,25 @@ import (
 )
 
 const (
-	accessTokenType  = "access"
-	refreshTokenType = "refresh"
+	accessTokenType       = "access"
+	refreshTokenType      = "refresh"
+	verificationTokenType = "email_verification"
 )
 
 type Config struct {
-	Issuer        string
-	Audience      string
-	AccessSecret  []byte
-	AccessTTL     time.Duration
-	RefreshSecret []byte
-	RefreshTTL    time.Duration
+	Issuer             string
+	Audience           string
+	AccessSecret       []byte
+	AccessTTL          time.Duration
+	RefreshSecret      []byte
+	RefreshTTL         time.Duration
+	VerificationSecret []byte
+	VerificationTTL    time.Duration
 }
 
 type claims struct {
 	TokenType string `json:"token_type"`
+	Email     string `json:"email,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -39,39 +43,68 @@ func New(cfg Config) *Issuer {
 }
 
 func (i *Issuer) Issue(userId uint64) (string, string, error) {
-	access, err := i.sign(userId, accessTokenType, i.cfg.AccessSecret, i.cfg.AccessTTL)
+	access, _, err := i.sign(userClaims(accessTokenType, userId), i.cfg.AccessSecret, i.cfg.AccessTTL)
 	if err != nil {
 		return "", "", err
 	}
-	refresh, err := i.sign(userId, refreshTokenType, i.cfg.RefreshSecret, i.cfg.RefreshTTL)
+	refresh, _, err := i.sign(userClaims(refreshTokenType, userId), i.cfg.RefreshSecret, i.cfg.RefreshTTL)
 	if err != nil {
 		return "", "", err
 	}
 	return access, refresh, nil
 }
 
+func (i *Issuer) IssueVerificationToken(email string) (string, time.Time, error) {
+	return i.sign(claims{TokenType: verificationTokenType, Email: email}, i.cfg.VerificationSecret, i.cfg.VerificationTTL)
+}
+
 func (i *Issuer) ParseAccessToken(token string) (uint64, error) {
-	return i.parse(token, accessTokenType, i.cfg.AccessSecret)
+	return i.parseUserId(token, accessTokenType, i.cfg.AccessSecret)
 }
 
 func (i *Issuer) ParseRefreshToken(token string) (uint64, error) {
-	return i.parse(token, refreshTokenType, i.cfg.RefreshSecret)
+	return i.parseUserId(token, refreshTokenType, i.cfg.RefreshSecret)
 }
 
-func (i *Issuer) sign(userId uint64, tokenType string, secret []byte, ttl time.Duration) (string, error) {
+func (i *Issuer) ParseVerificationToken(token string) (string, error) {
+	c, err := i.parse(token, verificationTokenType, i.cfg.VerificationSecret)
+	if err != nil {
+		return "", err
+	}
+	return c.Email, nil
+}
+
+func userClaims(tokenType string, userId uint64) claims {
+	return claims{TokenType: tokenType, RegisteredClaims: jwt.RegisteredClaims{Subject: strconv.FormatUint(userId, 10)}}
+}
+
+func (i *Issuer) sign(c claims, secret []byte, ttl time.Duration) (string, time.Time, error) {
 	now := i.now()
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
-		TokenType: tokenType,
-		ID:        rand.Text(),
-		Subject:   strconv.FormatUint(userId, 10),
-		Issuer:    i.cfg.Issuer,
-		Audience:  jwt.ClaimStrings{i.cfg.Audience},
-		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
-	}).SignedString(secret)
+	c.ID = rand.Text()
+	c.Issuer = i.cfg.Issuer
+	c.Audience = jwt.ClaimStrings{i.cfg.Audience}
+	c.IssuedAt = jwt.NewNumericDate(now)
+	c.ExpiresAt = jwt.NewNumericDate(now.Add(ttl))
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(secret)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return token, c.ExpiresAt.Time, nil
 }
 
-func (i *Issuer) parse(token string, tokenType string, secret []byte) (uint64, error) {
+func (i *Issuer) parseUserId(token string, tokenType string, secret []byte) (uint64, error) {
+	c, err := i.parse(token, tokenType, secret)
+	if err != nil {
+		return 0, err
+	}
+	userId, err := strconv.ParseUint(c.Subject, 10, 64)
+	if err != nil {
+		return 0, domain.ErrInvalidToken
+	}
+	return userId, nil
+}
+
+func (i *Issuer) parse(token string, tokenType string, secret []byte) (claims, error) {
 	var c claims
 	_, err := jwt.ParseWithClaims(token, &c,
 		func(*jwt.Token) (any, error) { return secret, nil },
@@ -82,11 +115,7 @@ func (i *Issuer) parse(token string, tokenType string, secret []byte) (uint64, e
 		jwt.WithTimeFunc(i.now),
 	)
 	if err != nil || c.TokenType != tokenType {
-		return 0, domain.ErrInvalidToken
+		return claims{}, domain.ErrInvalidToken
 	}
-	userId, err := strconv.ParseUint(c.Subject, 10, 64)
-	if err != nil {
-		return 0, domain.ErrInvalidToken
-	}
-	return userId, nil
+	return c, nil
 }

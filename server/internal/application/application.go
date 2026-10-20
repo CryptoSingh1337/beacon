@@ -10,6 +10,7 @@ type Dependencies struct {
 	Transactor       port.Transactor
 	TokenIssuer      port.TokenIssuer
 	IdentityVerifier port.IdentityVerifier
+	Mailer           port.Mailer
 }
 
 func New(deps Dependencies) port.Services {
@@ -20,6 +21,7 @@ func New(deps Dependencies) port.Services {
 			deps.Transactor,
 			deps.TokenIssuer,
 			deps.IdentityVerifier,
+			deps.Mailer,
 		),
 	}
 }

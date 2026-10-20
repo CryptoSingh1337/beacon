@@ -40,11 +40,14 @@ Settings come from environment variables, which can go in `.env`. `.env.example`
 Sessions are handled with [nuxt-auth-utils](https://nuxt.com/modules/auth-utils). The browser only talks to the
 Nuxt server, and the Nuxt server calls the Beacon server:
 
-1. The login and signup forms post to `/api/auth/sign-in` and `/api/auth/sign-up`. Those routes call `POST /sign-in`
-   (after `POST /sign-up` for signup), then `GET /me` with the new access token.
-2. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
+1. The signup form posts to `/api/auth/sign-up`, which calls `POST /sign-up`. That doesn't sign the user in; Beacon
+   emails a verification link to `/verify-email?token=...`. That page posts the token to `/api/auth/verify-email`,
+   which calls `POST /verify-email`, then sends the user to `/login`.
+2. The login form posts to `/api/auth/sign-in`, which calls `POST /sign-in`, then `GET /me` with the new access token.
+   Until the email is verified, Beacon answers `403`.
+3. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
    part, so browser code never sees them.
-3. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
+4. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
    clears the cookie. The Beacon server has no sign-out route, because its tokens are stateless.
 
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the

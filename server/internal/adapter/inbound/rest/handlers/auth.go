@@ -29,6 +29,10 @@ type RefreshTokenRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+type VerifyEmailRequest struct {
+	Token string `json:"token"`
+}
+
 type UserResponse struct {
 	Id              uint64     `json:"id"`
 	Name            string     `json:"name"`
@@ -118,6 +122,24 @@ func (h *AuthHandler) RefreshToken(c *echo.Context) error {
 	query := domain.RefreshTokenQuery{RefreshToken: req.RefreshToken}
 	access, refresh, err := h.auth.RefreshToken(c.Request().Context(), query)
 	return tokenResponse(c, access, refresh, err)
+}
+
+func (h *AuthHandler) VerifyEmail(c *echo.Context) error {
+	var req VerifyEmailRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Token == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "token is required")
+	}
+
+	command := domain.VerifyEmailCommand{Token: req.Token}
+	user, err := h.auth.VerifyEmail(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
 }
 
 func tokenResponse(c *echo.Context, access string, refresh string, err error) error {

@@ -24,7 +24,7 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("connecting: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE users, user_identities RESTART IDENTITY CASCADE`); err != nil {
+	if _, err := pool.Exec(ctx, `TRUNCATE users, user_identities, user_metadata RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncating: %v", err)
 	}
 	return pool
@@ -97,6 +97,40 @@ func TestUserIdentityRepository(t *testing.T) {
 
 	if _, err := identities.FindByProviderSubject(ctx, domain.GOOGLE, "subject-1"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("other provider err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestUserMetadataRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create user: %v", err)
+	}
+	metadata := NewUserMetadataRepository(pool)
+
+	if _, err := metadata.FindByKey(ctx, user.Id, domain.EmailVerificationExpiresAt); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByKey before upsert err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	now := time.Now().UTC()
+	row := domain.UserMetadata{UserId: user.Id, Key: domain.EmailVerificationExpiresAt, Value: "first", CreatedAt: now, UpdatedAt: &now}
+	first, err := metadata.Upsert(ctx, row)
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	row.Value = "second"
+	second, err := metadata.Upsert(ctx, row)
+	if err != nil {
+		t.Fatalf("second Upsert: %v", err)
+	}
+	if second.Id != first.Id || second.Value != "second" {
+		t.Fatalf("second Upsert = %+v, want row %d updated to %q", second, first.Id, "second")
+	}
+
+	found, err := metadata.FindByKey(ctx, user.Id, domain.EmailVerificationExpiresAt)
+	if err != nil || found.Id != first.Id || found.Value != "second" {
+		t.Fatalf("FindByKey = %+v, %v", found, err)
 	}
 }
 

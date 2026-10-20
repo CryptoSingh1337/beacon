@@ -71,6 +71,28 @@ func (f *fakeIdentities) Create(_ context.Context, identity domain.UserIdentity)
 	return identity, nil
 }
 
+type metadataKey struct {
+	userId uint64
+	key    string
+}
+
+type fakeMetadata struct {
+	rows map[metadataKey]domain.UserMetadata
+}
+
+func (f *fakeMetadata) FindByKey(_ context.Context, userId uint64, key string) (domain.UserMetadata, error) {
+	metadata, ok := f.rows[metadataKey{userId, key}]
+	if !ok {
+		return domain.UserMetadata{}, domain.ErrNotFound
+	}
+	return metadata, nil
+}
+
+func (f *fakeMetadata) Upsert(_ context.Context, metadata domain.UserMetadata) (domain.UserMetadata, error) {
+	f.rows[metadataKey{metadata.UserId, metadata.Key}] = metadata
+	return metadata, nil
+}
+
 type fakeHasher struct {
 	compares int
 }
@@ -91,6 +113,7 @@ type authFixture struct {
 	svc        *AuthDomainService
 	users      *fakeUsers
 	identities *fakeIdentities
+	metadata   *fakeMetadata
 	hasher     *fakeHasher
 }
 
@@ -98,13 +121,14 @@ func newAuthFixture(users ...domain.User) authFixture {
 	f := authFixture{
 		users:      &fakeUsers{users: map[uint64]domain.User{}},
 		identities: &fakeIdentities{},
+		metadata:   &fakeMetadata{rows: map[metadataKey]domain.UserMetadata{}},
 		hasher:     &fakeHasher{},
 	}
 	for _, user := range users {
 		f.users.users[user.Id] = user
 		f.users.nextId = max(f.users.nextId, user.Id)
 	}
-	f.svc = NewAuthDomainService(f.users, f.identities, f.hasher)
+	f.svc = NewAuthDomainService(f.users, f.identities, f.metadata, f.hasher)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -224,6 +248,89 @@ func TestAuthenticate_Error(t *testing.T) {
 				t.Fatalf("hash compares = %d, want 1 so timing does not reveal the account", f.hasher.compares)
 			}
 		})
+	}
+}
+
+func TestAuthenticate_UnverifiedReturnsUser(t *testing.T) {
+	unverified := passwordUser(1, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(unverified)
+
+	user, err := f.svc.Authenticate(context.Background(), "alice@example.com", "password1")
+	if !errors.Is(err, domain.ErrEmailNotVerified) || user.Id != 1 {
+		t.Fatalf("Authenticate = user %d, %v, want user 1 and %v", user.Id, err, domain.ErrEmailNotVerified)
+	}
+}
+
+func TestVerificationEmailDue(t *testing.T) {
+	unverified := passwordUser(1, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+
+	tests := []struct {
+		name      string
+		user      domain.User
+		expiresAt *time.Time
+		want      bool
+	}{
+		{"never sent", unverified, nil, true},
+		{"last link still valid", unverified, new(now.Add(time.Minute)), false},
+		{"last link expires now", unverified, new(now), true},
+		{"last link expired", unverified, new(now.Add(-time.Minute)), true},
+		{"already verified", passwordUser(1, "alice@example.com", "password1"), nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(tt.user)
+			if tt.expiresAt != nil {
+				if err := f.svc.RecordVerificationEmail(context.Background(), tt.user.Id, *tt.expiresAt); err != nil {
+					t.Fatalf("RecordVerificationEmail: %v", err)
+				}
+			}
+			due, err := f.svc.VerificationEmailDue(context.Background(), tt.user)
+			if err != nil || due != tt.want {
+				t.Fatalf("VerificationEmailDue = %v, %v, want %v", due, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRecordVerificationEmail(t *testing.T) {
+	f := newAuthFixture()
+	expiresAt := time.Date(2026, 10, 21, 17, 30, 0, 0, time.FixedZone("IST", 5*60*60+30*60))
+	if err := f.svc.RecordVerificationEmail(context.Background(), 1, expiresAt); err != nil {
+		t.Fatalf("RecordVerificationEmail: %v", err)
+	}
+	stored := f.metadata.rows[metadataKey{1, domain.EmailVerificationExpiresAt}]
+	if stored.Value != "2026-10-21T12:00:00Z" {
+		t.Fatalf("value = %q, want the expiry in UTC RFC 3339", stored.Value)
+	}
+}
+
+func TestVerifyEmail(t *testing.T) {
+	unverified := passwordUser(1, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(unverified)
+
+	user, err := f.svc.VerifyEmail(context.Background(), "alice@example.com")
+	if err != nil {
+		t.Fatalf("VerifyEmail: %v", err)
+	}
+	stored := f.users.users[1]
+	if user.EmailVerifiedAt == nil || stored.EmailVerifiedAt == nil || !stored.EmailVerifiedAt.Equal(now) {
+		t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, now)
+	}
+
+	f.svc.now = func() time.Time { return now.Add(time.Hour) }
+	again, err := f.svc.VerifyEmail(context.Background(), "alice@example.com")
+	if err != nil || !again.EmailVerifiedAt.Equal(now) {
+		t.Fatalf("second VerifyEmail = %v, %v, want the first timestamp kept", again.EmailVerifiedAt, err)
+	}
+}
+
+func TestVerifyEmail_UnknownEmail(t *testing.T) {
+	f := newAuthFixture()
+	if _, err := f.svc.VerifyEmail(context.Background(), "bob@example.com"); !errors.Is(err, domain.ErrInvalidToken) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
 	}
 }
 

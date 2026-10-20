@@ -12,6 +12,9 @@ api:
     refresh_token:
       exp: 172800
       secret: dev-refresh-token-secret
+    email_verification:
+      exp: 1800
+      secret: dev-email-verification-secret
   oauth:
     google:
       client_id: ""
@@ -22,6 +25,14 @@ api:
     - /sign-in
     - /sign-in/google
     - /refresh-token
+    - /verify-email
   version_header: X-API-Version
 database:
   url: postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable
+mail:
+  host: sandbox.smtp.mailtrap.io
+  port: 587
+  username: ""
+  password: ""
+  from: Beacon <no-reply@beacon.dev>
+  verify_url: http://localhost:3000/verify-email

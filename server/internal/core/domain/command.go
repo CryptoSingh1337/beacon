@@ -9,3 +9,7 @@ type SignUpCommand struct {
 type GoogleSignInCommand struct {
 	IdToken string
 }
+
+type VerifyEmailCommand struct {
+	Token string
+}

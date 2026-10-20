@@ -21,4 +21,5 @@ type AuthService interface {
 	SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (string, string, error)
 	RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error)
 	VerifyAccessToken(ctx context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error)
+	VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error)
 }

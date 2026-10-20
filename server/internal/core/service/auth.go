@@ -22,15 +22,17 @@ const (
 type AuthDomainService struct {
 	users      port.UserRepository
 	identities port.UserIdentityRepository
+	metadata   port.UserMetadataRepository
 	hasher     port.PasswordHasher
 	dummyHash  func() (string, error)
 	now        func() time.Time
 }
 
-func NewAuthDomainService(users port.UserRepository, identities port.UserIdentityRepository, hasher port.PasswordHasher) *AuthDomainService {
+func NewAuthDomainService(users port.UserRepository, identities port.UserIdentityRepository, metadata port.UserMetadataRepository, hasher port.PasswordHasher) *AuthDomainService {
 	return &AuthDomainService{
 		users:      users,
 		identities: identities,
+		metadata:   metadata,
 		hasher:     hasher,
 		dummyHash: sync.OnceValues(func() (string, error) {
 			return hasher.Hash("beacon-dummy-password")
@@ -83,10 +85,7 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err := s.hasher.Compare(*user.Password, password); err != nil {
 		return domain.User{}, err
 	}
-	if err := s.checkAccess(user); err != nil {
-		return domain.User{}, err
-	}
-	return user, nil
+	return user, s.checkAccess(user)
 }
 
 func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
@@ -121,6 +120,50 @@ func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domai
 		return domain.User{}, err
 	}
 	return user, nil
+}
+
+func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
+	if user.EmailVerifiedAt != nil {
+		return false, nil
+	}
+	metadata, err := s.metadata.FindByKey(ctx, user.Id, domain.EmailVerificationExpiresAt)
+	if errors.Is(err, domain.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	expiresAt, err := time.Parse(time.RFC3339, metadata.Value)
+	if err != nil {
+		return false, err
+	}
+	return !s.now().Before(expiresAt), nil
+}
+
+func (s *AuthDomainService) RecordVerificationEmail(ctx context.Context, userId uint64, expiresAt time.Time) error {
+	now := s.now()
+	_, err := s.metadata.Upsert(ctx, domain.UserMetadata{
+		UserId:    userId,
+		Key:       domain.EmailVerificationExpiresAt,
+		Value:     expiresAt.UTC().Format(time.RFC3339),
+		CreatedAt: now,
+		UpdatedAt: &now,
+	})
+	return err
+}
+
+func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (domain.User, error) {
+	user, err := s.users.FindByEmail(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	if err != nil || user.EmailVerifiedAt != nil {
+		return user, err
+	}
+	now := s.now()
+	user.EmailVerifiedAt = &now
+	user.UpdatedAt = &now
+	return s.users.Update(ctx, user)
 }
 
 func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
