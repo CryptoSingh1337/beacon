@@ -63,8 +63,8 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    - "Change password" posts the current and new password to `/api/auth/change-password`. That calls
      `POST /change-password` with the session's access token and saves the new token pair Beacon returns, so this
      browser stays signed in while other sessions are signed out the next time they call Beacon.
-   - "Sign out everywhere" posts to `/api/auth/sign-out-all`, which calls `POST /sign-out-all` and clears the session.
-     The page then goes to `/login`.
+   - "Sign out everywhere" posts to `/api/auth/sign-out-all`, which calls `POST /sign-out-all`. The page then clears the
+     session, the same way signing out does, and goes to `/login`.
 
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
 browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it

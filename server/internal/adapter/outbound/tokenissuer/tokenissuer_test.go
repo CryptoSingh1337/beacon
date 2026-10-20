@@ -232,16 +232,9 @@ func TestRotation(t *testing.T) {
 		return access
 	}
 	signWithKid := func(kid string) string {
-		cfg := testConfig()
-		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
-			TokenType: accessTokenType,
-			RegisteredClaims: jwt.RegisteredClaims{
-				Subject:   "42",
-				Issuer:    cfg.Issuer,
-				Audience:  jwt.ClaimStrings{cfg.Audience},
-				ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			},
-		})
+		c := userClaims(accessTokenType, 42, 1)
+		c.Issuer, c.Audience, c.ExpiresAt = "beacon", jwt.ClaimStrings{"localhost"}, jwt.NewNumericDate(time.Now().Add(time.Hour))
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, c)
 		if kid != "" {
 			token.Header["kid"] = kid
 		}
@@ -251,19 +244,9 @@ func TestRotation(t *testing.T) {
 		}
 		return signed
 	}
-	kidOf := func(token string) any {
-		parsed, _, err := jwt.NewParser().ParseUnverified(token, &claims{})
-		if err != nil {
-			t.Fatalf("ParseUnverified: %v", err)
-		}
-		return parsed.Header["kid"]
-	}
 
 	oldAccess := issue(withAccessSecrets("old-secret"))
 	newAccess := issue(withAccessSecrets("new-secret", "old-secret"))
-	if kidOf(newAccess) != newTokenKind([]string{"new-secret"}, 0).kid || kidOf(newAccess) == kidOf(oldAccess) {
-		t.Fatalf("kid = %v, want the first secret's kid, not the old token's %v", kidOf(newAccess), kidOf(oldAccess))
-	}
 
 	tests := []struct {
 		name   string

@@ -150,6 +150,9 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 	if err != nil {
 		return domain.User{}, err
 	}
+	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
+		return domain.User{}, err
+	}
 	now := s.now()
 	user.Password = &hash
 	user.PasswordChangedAt = &now
@@ -161,10 +164,7 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, domain.ErrInvalidToken
 	}
-	if err != nil {
-		return domain.User{}, err
-	}
-	return updated, s.clearSignInAttempts(ctx, updated.Id)
+	return updated, err
 }
 
 func (s *AuthDomainService) RevokeSessions(ctx context.Context, userId uint64) error {

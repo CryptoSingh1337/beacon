@@ -138,11 +138,7 @@ func (s *AuthApplicationService) SignOutAll(ctx context.Context, command domain.
 }
 
 func (s *AuthApplicationService) setPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		user, err = s.auth.SetPassword(ctx, user, password)
-		return err
-	})
+	user, err := s.auth.SetPassword(ctx, user, password)
 	if err != nil {
 		return domain.User{}, err
 	}
