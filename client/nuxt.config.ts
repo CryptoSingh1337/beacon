@@ -9,6 +9,8 @@ export default defineNuxtConfig({
     'nuxt-security'
   ],
 
+  ssr: true,
+
   devtools: {
     enabled: true
   },
