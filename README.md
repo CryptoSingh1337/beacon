@@ -360,9 +360,16 @@ Nuxt server routes call authenticated Beacon routes through `beaconSessionFetch`
 - If the refresh is rejected, it clears the session and returns `401`, so the user is signed out. If the Beacon server
   is unreachable, the session is kept.
 
-During SSR, nuxt-auth-utils reads the session with an internal request whose `Set-Cookie` header is not passed on to
-the browser, so tokens refreshed then are not saved. This is harmless: the refresh token from login outlives the
-cookie, and the next refresh from the browser saves the new pair.
+During SSR, nuxt-auth-utils reads the session with an internal request whose `Set-Cookie` header never reaches the
+browser, so tokens refreshed inside it would be lost. `server/middleware/session.ts` refreshes them on the page request
+instead:
+
+- It only runs for requests that accept `text/html` and carry a session cookie, so API calls, assets and signed-out
+  visitors skip it.
+- If the access token's `exp` has passed, it refreshes the token pair, or clears the session if the refresh is
+  rejected. The new cookie goes out with the page response.
+- It copies that cookie into the request's `cookie` header. The internal session read copies its headers from the page
+  request, so the hook calls `GET /me` with the new token and doesn't refresh a second time.
 
 Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Pages make API calls
 through the `useApi` composable, which shows a toast on success and on error.

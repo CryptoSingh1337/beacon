@@ -72,7 +72,12 @@ export async function startBeaconSession(event: H3Event, signInPath: string, bod
   })
 }
 
-async function refreshBeaconSession(event: H3Event, refreshToken: string) {
+export function isTokenExpired(token: string) {
+  const { exp } = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString())
+  return exp * 1000 <= Date.now()
+}
+
+export async function refreshBeaconSession(event: H3Event, refreshToken: string) {
   try {
     const tokens = await beaconFetch<BeaconTokens>('/refresh-token', { body: { refresh_token: refreshToken } })
     await setUserSession(event, { secure: toSecureSession(tokens) })
