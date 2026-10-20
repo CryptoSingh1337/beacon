@@ -82,7 +82,7 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err := s.countSignInAttempt(ctx, user.Id); err != nil {
+	if err := s.countSignInAttempt(ctx, user); err != nil {
 		return domain.User{}, err
 	}
 	if err := s.hasher.Compare(*user.Password, password); err != nil {
@@ -142,6 +142,14 @@ func (s *AuthDomainService) FindPasswordAccount(ctx context.Context, email strin
 	return user, err
 }
 
+func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
+	if user.EmailVerifiedAt == nil {
+		now := s.now()
+		user.EmailVerifiedAt = &now
+	}
+	return s.SetPassword(ctx, user, password)
+}
+
 func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
 	if err := validatePassword(password); err != nil {
 		return domain.User{}, err
@@ -150,16 +158,10 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
-		return domain.User{}, err
-	}
 	now := s.now()
 	user.Password = &hash
 	user.PasswordChangedAt = &now
 	user.UpdatedAt = &now
-	if user.EmailVerifiedAt == nil {
-		user.EmailVerifiedAt = &now
-	}
 	updated, err := s.users.UpdatePassword(ctx, user)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, domain.ErrInvalidToken
@@ -264,9 +266,13 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 	return user, nil
 }
 
-func (s *AuthDomainService) countSignInAttempt(ctx context.Context, userId uint64) error {
+func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User) error {
 	now := s.now()
-	metadata, err := s.metadata.Increment(ctx, userId, domain.FailedSignInAttempts, now, now.Add(-signInLockDuration))
+	resetBefore := now.Add(-signInLockDuration)
+	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(resetBefore) {
+		resetBefore = *user.PasswordChangedAt
+	}
+	metadata, err := s.metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, now, resetBefore)
 	if err != nil {
 		return err
 	}

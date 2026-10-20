@@ -232,8 +232,11 @@ func TestRotation(t *testing.T) {
 		return access
 	}
 	signWithKid := func(kid string) string {
+		cfg := testConfig()
 		c := userClaims(accessTokenType, 42, 1)
-		c.Issuer, c.Audience, c.ExpiresAt = "beacon", jwt.ClaimStrings{"localhost"}, jwt.NewNumericDate(time.Now().Add(time.Hour))
+		c.Issuer = cfg.Issuer
+		c.Audience = jwt.ClaimStrings{cfg.Audience}
+		c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(time.Hour))
 		token := jwt.NewWithClaims(jwt.SigningMethodHS256, c)
 		if kid != "" {
 			token.Header["kid"] = kid

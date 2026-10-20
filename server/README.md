@@ -179,8 +179,8 @@ removing the password of an unverified account.
    `api.jwt.password_reset.secret`. It expires after `api.jwt.password_reset.exp` seconds.
 3. The client page posts the token and a new password to `POST /reset-password`. The server saves the password, sets
    `password_changed_at`, and increments `version` in SQL (`version = version + 1`). It also sets `email_verified_at`
-   if it was empty, since opening the link proves the user owns the inbox, and clears the failed sign-in count (see
-   [Sign-in protection](#sign-in-protection)).
+   if it was empty, since opening the link proves the user owns the inbox. The new password also lifts a sign-in block
+   (see [Sign-in protection](#sign-in-protection)).
 4. A bad or expired token, or one whose `version` is no longer current, answers `401`. A reset link therefore works
    once, and also stops working after any other reset.
 
@@ -207,7 +207,8 @@ Password sign-in is limited per account:
   the password is checked, so parallel requests can't get past the limit.
 - After 5 attempts, `POST /sign-in` answers `429` without checking the password. An attempt within 15 minutes of the
   previous one adds to the count; after 15 minutes with no attempt, it starts again at 1.
-- A successful sign-in or a password reset sets the count back to 0.
+- A successful sign-in sets the count back to 0. Attempts made before the password last changed don't count, so a reset
+  lifts the block.
 - Only password sign-in is blocked. Existing tokens and Google sign-in keep working. `users.locked_until`, which blocks
   everything with `403`, is separate and is never set by this.
 - Unknown emails aren't counted, but a `429` does reveal that an account exists.

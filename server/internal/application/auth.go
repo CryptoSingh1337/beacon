@@ -115,7 +115,12 @@ func (s *AuthApplicationService) ResetPassword(ctx context.Context, command doma
 	if err != nil {
 		return domain.User{}, err
 	}
-	return s.setPassword(ctx, user, command.Password)
+	user, err = s.auth.ResetPassword(ctx, user, command.Password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	s.sendPasswordChangedEmail(ctx, user)
+	return user, nil
 }
 
 func (s *AuthApplicationService) ChangePassword(ctx context.Context, command domain.ChangePasswordCommand) (string, string, error) {
@@ -126,10 +131,11 @@ func (s *AuthApplicationService) ChangePassword(ctx context.Context, command dom
 	if err != nil {
 		return "", "", err
 	}
-	user, err = s.setPassword(ctx, user, command.NewPassword)
+	user, err = s.auth.SetPassword(ctx, user, command.NewPassword)
 	if err != nil {
 		return "", "", err
 	}
+	s.sendPasswordChangedEmail(ctx, user)
 	return s.tokens.Issue(user.Id, user.Version)
 }
 
@@ -137,15 +143,10 @@ func (s *AuthApplicationService) SignOutAll(ctx context.Context, command domain.
 	return s.auth.RevokeSessions(ctx, command.UserId)
 }
 
-func (s *AuthApplicationService) setPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
-	user, err := s.auth.SetPassword(ctx, user, password)
-	if err != nil {
-		return domain.User{}, err
-	}
+func (s *AuthApplicationService) sendPasswordChangedEmail(ctx context.Context, user domain.User) {
 	if err := s.mailer.SendPasswordChangedEmail(ctx, user); err != nil {
 		slog.ErrorContext(ctx, "Failed to send password changed email", "user_id", user.Id, "error", err)
 	}
-	return user, nil
 }
 
 func (s *AuthApplicationService) tokenUser(ctx context.Context, find func(context.Context, uint64) (domain.User, error), userId uint64, version uint64) (domain.User, error) {

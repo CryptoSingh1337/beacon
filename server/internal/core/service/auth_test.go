@@ -294,17 +294,19 @@ func TestAuthenticate_Error(t *testing.T) {
 func TestAuthenticate_FailedAttempts(t *testing.T) {
 	failures := slices.Repeat([]string{"nope"}, maxSignInAttempts)
 	tests := []struct {
-		name     string
-		attempts []string
-		wait     time.Duration
-		password string
-		want     error
+		name           string
+		attempts       []string
+		wait           time.Duration
+		changePassword bool
+		password       string
+		want           error
 	}{
-		{"wrong password up to the limit", failures[1:], 0, "nope", domain.ErrInvalidCredentials},
-		{"right password past the limit", failures, 0, "password1", domain.ErrTooManyAttempts},
-		{"before the lock expires", failures, signInLockDuration, "password1", domain.ErrTooManyAttempts},
-		{"after the lock expires", failures, signInLockDuration + time.Second, "password1", nil},
-		{"success clears earlier failures", slices.Concat(failures[1:], []string{"password1"}, failures[1:]), 0, "nope", domain.ErrInvalidCredentials},
+		{"wrong password up to the limit", failures[1:], 0, false, "nope", domain.ErrInvalidCredentials},
+		{"right password past the limit", failures, 0, false, "password1", domain.ErrTooManyAttempts},
+		{"before the lock expires", failures, signInLockDuration, false, "password1", domain.ErrTooManyAttempts},
+		{"after the lock expires", failures, signInLockDuration + time.Second, false, "password1", nil},
+		{"success clears earlier failures", slices.Concat(failures[1:], []string{"password1"}, failures[1:]), 0, false, "nope", domain.ErrInvalidCredentials},
+		{"a password change lifts the lock", failures, time.Second, true, "password1", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -313,6 +315,11 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 				_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", password)
 			}
 			f.svc.now = func() time.Time { return now.Add(tt.wait) }
+			if tt.changePassword {
+				if _, err := f.svc.SetPassword(context.Background(), f.users.users[1], "password1"); err != nil {
+					t.Fatalf("SetPassword: %v", err)
+				}
+			}
 			compares := f.hasher.compares
 
 			_, err := f.svc.Authenticate(context.Background(), "alice@example.com", tt.password)
@@ -604,7 +611,7 @@ func TestFindPasswordAccount(t *testing.T) {
 	}
 }
 
-func TestSetPassword(t *testing.T) {
+func TestResetPassword(t *testing.T) {
 	tests := []struct {
 		name           string
 		verifiedAt     *time.Time
@@ -619,44 +626,43 @@ func TestSetPassword(t *testing.T) {
 			alice.EmailVerifiedAt = tt.verifiedAt
 			f := newAuthFixture(alice)
 
-			user, err := f.svc.SetPassword(context.Background(), alice, "new-password")
-			if err != nil {
-				t.Fatalf("SetPassword: %v", err)
+			if _, err := f.svc.ResetPassword(context.Background(), alice, "new-password"); err != nil {
+				t.Fatalf("ResetPassword: %v", err)
 			}
-			stored := f.users.users[1]
-			if user.Version != 2 || stored.Version != 2 {
-				t.Fatalf("version = %d, stored %d, want 2", user.Version, stored.Version)
-			}
-			if stored.Password == nil || *stored.Password != "hashed:new-password" {
-				t.Fatalf("password = %v, want the new hash", stored.Password)
-			}
-			if stored.PasswordChangedAt == nil || !stored.PasswordChangedAt.Equal(now) {
-				t.Fatalf("password changed at = %v, want %v", stored.PasswordChangedAt, now)
-			}
-			if stored.EmailVerifiedAt == nil || !stored.EmailVerifiedAt.Equal(tt.wantVerifiedAt) {
+			if stored := f.users.users[1]; stored.EmailVerifiedAt == nil || !stored.EmailVerifiedAt.Equal(tt.wantVerifiedAt) {
 				t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, tt.wantVerifiedAt)
-			}
-			if attempts := f.metadata.rows[metadataKey{1, domain.FailedSignInAttempts}].Value; attempts != "0" {
-				t.Fatalf("failed sign-in attempts = %q, want %q", attempts, "0")
-			}
-
-			if _, err := f.svc.SetPassword(context.Background(), alice, "other-password"); !errors.Is(err, domain.ErrInvalidToken) {
-				t.Fatalf("second reset with the version-1 user err = %v, want %v", err, domain.ErrInvalidToken)
 			}
 		})
 	}
 }
 
-func TestSetPassword_InvalidPassword(t *testing.T) {
-	for _, password := range []string{"short", strings.Repeat("x", 73)} {
-		t.Run(password, func(t *testing.T) {
+func TestSetPassword(t *testing.T) {
+	tests := []struct {
+		name        string
+		version     uint64
+		password    string
+		want        error
+		wantVersion uint64
+		wantHash    string
+	}{
+		{"new password", 1, "new-password", nil, 2, "hashed:new-password"},
+		{"stale version", 0, "new-password", domain.ErrInvalidToken, 1, "hashed:password1"},
+		{"too short", 1, "short", domain.ErrInvalidInput, 1, "hashed:password1"},
+		{"too long", 1, strings.Repeat("x", 73), domain.ErrInvalidInput, 1, "hashed:password1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			alice := passwordUser(1, "alice@example.com", "password1")
+			alice.EmailVerifiedAt = nil
 			f := newAuthFixture(alice)
-			if _, err := f.svc.SetPassword(context.Background(), alice, password); !errors.Is(err, domain.ErrInvalidInput) {
-				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
+			alice.Version = tt.version
+
+			if _, err := f.svc.SetPassword(context.Background(), alice, tt.password); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
-			if stored := f.users.users[1]; stored.Version != 1 || *stored.Password != "hashed:password1" {
-				t.Fatalf("stored = %+v, want the password and version unchanged", stored)
+			stored := f.users.users[1]
+			if stored.Version != tt.wantVersion || *stored.Password != tt.wantHash || stored.EmailVerifiedAt != nil {
+				t.Fatalf("stored = %+v, want version %d, hash %q and the email still unverified", stored, tt.wantVersion, tt.wantHash)
 			}
 		})
 	}
