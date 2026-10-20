@@ -4,7 +4,6 @@ import type { AuthFormField, ButtonProps, FormSubmitEvent } from '@nuxt/ui'
 useSeoMeta({ title: 'Sign up · Beacon' })
 
 const { request } = useApi()
-const { fetch: fetchSession } = useUserSession()
 
 const fields: AuthFormField[] = [{
   name: 'name',
@@ -28,7 +27,7 @@ const fields: AuthFormField[] = [{
 
 const providers: ButtonProps[] = [{
   label: 'Google',
-  icon: 'i-simple-icons-google',
+  icon: 'i-thesvg-color-google',
   to: '/auth/google',
   external: true,
   color: 'neutral',
@@ -39,11 +38,11 @@ async function onSubmit(event: FormSubmitEvent<SignUp>) {
   const { ok } = await request('/api/auth/sign-up', {
     method: 'POST',
     body: event.data,
-    successMessage: 'Account created'
+    successTitle: 'Account created!',
+    successDescription: 'Check your inbox and verify your email.'
   })
   if (ok) {
-    await fetchSession()
-    await navigateTo('/')
+    navigateTo('/login')
   }
 }
 </script>

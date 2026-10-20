@@ -120,3 +120,5 @@ logs/
 
 # Environment files
 .env
+
+volume/

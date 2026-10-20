@@ -1,12 +1,14 @@
 package service
 
-import "github.com/CryptoSingh1337/beacon/server/internal/core/port"
+import (
+	"github.com/CryptoSingh1337/beacon/server/internal/adapter/outbound/postgres"
+	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
+)
 
 type Dependencies struct {
-	EvaluationEngine       port.EvaluationEngine
-	UserRepository         port.UserRepository
-	UserIdentityRepository port.UserIdentityRepository
-	PasswordHasher         port.PasswordHasher
+	Repositories     postgres.Repositories
+	EvaluationEngine port.EvaluationEngine
+	PasswordHasher   port.PasswordHasher
 }
 
 type Services struct {
@@ -17,6 +19,6 @@ type Services struct {
 func New(deps Dependencies) Services {
 	return Services{
 		Evaluator: NewEvaluatorDomainService(deps.EvaluationEngine),
-		Auth:      NewAuthDomainService(deps.UserRepository, deps.UserIdentityRepository, deps.PasswordHasher),
+		Auth:      NewAuthDomainService(deps.Repositories.UserRepository, deps.Repositories.UserIdentityRepository, deps.PasswordHasher),
 	}
 }

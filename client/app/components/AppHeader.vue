@@ -46,7 +46,7 @@ async function signOut() {
 
       <AuthState v-slot="{ loggedIn }">
         <UDropdownMenu
-          v-if="loggedIn"
+          v-if="loggedIn && user"
           :items="userMenuItems"
         >
           <UButton
@@ -55,9 +55,10 @@ async function signOut() {
             variant="ghost"
           >
             <UAvatar
-              :src="user?.image"
-              :alt="user?.name"
+              :src="user.image"
+              :alt="user.name"
               size="sm"
+              loading="lazy"
             />
           </UButton>
         </UDropdownMenu>

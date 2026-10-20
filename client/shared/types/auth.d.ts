@@ -3,7 +3,7 @@ declare module '#auth-utils' {
     id: number
     name: string
     email: string
-    image?: string
+    image: string
   }
 
   interface SecureSessionData {

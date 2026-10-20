@@ -3,7 +3,10 @@ export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint',
     '@nuxt/ui',
-    'nuxt-auth-utils'
+    'nuxt-auth-utils',
+    '@nuxt/image',
+    '@nuxt/fonts',
+    'nuxt-security'
   ],
 
   devtools: {
@@ -22,8 +25,18 @@ export default defineNuxtConfig({
     }
   },
 
+  image: {
+    domains: ['lh3.googleusercontent.com', 'api.dicebear.com']
+  },
+
   routeRules: {
     '/': { prerender: true }
+  },
+
+  icon: {
+    serverBundle: {
+      collections: ['lucide', 'thesvg-color']
+    }
   },
 
   compatibilityDate: '2026-06-30',

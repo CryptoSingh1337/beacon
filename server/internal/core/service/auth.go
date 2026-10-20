@@ -61,6 +61,7 @@ func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpC
 	return s.users.Create(ctx, domain.User{
 		Name:              name,
 		Email:             email,
+		Image:             fmt.Sprintf("https://api.dicebear.com/9.x/initials/svg?seed=%s", name),
 		Password:          &hash,
 		PasswordChangedAt: &now,
 		CreatedAt:         now,

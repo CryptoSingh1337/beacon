@@ -1,5 +1,6 @@
 type ApiOptions = NonNullable<Parameters<typeof $fetch>[1]> & {
-  successMessage?: string
+  successTitle?: string
+  successDescription?: string
 }
 
 export function useApi() {
@@ -9,11 +10,15 @@ export function useApi() {
     toast.add({ title: message, color: 'error', icon: 'i-lucide-circle-alert' })
   }
 
-  async function request<T>(url: string, { successMessage, ...options }: ApiOptions = {}) {
+  async function request<T>(url: string, { successTitle, successDescription, ...options }: ApiOptions = {}) {
     try {
       const data = await $fetch<T>(url, options)
-      if (successMessage) {
-        toast.add({ title: successMessage, color: 'success', icon: 'i-lucide-circle-check' })
+      if (successTitle) {
+        if (successDescription) {
+          toast.add({ title: successTitle, description: successDescription, color: 'success', icon: 'i-lucide-circle-check' })
+        } else {
+          toast.add({ title: successTitle, color: 'success', icon: 'i-lucide-circle-check' })
+        }
       }
       return { ok: true as const, data }
     } catch (error) {

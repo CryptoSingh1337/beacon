@@ -53,11 +53,11 @@ func NewApp() *App {
 		RefreshSecret: []byte(jwtCfg.RefreshToken.Secret),
 		RefreshTTL:    time.Duration(jwtCfg.RefreshToken.Exp) * time.Second,
 	})
+	repositories := postgres.New(app.Pool)
 	domainServices := service.New(service.Dependencies{
-		EvaluationEngine:       evaluationengine.New(evalengine.NewEngine()),
-		UserRepository:         postgres.NewUserRepository(app.Pool),
-		UserIdentityRepository: postgres.NewUserIdentityRepository(app.Pool),
-		PasswordHasher:         passwordhasher.New(),
+		Repositories:     repositories,
+		EvaluationEngine: evaluationengine.New(evalengine.NewEngine()),
+		PasswordHasher:   passwordhasher.New(),
 	})
 	applicationServices := application.New(application.Dependencies{
 		DomainServices:   domainServices,

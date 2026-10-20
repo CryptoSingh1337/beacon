@@ -2,41 +2,41 @@ package domain
 
 import "time"
 
-type AuthProvider int
+type AuthProvider string
 
 const (
-	GOOGLE AuthProvider = iota
-	GITHUB
+	GOOGLE AuthProvider = "GOOGLE"
+	GITHUB              = "GITHUB"
 )
 
-type SubjectType int
+type SubjectType string
 
 const (
-	PROJECT SubjectType = iota
-	ENVIRONMENT
+	PROJECT     SubjectType = "PROJECT"
+	ENVIRONMENT             = "ENVIRONMENT"
 )
 
-type Effect int
+type Effect string
 
 const (
-	ALLOW Effect = iota
-	DENY
+	ALLOW Effect = "ALLOW"
+	DENY         = "DENY"
 )
 
-type FlagType int
+type FlagType string
 
 const (
-	BOOLEAN FlagType = iota
-	STRING
-	NUMBER
-	JSON
+	BOOLEAN FlagType = "BOOLEAN"
+	STRING           = "STRING"
+	NUMBER           = "NUMBER"
+	JSON             = "JSON"
 )
 
-type RolloutStrategyType int
+type RolloutStrategyType string
 
 const (
-	PERCENTAGE RolloutStrategyType = iota
-	GRADUAL
+	PERCENTAGE RolloutStrategyType = "PERCENTAGE"
+	GRADUAL                        = "GRADUAL"
 )
 
 type User struct {

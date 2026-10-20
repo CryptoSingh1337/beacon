@@ -12,10 +12,13 @@
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.142",
-    "@iconify-json/simple-icons": "^1.2.99",
+    "@iconify-json/thesvg-color": "^1.2.18",
+    "@nuxt/fonts": "1.0.1",
+    "@nuxt/image": "2.2.0",
     "@nuxt/ui": "^4.11.3",
     "nuxt": "^4.6.1",
     "nuxt-auth-utils": "^0.5.32",
+    "nuxt-security": "2.6.0",
     "tailwindcss": "^4.3.3",
     "zod": "^4.6.7"
   },

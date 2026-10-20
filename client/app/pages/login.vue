@@ -22,7 +22,7 @@ const fields: AuthFormField[] = [{
 
 const providers: ButtonProps[] = [{
   label: 'Google',
-  icon: 'i-simple-icons-google',
+  icon: 'i-thesvg-color-google',
   to: '/auth/google',
   external: true,
   color: 'neutral',
@@ -39,7 +39,7 @@ async function onSubmit(event: FormSubmitEvent<SignIn>) {
   const { ok } = await request('/api/auth/sign-in', {
     method: 'POST',
     body: event.data,
-    successMessage: 'Signed in'
+    successTitle: 'Signed in'
   })
   if (ok) {
     await fetchSession()

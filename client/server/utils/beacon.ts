@@ -55,7 +55,7 @@ export async function startBeaconSession(event: H3Event, signInPath: string, bod
       id: user.id,
       name: user.name,
       email: user.email,
-      image: user.image || undefined
+      image: user.image
     },
     secure: {
       accessToken: tokens.access_token,
