@@ -1,4 +1,4 @@
-import type { H3Event } from 'h3'
+import type { H3Error, H3Event } from 'h3'
 
 interface BeaconTokens {
   access_token: string
@@ -46,20 +46,64 @@ export async function beaconFetch<T>(path: string, { method = 'POST', body, acce
   }
 }
 
+function toSessionUser(user: BeaconUser) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image
+  }
+}
+
+function toSecureSession(tokens: BeaconTokens) {
+  return {
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token
+  }
+}
+
 export async function startBeaconSession(event: H3Event, signInPath: string, body: Record<string, unknown>) {
   const tokens = await beaconFetch<BeaconTokens>(signInPath, { body })
   const user = await beaconFetch<BeaconUser>('/me', { method: 'GET', accessToken: tokens.access_token })
 
   await replaceUserSession(event, {
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      image: user.image
-    },
-    secure: {
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token
-    }
+    user: toSessionUser(user),
+    secure: toSecureSession(tokens)
   })
+}
+
+async function refreshBeaconSession(event: H3Event, refreshToken: string) {
+  try {
+    const tokens = await beaconFetch<BeaconTokens>('/refresh-token', { body: { refresh_token: refreshToken } })
+    await setUserSession(event, { secure: toSecureSession(tokens) })
+    return tokens.access_token
+  } catch (error) {
+    if ((error as H3Error).statusCode >= 500) {
+      throw error
+    }
+    await clearUserSession(event)
+    throw createError({ statusCode: 401, message: 'Your session has expired. Please log in again.' })
+  }
+}
+
+export async function beaconSessionFetch<T>(event: H3Event, path: string, options: Omit<BeaconFetchOptions, 'accessToken'> = {}) {
+  const { secure } = await getUserSession(event)
+  if (!secure) {
+    throw createError({ statusCode: 401, message: 'Log in to continue' })
+  }
+
+  try {
+    return await beaconFetch<T>(path, { ...options, accessToken: secure.accessToken })
+  } catch (error) {
+    if ((error as H3Error).statusCode !== 401) {
+      throw error
+    }
+  }
+
+  const accessToken = await refreshBeaconSession(event, secure.refreshToken)
+  return beaconFetch<T>(path, { ...options, accessToken })
+}
+
+export async function fetchSessionUser(event: H3Event) {
+  return toSessionUser(await beaconSessionFetch<BeaconUser>(event, '/me', { method: 'GET' }))
 }

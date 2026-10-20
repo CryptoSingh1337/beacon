@@ -21,22 +21,12 @@ export default defineNuxtConfig({
       apiVersion: '1.0'
     },
     session: {
-      maxAge: 60 * 60 * 3
+      maxAge: 60 * 60 * 48
     }
-  },
-
-  image: {
-    domains: ['lh3.googleusercontent.com', 'api.dicebear.com']
   },
 
   routeRules: {
     '/': { prerender: true }
-  },
-
-  icon: {
-    serverBundle: {
-      collections: ['lucide', 'thesvg-color']
-    }
   },
 
   compatibilityDate: '2026-06-30',
@@ -48,5 +38,15 @@ export default defineNuxtConfig({
         braceStyle: '1tbs'
       }
     }
+  },
+
+  icon: {
+    serverBundle: {
+      collections: ['lucide', 'thesvg-color']
+    }
+  },
+
+  image: {
+    domains: ['lh3.googleusercontent.com', 'api.dicebear.com']
   }
 })

@@ -345,8 +345,24 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    (after `POST /sign-up` for signup), then `GET /me` with the new access token.
 2. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
    part, so browser code never sees them.
-3. The session lasts 3 hours, the same as the access token. Signing out clears the cookie. The server has no sign-out
-   route, because its tokens are stateless.
+3. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
+   clears the cookie. The server has no sign-out route, because its tokens are stateless.
+
+On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
+browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it
+once after hydration. `server/plugins/session.ts` hooks into that fetch and calls `GET /me`, so the header always shows
+the user's current name, email and image.
+
+Nuxt server routes call authenticated Beacon routes through `beaconSessionFetch` in `server/utils/beacon.ts`:
+
+- On a `401`, it calls `POST /refresh-token` with the session's refresh token, saves the new token pair and retries
+  once.
+- If the refresh is rejected, it clears the session and returns `401`, so the user is signed out. If the Beacon server
+  is unreachable, the session is kept.
+
+During SSR, nuxt-auth-utils reads the session with an internal request whose `Set-Cookie` header is not passed on to
+the browser, so tokens refreshed then are not saved. This is harmless: the refresh token from login outlives the
+cookie, and the next refresh from the browser saves the new pair.
 
 Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Pages make API calls
 through the `useApi` composable, which shows a toast on success and on error.

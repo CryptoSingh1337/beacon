@@ -4,9 +4,6 @@ import { z } from 'zod'
 const normalizeStringInput = (value: unknown): unknown =>
   value == null ? '' : value
 
-const normalizeNumberInput = (value: unknown): unknown =>
-  value === '' || value == null ? undefined : value
-
 export const requiredTrimmedString = (fieldLabel: string) =>
   z.preprocess(
     normalizeStringInput,

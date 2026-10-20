@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { AuthFormField, ButtonProps, FormSubmitEvent } from '@nuxt/ui'
 
-useSeoMeta({ title: 'Sign up · Beacon' })
+useSeoMeta({ title: 'Sign up' })
+definePageMeta({
+  layout: 'landing'
+})
 
 const { request } = useApi()
 

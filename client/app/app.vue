@@ -11,10 +11,11 @@ useHead({
   }
 })
 
-const title = 'Beacon: feature flags, broadcast in real time'
+const title = 'Beacon'
 const description = 'Beacon is a feature flag platform written in Go. Write targeting rules in plain expressions and push every change to your services over Server-Sent Events, with no redeploy.'
 
 useSeoMeta({
+  titleTemplate: titleChunk => titleChunk ? `${titleChunk} | ${title}` : title,
   title,
   description,
   ogTitle: title,
@@ -24,13 +25,10 @@ useSeoMeta({
 </script>
 
 <template>
-  <UApp>
-    <AppHeader />
-
-    <UMain>
+  <UApp :toaster="{ expand: false }">
+    <NuxtLoadingIndicator />
+    <NuxtLayout>
       <NuxtPage />
-    </UMain>
-
-    <AppFooter />
+    </NuxtLayout>
   </UApp>
 </template>
