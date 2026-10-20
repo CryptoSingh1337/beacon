@@ -1,15 +1,9 @@
 import type { H3Error, H3Event } from 'h3'
+import type { User } from '#auth-utils'
 
 interface BeaconTokens {
   access_token: string
   refresh_token: string
-}
-
-interface BeaconUser {
-  id: number
-  name: string
-  email: string
-  image: string
 }
 
 interface BeaconError {
@@ -46,7 +40,7 @@ export async function beaconFetch<T>(path: string, { method = 'POST', body, acce
   }
 }
 
-function toSessionUser(user: BeaconUser) {
+function toSessionUser(user: User): User {
   return {
     id: user.id,
     name: user.name,
@@ -64,7 +58,7 @@ function toSecureSession(tokens: BeaconTokens) {
 
 export async function startBeaconSession(event: H3Event, signInPath: string, body: Record<string, unknown>) {
   const tokens = await beaconFetch<BeaconTokens>(signInPath, { body })
-  const user = await beaconFetch<BeaconUser>('/me', { method: 'GET', accessToken: tokens.access_token })
+  const user = await beaconFetch<User>('/me', { method: 'GET', accessToken: tokens.access_token })
 
   await replaceUserSession(event, {
     user: toSessionUser(user),
@@ -110,5 +104,5 @@ export async function beaconSessionFetch<T>(event: H3Event, path: string, option
 }
 
 export async function fetchSessionUser(event: H3Event) {
-  return toSessionUser(await beaconSessionFetch<BeaconUser>(event, '/me', { method: 'GET' }))
+  return toSessionUser(await beaconSessionFetch<User>(event, '/me', { method: 'GET' }))
 }

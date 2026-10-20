@@ -1,8 +1,8 @@
 <script setup lang="ts">
 const environments = [
-  { key: 'development', on: true, rule: 'Rider.age >= 18' },
-  { key: 'staging', on: true, rule: 'Rider.tags in all of ["beta"]' },
-  { key: 'production', on: true, rule: 'Rider.city == "BANGALORE"' }
+  { key: 'development', rule: 'Rider.age >= 18' },
+  { key: 'staging', rule: 'Rider.tags in all of ["beta"]' },
+  { key: 'production', rule: 'Rider.city == "BANGALORE"' }
 ]
 
 const flagTypes = [
@@ -69,7 +69,7 @@ const extras = [{
           >
             <div class="flex items-center justify-between gap-2">
               <span class="font-mono text-xs font-medium text-highlighted">{{ environment.key }}</span>
-              <ToggleGlyph :on="environment.on" />
+              <ToggleGlyph on />
             </div>
             <p class="mt-1 font-mono text-[11px] text-dimmed">
               new-checkout

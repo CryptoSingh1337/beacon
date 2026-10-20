@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { AuthFormField, ButtonProps, FormSubmitEvent } from '@nuxt/ui'
+import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Log in' })
 definePageMeta({
-  layout: 'landing',
   middleware: 'guest'
 })
 
@@ -22,15 +21,6 @@ const fields: AuthFormField[] = [{
   type: 'password',
   label: 'Password',
   required: true
-}]
-
-const providers: ButtonProps[] = [{
-  label: 'Google',
-  icon: 'i-thesvg-color-google',
-  to: '/auth/google',
-  external: true,
-  color: 'neutral',
-  variant: 'subtle'
 }]
 
 onMounted(() => {
@@ -58,7 +48,7 @@ async function onSubmit(event: FormSubmitEvent<SignIn>) {
       <UAuthForm
         :schema="signInSchema"
         :fields="fields"
-        :providers="providers"
+        :providers="authProviders"
         :submit="{ label: 'Log in' }"
         title="Log in to Beacon"
         @submit="onSubmit"

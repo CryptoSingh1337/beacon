@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.142",
+    "@iconify-json/simple-icons": "^1.2.100",
     "@iconify-json/thesvg-color": "^1.2.18",
     "@nuxt/fonts": "1.0.1",
     "@nuxt/image": "2.2.0",

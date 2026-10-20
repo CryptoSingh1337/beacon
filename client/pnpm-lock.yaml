@@ -194,6 +194,9 @@ importers:
       '@iconify-json/lucide':
         specifier: ^1.2.142
         version: 1.2.142
+      '@iconify-json/simple-icons':
+        specifier: ^1.2.100
+        version: 1.2.100
       '@iconify-json/thesvg-color':
         specifier: ^1.2.18
         version: 1.2.18
@@ -892,6 +895,9 @@ packages:
 
   '@iconify-json/lucide@1.2.142':
     resolution: {integrity: sha512-vEGX5X52/l77jRMcmxXk3PiEebldDUs8WFdM8X3Evq1S9p5F+o0VZhx8sqaQsmFEB9Ukp5ND5Q/0g2kQ/LF+rQ==}
+
+  '@iconify-json/simple-icons@1.2.100':
+    resolution: {integrity: sha512-536pN2RCEQyy5bYwzayrs4e9egr8cmtVcbdSHLaQl/ULUsihzn1eZ0+Hhn50zgz9cbEotiynKsKQSEjFJ7qKmw==}
 
   '@iconify-json/thesvg-color@1.2.18':
     resolution: {integrity: sha512-Aeouzti98wNQWNzUI+H29iiGQJLg5t+VN2Zq5p4DAwaxnmEHhH+jopyiP+9t8vFyjUvm7dSyVHWX/GdWTA0e9A==}
@@ -6674,6 +6680,10 @@ snapshots:
   '@humanwhocodes/retry@0.4.3': {}
 
   '@iconify-json/lucide@1.2.142':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify-json/simple-icons@1.2.100':
     dependencies:
       '@iconify/types': 2.0.0
 

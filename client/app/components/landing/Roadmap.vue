@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { TabsItem } from '@nuxt/ui'
-
 const milestones = [
   { label: 'Rule language, compiler and evaluator', done: true },
   { label: 'HTTP server with POST /evaluate', done: true },
@@ -37,17 +35,17 @@ const snippets = [{
 $ ${curlExample}
 
 {"data": {"result": true}, "error": null}`,
-  copy: curlExample
+  copy: curlExample,
+  note: 'Start the server, then send the request from a second terminal.'
 }, {
   value: 'go',
   label: 'Go library',
   icon: 'i-simple-icons-go',
   language: 'go' as const,
   code: goExample,
-  copy: goExample
+  copy: goExample,
+  note: 'ok == true, err == nil'
 }]
-
-const tabs: TabsItem[] = snippets.map(({ value, label, icon }) => ({ value, label, icon }))
 
 const selected = ref(snippets[0]!.value)
 const snippet = computed(() => snippets.find(candidate => candidate.value === selected.value) ?? snippets[0]!)
@@ -125,7 +123,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
       <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/60 py-2 ps-2 pe-3">
         <UTabs
           v-model="selected"
-          :items="tabs"
+          :items="snippets"
           :content="false"
           variant="link"
           size="sm"
@@ -154,12 +152,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
           name="i-lucide-corner-down-right"
           class="size-3.5 text-primary"
         />
-        <template v-if="snippet.value === 'http'">
-          Start the server, then send the request from a second terminal.
-        </template>
-        <template v-else>
-          ok == true, err == nil
-        </template>
+        {{ snippet.note }}
       </p>
     </div>
   </UPageSection>

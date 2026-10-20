@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
-
-const items: NavigationMenuItem[] = [
-  { label: 'How it works', to: '/#how-it-works', active: false },
-  { label: 'Rule language', to: '/#rules', active: false },
-  { label: 'Features', to: '/#features', active: false },
-  { label: 'Roadmap', to: '/#roadmap', active: false }
-]
+import type { DropdownMenuItem } from '@nuxt/ui'
 
 const { user, clear } = useUserSession()
 
@@ -28,7 +21,7 @@ async function signOut() {
     </template>
 
     <UNavigationMenu
-      :items="items"
+      :items="sectionLinks"
       variant="link"
     />
 
@@ -83,7 +76,7 @@ async function signOut() {
 
     <template #body>
       <UNavigationMenu
-        :items="items"
+        :items="sectionLinks"
         orientation="vertical"
         class="-mx-2.5"
       />

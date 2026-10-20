@@ -1,9 +1,5 @@
 <script setup lang="ts">
 useSeoMeta({ title: '' })
-
-definePageMeta({
-  layout: 'landing'
-})
 </script>
 
 <template>

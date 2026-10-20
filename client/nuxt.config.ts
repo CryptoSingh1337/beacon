@@ -42,7 +42,10 @@ export default defineNuxtConfig({
 
   icon: {
     serverBundle: {
-      collections: ['lucide', 'thesvg-color']
+      collections: ['lucide', 'simple-icons', 'thesvg-color']
+    },
+    clientBundle: {
+      scan: true
     }
   },
 

@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import type { TabsItem } from '@nuxt/ui'
-
 type Outcome = boolean | 'error'
 
 const riders = [{
-  id: 'asha',
+  value: 'asha',
   label: 'Asha · Bangalore',
   data: `{
   "Rider": {
@@ -14,7 +12,7 @@ const riders = [{
   }
 }`
 }, {
-  id: 'vikram',
+  value: 'vikram',
   label: 'Vikram · Delhi',
   data: `{
   "Rider": {
@@ -33,10 +31,8 @@ const rules: { source: string, outcomes: Record<string, Outcome> }[] = [
   { source: 'Rider.plan == "pro"', outcomes: { asha: 'error', vikram: 'error' } }
 ]
 
-const tabs: TabsItem[] = riders.map(rider => ({ label: rider.label, value: rider.id }))
-
-const selected = ref(riders[0]!.id)
-const rider = computed(() => riders.find(candidate => candidate.id === selected.value) ?? riders[0]!)
+const selected = ref(riders[0]!.value)
+const rider = computed(() => riders.find(candidate => candidate.value === selected.value) ?? riders[0]!)
 
 function badge(outcome: Outcome | undefined) {
   if (outcome === 'error') return { label: 'unknown identifier', color: 'error' as const }
@@ -51,7 +47,7 @@ function badge(outcome: Outcome | undefined) {
 
       <UTabs
         v-model="selected"
-        :items="tabs"
+        :items="riders"
         :content="false"
         size="xs"
         aria-label="Choose the rider data to evaluate"

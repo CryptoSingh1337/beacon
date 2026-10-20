@@ -14,11 +14,7 @@ export function useApi() {
     try {
       const data = await $fetch<T>(url, options)
       if (successTitle) {
-        if (successDescription) {
-          toast.add({ title: successTitle, description: successDescription, color: 'success', icon: 'i-lucide-circle-check' })
-        } else {
-          toast.add({ title: successTitle, color: 'success', icon: 'i-lucide-circle-check' })
-        }
+        toast.add({ title: successTitle, description: successDescription, color: 'success', icon: 'i-lucide-circle-check' })
       }
       return { ok: true as const, data }
     } catch (error) {

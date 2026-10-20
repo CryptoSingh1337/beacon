@@ -9,3 +9,10 @@ export const repoLinks = {
   evaluationEngine: `${repository}/tree/master/evaluation-engine`,
   issues: `${repository}/issues`
 }
+
+export const sectionLinks = [
+  { label: 'How it works', to: '/#how-it-works', active: false },
+  { label: 'Rule language', to: '/#rules', active: false },
+  { label: 'Features', to: '/#features', active: false },
+  { label: 'Roadmap', to: '/#roadmap', active: false }
+]
