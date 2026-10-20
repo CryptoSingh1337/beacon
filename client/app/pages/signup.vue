@@ -3,7 +3,7 @@ import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Sign up' })
 definePageMeta({
-  middleware: 'guest'
+  auth: { unauthenticatedOnly: true }
 })
 
 const { request } = useApi()

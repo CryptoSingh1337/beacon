@@ -1,5 +1,8 @@
 <script setup lang="ts">
 useSeoMeta({ title: '' })
+definePageMeta({
+  auth: false
+})
 </script>
 
 <template>
