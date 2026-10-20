@@ -6,37 +6,37 @@ type AuthProvider string
 
 const (
 	GOOGLE AuthProvider = "GOOGLE"
-	GITHUB              = "GITHUB"
+	GITHUB AuthProvider = "GITHUB"
 )
 
 type SubjectType string
 
 const (
 	PROJECT     SubjectType = "PROJECT"
-	ENVIRONMENT             = "ENVIRONMENT"
+	ENVIRONMENT SubjectType = "ENVIRONMENT"
 )
 
 type Effect string
 
 const (
 	ALLOW Effect = "ALLOW"
-	DENY         = "DENY"
+	DENY  Effect = "DENY"
 )
 
 type FlagType string
 
 const (
 	BOOLEAN FlagType = "BOOLEAN"
-	STRING           = "STRING"
-	NUMBER           = "NUMBER"
-	JSON             = "JSON"
+	STRING  FlagType = "STRING"
+	NUMBER  FlagType = "NUMBER"
+	JSON    FlagType = "JSON"
 )
 
 type RolloutStrategyType string
 
 const (
 	PERCENTAGE RolloutStrategyType = "PERCENTAGE"
-	GRADUAL                        = "GRADUAL"
+	GRADUAL    RolloutStrategyType = "GRADUAL"
 )
 
 type User struct {

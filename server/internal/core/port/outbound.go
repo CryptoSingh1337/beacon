@@ -6,6 +6,11 @@ import (
 	"github.com/CryptoSingh1337/beacon/server/internal/core/domain"
 )
 
+type Repositories struct {
+	UserRepository         UserRepository
+	UserIdentityRepository UserIdentityRepository
+}
+
 type EvaluationEngine interface {
 	Evaluate(ctx context.Context, rule string, data map[string]any) (bool, error)
 }

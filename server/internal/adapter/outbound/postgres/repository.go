@@ -5,13 +5,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Repositories struct {
-	UserRepository         port.UserRepository
-	UserIdentityRepository port.UserIdentityRepository
-}
-
-func New(pool *pgxpool.Pool) Repositories {
-	return Repositories{
+func New(pool *pgxpool.Pool) port.Repositories {
+	return port.Repositories{
 		UserRepository:         NewUserRepository(pool),
 		UserIdentityRepository: NewUserIdentityRepository(pool),
 	}

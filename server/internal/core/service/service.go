@@ -1,12 +1,9 @@
 package service
 
-import (
-	"github.com/CryptoSingh1337/beacon/server/internal/adapter/outbound/postgres"
-	"github.com/CryptoSingh1337/beacon/server/internal/core/port"
-)
+import "github.com/CryptoSingh1337/beacon/server/internal/core/port"
 
 type Dependencies struct {
-	Repositories     postgres.Repositories
+	Repositories     port.Repositories
 	EvaluationEngine port.EvaluationEngine
 	PasswordHasher   port.PasswordHasher
 }
