@@ -51,6 +51,7 @@ async function onSubmit(event: FormSubmitEvent<SignIn>) {
         :providers="authProviders"
         :submit="{ label: 'Log in' }"
         title="Log in to Beacon"
+        loading-auto
         @submit="onSubmit"
       >
         <template #description>

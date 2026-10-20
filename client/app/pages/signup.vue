@@ -32,7 +32,7 @@ async function onSubmit(event: FormSubmitEvent<SignUp>) {
   const { ok } = await request('/api/auth/sign-up', {
     method: 'POST',
     body: event.data,
-    successTitle: 'Account created!',
+    successTitle: 'Account created',
     successDescription: 'Check your inbox and verify your email.'
   })
   if (ok) {
@@ -50,6 +50,7 @@ async function onSubmit(event: FormSubmitEvent<SignUp>) {
         :providers="authProviders"
         :submit="{ label: 'Create account' }"
         title="Create your Beacon account"
+        loading-auto
         @submit="onSubmit"
       >
         <template #description>
