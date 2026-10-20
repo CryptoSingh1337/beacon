@@ -50,6 +50,7 @@ type User struct {
 	EmailVerifiedAt   *time.Time
 	PasswordChangedAt *time.Time
 	LockedUntil       *time.Time
+	Version           uint64
 	IsDeleted         bool
 	CreatedAt         time.Time
 	UpdatedAt         *time.Time

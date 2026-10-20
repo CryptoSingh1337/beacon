@@ -63,6 +63,14 @@ async function onSubmit(event: FormSubmitEvent<SignIn>) {
             Sign up
           </ULink>
         </template>
+        <template #password-hint>
+          <ULink
+            to="/forgot-password"
+            class="font-medium text-primary"
+          >
+            Forgot password?
+          </ULink>
+        </template>
       </UAuthForm>
     </UPageCard>
   </UContainer>

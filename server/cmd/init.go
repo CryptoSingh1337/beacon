@@ -38,23 +38,26 @@ func NewApp() *App {
 	app.Pool = util.MustFatalWithReturn(postgres.NewPool(ctx, app.Config.Database.Url))
 	jwtCfg := app.Config.Api.Jwt
 	tokens := tokenissuer.New(tokenissuer.Config{
-		Issuer:             jwtCfg.Issuer,
-		Audience:           jwtCfg.Audience,
-		AccessSecret:       []byte(jwtCfg.AccessToken.Secret),
-		AccessTTL:          time.Duration(jwtCfg.AccessToken.Exp) * time.Second,
-		RefreshSecret:      []byte(jwtCfg.RefreshToken.Secret),
-		RefreshTTL:         time.Duration(jwtCfg.RefreshToken.Exp) * time.Second,
-		VerificationSecret: []byte(jwtCfg.EmailVerification.Secret),
-		VerificationTTL:    time.Duration(jwtCfg.EmailVerification.Exp) * time.Second,
+		Issuer:              jwtCfg.Issuer,
+		Audience:            jwtCfg.Audience,
+		AccessSecret:        []byte(jwtCfg.AccessToken.Secret),
+		AccessTTL:           time.Duration(jwtCfg.AccessToken.Exp) * time.Second,
+		RefreshSecret:       []byte(jwtCfg.RefreshToken.Secret),
+		RefreshTTL:          time.Duration(jwtCfg.RefreshToken.Exp) * time.Second,
+		VerificationSecret:  []byte(jwtCfg.EmailVerification.Secret),
+		VerificationTTL:     time.Duration(jwtCfg.EmailVerification.Exp) * time.Second,
+		PasswordResetSecret: []byte(jwtCfg.PasswordReset.Secret),
+		PasswordResetTTL:    time.Duration(jwtCfg.PasswordReset.Exp) * time.Second,
 	})
 	mailCfg := app.Config.Mail
 	mails := util.MustFatalWithReturn(mailer.New(mailer.Config{
-		Host:      mailCfg.Host,
-		Port:      mailCfg.Port,
-		Username:  mailCfg.Username,
-		Password:  mailCfg.Password,
-		From:      mailCfg.From,
-		VerifyUrl: mailCfg.VerifyUrl,
+		Host:             mailCfg.Host,
+		Port:             mailCfg.Port,
+		Username:         mailCfg.Username,
+		Password:         mailCfg.Password,
+		From:             mailCfg.From,
+		VerifyUrl:        mailCfg.VerifyUrl,
+		ResetPasswordUrl: mailCfg.ResetPasswordUrl,
 	}))
 	repositories := postgres.New(app.Pool)
 	domainServices := service.New(service.Dependencies{

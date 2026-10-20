@@ -15,6 +15,7 @@ type UserEntity struct {
 	EmailVerifiedAt   *time.Time `db:"email_verified_at"`
 	PasswordChangedAt *time.Time `db:"password_changed_at"`
 	LockedUntil       *time.Time `db:"locked_until"`
+	Version           uint64     `db:"version"`
 	IsDeleted         bool       `db:"is_deleted"`
 	CreatedAt         time.Time  `db:"created_at"`
 	UpdatedAt         *time.Time `db:"updated_at"`

@@ -22,4 +22,6 @@ type AuthService interface {
 	RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error)
 	VerifyAccessToken(ctx context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error)
 	VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error)
+	ForgotPassword(ctx context.Context, command domain.ForgotPasswordCommand) error
+	ResetPassword(ctx context.Context, command domain.ResetPasswordCommand) (domain.User, error)
 }

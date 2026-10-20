@@ -50,11 +50,8 @@ func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpC
 	if err != nil {
 		return domain.User{}, err
 	}
-	if len(command.Password) < minPasswordLength {
-		return domain.User{}, fmt.Errorf("%w: password must be at least %d characters", domain.ErrInvalidInput, minPasswordLength)
-	}
-	if len(command.Password) > maxPasswordLength {
-		return domain.User{}, fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordLength)
+	if err := validatePassword(command.Password); err != nil {
+		return domain.User{}, err
 	}
 	hash, err := s.hasher.Hash(command.Password)
 	if err != nil {
@@ -106,20 +103,52 @@ func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, externa
 }
 
 func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domain.User, error) {
-	user, err := s.users.FindById(ctx, id)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, domain.ErrInvalidToken
-	}
+	user, err := s.FindTokenUser(ctx, id)
 	if err != nil {
 		return domain.User{}, err
-	}
-	if user.IsDeleted {
-		return domain.User{}, domain.ErrInvalidToken
 	}
 	if err := s.checkAccess(user); err != nil {
 		return domain.User{}, err
 	}
 	return user, nil
+}
+
+func (s *AuthDomainService) FindTokenUser(ctx context.Context, id uint64) (domain.User, error) {
+	user, err := s.users.FindById(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && user.IsDeleted) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return user, err
+}
+
+func (s *AuthDomainService) FindPasswordAccount(ctx context.Context, email string) (domain.User, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user, err := s.users.FindByEmail(ctx, email)
+	if err == nil && (user.IsDeleted || user.Password == nil) {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return user, err
+}
+
+func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
+	if err := validatePassword(password); err != nil {
+		return domain.User{}, err
+	}
+	hash, err := s.hasher.Hash(password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	now := s.now()
+	user.Password = &hash
+	user.PasswordChangedAt = &now
+	user.UpdatedAt = &now
+	if user.EmailVerifiedAt == nil {
+		user.EmailVerifiedAt = &now
+	}
+	return s.users.UpdatePassword(ctx, user)
 }
 
 func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
@@ -220,6 +249,16 @@ func (s *AuthDomainService) checkAccess(user domain.User) error {
 	}
 	if user.EmailVerifiedAt == nil {
 		return domain.ErrEmailNotVerified
+	}
+	return nil
+}
+
+func validatePassword(password string) error {
+	if len(password) < minPasswordLength {
+		return fmt.Errorf("%w: password must be at least %d characters", domain.ErrInvalidInput, minPasswordLength)
+	}
+	if len(password) > maxPasswordLength {
+		return fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordLength)
 	}
 	return nil
 }

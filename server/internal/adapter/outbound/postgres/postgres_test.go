@@ -42,7 +42,7 @@ func TestUserRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if created.Id == 0 || created.Password == nil || *created.Password != "hash" {
+	if created.Id == 0 || created.Password == nil || *created.Password != "hash" || created.Version != 1 {
 		t.Fatalf("created = %+v", created)
 	}
 
@@ -58,12 +58,23 @@ func TestUserRepository(t *testing.T) {
 	verifiedAt := time.Now().UTC()
 	found.Password = nil
 	found.EmailVerifiedAt = &verifiedAt
+	found.Version = 7
 	updated, err := users.Update(ctx, found)
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Password != nil || updated.EmailVerifiedAt == nil {
-		t.Fatalf("updated = %+v, want no password and a verified email", updated)
+	if updated.Password != nil || updated.EmailVerifiedAt == nil || updated.Version != 1 {
+		t.Fatalf("updated = %+v, want no password, a verified email and version 1", updated)
+	}
+
+	updated.Password = new("new-hash")
+	updated.PasswordChangedAt = &verifiedAt
+	changed, err := users.UpdatePassword(ctx, updated)
+	if err != nil {
+		t.Fatalf("UpdatePassword: %v", err)
+	}
+	if changed.Password == nil || *changed.Password != "new-hash" || changed.PasswordChangedAt == nil || changed.Version != 2 {
+		t.Fatalf("changed = %+v, want the new hash and version 2", changed)
 	}
 
 	if _, err := users.FindById(ctx, 999); !errors.Is(err, domain.ErrNotFound) {

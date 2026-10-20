@@ -13,3 +13,12 @@ type GoogleSignInCommand struct {
 type VerifyEmailCommand struct {
 	Token string
 }
+
+type ForgotPasswordCommand struct {
+	Email string
+}
+
+type ResetPasswordCommand struct {
+	Token    string
+	Password string
+}

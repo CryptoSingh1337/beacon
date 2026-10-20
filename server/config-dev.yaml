@@ -15,6 +15,9 @@ api:
     email_verification:
       exp: 1800
       secret: dev-email-verification-secret
+    password_reset:
+      exp: 1800
+      secret: dev-password-reset-secret
   oauth:
     google:
       client_id: ""
@@ -26,6 +29,8 @@ api:
     - /sign-in/google
     - /refresh-token
     - /verify-email
+    - /forgot-password
+    - /reset-password
   version_header: X-API-Version
 database:
   url: postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable
@@ -36,3 +41,4 @@ mail:
   password: ""
   from: Beacon <no-reply@beacon.dev>
   verify_url: http://localhost:3000/verify-email
+  reset_password_url: http://localhost:3000/reset-password

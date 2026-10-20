@@ -9,7 +9,7 @@ import (
 )
 
 const userColumns = `id, name, email, password, image, email_verified_at, password_changed_at,
-	locked_until, is_deleted, created_at, updated_at`
+	locked_until, version, is_deleted, created_at, updated_at`
 
 type UserRepository struct {
 	pool *pgxpool.Pool
@@ -48,5 +48,16 @@ func (r *UserRepository) Update(ctx context.Context, user domain.User) (domain.U
 		RETURNING `+userColumns,
 		e.Id, e.Name, e.Email, e.Password, e.Image, e.EmailVerifiedAt,
 		e.PasswordChangedAt, e.LockedUntil, e.IsDeleted, e.UpdatedAt,
+	)
+}
+
+func (r *UserRepository) UpdatePassword(ctx context.Context, user domain.User) (domain.User, error) {
+	e := toUserEntity(user)
+	return queryOne(ctx, r.pool, toUserDomain, `
+		UPDATE users SET password = $2, password_changed_at = $3, email_verified_at = $4, updated_at = $5,
+			version = version + 1
+		WHERE id = $1
+		RETURNING `+userColumns,
+		e.Id, e.Password, e.PasswordChangedAt, e.EmailVerifiedAt, e.UpdatedAt,
 	)
 }

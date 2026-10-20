@@ -35,6 +35,10 @@ type Config struct {
 				Exp    int64  `mapstructure:"exp"`
 				Secret string `mapstructure:"secret"`
 			} `mapstructure:"email_verification"`
+			PasswordReset struct {
+				Exp    int64  `mapstructure:"exp"`
+				Secret string `mapstructure:"secret"`
+			} `mapstructure:"password_reset"`
 		} `mapstructure:"jwt"`
 		OAuth struct {
 			Google struct {
@@ -46,12 +50,13 @@ type Config struct {
 		Url string `mapstructure:"url"`
 	} `mapstructure:"database"`
 	Mail struct {
-		Host      string `mapstructure:"host"`
-		Port      string `mapstructure:"port"`
-		Username  string `mapstructure:"username"`
-		Password  string `mapstructure:"password"`
-		From      string `mapstructure:"from"`
-		VerifyUrl string `mapstructure:"verify_url"`
+		Host             string `mapstructure:"host"`
+		Port             string `mapstructure:"port"`
+		Username         string `mapstructure:"username"`
+		Password         string `mapstructure:"password"`
+		From             string `mapstructure:"from"`
+		VerifyUrl        string `mapstructure:"verify_url"`
+		ResetPasswordUrl string `mapstructure:"reset_password_url"`
 	} `mapstructure:"mail"`
 }
 
@@ -77,10 +82,11 @@ func Load() *Config {
 func validate(cfg *Config) error {
 	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" || cfg.Database.Url == "" ||
 		cfg.Api.Jwt.AccessToken.Secret == "" || cfg.Api.Jwt.RefreshToken.Secret == "" ||
-		cfg.Api.Jwt.EmailVerification.Secret == "" || cfg.Mail.Host == "" || cfg.Mail.Port == "" ||
-		cfg.Mail.From == "" || cfg.Mail.VerifyUrl == "" {
+		cfg.Api.Jwt.EmailVerification.Secret == "" || cfg.Api.Jwt.PasswordReset.Secret == "" ||
+		cfg.Mail.Host == "" || cfg.Mail.Port == "" || cfg.Mail.From == "" || cfg.Mail.VerifyUrl == "" ||
+		cfg.Mail.ResetPasswordUrl == "" {
 		return errors.New("invalid configuration: server addr and port, database url, jwt secrets " +
-			"and mail host, port, from and verify_url are required")
+			"and mail host, port, from, verify_url and reset_password_url are required")
 	}
 	return nil
 }

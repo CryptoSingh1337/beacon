@@ -26,6 +26,7 @@ type UserRepository interface {
 	FindByEmail(ctx context.Context, email string) (domain.User, error)
 	Create(ctx context.Context, user domain.User) (domain.User, error)
 	Update(ctx context.Context, user domain.User) (domain.User, error)
+	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
 }
 
 type UserIdentityRepository interface {
@@ -44,11 +45,13 @@ type PasswordHasher interface {
 }
 
 type TokenIssuer interface {
-	Issue(userId uint64) (string, string, error)
-	ParseAccessToken(token string) (uint64, error)
-	ParseRefreshToken(token string) (uint64, error)
+	Issue(userId uint64, version uint64) (string, string, error)
+	ParseAccessToken(token string) (uint64, uint64, error)
+	ParseRefreshToken(token string) (uint64, uint64, error)
 	IssueVerificationToken(email string) (string, time.Time, error)
 	ParseVerificationToken(token string) (string, error)
+	IssuePasswordResetToken(userId uint64, version uint64) (string, error)
+	ParsePasswordResetToken(token string) (uint64, uint64, error)
 }
 
 type IdentityVerifier interface {
@@ -57,4 +60,5 @@ type IdentityVerifier interface {
 
 type Mailer interface {
 	SendVerificationEmail(ctx context.Context, user domain.User, token string) error
+	SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error
 }

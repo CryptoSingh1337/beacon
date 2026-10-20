@@ -25,6 +25,8 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/sign-in/google", v1(auth.SignInWithGoogle))
 	e.POST("/refresh-token", v1(auth.RefreshToken))
 	e.POST("/verify-email", v1(auth.VerifyEmail))
+	e.POST("/forgot-password", v1(auth.ForgotPassword))
+	e.POST("/reset-password", v1(auth.ResetPassword))
 	e.GET("/me", v1(auth.CurrentUser))
 }
 

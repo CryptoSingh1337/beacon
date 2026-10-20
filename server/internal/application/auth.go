@@ -41,7 +41,7 @@ func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignIn
 	if err != nil {
 		return "", "", err
 	}
-	return s.tokens.Issue(user.Id)
+	return s.tokens.Issue(user.Id, user.Version)
 }
 
 func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (string, string, error) {
@@ -57,27 +57,27 @@ func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command d
 	if err != nil {
 		return "", "", err
 	}
-	return s.tokens.Issue(user.Id)
+	return s.tokens.Issue(user.Id, user.Version)
 }
 
 func (s *AuthApplicationService) RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error) {
-	userId, err := s.tokens.ParseRefreshToken(query.RefreshToken)
+	userId, version, err := s.tokens.ParseRefreshToken(query.RefreshToken)
 	if err != nil {
 		return "", "", err
 	}
-	user, err := s.auth.GetActiveUser(ctx, userId)
+	user, err := s.activeTokenUser(ctx, userId, version)
 	if err != nil {
 		return "", "", err
 	}
-	return s.tokens.Issue(user.Id)
+	return s.tokens.Issue(user.Id, user.Version)
 }
 
 func (s *AuthApplicationService) VerifyAccessToken(ctx context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error) {
-	userId, err := s.tokens.ParseAccessToken(query.AccessToken)
+	userId, version, err := s.tokens.ParseAccessToken(query.AccessToken)
 	if err != nil {
 		return domain.User{}, err
 	}
-	return s.auth.GetActiveUser(ctx, userId)
+	return s.activeTokenUser(ctx, userId, version)
 }
 
 func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error) {
@@ -86,6 +86,50 @@ func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain
 		return domain.User{}, err
 	}
 	return s.auth.VerifyEmail(ctx, email)
+}
+
+func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command domain.ForgotPasswordCommand) error {
+	user, err := s.auth.FindPasswordAccount(ctx, command.Email)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	token, err := s.tokens.IssuePasswordResetToken(user.Id, user.Version)
+	if err != nil {
+		return err
+	}
+	if err := s.mailer.SendPasswordResetEmail(ctx, user, token); err != nil {
+		slog.ErrorContext(ctx, "Failed to send password reset email", "user_id", user.Id, "error", err)
+	}
+	return nil
+}
+
+func (s *AuthApplicationService) ResetPassword(ctx context.Context, command domain.ResetPasswordCommand) (domain.User, error) {
+	userId, version, err := s.tokens.ParsePasswordResetToken(command.Token)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user, err := s.auth.FindTokenUser(ctx, userId)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if user.Version != version {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return s.auth.ResetPassword(ctx, user, command.Password)
+}
+
+func (s *AuthApplicationService) activeTokenUser(ctx context.Context, userId uint64, version uint64) (domain.User, error) {
+	user, err := s.auth.GetActiveUser(ctx, userId)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if user.Version != version {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return user, nil
 }
 
 func (s *AuthApplicationService) sendVerificationEmail(ctx context.Context, user domain.User) {

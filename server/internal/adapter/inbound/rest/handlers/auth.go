@@ -33,6 +33,15 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+type ForgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+type ResetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
 type UserResponse struct {
 	Id              uint64     `json:"id"`
 	Name            string     `json:"name"`
@@ -135,6 +144,41 @@ func (h *AuthHandler) VerifyEmail(c *echo.Context) error {
 
 	command := domain.VerifyEmailCommand{Token: req.Token}
 	user, err := h.auth.VerifyEmail(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
+}
+
+func (h *AuthHandler) ForgotPassword(c *echo.Context) error {
+	var req ForgotPasswordRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Email == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "email is required")
+	}
+
+	command := domain.ForgotPasswordCommand{Email: req.Email}
+	if err := h.auth.ForgotPassword(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
+func (h *AuthHandler) ResetPassword(c *echo.Context) error {
+	var req ResetPasswordRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Token == "" || req.Password == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "token and password are required")
+	}
+
+	command := domain.ResetPasswordCommand{Token: req.Token, Password: req.Password}
+	user, err := h.auth.ResetPassword(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}

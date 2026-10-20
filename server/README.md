@@ -62,12 +62,14 @@ ignores its environment variable, so list it in the file, even with an empty val
 | `api.jwt.access_token.secret`, `.exp`       | Access token signing secret and lifetime in seconds                |
 | `api.jwt.refresh_token.secret`, `.exp`      | Refresh token signing secret and lifetime in seconds               |
 | `api.jwt.email_verification.secret`, `.exp` | Email verification token signing secret and lifetime in seconds    |
+| `api.jwt.password_reset.secret`, `.exp`     | Password reset token signing secret and lifetime in seconds        |
 | `api.oauth.google.client_id`                | Google OAuth client ID that ID tokens must be issued for           |
 | `database.url`                              | PostgreSQL connection URL                                          |
 | `mail.host`, `mail.port`                    | SMTP server that sends emails                                      |
 | `mail.username`, `mail.password`            | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD` |
 | `mail.from`                                 | Sender of emails, such as `Beacon <no-reply@beacon.dev>`           |
 | `mail.verify_url`                           | Client page that verification links open, with `?token=` appended  |
+| `mail.reset_password_url`                   | Client page that password reset links open, with `?token=` appended |
 
 ## API
 
@@ -103,14 +105,16 @@ curl -X POST localhost:8080/evaluate \
 Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. Of the
 auth routes, only `GET /me` needs one; the others are whitelisted and take a JSON body.
 
-| Route                  | Body                        | Success                                                |
-|------------------------|-----------------------------|--------------------------------------------------------|
-| `POST /sign-up`        | `{name, email, password}`   | `201` with the user (never the password)               |
-| `POST /sign-in`        | `{email, password}`         | `200` with `{access_token, refresh_token, token_type}` |
-| `POST /sign-in/google` | `{id_token}`                | `200` with a token pair                                |
-| `POST /refresh-token`  | `{refresh_token}`           | `200` with a new token pair                            |
-| `GET /me`              | None. Needs an access token | `200` with the signed-in user                          |
-| `POST /verify-email`   | `{token}`                   | `200` with the verified user                           |
+| Route                   | Body                        | Success                                                |
+|-------------------------|-----------------------------|--------------------------------------------------------|
+| `POST /sign-up`         | `{name, email, password}`   | `201` with the user (never the password)               |
+| `POST /sign-in`         | `{email, password}`         | `200` with `{access_token, refresh_token, token_type}` |
+| `POST /sign-in/google`  | `{id_token}`                | `200` with a token pair                                |
+| `POST /refresh-token`   | `{refresh_token}`           | `200` with a new token pair                            |
+| `GET /me`               | None. Needs an access token | `200` with the signed-in user                          |
+| `POST /verify-email`    | `{token}`                   | `200` with the verified user                           |
+| `POST /forgot-password` | `{email}`                   | `200`, even if no account has that email               |
+| `POST /reset-password`  | `{token, password}`         | `200` with the user                                    |
 
 ```sh
 curl -X POST localhost:8080/sign-in \
@@ -128,7 +132,8 @@ curl -X POST localhost:8080/sign-in \
 
 - Emails are compared case-insensitively and stored lowercased. Passwords are hashed with bcrypt.
 - Access and refresh tokens are HS256 JWTs signed with separate secrets. Each carries a `token_type` claim, so one
-  can't be used as the other. Refresh is stateless: the old refresh token stays valid until it expires.
+  can't be used as the other, and the user's `version` (see [Password reset](#password-reset)). Refreshing doesn't
+  revoke the old refresh token: it stays valid until it expires or the password is reset.
 - For Google sign-in, the client gets an ID token from
   [Google Identity Services](https://developers.google.com/identity/gsi/web) and posts it. The server checks the
   signature, issuer, audience (`api.oauth.google.client_id`) and expiry against Google's published keys.
@@ -149,6 +154,24 @@ A password account can't sign in until its email is verified.
    new one.
 4. The client page posts the token to `POST /verify-email`, which sets `email_verified_at`. Verifying twice succeeds;
    a bad or expired token answers `401`.
+
+### Password reset
+
+Every user has a `version`, starting at 1. Access, refresh and password reset tokens carry the `version` they were
+issued for. When the server validates one of them, it compares that `version` with the user's in the database and
+answers `401` if they differ. A password reset increments `version`, so every token issued before it stops working,
+which signs the user out of every session.
+
+1. `POST /forgot-password` emails an HTML link to `mail.reset_password_url?token=<jwt>` if a password account has that
+   email. It answers `200` either way, so it doesn't reveal which emails are registered. Every request sends a new
+   link, and a failed send is logged.
+2. The token is an HS256 JWT with `token_type: password_reset`, the user's id in `sub` and their `version`, signed with
+   `api.jwt.password_reset.secret`. It expires after `api.jwt.password_reset.exp` seconds.
+3. The client page posts the token and a new password to `POST /reset-password`. The server saves the password, sets
+   `password_changed_at`, and increments `version` in SQL (`version = version + 1`). It also sets `email_verified_at`
+   if it was empty, since opening the link proves the user owns the inbox.
+4. A bad or expired token, or one whose `version` is no longer current, answers `401`. A reset link therefore works
+   once, and also stops working after any other reset.
 
 ## Logging
 

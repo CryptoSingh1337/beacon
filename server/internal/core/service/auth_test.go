@@ -52,6 +52,20 @@ func (f *fakeUsers) Update(_ context.Context, user domain.User) (domain.User, er
 	return user, nil
 }
 
+func (f *fakeUsers) UpdatePassword(_ context.Context, user domain.User) (domain.User, error) {
+	stored, ok := f.users[user.Id]
+	if !ok {
+		return domain.User{}, domain.ErrNotFound
+	}
+	stored.Password = user.Password
+	stored.PasswordChangedAt = user.PasswordChangedAt
+	stored.EmailVerifiedAt = user.EmailVerifiedAt
+	stored.UpdatedAt = user.UpdatedAt
+	stored.Version++
+	f.users[user.Id] = stored
+	return stored, nil
+}
+
 type fakeIdentities struct {
 	identities []domain.UserIdentity
 }
@@ -134,7 +148,7 @@ func newAuthFixture(users ...domain.User) authFixture {
 }
 
 func passwordUser(id uint64, email string, password string) domain.User {
-	return domain.User{Id: id, Name: "Alice", Email: email, Password: new("hashed:" + password), EmailVerifiedAt: new(now), CreatedAt: now}
+	return domain.User{Id: id, Name: "Alice", Email: email, Password: new("hashed:" + password), EmailVerifiedAt: new(now), Version: 1, CreatedAt: now}
 }
 
 func TestRegister(t *testing.T) {
@@ -490,6 +504,114 @@ func TestGetActiveUser(t *testing.T) {
 			}
 			if tt.want == nil && user.Id != tt.id {
 				t.Fatalf("user id = %d, want %d", user.Id, tt.id)
+			}
+		})
+	}
+}
+
+func TestFindPasswordAccount(t *testing.T) {
+	googleOnly := domain.User{Id: 2, Name: "Bob", Email: "bob@example.com", EmailVerifiedAt: new(now), Version: 1, CreatedAt: now}
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"), googleOnly)
+
+	tests := []struct {
+		name   string
+		email  string
+		wantId uint64
+		want   error
+	}{
+		{"password account", " Alice@Example.com ", 1, nil},
+		{"google only account", "bob@example.com", 0, domain.ErrNotFound},
+		{"unknown email", "carol@example.com", 0, domain.ErrNotFound},
+		{"invalid email", "not-an-email", 0, domain.ErrInvalidInput},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user, err := f.svc.FindPasswordAccount(context.Background(), tt.email)
+			if !errors.Is(err, tt.want) || user.Id != tt.wantId {
+				t.Fatalf("FindPasswordAccount = user %d, %v, want user %d and %v", user.Id, err, tt.wantId, tt.want)
+			}
+		})
+	}
+}
+
+func TestFindTokenUser(t *testing.T) {
+	deleted := passwordUser(2, "deleted@example.com", "password1")
+	deleted.IsDeleted = true
+	unverified := passwordUser(3, "unverified@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"), deleted, unverified)
+
+	tests := []struct {
+		name string
+		id   uint64
+		want error
+	}{
+		{"active", 1, nil},
+		{"unverified", 3, nil},
+		{"deleted", 2, domain.ErrInvalidToken},
+		{"missing", 99, domain.ErrInvalidToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user, err := f.svc.FindTokenUser(context.Background(), tt.id)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if tt.want == nil && user.Id != tt.id {
+				t.Fatalf("user id = %d, want %d", user.Id, tt.id)
+			}
+		})
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	unverified := passwordUser(1, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(unverified)
+
+	user, err := f.svc.ResetPassword(context.Background(), unverified, "new-password")
+	if err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
+	stored := f.users.users[1]
+	if user.Version != 2 || stored.Version != 2 {
+		t.Fatalf("version = %d, stored %d, want 2", user.Version, stored.Version)
+	}
+	if stored.Password == nil || *stored.Password != "hashed:new-password" {
+		t.Fatalf("password = %v, want the new hash", stored.Password)
+	}
+	if stored.PasswordChangedAt == nil || !stored.PasswordChangedAt.Equal(now) {
+		t.Fatalf("password changed at = %v, want %v", stored.PasswordChangedAt, now)
+	}
+	if stored.EmailVerifiedAt == nil || !stored.EmailVerifiedAt.Equal(now) {
+		t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, now)
+	}
+}
+
+func TestResetPassword_KeepsVerifiedAt(t *testing.T) {
+	verified := passwordUser(1, "alice@example.com", "password1")
+	verified.EmailVerifiedAt = new(now.Add(-time.Hour))
+	f := newAuthFixture(verified)
+
+	user, err := f.svc.ResetPassword(context.Background(), verified, "new-password")
+	if err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
+	if !user.EmailVerifiedAt.Equal(now.Add(-time.Hour)) {
+		t.Fatalf("email verified at = %v, want the original timestamp kept", user.EmailVerifiedAt)
+	}
+}
+
+func TestResetPassword_InvalidPassword(t *testing.T) {
+	for _, password := range []string{"short", strings.Repeat("x", 73)} {
+		t.Run(password, func(t *testing.T) {
+			alice := passwordUser(1, "alice@example.com", "password1")
+			f := newAuthFixture(alice)
+			if _, err := f.svc.ResetPassword(context.Background(), alice, password); !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
+			}
+			if stored := f.users.users[1]; stored.Version != 1 || *stored.Password != "hashed:password1" {
+				t.Fatalf("stored = %+v, want the password and version unchanged", stored)
 			}
 		})
 	}

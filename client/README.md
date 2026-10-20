@@ -1,7 +1,7 @@
 # Client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/). It has a landing page,
-login and signup.
+login, signup and password reset.
 
 ## Prerequisites
 
@@ -49,6 +49,10 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    part, so browser code never sees them.
 4. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
    clears the cookie. The Beacon server has no sign-out route, because its tokens are stateless.
+5. The login form links to `/forgot-password`, which posts the email to `/api/auth/forgot-password`, which calls
+   `POST /forgot-password`. Beacon emails a link to `/reset-password?token=...`. That page posts the token and a new
+   password to `/api/auth/reset-password`, which calls `POST /reset-password`, then sends the user to `/login`. The
+   reset invalidates the user's earlier tokens, so other sessions are signed out the next time they call Beacon.
 
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
 browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it

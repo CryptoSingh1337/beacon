@@ -23,6 +23,8 @@ type stubAuth struct {
 	google  domain.GoogleSignInCommand
 	refresh domain.RefreshTokenQuery
 	verify  domain.VerifyEmailCommand
+	forgot  domain.ForgotPasswordCommand
+	reset   domain.ResetPasswordCommand
 }
 
 func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -67,6 +69,19 @@ func (s *stubAuth) VerifyEmail(_ context.Context, command domain.VerifyEmailComm
 	return domain.User{Id: 1, Name: "Alice", Email: "alice@example.com", EmailVerifiedAt: &verifiedAt, CreatedAt: verifiedAt}, nil
 }
 
+func (s *stubAuth) ForgotPassword(_ context.Context, command domain.ForgotPasswordCommand) error {
+	s.called, s.forgot = true, command
+	return s.err
+}
+
+func (s *stubAuth) ResetPassword(_ context.Context, command domain.ResetPasswordCommand) (domain.User, error) {
+	s.called, s.reset = true, command
+	if s.err != nil {
+		return domain.User{}, s.err
+	}
+	return domain.User{Id: 1, Name: "Alice", Email: "alice@example.com", Password: new("hashed-secret"), CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
+}
+
 func (s *stubAuth) tokens() (string, string, error) {
 	if s.err != nil {
 		return "", "", s.err
@@ -83,6 +98,8 @@ func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, stri
 	e.POST("/sign-in/google", h.SignInWithGoogle)
 	e.POST("/refresh-token", h.RefreshToken)
 	e.POST("/verify-email", h.VerifyEmail)
+	e.POST("/forgot-password", h.ForgotPassword)
+	e.POST("/reset-password", h.ResetPassword)
 
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -118,6 +135,37 @@ func TestVerifyEmail(t *testing.T) {
 	}
 	if res.Data["email"] != "alice@example.com" || res.Data["email_verified_at"] == nil {
 		t.Fatalf("data = %v, want the verified user", res.Data)
+	}
+}
+
+func TestForgotPassword(t *testing.T) {
+	auth := &stubAuth{}
+	status, _, res := postAuth(t, auth, "/forgot-password", `{"email": "alice@example.com"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if auth.forgot != (domain.ForgotPasswordCommand{Email: "alice@example.com"}) {
+		t.Fatalf("command = %+v", auth.forgot)
+	}
+	if res.Data != nil || res.Error != nil {
+		t.Fatalf("response = %+v, want no data and no error", res)
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	auth := &stubAuth{}
+	status, body, res := postAuth(t, auth, "/reset-password", `{"token": "reset-token", "password": "new-password"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if auth.reset != (domain.ResetPasswordCommand{Token: "reset-token", Password: "new-password"}) {
+		t.Fatalf("command = %+v", auth.reset)
+	}
+	if res.Data["email"] != "alice@example.com" {
+		t.Fatalf("data = %v, want the user", res.Data)
+	}
+	if strings.Contains(body, "hashed-secret") {
+		t.Fatalf("response leaks the password: %s", body)
 	}
 }
 
@@ -183,6 +231,11 @@ func TestAuth_Error(t *testing.T) {
 		{"refresh invalid token", "/refresh-token", `{"refresh_token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
 		{"verify missing token", "/verify-email", `{}`, nil, http.StatusBadRequest, "token is required", false},
 		{"verify invalid token", "/verify-email", `{"token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
+		{"forgot missing email", "/forgot-password", `{}`, nil, http.StatusBadRequest, "email is required", false},
+		{"forgot invalid email", "/forgot-password", `{"email": "x"}`, fmt.Errorf("%w: email is invalid", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: email is invalid", true},
+		{"reset missing password", "/reset-password", `{"token": "x"}`, nil, http.StatusBadRequest, "token and password are required", false},
+		{"reset invalid token", "/reset-password", `{"token": "x", "password": "new-password"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
+		{"reset short password", "/reset-password", `{"token": "x", "password": "short"}`, fmt.Errorf("%w: password too short", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: password too short", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

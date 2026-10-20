@@ -8,6 +8,7 @@ entity User {
     emailVerifiedAt Instant
     passwordChangedAt Instant
     lockedUntil Instant
+    version Integer required
     isDeleted Boolean required
     createdAt Instant required
     updatedAt Instant
