@@ -5,7 +5,10 @@ const { user, clear } = useUserSession()
 
 const userMenuItems = computed<DropdownMenuItem[][]>(() => [
   [{ label: user.value?.email, type: 'label' }],
-  [{ label: 'Sign out', icon: 'i-lucide-log-out', onSelect: signOut }]
+  [
+    { label: 'Account', icon: 'i-lucide-user', to: '/account' },
+    { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: signOut }
+  ]
 ])
 
 async function signOut() {

@@ -30,6 +30,8 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/verify-email", v1(auth.VerifyEmail))
 	e.POST("/forgot-password", v1(auth.ForgotPassword), authLimit)
 	e.POST("/reset-password", v1(auth.ResetPassword))
+	e.POST("/change-password", v1(auth.ChangePassword))
+	e.POST("/sign-out-all", v1(auth.SignOutAll))
 	e.GET("/me", v1(auth.CurrentUser))
 }
 

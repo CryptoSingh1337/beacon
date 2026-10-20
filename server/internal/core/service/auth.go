@@ -142,7 +142,7 @@ func (s *AuthDomainService) FindPasswordAccount(ctx context.Context, email strin
 	return user, err
 }
 
-func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
+func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
 	if err := validatePassword(password); err != nil {
 		return domain.User{}, err
 	}
@@ -165,6 +165,11 @@ func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User,
 		return domain.User{}, err
 	}
 	return updated, s.clearSignInAttempts(ctx, updated.Id)
+}
+
+func (s *AuthDomainService) RevokeSessions(ctx context.Context, userId uint64) error {
+	_, err := s.users.IncrementVersion(ctx, userId, s.now())
+	return err
 }
 
 func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {

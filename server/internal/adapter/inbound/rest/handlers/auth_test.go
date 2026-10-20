@@ -25,6 +25,8 @@ type stubAuth struct {
 	verify  domain.VerifyEmailCommand
 	forgot  domain.ForgotPasswordCommand
 	reset   domain.ResetPasswordCommand
+	change  domain.ChangePasswordCommand
+	signOut domain.SignOutAllCommand
 }
 
 func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -82,6 +84,16 @@ func (s *stubAuth) ResetPassword(_ context.Context, command domain.ResetPassword
 	return domain.User{Id: 1, Name: "Alice", Email: "alice@example.com", Password: new("hashed-secret"), CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
 }
 
+func (s *stubAuth) ChangePassword(_ context.Context, command domain.ChangePasswordCommand) (string, string, error) {
+	s.called, s.change = true, command
+	return s.tokens()
+}
+
+func (s *stubAuth) SignOutAll(_ context.Context, command domain.SignOutAllCommand) error {
+	s.called, s.signOut = true, command
+	return s.err
+}
+
 func (s *stubAuth) tokens() (string, string, error) {
 	if s.err != nil {
 		return "", "", s.err
@@ -100,6 +112,14 @@ func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, stri
 	e.POST("/verify-email", h.VerifyEmail)
 	e.POST("/forgot-password", h.ForgotPassword)
 	e.POST("/reset-password", h.ResetPassword)
+	signedIn := func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("user", domain.User{Id: 1, Name: "Alice", Email: "alice@example.com"})
+			return next(c)
+		}
+	}
+	e.POST("/change-password", h.ChangePassword, signedIn)
+	e.POST("/sign-out-all", h.SignOutAll, signedIn)
 
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -169,6 +189,20 @@ func TestResetPassword(t *testing.T) {
 	}
 }
 
+func TestSignOutAll(t *testing.T) {
+	auth := &stubAuth{}
+	status, _, res := postAuth(t, auth, "/sign-out-all", `{}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if auth.signOut != (domain.SignOutAllCommand{UserId: 1}) {
+		t.Fatalf("command = %+v", auth.signOut)
+	}
+	if res.Data != nil || res.Error != nil {
+		t.Fatalf("response = %+v, want no data and no error", res)
+	}
+}
+
 func TestTokenRoutes(t *testing.T) {
 	tests := []struct {
 		path  string
@@ -183,6 +217,9 @@ func TestTokenRoutes(t *testing.T) {
 		}},
 		{"/refresh-token", `{"refresh_token": "old-refresh"}`, func(a *stubAuth) bool {
 			return a.refresh == domain.RefreshTokenQuery{RefreshToken: "old-refresh"}
+		}},
+		{"/change-password", `{"current_password": "old-password", "new_password": "new-password"}`, func(a *stubAuth) bool {
+			return a.change == domain.ChangePasswordCommand{Email: "alice@example.com", CurrentPassword: "old-password", NewPassword: "new-password"}
 		}},
 	}
 	for _, tt := range tests {
@@ -206,7 +243,10 @@ func TestTokenRoutes(t *testing.T) {
 }
 
 func TestAuth_Error(t *testing.T) {
-	const signIn = `{"email": "alice@example.com", "password": "password1"}`
+	const (
+		signIn         = `{"email": "alice@example.com", "password": "password1"}`
+		changePassword = `{"current_password": "old-password", "new_password": "new-password"}`
+	)
 	tests := []struct {
 		name       string
 		path       string
@@ -237,6 +277,10 @@ func TestAuth_Error(t *testing.T) {
 		{"reset missing password", "/reset-password", `{"token": "x"}`, nil, http.StatusBadRequest, "token and password are required", false},
 		{"reset invalid token", "/reset-password", `{"token": "x", "password": "new-password"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
 		{"reset short password", "/reset-password", `{"token": "x", "password": "short"}`, fmt.Errorf("%w: password too short", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: password too short", true},
+		{"change missing new password", "/change-password", `{"current_password": "old-password"}`, nil, http.StatusBadRequest, "current_password and new_password are required", false},
+		{"change wrong current password", "/change-password", changePassword, fmt.Errorf("%w: current password is incorrect", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: current password is incorrect", true},
+		{"change too many attempts", "/change-password", changePassword, domain.ErrTooManyAttempts, http.StatusTooManyRequests, domain.ErrTooManyAttempts.Error(), true},
+		{"sign out all unexpected error", "/sign-out-all", `{}`, errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

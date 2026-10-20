@@ -22,3 +22,13 @@ type ResetPasswordCommand struct {
 	Token    string
 	Password string
 }
+
+type ChangePasswordCommand struct {
+	Email           string
+	CurrentPassword string
+	NewPassword     string
+}
+
+type SignOutAllCommand struct {
+	UserId uint64
+}

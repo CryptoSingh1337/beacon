@@ -14,16 +14,16 @@ import (
 
 func testConfig() Config {
 	return Config{
-		Issuer:              "beacon",
-		Audience:            "localhost",
-		AccessSecret:        []byte("access-secret"),
-		AccessTTL:           time.Hour,
-		RefreshSecret:       []byte("refresh-secret"),
-		RefreshTTL:          24 * time.Hour,
-		VerificationSecret:  []byte("verification-secret"),
-		VerificationTTL:     24 * time.Hour,
-		PasswordResetSecret: []byte("password-reset-secret"),
-		PasswordResetTTL:    30 * time.Minute,
+		Issuer:               "beacon",
+		Audience:             "localhost",
+		AccessSecrets:        []string{"access-secret"},
+		AccessTTL:            time.Hour,
+		RefreshSecrets:       []string{"refresh-secret"},
+		RefreshTTL:           24 * time.Hour,
+		VerificationSecrets:  []string{"verification-secret"},
+		VerificationTTL:      24 * time.Hour,
+		PasswordResetSecrets: []string{"password-reset-secret"},
+		PasswordResetTTL:     30 * time.Minute,
 	}
 }
 
@@ -59,10 +59,10 @@ func TestIssue_UniqueTokens(t *testing.T) {
 
 func TestParse_Rejects(t *testing.T) {
 	sameSecret := testConfig()
-	sameSecret.RefreshSecret = sameSecret.AccessSecret
+	sameSecret.RefreshSecrets = sameSecret.AccessSecrets
 	otherSecret := testConfig()
-	otherSecret.AccessSecret = []byte("other-access-secret")
-	otherSecret.RefreshSecret = []byte("other-refresh-secret")
+	otherSecret.AccessSecrets = []string{"other-access-secret"}
+	otherSecret.RefreshSecrets = []string{"other-refresh-secret"}
 	otherAudience := testConfig()
 	otherAudience.Audience = "example.com"
 	otherIssuer := testConfig()
@@ -154,8 +154,8 @@ func TestIssueVerificationToken_RoundTrip(t *testing.T) {
 
 func TestParseEmailedToken_Rejects(t *testing.T) {
 	sameSecret := testConfig()
-	sameSecret.VerificationSecret = sameSecret.AccessSecret
-	sameSecret.PasswordResetSecret = sameSecret.AccessSecret
+	sameSecret.VerificationSecrets = sameSecret.AccessSecrets
+	sameSecret.PasswordResetSecrets = sameSecret.AccessSecrets
 	issuer := New(sameSecret)
 	access, _, err := issuer.Issue(42, 1)
 	if err != nil {
@@ -213,6 +213,75 @@ func TestParseEmailedToken_Rejects(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := tt.parse(); !errors.Is(err, domain.ErrInvalidToken) {
 				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+			}
+		})
+	}
+}
+
+func TestRotation(t *testing.T) {
+	withAccessSecrets := func(secrets ...string) *Issuer {
+		cfg := testConfig()
+		cfg.AccessSecrets = secrets
+		return New(cfg)
+	}
+	issue := func(issuer *Issuer) string {
+		access, _, err := issuer.Issue(42, 1)
+		if err != nil {
+			t.Fatalf("Issue: %v", err)
+		}
+		return access
+	}
+	signWithKid := func(kid string) string {
+		cfg := testConfig()
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
+			TokenType: accessTokenType,
+			RegisteredClaims: jwt.RegisteredClaims{
+				Subject:   "42",
+				Issuer:    cfg.Issuer,
+				Audience:  jwt.ClaimStrings{cfg.Audience},
+				ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+			},
+		})
+		if kid != "" {
+			token.Header["kid"] = kid
+		}
+		signed, err := token.SignedString([]byte("old-secret"))
+		if err != nil {
+			t.Fatalf("signing: %v", err)
+		}
+		return signed
+	}
+	kidOf := func(token string) any {
+		parsed, _, err := jwt.NewParser().ParseUnverified(token, &claims{})
+		if err != nil {
+			t.Fatalf("ParseUnverified: %v", err)
+		}
+		return parsed.Header["kid"]
+	}
+
+	oldAccess := issue(withAccessSecrets("old-secret"))
+	newAccess := issue(withAccessSecrets("new-secret", "old-secret"))
+	if kidOf(newAccess) != newTokenKind([]string{"new-secret"}, 0).kid || kidOf(newAccess) == kidOf(oldAccess) {
+		t.Fatalf("kid = %v, want the first secret's kid, not the old token's %v", kidOf(newAccess), kidOf(oldAccess))
+	}
+
+	tests := []struct {
+		name   string
+		token  string
+		parser *Issuer
+		want   error
+	}{
+		{"old token after the new secret is added", oldAccess, withAccessSecrets("new-secret", "old-secret"), nil},
+		{"new token", newAccess, withAccessSecrets("new-secret", "old-secret"), nil},
+		{"new token after the old secret is dropped", newAccess, withAccessSecrets("new-secret"), nil},
+		{"old token after the old secret is dropped", oldAccess, withAccessSecrets("new-secret"), domain.ErrInvalidToken},
+		{"token without kid", signWithKid(""), withAccessSecrets("old-secret"), domain.ErrInvalidToken},
+		{"token with unknown kid", signWithKid("unknown"), withAccessSecrets("old-secret"), domain.ErrInvalidToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, _, err := tt.parser.ParseAccessToken(tt.token); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
 		})
 	}

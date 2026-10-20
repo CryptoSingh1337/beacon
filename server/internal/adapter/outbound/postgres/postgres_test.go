@@ -80,6 +80,17 @@ func TestUserRepository(t *testing.T) {
 		t.Fatalf("UpdatePassword with the stale version 1 err = %v, want %v", err, domain.ErrNotFound)
 	}
 
+	revoked, err := users.IncrementVersion(ctx, changed.Id, verifiedAt)
+	if err != nil {
+		t.Fatalf("IncrementVersion: %v", err)
+	}
+	if revoked.Version != 3 || revoked.Password != nil || revoked.UpdatedAt == nil {
+		t.Fatalf("revoked = %+v, want version 3, the password unchanged and updated_at set", revoked)
+	}
+	if _, err := users.IncrementVersion(ctx, 999, verifiedAt); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("IncrementVersion missing err = %v, want %v", err, domain.ErrNotFound)
+	}
+
 	if _, err := users.FindById(ctx, 999); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindById missing err = %v, want %v", err, domain.ErrNotFound)
 	}

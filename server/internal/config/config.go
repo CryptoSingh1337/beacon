@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/CryptoSingh1337/beacon/server/internal/util"
@@ -24,20 +25,20 @@ type Config struct {
 			Audience    string `mapstructure:"audience"`
 			Issuer      string `mapstructure:"issuer"`
 			AccessToken struct {
-				Exp    int64  `mapstructure:"exp"`
-				Secret string `mapstructure:"secret"`
+				Exp     int64    `mapstructure:"exp"`
+				Secrets []string `mapstructure:"secrets"`
 			} `mapstructure:"access_token"`
 			RefreshToken struct {
-				Exp    int64  `mapstructure:"exp"`
-				Secret string `mapstructure:"secret"`
+				Exp     int64    `mapstructure:"exp"`
+				Secrets []string `mapstructure:"secrets"`
 			} `mapstructure:"refresh_token"`
 			EmailVerification struct {
-				Exp    int64  `mapstructure:"exp"`
-				Secret string `mapstructure:"secret"`
+				Exp     int64    `mapstructure:"exp"`
+				Secrets []string `mapstructure:"secrets"`
 			} `mapstructure:"email_verification"`
 			PasswordReset struct {
-				Exp    int64  `mapstructure:"exp"`
-				Secret string `mapstructure:"secret"`
+				Exp     int64    `mapstructure:"exp"`
+				Secrets []string `mapstructure:"secrets"`
 			} `mapstructure:"password_reset"`
 		} `mapstructure:"jwt"`
 		OAuth struct {
@@ -50,13 +51,14 @@ type Config struct {
 		Url string `mapstructure:"url"`
 	} `mapstructure:"database"`
 	Mail struct {
-		Host             string `mapstructure:"host"`
-		Port             string `mapstructure:"port"`
-		Username         string `mapstructure:"username"`
-		Password         string `mapstructure:"password"`
-		From             string `mapstructure:"from"`
-		VerifyUrl        string `mapstructure:"verify_url"`
-		ResetPasswordUrl string `mapstructure:"reset_password_url"`
+		Host              string `mapstructure:"host"`
+		Port              string `mapstructure:"port"`
+		Username          string `mapstructure:"username"`
+		Password          string `mapstructure:"password"`
+		From              string `mapstructure:"from"`
+		VerifyUrl         string `mapstructure:"verify_url"`
+		ResetPasswordUrl  string `mapstructure:"reset_password_url"`
+		ForgotPasswordUrl string `mapstructure:"forgot_password_url"`
 	} `mapstructure:"mail"`
 }
 
@@ -80,13 +82,18 @@ func Load() *Config {
 }
 
 func validate(cfg *Config) error {
+	jwt := cfg.Api.Jwt
 	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" || cfg.Database.Url == "" ||
-		cfg.Api.Jwt.AccessToken.Secret == "" || cfg.Api.Jwt.RefreshToken.Secret == "" ||
-		cfg.Api.Jwt.EmailVerification.Secret == "" || cfg.Api.Jwt.PasswordReset.Secret == "" ||
+		!validSecrets(jwt.AccessToken.Secrets) || !validSecrets(jwt.RefreshToken.Secrets) ||
+		!validSecrets(jwt.EmailVerification.Secrets) || !validSecrets(jwt.PasswordReset.Secrets) ||
 		cfg.Mail.Host == "" || cfg.Mail.Port == "" || cfg.Mail.From == "" || cfg.Mail.VerifyUrl == "" ||
-		cfg.Mail.ResetPasswordUrl == "" {
-		return errors.New("invalid configuration: server addr and port, database url, jwt secrets " +
-			"and mail host, port, from, verify_url and reset_password_url are required")
+		cfg.Mail.ResetPasswordUrl == "" || cfg.Mail.ForgotPasswordUrl == "" {
+		return errors.New("invalid configuration: server addr and port, database url, non-empty jwt secrets " +
+			"and mail host, port, from, verify_url, reset_password_url and forgot_password_url are required")
 	}
 	return nil
+}
+
+func validSecrets(secrets []string) bool {
+	return len(secrets) > 0 && !slices.Contains(secrets, "")
 }

@@ -8,16 +8,16 @@ api:
     issuer: beacon
     access_token:
       exp: 10800
-      secret: dev-access-token-secret
+      secrets: [dev-access-token-secret]
     refresh_token:
       exp: 172800
-      secret: dev-refresh-token-secret
+      secrets: [dev-refresh-token-secret]
     email_verification:
       exp: 1800
-      secret: dev-email-verification-secret
+      secrets: [dev-email-verification-secret]
     password_reset:
       exp: 1800
-      secret: dev-password-reset-secret
+      secrets: [dev-password-reset-secret]
   oauth:
     google:
       client_id: ""
@@ -42,3 +42,4 @@ mail:
   from: Beacon <no-reply@beacon.dev>
   verify_url: http://localhost:3000/verify-email
   reset_password_url: http://localhost:3000/reset-password
+  forgot_password_url: http://localhost:3000/forgot-password

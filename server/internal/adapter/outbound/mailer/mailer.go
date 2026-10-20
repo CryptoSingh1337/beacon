@@ -41,16 +41,23 @@ var (
 		Action:  "Reset password",
 		Footer:  "If you didn't ask to reset your password, you can ignore this email.",
 	}
+	passwordChangedEmail = email{
+		Subject: "Your Beacon password was changed",
+		Intro:   "The password of your Beacon account was just changed, and your other sessions were signed out. If you didn't do this, reset your password now.",
+		Action:  "Reset password",
+		Footer:  "If you changed it yourself, you can ignore this email.",
+	}
 )
 
 type Config struct {
-	Host             string
-	Port             string
-	Username         string
-	Password         string
-	From             string
-	VerifyUrl        string
-	ResetPasswordUrl string
+	Host              string
+	Port              string
+	Username          string
+	Password          string
+	From              string
+	VerifyUrl         string
+	ResetPasswordUrl  string
+	ForgotPasswordUrl string
 }
 
 type Mailer struct {
@@ -72,15 +79,23 @@ func New(cfg Config) (*Mailer, error) {
 }
 
 func (m *Mailer) SendVerificationEmail(_ context.Context, user domain.User, token string) error {
-	return m.send(user, verificationEmail, m.cfg.VerifyUrl, token)
+	return m.send(user, verificationEmail, tokenLink(m.cfg.VerifyUrl, token))
 }
 
 func (m *Mailer) SendPasswordResetEmail(_ context.Context, user domain.User, token string) error {
-	return m.send(user, passwordResetEmail, m.cfg.ResetPasswordUrl, token)
+	return m.send(user, passwordResetEmail, tokenLink(m.cfg.ResetPasswordUrl, token))
 }
 
-func (m *Mailer) send(user domain.User, e email, pageUrl string, token string) error {
-	msg, err := m.message(user, e, pageUrl, token)
+func (m *Mailer) SendPasswordChangedEmail(_ context.Context, user domain.User) error {
+	return m.send(user, passwordChangedEmail, m.cfg.ForgotPasswordUrl)
+}
+
+func tokenLink(pageUrl string, token string) string {
+	return pageUrl + "?token=" + url.QueryEscape(token)
+}
+
+func (m *Mailer) send(user domain.User, e email, link string) error {
+	msg, err := m.message(user, e, link)
 	if err != nil {
 		return err
 	}
@@ -88,7 +103,7 @@ func (m *Mailer) send(user domain.User, e email, pageUrl string, token string) e
 	return smtp.SendMail(net.JoinHostPort(m.cfg.Host, m.cfg.Port), auth, m.from.Address, []string{user.Email}, msg)
 }
 
-func (m *Mailer) message(user domain.User, e email, pageUrl string, token string) ([]byte, error) {
+func (m *Mailer) message(user domain.User, e email, link string) ([]byte, error) {
 	var msg bytes.Buffer
 	fmt.Fprintf(&msg, "From: %s\r\n", m.from)
 	fmt.Fprintf(&msg, "To: %s\r\n", &mail.Address{Name: user.Name, Address: user.Email})
@@ -100,7 +115,7 @@ func (m *Mailer) message(user domain.User, e email, pageUrl string, token string
 
 	body := quotedprintable.NewWriter(&msg)
 	e.Name = user.Name
-	e.Link = pageUrl + "?token=" + url.QueryEscape(token)
+	e.Link = link
 	if err := m.template.Execute(body, e); err != nil {
 		return nil, err
 	}

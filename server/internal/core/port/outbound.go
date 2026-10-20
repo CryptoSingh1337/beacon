@@ -27,6 +27,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user domain.User) (domain.User, error)
 	Update(ctx context.Context, user domain.User) (domain.User, error)
 	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
+	IncrementVersion(ctx context.Context, id uint64, updatedAt time.Time) (domain.User, error)
 }
 
 type UserIdentityRepository interface {
@@ -62,4 +63,5 @@ type IdentityVerifier interface {
 type Mailer interface {
 	SendVerificationEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error
+	SendPasswordChangedEmail(ctx context.Context, user domain.User) error
 }

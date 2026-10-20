@@ -51,25 +51,26 @@ variable can override any key that appears in that file: uppercase the key and r
 `database.url` becomes `DATABASE_URL`. Use this for secrets in deployed environments. A key missing from the file
 ignores its environment variable, so list it in the file, even with an empty value, to set it from the environment.
 
-| Key                                         | Description                                                         |
-|---------------------------------------------|---------------------------------------------------------------------|
-| `api.server.addr`, `api.server.port`        | Address and port to listen on                                       |
-| `api.debug_mode`                            | Enable debug-level logging                                          |
-| `api.log_file`                              | File that logs are also appended to, as JSON lines                  |
-| `api.whitelisted_path`                      | Paths that don't need an access token                               |
-| `api.version_header`                        | Header that selects the API version                                 |
-| `api.jwt.issuer`, `api.jwt.audience`        | `iss` and `aud` of issued tokens                                    |
-| `api.jwt.access_token.secret`, `.exp`       | Access token signing secret and lifetime in seconds                 |
-| `api.jwt.refresh_token.secret`, `.exp`      | Refresh token signing secret and lifetime in seconds                |
-| `api.jwt.email_verification.secret`, `.exp` | Email verification token signing secret and lifetime in seconds     |
-| `api.jwt.password_reset.secret`, `.exp`     | Password reset token signing secret and lifetime in seconds         |
-| `api.oauth.google.client_id`                | Google OAuth client ID that ID tokens must be issued for            |
-| `database.url`                              | PostgreSQL connection URL                                           |
-| `mail.host`, `mail.port`                    | SMTP server that sends emails                                       |
-| `mail.username`, `mail.password`            | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD`  |
-| `mail.from`                                 | Sender of emails, such as `Beacon <no-reply@beacon.dev>`            |
-| `mail.verify_url`                           | Client page that verification links open, with `?token=` appended   |
-| `mail.reset_password_url`                   | Client page that password reset links open, with `?token=` appended |
+| Key                                          | Description                                                                                             |
+|----------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| `api.server.addr`, `api.server.port`         | Address and port to listen on                                                                           |
+| `api.debug_mode`                             | Enable debug-level logging                                                                              |
+| `api.log_file`                               | File that logs are also appended to, as JSON lines                                                      |
+| `api.whitelisted_path`                       | Paths that don't need an access token                                                                   |
+| `api.version_header`                         | Header that selects the API version                                                                     |
+| `api.jwt.issuer`, `api.jwt.audience`         | `iss` and `aud` of issued tokens                                                                        |
+| `api.jwt.access_token.secrets`, `.exp`       | Access token signing secrets, newest first (see [Key rotation](#key-rotation)), and lifetime in seconds |
+| `api.jwt.refresh_token.secrets`, `.exp`      | Refresh token signing secrets, newest first, and lifetime in seconds                                    |
+| `api.jwt.email_verification.secrets`, `.exp` | Email verification token signing secrets, newest first, and lifetime in seconds                         |
+| `api.jwt.password_reset.secrets`, `.exp`     | Password reset token signing secrets, newest first, and lifetime in seconds                             |
+| `api.oauth.google.client_id`                 | Google OAuth client ID that ID tokens must be issued for                                                |
+| `database.url`                               | PostgreSQL connection URL                                                                               |
+| `mail.host`, `mail.port`                     | SMTP server that sends emails                                                                           |
+| `mail.username`, `mail.password`             | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD`                                      |
+| `mail.from`                                  | Sender of emails, such as `Beacon <no-reply@beacon.dev>`                                                |
+| `mail.verify_url`                            | Client page that verification links open, with `?token=` appended                                       |
+| `mail.reset_password_url`                    | Client page that password reset links open, with `?token=` appended                                     |
+| `mail.forgot_password_url`                   | Client page that the password changed email links to                                                    |
 
 ## API
 
@@ -103,18 +104,21 @@ curl -X POST localhost:8080/evaluate \
 ### Authentication
 
 Every route except those in `api.whitelisted_path` needs an access token in `Authorization: Bearer <token>`. Of the
-auth routes, only `GET /me` needs one; the others are whitelisted and take a JSON body.
+auth routes, `GET /me`, `POST /change-password` and `POST /sign-out-all` need one; the others are whitelisted. Bodies
+are JSON.
 
-| Route                   | Body                        | Success                                                |
-|-------------------------|-----------------------------|--------------------------------------------------------|
-| `POST /sign-up`         | `{name, email, password}`   | `201` with the user (never the password)               |
-| `POST /sign-in`         | `{email, password}`         | `200` with `{access_token, refresh_token, token_type}` |
-| `POST /sign-in/google`  | `{id_token}`                | `200` with a token pair                                |
-| `POST /refresh-token`   | `{refresh_token}`           | `200` with a new token pair                            |
-| `GET /me`               | None. Needs an access token | `200` with the signed-in user                          |
-| `POST /verify-email`    | `{token}`                   | `200` with the verified user                           |
-| `POST /forgot-password` | `{email}`                   | `200`, even if no account has that email               |
-| `POST /reset-password`  | `{token, password}`         | `200` with the user                                    |
+| Route                   | Body                                                      | Success                                                |
+|-------------------------|-----------------------------------------------------------|--------------------------------------------------------|
+| `POST /sign-up`         | `{name, email, password}`                                 | `201` with the user (never the password)               |
+| `POST /sign-in`         | `{email, password}`                                       | `200` with `{access_token, refresh_token, token_type}` |
+| `POST /sign-in/google`  | `{id_token}`                                              | `200` with a token pair                                |
+| `POST /refresh-token`   | `{refresh_token}`                                         | `200` with a new token pair                            |
+| `GET /me`               | None. Needs an access token                               | `200` with the signed-in user                          |
+| `POST /verify-email`    | `{token}`                                                 | `200` with the verified user                           |
+| `POST /forgot-password` | `{email}`                                                 | `200`, even if no account has that email               |
+| `POST /reset-password`  | `{token, password}`                                       | `200` with the user                                    |
+| `POST /change-password` | `{current_password, new_password}`. Needs an access token | `200` with a new token pair                            |
+| `POST /sign-out-all`    | None. Needs an access token                               | `200` with no data                                     |
 
 ```sh
 curl -X POST localhost:8080/sign-in \
@@ -122,19 +126,20 @@ curl -X POST localhost:8080/sign-in \
   -d '{"email": "alice@example.com", "password": "correct-horse"}'
 ```
 
-| Status | When                                                                                                       |
-|--------|------------------------------------------------------------------------------------------------------------|
-| `400`  | The body is not valid JSON, a field is missing, the email is invalid, or the password is not 8 to 72 bytes |
-| `401`  | Wrong email or password, or an invalid or expired token                                                    |
-| `403`  | The account is locked, or its email (for Google sign-in, the Google account's email) is not verified       |
-| `404`  | Google sign-in for an account that was deleted                                                             |
-| `409`  | The email is already registered                                                                            |
-| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                |
+| Status | When                                                                                                                                          |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, a field is missing, the email is invalid, the password is not 8 to 72 bytes, or the current password is incorrect |
+| `401`  | Wrong email or password, or an invalid or expired token                                                                                       |
+| `403`  | The account is locked, or its email (for Google sign-in, the Google account's email) is not verified                                          |
+| `404`  | Google sign-in for an account that was deleted                                                                                                |
+| `409`  | The email is already registered                                                                                                               |
+| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                                   |
 
 - Emails are compared case-insensitively and stored lowercased. Passwords are hashed with bcrypt.
-- Access and refresh tokens are HS256 JWTs signed with separate secrets. Each carries a `token_type` claim, so one
-  can't be used as the other, and the user's `version` (see [Password reset](#password-reset)). Refreshing doesn't
-  revoke the old refresh token: it stays valid until it expires or the password is reset.
+- Access and refresh tokens are HS256 JWTs signed with separate secrets (see [Key rotation](#key-rotation)). Each
+  carries a `token_type` claim, so one can't be used as the other, and the user's `version` (see
+  [Password reset](#password-reset)). Refreshing doesn't revoke the old refresh token: it stays valid until it
+  expires, the password changes or the user signs out everywhere.
 - For Google sign-in, the client gets an ID token from
   [Google Identity Services](https://developers.google.com/identity/gsi/web) and posts it. The server checks the
   signature, issuer, audience (`api.oauth.google.client_id`) and expiry against Google's published keys.
@@ -164,7 +169,8 @@ answers `401` if they differ. Every password change increments `version`, so eve
 working, which signs the user out of every session. The only query that writes `password` is
 `UserRepository.UpdatePassword`, which also runs `version = version + 1`. It only updates the row if `version` is
 still the one the caller read, so two concurrent requests with the same reset link can't both succeed. Password
-changes are a reset or Google sign-in removing the password of an unverified account.
+changes are a reset, a [change while signed in](#changing-the-password-and-signing-out-everywhere), or Google sign-in
+removing the password of an unverified account.
 
 1. `POST /forgot-password` emails an HTML link to `mail.reset_password_url?token=<jwt>` if a password account has that
    email. It answers `200` either way, so it doesn't reveal which emails are registered. Every request sends a new
@@ -177,6 +183,21 @@ changes are a reset or Google sign-in removing the password of an unverified acc
    [Sign-in protection](#sign-in-protection)).
 4. A bad or expired token, or one whose `version` is no longer current, answers `401`. A reset link therefore works
    once, and also stops working after any other reset.
+
+### Changing the password and signing out everywhere
+
+- `POST /change-password` takes `{current_password, new_password}` and an access token.
+  - The current password is checked like a sign-in, so wrong guesses count toward the
+    [lockout](#sign-in-protection). A wrong one answers `400` with `current password is incorrect`, not `401`, which
+    clients treat as an expired token.
+  - The new password is saved the same way as in a reset, which increments `version`. The response is a new token pair
+    for the new `version`, so the caller stays signed in and every other session is signed out.
+  - Accounts that only use Google sign-in have no password, so they always get `current password is incorrect`.
+- `POST /sign-out-all` increments `version` with `UserRepository.IncrementVersion`. Every access and refresh token of
+  the user stops working, including the one that made the request.
+- After a reset or a change, the server emails a "Your Beacon password was changed" notice that links to
+  `mail.forgot_password_url`, so an owner who didn't make the change can take the account back. A failed send is
+  logged.
 
 ### Sign-in protection
 
@@ -201,6 +222,21 @@ can't spoof it. The Nuxt server forwards the browser's IP this way.
 
 The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `internal/core/service/auth.go`, and
 `authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.
+
+### Key rotation
+
+Each token type has its own list of secrets in `api.jwt.<type>.secrets`. The first secret signs new tokens, and every
+secret in the list verifies them. A token's header carries a `kid`: the first 6 bytes of its secret's SHA-256,
+base64url-encoded, so the server knows which secret to check it with. A token without a `kid`, or with one that
+matches no listed secret, answers `401`.
+
+To rotate a secret without signing anyone out:
+
+1. Put the new secret first and keep the old one after it, for example
+   `API_JWT_ACCESS_TOKEN_SECRETS=new-secret,old-secret`. Tokens signed with the old secret keep working.
+2. Once that token type's `exp` has passed, every old token has expired, so remove the old secret.
+
+In an environment variable, separate the secrets with commas and no spaces. A secret can't contain a comma.
 
 ## Logging
 

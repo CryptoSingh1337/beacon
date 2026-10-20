@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -58,5 +59,14 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, user domain.User) (
 		WHERE id = $1 AND version = $6
 		RETURNING `+userColumns,
 		e.Id, e.Password, e.PasswordChangedAt, e.EmailVerifiedAt, e.UpdatedAt, e.Version,
+	)
+}
+
+func (r *UserRepository) IncrementVersion(ctx context.Context, id uint64, updatedAt time.Time) (domain.User, error) {
+	return queryOne(ctx, r.pool, toUserDomain, `
+		UPDATE users SET version = version + 1, updated_at = $2
+		WHERE id = $1
+		RETURNING `+userColumns,
+		id, updatedAt,
 	)
 }

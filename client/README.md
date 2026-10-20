@@ -1,7 +1,7 @@
 # Client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/). It has a landing page,
-login, signup and password reset.
+login, signup, password reset and an account page.
 
 ## Prerequisites
 
@@ -49,7 +49,8 @@ Nuxt server, and the Nuxt server calls the Beacon server:
 3. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
    part, so browser code never sees them.
 4. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
-   clears the cookie. The Beacon server has no sign-out route, because its tokens are stateless.
+   clears the cookie; Beacon's tokens are stateless, so they stay valid until they expire. To end every session, use
+   "Sign out everywhere" on the account page (step 6).
 5. The login form links to `/forgot-password`, which posts the email to `/api/auth/forgot-password`, which calls
    `POST /forgot-password`. Beacon emails a link to `/reset-password?token=...`.
    - The page first checks that the token looks like an unexpired password reset JWT: three parts, `token_type` of
@@ -58,6 +59,12 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    - The page posts the token and a new password to `/api/auth/reset-password`, which calls `POST /reset-password`,
      then sends the user to `/login`.
    - The reset invalidates the user's earlier tokens, so other sessions are signed out the next time they call Beacon.
+6. The user menu links to `/account`, which needs a signed-in user:
+   - "Change password" posts the current and new password to `/api/auth/change-password`. That calls
+     `POST /change-password` with the session's access token and saves the new token pair Beacon returns, so this
+     browser stays signed in while other sessions are signed out the next time they call Beacon.
+   - "Sign out everywhere" posts to `/api/auth/sign-out-all`, which calls `POST /sign-out-all` and clears the session.
+     The page then goes to `/login`.
 
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
 browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it

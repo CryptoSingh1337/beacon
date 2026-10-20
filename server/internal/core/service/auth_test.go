@@ -70,6 +70,17 @@ func (f *fakeUsers) UpdatePassword(_ context.Context, user domain.User) (domain.
 	return stored, nil
 }
 
+func (f *fakeUsers) IncrementVersion(_ context.Context, id uint64, updatedAt time.Time) (domain.User, error) {
+	stored, ok := f.users[id]
+	if !ok {
+		return domain.User{}, domain.ErrNotFound
+	}
+	stored.Version++
+	stored.UpdatedAt = &updatedAt
+	f.users[id] = stored
+	return stored, nil
+}
+
 type fakeIdentities struct {
 	identities []domain.UserIdentity
 }
@@ -593,7 +604,7 @@ func TestFindPasswordAccount(t *testing.T) {
 	}
 }
 
-func TestResetPassword(t *testing.T) {
+func TestSetPassword(t *testing.T) {
 	tests := []struct {
 		name           string
 		verifiedAt     *time.Time
@@ -608,9 +619,9 @@ func TestResetPassword(t *testing.T) {
 			alice.EmailVerifiedAt = tt.verifiedAt
 			f := newAuthFixture(alice)
 
-			user, err := f.svc.ResetPassword(context.Background(), alice, "new-password")
+			user, err := f.svc.SetPassword(context.Background(), alice, "new-password")
 			if err != nil {
-				t.Fatalf("ResetPassword: %v", err)
+				t.Fatalf("SetPassword: %v", err)
 			}
 			stored := f.users.users[1]
 			if user.Version != 2 || stored.Version != 2 {
@@ -629,24 +640,40 @@ func TestResetPassword(t *testing.T) {
 				t.Fatalf("failed sign-in attempts = %q, want %q", attempts, "0")
 			}
 
-			if _, err := f.svc.ResetPassword(context.Background(), alice, "other-password"); !errors.Is(err, domain.ErrInvalidToken) {
+			if _, err := f.svc.SetPassword(context.Background(), alice, "other-password"); !errors.Is(err, domain.ErrInvalidToken) {
 				t.Fatalf("second reset with the version-1 user err = %v, want %v", err, domain.ErrInvalidToken)
 			}
 		})
 	}
 }
 
-func TestResetPassword_InvalidPassword(t *testing.T) {
+func TestSetPassword_InvalidPassword(t *testing.T) {
 	for _, password := range []string{"short", strings.Repeat("x", 73)} {
 		t.Run(password, func(t *testing.T) {
 			alice := passwordUser(1, "alice@example.com", "password1")
 			f := newAuthFixture(alice)
-			if _, err := f.svc.ResetPassword(context.Background(), alice, password); !errors.Is(err, domain.ErrInvalidInput) {
+			if _, err := f.svc.SetPassword(context.Background(), alice, password); !errors.Is(err, domain.ErrInvalidInput) {
 				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
 			}
 			if stored := f.users.users[1]; stored.Version != 1 || *stored.Password != "hashed:password1" {
 				t.Fatalf("stored = %+v, want the password and version unchanged", stored)
 			}
 		})
+	}
+}
+
+func TestRevokeSessions(t *testing.T) {
+	alice := passwordUser(1, "alice@example.com", "password1")
+	f := newAuthFixture(alice)
+
+	if err := f.svc.RevokeSessions(context.Background(), 1); err != nil {
+		t.Fatalf("RevokeSessions: %v", err)
+	}
+	stored := f.users.users[1]
+	if stored.Version != 2 || *stored.Password != *alice.Password {
+		t.Fatalf("stored = %+v, want version 2 and the password unchanged", stored)
+	}
+	if err := f.svc.RevokeSessions(context.Background(), 2); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown user err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

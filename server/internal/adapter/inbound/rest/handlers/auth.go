@@ -42,6 +42,11 @@ type ResetPasswordRequest struct {
 	Password string `json:"password"`
 }
 
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
 type UserResponse struct {
 	Id              uint64     `json:"id"`
 	Name            string     `json:"name"`
@@ -84,9 +89,9 @@ func (h *AuthHandler) SignUp(c *echo.Context) error {
 }
 
 func (h *AuthHandler) CurrentUser(c *echo.Context) error {
-	user, ok := c.Get("user").(domain.User)
-	if !ok {
-		return domain.ErrInvalidToken
+	user, err := contextUser(c)
+	if err != nil {
+		return err
 	}
 	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
 }
@@ -184,6 +189,44 @@ func (h *AuthHandler) ResetPassword(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
+}
+
+func (h *AuthHandler) ChangePassword(c *echo.Context) error {
+	user, err := contextUser(c)
+	if err != nil {
+		return err
+	}
+	var req ChangePasswordRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.CurrentPassword == "" || req.NewPassword == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "current_password and new_password are required")
+	}
+
+	command := domain.ChangePasswordCommand{Email: user.Email, CurrentPassword: req.CurrentPassword, NewPassword: req.NewPassword}
+	access, refresh, err := h.auth.ChangePassword(c.Request().Context(), command)
+	return tokenResponse(c, access, refresh, err)
+}
+
+func (h *AuthHandler) SignOutAll(c *echo.Context) error {
+	user, err := contextUser(c)
+	if err != nil {
+		return err
+	}
+	if err := h.auth.SignOutAll(c.Request().Context(), domain.SignOutAllCommand{UserId: user.Id}); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
+func contextUser(c *echo.Context) (domain.User, error) {
+	user, ok := c.Get("user").(domain.User)
+	if !ok {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return user, nil
 }
 
 func tokenResponse(c *echo.Context, access string, refresh string, err error) error {

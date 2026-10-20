@@ -104,6 +104,11 @@ export async function beaconSessionFetch<T>(event: H3Event, path: string, option
   return beaconFetch<T>(event, path, { ...options, accessToken })
 }
 
+export async function changeBeaconPassword(event: H3Event, body: ChangePassword) {
+  const tokens = await beaconSessionFetch<BeaconTokens>(event, '/change-password', { body })
+  await setUserSession(event, { secure: toSecureSession(tokens) })
+}
+
 export async function fetchSessionUser(event: H3Event) {
   return toSessionUser(await beaconSessionFetch<User>(event, '/me', { method: 'GET' }))
 }

@@ -13,9 +13,10 @@ import (
 
 func TestMessage(t *testing.T) {
 	m, err := New(Config{
-		From:             "Beacon <no-reply@beacon.dev>",
-		VerifyUrl:        "http://localhost:3000/verify-email",
-		ResetPasswordUrl: "http://localhost:3000/reset-password",
+		From:              "Beacon <no-reply@beacon.dev>",
+		VerifyUrl:         "http://localhost:3000/verify-email",
+		ResetPasswordUrl:  "http://localhost:3000/reset-password",
+		ForgotPasswordUrl: "http://localhost:3000/forgot-password",
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -24,15 +25,16 @@ func TestMessage(t *testing.T) {
 	tests := []struct {
 		name     string
 		email    email
-		pageUrl  string
+		link     string
 		wantLink string
 	}{
-		{"verification", verificationEmail, m.cfg.VerifyUrl, `href="http://localhost:3000/verify-email?token=header.payload.signature"`},
-		{"password reset", passwordResetEmail, m.cfg.ResetPasswordUrl, `href="http://localhost:3000/reset-password?token=header.payload.signature"`},
+		{"verification", verificationEmail, tokenLink(m.cfg.VerifyUrl, "header.payload.signature"), `href="http://localhost:3000/verify-email?token=header.payload.signature"`},
+		{"password reset", passwordResetEmail, tokenLink(m.cfg.ResetPasswordUrl, "header.payload.signature"), `href="http://localhost:3000/reset-password?token=header.payload.signature"`},
+		{"password changed", passwordChangedEmail, m.cfg.ForgotPasswordUrl, `href="http://localhost:3000/forgot-password"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			raw, err := m.message(domain.User{Name: "Alice", Email: "alice@example.com"}, tt.email, tt.pageUrl, "header.payload.signature")
+			raw, err := m.message(domain.User{Name: "Alice", Email: "alice@example.com"}, tt.email, tt.link)
 			if err != nil {
 				t.Fatalf("message: %v", err)
 			}
