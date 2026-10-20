@@ -10,6 +10,7 @@ const route = useRoute()
 const { request, notifyError } = useApi()
 
 const token = typeof route.query.token === 'string' ? route.query.token : ''
+const validToken = isWellFormedToken(token, 'password_reset')
 const schema = resetPasswordSchema.pick({ password: true })
 
 const fields: AuthFormField[] = [{
@@ -21,8 +22,8 @@ const fields: AuthFormField[] = [{
 }]
 
 onMounted(async () => {
-  if (!token) {
-    notifyError('Password reset link is invalid')
+  if (!validToken) {
+    notifyError('Password reset link is invalid or has expired')
     await navigateTo('/forgot-password', { replace: true })
   }
 })
@@ -42,7 +43,10 @@ async function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>)
 
 <template>
   <UContainer class="flex justify-center py-16 sm:py-24">
-    <UPageCard class="w-full max-w-md">
+    <UPageCard
+      v-if="validToken"
+      class="w-full max-w-md"
+    >
       <UAuthForm
         :schema="schema"
         :fields="fields"

@@ -9,7 +9,7 @@ const { request, notifyError } = useApi()
 
 onMounted(async () => {
   const { token } = route.query
-  if (typeof token === 'string' && token) {
+  if (typeof token === 'string' && isWellFormedToken(token, 'email_verification')) {
     await request('/api/auth/verify-email', {
       method: 'POST',
       body: { token },
@@ -17,7 +17,7 @@ onMounted(async () => {
       successDescription: 'You can now log in.'
     })
   } else {
-    notifyError('Verification link is invalid')
+    notifyError('Verification link is invalid or has expired')
   }
   await navigateTo('/login', { replace: true })
 })

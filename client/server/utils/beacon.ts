@@ -67,7 +67,7 @@ export async function startBeaconSession(event: H3Event, signInPath: string, bod
 }
 
 export function isTokenExpired(token: string) {
-  const { exp } = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString())
+  const { exp = 0 } = jwtPayload(token)
   return exp * 1000 <= Date.now()
 }
 

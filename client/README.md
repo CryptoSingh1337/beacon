@@ -42,7 +42,8 @@ Nuxt server, and the Nuxt server calls the Beacon server:
 
 1. The signup form posts to `/api/auth/sign-up`, which calls `POST /sign-up`. That doesn't sign the user in; Beacon
    emails a verification link to `/verify-email?token=...`. That page posts the token to `/api/auth/verify-email`,
-   which calls `POST /verify-email`, then sends the user to `/login`.
+   which calls `POST /verify-email`, then sends the user to `/login`. It skips the call and shows an error if the
+   token doesn't look like an unexpired email verification JWT, checked like the password reset token below.
 2. The login form posts to `/api/auth/sign-in`, which calls `POST /sign-in`, then `GET /me` with the new access token.
    Until the email is verified, Beacon answers `403`.
 3. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
@@ -50,9 +51,13 @@ Nuxt server, and the Nuxt server calls the Beacon server:
 4. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
    clears the cookie. The Beacon server has no sign-out route, because its tokens are stateless.
 5. The login form links to `/forgot-password`, which posts the email to `/api/auth/forgot-password`, which calls
-   `POST /forgot-password`. Beacon emails a link to `/reset-password?token=...`. That page posts the token and a new
-   password to `/api/auth/reset-password`, which calls `POST /reset-password`, then sends the user to `/login`. The
-   reset invalidates the user's earlier tokens, so other sessions are signed out the next time they call Beacon.
+   `POST /forgot-password`. Beacon emails a link to `/reset-password?token=...`.
+   - The page first checks that the token looks like an unexpired password reset JWT: three parts, `token_type` of
+     `password_reset` and an `exp` in the future. Otherwise it shows an error and sends the user to
+     `/forgot-password`. It can't check the signature, so Beacon still verifies the token when the form is submitted.
+   - The page posts the token and a new password to `/api/auth/reset-password`, which calls `POST /reset-password`,
+     then sends the user to `/login`.
+   - The reset invalidates the user's earlier tokens, so other sessions are signed out the next time they call Beacon.
 
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
 browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it
