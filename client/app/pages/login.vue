@@ -3,7 +3,8 @@ import type { AuthFormField, ButtonProps, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Log in' })
 definePageMeta({
-  layout: 'landing'
+  layout: 'landing',
+  middleware: 'guest'
 })
 
 const route = useRoute()

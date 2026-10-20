@@ -3,7 +3,8 @@ import type { AuthFormField, ButtonProps, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Sign up' })
 definePageMeta({
-  layout: 'landing'
+  layout: 'landing',
+  middleware: 'guest'
 })
 
 const { request } = useApi()
