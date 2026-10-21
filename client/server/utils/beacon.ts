@@ -12,7 +12,7 @@ interface BeaconError {
 }
 
 interface BeaconFetchOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: Record<string, unknown>
   accessToken?: string
 }

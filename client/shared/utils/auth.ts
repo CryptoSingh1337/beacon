@@ -1,9 +1,5 @@
 import { z } from 'zod'
-
-const requiredString = (label: string) =>
-  z.string({ error: `${label} is required` })
-    .trim()
-    .min(1, `${label} is required`)
+import { requiredString } from './validation'
 
 const email = requiredString('Email')
   .pipe(z.email('Enter a valid email address'))
