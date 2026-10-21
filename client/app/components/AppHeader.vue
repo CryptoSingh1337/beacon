@@ -1,22 +1,3 @@
-<script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
-
-const { user, clear } = useUserSession()
-
-const userMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [{ label: user.value?.email, type: 'label' }],
-  [
-    { label: 'Account', icon: 'i-lucide-user', to: '/account' },
-    { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: signOut }
-  ]
-])
-
-async function signOut() {
-  await clear()
-  await navigateTo('/')
-}
-</script>
-
 <template>
   <UHeader title="Beacon">
     <template #title>
@@ -41,23 +22,11 @@ async function signOut() {
       />
 
       <AuthState v-slot="{ loggedIn }">
-        <UDropdownMenu
-          v-if="loggedIn && user"
-          :items="userMenuItems"
-        >
-          <UButton
-            aria-label="Account menu"
-            color="neutral"
-            variant="ghost"
-          >
-            <UAvatar
-              :src="user.image"
-              :alt="user.name"
-              size="sm"
-              loading="lazy"
-            />
-          </UButton>
-        </UDropdownMenu>
+        <UButton
+          v-if="loggedIn"
+          to="/dashboard"
+          label="Dashboard"
+        />
 
         <template v-else>
           <UButton

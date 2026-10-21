@@ -14,7 +14,7 @@ export default defineOAuthGoogleEventHandler({
     } catch (error) {
       return redirectToLogin(event, (error as Error).message)
     }
-    return sendRedirect(event, '/')
+    return sendRedirect(event, '/dashboard')
   },
   onError(event) {
     return redirectToLogin(event, 'Google sign-in failed')

@@ -18,7 +18,7 @@ export default defineNuxtRouteMiddleware((to) => {
   const { loggedIn } = useUserSession()
   const {
     unauthenticatedOnly,
-    navigateAuthenticatedTo = '/',
+    navigateAuthenticatedTo = '/dashboard',
     navigateUnauthenticatedTo = '/login'
   }: MiddlewareOptions = typeof to.meta.auth === 'object' ? to.meta.auth : { unauthenticatedOnly: false }
 

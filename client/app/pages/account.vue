@@ -2,6 +2,9 @@
 import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Account' })
+definePageMeta({
+  layout: 'dashboard'
+})
 
 const { request } = useApi()
 const { clear } = useUserSession()
@@ -27,7 +30,7 @@ async function onSubmit(event: FormSubmitEvent<ChangePassword>) {
     successDescription: 'Your other devices were signed out.'
   })
   if (ok) {
-    await navigateTo('/')
+    await navigateTo('/dashboard')
   }
 }
 
@@ -44,33 +47,41 @@ async function signOutEverywhere() {
 </script>
 
 <template>
-  <UContainer class="flex flex-col items-center gap-6 py-16 sm:py-24">
-    <UPageCard class="w-full max-w-md">
-      <UAuthForm
-        :schema="changePasswordSchema"
-        :fields="fields"
-        :submit="{ label: 'Change password' }"
-        title="Change password"
-        description="Your other devices will be signed out."
-        loading-auto
-        @submit="onSubmit"
-      />
-    </UPageCard>
+  <UDashboardPanel>
+    <template #header>
+      <UDashboardNavbar title="Account" />
+    </template>
 
-    <UPageCard
-      title="Sign out of all devices"
-      description="Signs you out everywhere, including this browser."
-      class="w-full max-w-md"
-    >
-      <UButton
-        label="Sign out everywhere"
-        icon="i-lucide-log-out"
-        color="error"
-        variant="outline"
-        class="self-start"
-        loading-auto
-        @click="signOutEverywhere"
-      />
-    </UPageCard>
-  </UContainer>
+    <template #body>
+      <div class="flex flex-col items-center gap-6">
+        <UPageCard class="w-full max-w-md">
+          <UAuthForm
+            :schema="changePasswordSchema"
+            :fields="fields"
+            :submit="{ label: 'Change password' }"
+            title="Change password"
+            description="Your other devices will be signed out."
+            loading-auto
+            @submit="onSubmit"
+          />
+        </UPageCard>
+
+        <UPageCard
+          title="Sign out of all devices"
+          description="Signs you out everywhere, including this browser."
+          class="w-full max-w-md"
+        >
+          <UButton
+            label="Sign out everywhere"
+            icon="i-lucide-log-out"
+            color="error"
+            variant="outline"
+            class="self-start"
+            loading-auto
+            @click="signOutEverywhere"
+          />
+        </UPageCard>
+      </div>
+    </template>
+  </UDashboardPanel>
 </template>

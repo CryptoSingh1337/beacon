@@ -37,7 +37,7 @@ async function onSubmit(event: FormSubmitEvent<SignIn>) {
   })
   if (ok) {
     await fetchSession()
-    await navigateTo('/')
+    await navigateTo('/dashboard')
   }
 }
 </script>
