@@ -1,0 +1,27 @@
+package application
+
+import (
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/service"
+)
+
+type Dependencies struct {
+	DomainServices   service.Services
+	Transactor       port.Transactor
+	TokenIssuer      port.TokenIssuer
+	IdentityVerifier port.IdentityVerifier
+	Mailer           port.Mailer
+}
+
+func New(deps Dependencies) port.Services {
+	return port.Services{
+		EvaluatorService: NewEvaluatorApplicationService(deps.DomainServices.Evaluator),
+		AuthService: NewAuthApplicationService(
+			deps.DomainServices.Auth,
+			deps.Transactor,
+			deps.TokenIssuer,
+			deps.IdentityVerifier,
+			deps.Mailer,
+		),
+	}
+}

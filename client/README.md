@@ -6,7 +6,7 @@ login, signup, password reset and an account page.
 ## Prerequisites
 
 - Node.js 24 and pnpm
-- A running [Beacon server](../server/README.md)
+- A running [Beacon server](../control-plane/README.md)
 
 ## Getting started
 
@@ -95,7 +95,7 @@ through the `useApi` composable, which shows a toast on success and on error.
 Every call from `beaconFetch` to Beacon carries the browser's IP in `X-Forwarded-For`: the incoming header, if there is
 one, followed by the socket address. Beacon uses it to rate-limit sign-up, sign-in and forgot password per IP. It also
 blocks password sign-in for an account after 5 failed attempts. Both answer `429`, which the user sees as a toast. See
-the server's [sign-in protection](../server/README.md#sign-in-protection).
+the server's [sign-in protection](../control-plane/README.md#sign-in-protection).
 
 Google sign-in starts at `/auth/google`. It redirects to Google, then sends the ID token Google returns to
 `POST /sign-in/google`. To set it up:
@@ -104,4 +104,4 @@ Google sign-in starts at `/auth/google`. It redirects to Google, then sends the 
    `http://localhost:3000/auth/google`.
 2. Put its ID and secret in `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`.
 3. Set the Beacon server's `api.oauth.google.client_id` (or `API_OAUTH_GOOGLE_CLIENT_ID`) to the same client ID. The
-   server rejects ID tokens issued for any other client. See its [configuration](../server/README.md#configuration).
+   server rejects ID tokens issued for any other client. See its [configuration](../control-plane/README.md#configuration).

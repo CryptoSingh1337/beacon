@@ -61,13 +61,13 @@ Rules compare dotted paths into the data against numbers and strings, test membe
 | Path                 | Description                                                                                           |
 |----------------------|-------------------------------------------------------------------------------------------------------|
 | `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator. See its [README](evaluation-engine/README.md) |
-| `server/`            | HTTP API. See its [README](server/README.md)                                                          |
+| `control-plane/`     | HTTP API. See its [README](control-plane/README.md)                                                   |
 | `client/`            | Web app. See its [README](client/README.md)                                                           |
 
-`evaluation-engine` and `server` are separate Go modules. The `go.work` file at the root links them for local
+`evaluation-engine` and `control-plane` are separate Go modules. The `go.work` file at the root links them for local
 development, so changes in one module are picked up by the other without publishing a version.
 
 ## Getting started
 
-To run Beacon locally, start the server and then the client, following the [server](server/README.md#getting-started)
-and [client](client/README.md#getting-started) READMEs.
+To run Beacon locally, start the server and then the client, following the
+[control-plane](control-plane/README.md#getting-started) and [client](client/README.md#getting-started) READMEs.

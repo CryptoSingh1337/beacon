@@ -1,0 +1,328 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
+)
+
+const (
+	minPasswordLength  = 8
+	maxPasswordLength  = 72
+	maxSignInAttempts  = 5
+	signInLockDuration = 15 * time.Minute
+)
+
+type AuthDomainService struct {
+	users      port.UserRepository
+	identities port.UserIdentityRepository
+	metadata   port.UserMetadataRepository
+	hasher     port.PasswordHasher
+	dummyHash  func() (string, error)
+	now        func() time.Time
+}
+
+func NewAuthDomainService(users port.UserRepository, identities port.UserIdentityRepository, metadata port.UserMetadataRepository, hasher port.PasswordHasher) *AuthDomainService {
+	return &AuthDomainService{
+		users:      users,
+		identities: identities,
+		metadata:   metadata,
+		hasher:     hasher,
+		dummyHash: sync.OnceValues(func() (string, error) {
+			return hasher.Hash("beacon-dummy-password")
+		}),
+		now: time.Now,
+	}
+}
+
+func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
+	name := strings.TrimSpace(command.Name)
+	if name == "" {
+		return domain.User{}, fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
+	}
+	email, err := normalizeEmail(command.Email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err := validatePassword(command.Password); err != nil {
+		return domain.User{}, err
+	}
+	hash, err := s.hasher.Hash(command.Password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	now := s.now()
+	return s.users.Create(ctx, domain.User{
+		Name:              name,
+		Email:             email,
+		Image:             "https://api.dicebear.com/9.x/initials/svg?seed=" + url.QueryEscape(name),
+		Password:          &hash,
+		PasswordChangedAt: &now,
+		CreatedAt:         now,
+	})
+}
+
+func (s *AuthDomainService) Authenticate(ctx context.Context, email string, password string) (domain.User, error) {
+	user, err := s.FindPasswordAccount(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidInput) {
+		if hash, err := s.dummyHash(); err == nil {
+			_ = s.hasher.Compare(hash, password)
+		}
+		return domain.User{}, domain.ErrInvalidCredentials
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err := s.countSignInAttempt(ctx, user); err != nil {
+		return domain.User{}, err
+	}
+	if err := s.hasher.Compare(*user.Password, password); err != nil {
+		return domain.User{}, err
+	}
+	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
+		return domain.User{}, err
+	}
+	return user, s.checkAccess(user)
+}
+
+func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
+	if !external.EmailVerified {
+		return domain.User{}, domain.ErrEmailNotVerified
+	}
+	user, err := s.findOrCreateByIdentity(ctx, external)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if user.IsDeleted {
+		return domain.User{}, fmt.Errorf("%w: account was deleted", domain.ErrNotFound)
+	}
+	if err := s.checkAccess(user); err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domain.User, error) {
+	user, err := s.FindTokenUser(ctx, id)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err := s.checkAccess(user); err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) FindTokenUser(ctx context.Context, id uint64) (domain.User, error) {
+	user, err := s.users.FindById(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && user.IsDeleted) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return user, err
+}
+
+func (s *AuthDomainService) FindPasswordAccount(ctx context.Context, email string) (domain.User, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user, err := s.users.FindByEmail(ctx, email)
+	if err == nil && (user.IsDeleted || user.Password == nil) {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return user, err
+}
+
+func (s *AuthDomainService) ResetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
+	if user.EmailVerifiedAt == nil {
+		now := s.now()
+		user.EmailVerifiedAt = &now
+	}
+	return s.SetPassword(ctx, user, password)
+}
+
+func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, password string) (domain.User, error) {
+	if err := validatePassword(password); err != nil {
+		return domain.User{}, err
+	}
+	hash, err := s.hasher.Hash(password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	now := s.now()
+	user.Password = &hash
+	user.PasswordChangedAt = &now
+	user.UpdatedAt = &now
+	updated, err := s.users.UpdatePassword(ctx, user)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	return updated, err
+}
+
+func (s *AuthDomainService) RevokeSessions(ctx context.Context, userId uint64) error {
+	_, err := s.users.IncrementVersion(ctx, userId, s.now())
+	return err
+}
+
+func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
+	if user.EmailVerifiedAt != nil {
+		return false, nil
+	}
+	metadata, err := s.metadata.FindByKey(ctx, user.Id, domain.EmailVerificationExpiresAt)
+	if errors.Is(err, domain.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	expiresAt, err := time.Parse(time.RFC3339, metadata.Value)
+	if err != nil {
+		return false, err
+	}
+	return !s.now().Before(expiresAt), nil
+}
+
+func (s *AuthDomainService) RecordVerificationEmail(ctx context.Context, userId uint64, expiresAt time.Time) error {
+	now := s.now()
+	_, err := s.metadata.Upsert(ctx, domain.UserMetadata{
+		UserId:    userId,
+		Key:       domain.EmailVerificationExpiresAt,
+		Value:     expiresAt.UTC().Format(time.RFC3339),
+		CreatedAt: now,
+		UpdatedAt: &now,
+	})
+	return err
+}
+
+func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (domain.User, error) {
+	user, err := s.users.FindByEmail(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrInvalidToken
+	}
+	if err != nil || user.EmailVerifiedAt != nil {
+		return user, err
+	}
+	now := s.now()
+	user.EmailVerifiedAt = &now
+	user.UpdatedAt = &now
+	return s.users.Update(ctx, user)
+}
+
+func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
+	identity, err := s.identities.FindByProviderSubject(ctx, external.Provider, external.Subject)
+	if err == nil {
+		return s.users.FindById(ctx, identity.UserId)
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, err
+	}
+	email, err := normalizeEmail(external.Email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	now := s.now()
+	user, err := s.users.FindByEmail(ctx, email)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		name := strings.TrimSpace(external.Name)
+		if name == "" {
+			name, _, _ = strings.Cut(email, "@")
+		}
+		user, err = s.users.Create(ctx, domain.User{
+			Name:            name,
+			Email:           email,
+			Image:           external.Picture,
+			EmailVerifiedAt: &now,
+			CreatedAt:       now,
+		})
+	case err == nil && user.EmailVerifiedAt == nil:
+		user.Password = nil
+		user.EmailVerifiedAt = &now
+		user.UpdatedAt = &now
+		user, err = s.users.UpdatePassword(ctx, user)
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	_, err = s.identities.Create(ctx, domain.UserIdentity{
+		UserId:          user.Id,
+		Provider:        external.Provider,
+		ProviderSubject: external.Subject,
+		CreatedAt:       now,
+	})
+	if err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User) error {
+	now := s.now()
+	resetBefore := now.Add(-signInLockDuration)
+	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(resetBefore) {
+		resetBefore = *user.PasswordChangedAt
+	}
+	metadata, err := s.metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, now, resetBefore)
+	if err != nil {
+		return err
+	}
+	attempts, err := strconv.Atoi(metadata.Value)
+	if err != nil {
+		return err
+	}
+	if attempts > maxSignInAttempts {
+		return domain.ErrTooManyAttempts
+	}
+	return nil
+}
+
+func (s *AuthDomainService) clearSignInAttempts(ctx context.Context, userId uint64) error {
+	now := s.now()
+	_, err := s.metadata.Upsert(ctx, domain.UserMetadata{
+		UserId:    userId,
+		Key:       domain.FailedSignInAttempts,
+		Value:     "0",
+		CreatedAt: now,
+		UpdatedAt: &now,
+	})
+	return err
+}
+
+func (s *AuthDomainService) checkAccess(user domain.User) error {
+	if user.LockedUntil != nil && user.LockedUntil.After(s.now()) {
+		return domain.ErrUserLocked
+	}
+	if user.EmailVerifiedAt == nil {
+		return domain.ErrEmailNotVerified
+	}
+	return nil
+}
+
+func validatePassword(password string) error {
+	if len(password) < minPasswordLength {
+		return fmt.Errorf("%w: password must be at least %d characters", domain.ErrInvalidInput, minPasswordLength)
+	}
+	if len(password) > maxPasswordLength {
+		return fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordLength)
+	}
+	return nil
+}
+
+func normalizeEmail(email string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email {
+		return "", fmt.Errorf("%w: email is invalid", domain.ErrInvalidInput)
+	}
+	return email, nil
+}

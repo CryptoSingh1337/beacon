@@ -30,7 +30,7 @@ const snippets = [{
   label: 'HTTP API',
   icon: 'i-lucide-terminal',
   language: 'shell' as const,
-  code: `$ cd server && go run ./cmd
+  code: `$ cd control-plane && go run ./cmd
 
 $ ${curlExample}
 

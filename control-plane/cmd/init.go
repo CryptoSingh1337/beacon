@@ -1,0 +1,86 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/outbound/evaluationengine"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/outbound/googleidentity"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/outbound/mailer"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/outbound/passwordhasher"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/outbound/postgres"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/outbound/tokenissuer"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/application"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/config"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/service"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/logging"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/util"
+	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+)
+
+type App struct {
+	Config *config.Config
+	Server *echo.Echo
+	Logger *slog.Logger
+	Pool   *pgxpool.Pool
+}
+
+func NewApp() *App {
+	app := &App{}
+	app.Config = config.Load()
+	app.Logger = logging.NewLogger(app.Config.Api.DebugMode, app.Config.Api.LogFile)
+	ctx := context.Background()
+	app.Pool = util.MustFatalWithReturn(postgres.NewPool(ctx, app.Config.Database.Url))
+	jwtCfg := app.Config.Api.Jwt
+	tokens := tokenissuer.New(tokenissuer.Config{
+		Issuer:               jwtCfg.Issuer,
+		Audience:             jwtCfg.Audience,
+		AccessSecrets:        jwtCfg.AccessToken.Secrets,
+		AccessTTL:            time.Duration(jwtCfg.AccessToken.Exp) * time.Second,
+		RefreshSecrets:       jwtCfg.RefreshToken.Secrets,
+		RefreshTTL:           time.Duration(jwtCfg.RefreshToken.Exp) * time.Second,
+		VerificationSecrets:  jwtCfg.EmailVerification.Secrets,
+		VerificationTTL:      time.Duration(jwtCfg.EmailVerification.Exp) * time.Second,
+		PasswordResetSecrets: jwtCfg.PasswordReset.Secrets,
+		PasswordResetTTL:     time.Duration(jwtCfg.PasswordReset.Exp) * time.Second,
+	})
+	mailCfg := app.Config.Mail
+	mails := util.MustFatalWithReturn(mailer.New(mailer.Config{
+		Host:              mailCfg.Host,
+		Port:              mailCfg.Port,
+		Username:          mailCfg.Username,
+		Password:          mailCfg.Password,
+		From:              mailCfg.From,
+		VerifyUrl:         mailCfg.VerifyUrl,
+		ResetPasswordUrl:  mailCfg.ResetPasswordUrl,
+		ForgotPasswordUrl: mailCfg.ForgotPasswordUrl,
+	}))
+	repositories := postgres.New(app.Pool)
+	domainServices := service.New(service.Dependencies{
+		Repositories:     repositories,
+		EvaluationEngine: evaluationengine.New(evalengine.NewEngine()),
+		PasswordHasher:   passwordhasher.New(),
+	})
+	applicationServices := application.New(application.Dependencies{
+		DomainServices:   domainServices,
+		Transactor:       postgres.NewTransactor(app.Pool),
+		TokenIssuer:      tokens,
+		IdentityVerifier: googleidentity.New(ctx, app.Config.Api.OAuth.Google.ClientId),
+		Mailer:           mails,
+	})
+	app.Server = NewServer(app.Config, applicationServices, app.Logger)
+	return app
+}
+
+func (app *App) Run(ctx context.Context) error {
+	defer app.Pool.Close()
+	addr := net.JoinHostPort(app.Config.Api.Server.Addr, app.Config.Api.Server.Port)
+	app.Logger.Info("Starting server", "addr", addr)
+	sc := echo.StartConfig{Address: addr, HideBanner: true, HidePort: true, GracefulTimeout: 3 * time.Second}
+	return sc.Start(ctx, app.Server)
+}

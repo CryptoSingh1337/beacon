@@ -1,0 +1,14 @@
+package postgres
+
+import (
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func New(pool *pgxpool.Pool) port.Repositories {
+	return port.Repositories{
+		UserRepository:         NewUserRepository(pool),
+		UserIdentityRepository: NewUserIdentityRepository(pool),
+		UserMetadataRepository: NewUserMetadataRepository(pool),
+	}
+}
