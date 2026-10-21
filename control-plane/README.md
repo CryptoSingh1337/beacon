@@ -1,7 +1,8 @@
 # Control plane
 
-The Beacon server is an HTTP API built on [Echo](https://echo.labstack.com/). It handles authentication, stores users
-in PostgreSQL and evaluates rules with the [evaluation engine](../evaluation-engine/README.md).
+The Beacon server is an HTTP API built on [Echo](https://echo.labstack.com/). It handles authentication and
+authorization, stores users, projects and environments in PostgreSQL and evaluates rules with the
+[evaluation engine](../evaluation-engine/README.md).
 
 ## Prerequisites
 
@@ -40,9 +41,15 @@ With `config-dev.yaml` the server listens on `localhost:8080`. Check it with:
 curl localhost:8080/healthz
 ```
 
-To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. They truncate the `users`,
-`user_identities` and `user_metadata` tables, so point them at a database you don't mind losing. Without it, they are
-skipped.
+To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. They truncate the user, project,
+environment, role assignment and override tables, so point them at a separate, migrated database such as `beacon_test`.
+Without it, they are skipped.
+
+```sh
+docker exec beacon-db psql -U beacon -c 'CREATE DATABASE beacon_test'
+go run ./cmd/migrate -database_url 'postgres://beacon:beacon@localhost:5432/beacon_test?sslmode=disable'
+BEACON_TEST_DATABASE_URL='postgres://beacon:beacon@localhost:5432/beacon_test?sslmode=disable' go test ./internal/adapter/outbound/postgres/
+```
 
 ## Configuration
 
@@ -239,6 +246,81 @@ To rotate a secret without signing anyone out:
 
 In an environment variable, separate the secrets with commas and no spaces. A secret can't contain a comma.
 
+### Projects and environments
+
+Every route here needs an access token. Bodies are JSON, and `description` is optional.
+
+| Route                                                     | Body                    | Permission           | Success                                                       |
+|-----------------------------------------------------------|-------------------------|----------------------|---------------------------------------------------------------|
+| `POST /projects`                                          | `{name, description}`   | None                 | `201` with the project. The creator becomes its `OWNER`       |
+| `GET /projects`                                           | None                    | None                 | `200` with every project the user has a role in, `[]` if none |
+| `GET /projects/:projectId`                                | None                    | `project:read`       | `200` with the project                                        |
+| `PUT /projects/:projectId`                                | `{name, description}`   | `project:update`     | `200` with the project                                        |
+| `DELETE /projects/:projectId`                             | None                    | `project:delete`     | `200` with no data                                            |
+| `POST /projects/:projectId/environments`                  | `{name, description}`   | `environment:create` | `201` with the environment                                    |
+| `GET /projects/:projectId/environments`                   | None                    | `project:read`       | `200` with the project's environments                         |
+| `PUT /projects/:projectId/environments/:environmentId`    | `{name, description}`   | `environment:update` | `200` with the environment                                    |
+| `DELETE /projects/:projectId/environments/:environmentId` | None                    | `environment:delete` | `200` with no data                                            |
+
+```sh
+curl -X POST localhost:8080/projects \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"name": "Checkout", "description": "Payments and carts"}'
+```
+
+| Status | When                                                                                                        |
+|--------|-------------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, `name` is missing or longer than 255 bytes, or an id in the path isn't a number |
+| `403`  | The user is a member of the project but lacks the permission (see [Authorization](#authorization))          |
+| `404`  | The user has no role in the project, or the project or environment doesn't exist                           |
+| `409`  | The project already has an environment with that key                                                        |
+
+- An environment's `key` is derived from its name when it is created: lowercased, with each run of whitespace replaced by
+  `_`. It may only contain `a-z`, `0-9`, `_` and `-`, is at most 64 characters, is unique among the project's
+  environments and never changes, even when the environment is renamed.
+- Deleting is a soft delete. Deleting a project also deletes its environments and every role and override on the
+  project and its environments. Deleting an environment also deletes the roles and overrides on it, and frees its key.
+- An environment id in the path must belong to the project in the path; otherwise the route answers `404`.
+
+### Authorization
+
+Access is attribute-based. Each guarded request is decided from the user (their roles and overrides), the resource (the
+project and, for environment routes, the environment) and the action (a permission name).
+
+- **Roles** are global and seeded by the migrations. A user has at most one role per project and one per environment.
+  An environment role replaces the user's project role inside that environment, and only counts if the user also has a
+  role on the project.
+- **Overrides** allow or deny one permission to one user on a project or an environment. A project override also
+  applies in every environment of the project.
+
+| Permission           | `OWNER` | `EDITOR` | `VIEWER` |
+|----------------------|---------|----------|----------|
+| `project:read`       | ✓       | ✓        | ✓        |
+| `project:update`     | ✓       |          |          |
+| `project:delete`     | ✓       |          |          |
+| `environment:create` | ✓       | ✓        |          |
+| `environment:update` | ✓       | ✓        |          |
+| `environment:delete` | ✓       |          |          |
+
+A request is decided in this order:
+
+1. No role on the project answers `404`, so non-members can't tell whether a project exists.
+2. A `DENY` override for the permission, on the project or the environment, answers `403`. A deny always wins.
+3. The permission is allowed if the applicable role grants it (the environment role if the user has one there,
+   otherwise the project role), or if an `ALLOW` override grants it on the project or the environment.
+4. Otherwise the request answers `403` with `permission denied: <permission>`.
+
+Roles and overrides are read from the database on every request, so a change applies to the next request without
+signing in again. There are no routes yet to manage members or overrides; rows are added with SQL. Two known gaps:
+`GET /projects` lists every project the user has a role in, even one where a `DENY` on `project:read` stops them opening
+it, and an environment override on a project permission such as `project:read` has no effect.
+
+The decision is made by `decide` in `internal/core/service/authorization.go`, from the grants
+`AccessRepository.FindGrants` loads in one query. Routes ask for it with the `RequirePermission` middleware, which
+`rest/routes.go` wraps as `can(permission)`. It reads `:projectId` and, if the route has one, `:environmentId`.
+Every route with a `:projectId` must name its permission with `can(...)`; `TestRegisterRoutes_GuardsProjectRoutes`
+fails for one that doesn't.
+
 ## Logging
 
 Console logs use the Spring Boot layout:
@@ -265,7 +347,7 @@ The server uses the ports and adapters (hexagonal) pattern.
 | `internal/core/port/`                     | Inbound ports that adapters call, and outbound ports that core depends on                                                           |
 | `internal/core/service/`                  | Domain services: business rules, using outbound ports                                                                               |
 | `internal/application/`                   | Implementations of the inbound ports: orchestrate domain services, transactions and tokens                                          |
-| `internal/adapter/inbound/rest/`          | Routes, and middleware for request logging and access tokens                                                                        |
+| `internal/adapter/inbound/rest/`          | Routes, and middleware for request logging, access tokens and permissions                                                           |
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that turns errors into HTTP responses                                   |
 | `internal/adapter/outbound/`              | Implementations of outbound ports: `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `evaluationengine` |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                |
@@ -311,8 +393,10 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port. Its adap
 
 1. Define its interface in `internal/core/port/outbound.go`, using `domain` types only.
 2. Implement it in `internal/adapter/outbound/<technology>/`, for example `postgres/`. Run single-row queries through
-   `queryOne`, which uses `conn(ctx, pool)` to join a transaction when one is open and `translate` to turn driver
-   errors, such as `pgx.ErrNoRows`, into `domain` errors so core never sees them.
+   `queryOne`, multi-row queries through `queryAll` (which returns an empty slice, never `nil`) and statements without
+   rows through `exec`. They use `conn(ctx, pool)` to join a transaction when one is open and `translate` to turn
+   driver errors, such as `pgx.ErrNoRows`, into `domain` errors so core never sees them. To report a unique
+   constraint as a `domain` error, add the index name and the error to `uniqueErrors` in `postgres.go`.
 3. Add a field for it to `service.Dependencies` and pass it to the services that use it in `service.New`.
 4. Construct it in `cmd/init.go`. If it holds a resource such as a connection pool, close it with a `defer` in
    `App.Run`, which returns after the HTTP server has shut down.

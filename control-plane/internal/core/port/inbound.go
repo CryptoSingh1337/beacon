@@ -7,8 +7,11 @@ import (
 )
 
 type Services struct {
-	EvaluatorService EvaluatorService
-	AuthService      AuthService
+	EvaluatorService     EvaluatorService
+	AuthService          AuthService
+	AuthorizationService AuthorizationService
+	ProjectService       ProjectService
+	EnvironmentService   EnvironmentService
 }
 
 type EvaluatorService interface {
@@ -26,4 +29,23 @@ type AuthService interface {
 	ResetPassword(ctx context.Context, command domain.ResetPasswordCommand) (domain.User, error)
 	ChangePassword(ctx context.Context, command domain.ChangePasswordCommand) (string, string, error)
 	SignOutAll(ctx context.Context, command domain.SignOutAllCommand) error
+}
+
+type AuthorizationService interface {
+	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
+}
+
+type ProjectService interface {
+	CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error)
+	ListProjects(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error)
+	GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error)
+	UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error)
+	DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error
+}
+
+type EnvironmentService interface {
+	CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error)
+	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error)
+	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
+	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
 }

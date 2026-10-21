@@ -1,0 +1,84 @@
+package postgres
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+)
+
+const userSubjectRoleColumns = `id, user_id, role_id, subject_id, subject_type, is_deleted, created_by, updated_by,
+	created_at, updated_at`
+
+type AccessRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewAccessRepository(pool *pgxpool.Pool) *AccessRepository {
+	return &AccessRepository{pool: pool}
+}
+
+func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error) {
+	return queryAll(ctx, r.pool, toGrantDomain, `
+		WITH subjects (subject_type, subject_id) AS (
+			SELECT $2::varchar, $3::bigint
+			UNION ALL
+			SELECT $4::varchar, id FROM environments WHERE id = $5 AND project_id = $3 AND NOT is_deleted
+		)
+		SELECT s.subject_type, COALESCE(p.name, '') AS permission, $6::varchar AS effect, FALSE AS is_override
+		FROM subjects s
+		JOIN user_subject_roles usr ON usr.subject_type = s.subject_type AND usr.subject_id = s.subject_id
+			AND usr.user_id = $1 AND NOT usr.is_deleted
+		JOIN roles r ON r.id = usr.role_id AND NOT r.is_deleted
+		LEFT JOIN role_permissions rp ON rp.role_id = r.id AND NOT rp.is_deleted
+		LEFT JOIN permissions p ON p.id = rp.permission_id AND NOT p.is_deleted
+		UNION ALL
+		SELECT s.subject_type, p.name, o.effect, TRUE
+		FROM subjects s
+		JOIN user_permission_overrides o ON o.subject_type = s.subject_type AND o.subject_id = s.subject_id
+			AND o.user_id = $1 AND NOT o.is_deleted
+		JOIN permissions p ON p.id = o.permission_id AND NOT p.is_deleted`,
+		userId, domain.PROJECT, projectId, domain.ENVIRONMENT, environmentId, domain.ALLOW,
+	)
+}
+
+func (r *AccessRepository) AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
+	e := toUserSubjectRoleEntity(role)
+	return queryOne(ctx, r.pool, toUserSubjectRoleDomain, `
+		INSERT INTO user_subject_roles (user_id, role_id, subject_id, subject_type, is_deleted, created_by,
+			created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING `+userSubjectRoleColumns,
+		e.UserId, e.RoleId, e.SubjectId, e.SubjectType, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *AccessRepository) DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error {
+	return r.deleteAccess(ctx, `
+			SELECT $3::varchar, $4::bigint
+			UNION ALL
+			SELECT $5::varchar, id FROM environments WHERE project_id = $4 AND NOT is_deleted`,
+		deletedBy, at, domain.PROJECT, projectId, domain.ENVIRONMENT,
+	)
+}
+
+func (r *AccessRepository) DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64, at time.Time) error {
+	return r.deleteAccess(ctx, `SELECT $3::varchar, $4::bigint`, deletedBy, at, domain.ENVIRONMENT, environmentId)
+}
+
+func (r *AccessRepository) deleteAccess(ctx context.Context, subjects string, args ...any) error {
+	return exec(ctx, r.pool, `
+		WITH subjects (subject_type, subject_id) AS (`+subjects+`),
+		deleted_roles AS (
+			UPDATE user_subject_roles r SET is_deleted = TRUE, updated_by = $1, updated_at = $2
+			FROM subjects s
+			WHERE r.subject_type = s.subject_type AND r.subject_id = s.subject_id AND NOT r.is_deleted
+		)
+		UPDATE user_permission_overrides o SET is_deleted = TRUE, updated_by = $1, updated_at = $2
+		FROM subjects s
+		WHERE o.subject_type = s.subject_type AND o.subject_id = s.subject_id AND NOT o.is_deleted`,
+		args...,
+	)
+}

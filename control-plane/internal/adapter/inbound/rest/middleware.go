@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/inbound/rest/handlers"
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
 )
@@ -63,4 +64,31 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 			return err
 		},
 	})
+}
+
+func RequirePermission(authz port.AuthorizationService, permission string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			user, err := handlers.ContextUser(c)
+			if err != nil {
+				return err
+			}
+			projectId, err := handlers.IdParam(c, "projectId")
+			if err != nil {
+				return err
+			}
+			var environmentId uint64
+			if c.Param("environmentId") != "" {
+				if environmentId, err = handlers.IdParam(c, "environmentId"); err != nil {
+					return err
+				}
+			}
+
+			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectId: projectId, EnvironmentId: environmentId}
+			if err := authz.Authorize(c.Request().Context(), query); err != nil {
+				return err
+			}
+			return next(c)
+		}
+	}
 }

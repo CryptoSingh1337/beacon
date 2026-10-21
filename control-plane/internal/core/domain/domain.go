@@ -44,6 +44,21 @@ const (
 	FailedSignInAttempts       = "failed_sign_in_attempts"
 )
 
+const (
+	OwnerRole  = "OWNER"
+	EditorRole = "EDITOR"
+	ViewerRole = "VIEWER"
+)
+
+const (
+	ProjectRead       = "project:read"
+	ProjectUpdate     = "project:update"
+	ProjectDelete     = "project:delete"
+	EnvironmentCreate = "environment:create"
+	EnvironmentUpdate = "environment:update"
+	EnvironmentDelete = "environment:delete"
+)
+
 type User struct {
 	Id                uint64
 	Name              string
@@ -139,6 +154,13 @@ type UserPermissionOverride struct {
 	UpdatedBy    *uint64
 	CreatedAt    time.Time
 	UpdatedAt    *time.Time
+}
+
+type Grant struct {
+	SubjectType SubjectType
+	Permission  string
+	Effect      Effect
+	Override    bool
 }
 
 type Invitation struct {

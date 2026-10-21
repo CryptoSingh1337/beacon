@@ -9,8 +9,11 @@ type Dependencies struct {
 }
 
 type Services struct {
-	Evaluator *EvaluatorDomainService
-	Auth      *AuthDomainService
+	Evaluator     *EvaluatorDomainService
+	Auth          *AuthDomainService
+	Authorization *AuthorizationDomainService
+	Project       *ProjectDomainService
+	Environment   *EnvironmentDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -21,6 +24,17 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserIdentityRepository,
 			deps.Repositories.UserMetadataRepository,
 			deps.PasswordHasher,
+		),
+		Authorization: NewAuthorizationDomainService(deps.Repositories.AccessRepository),
+		Project: NewProjectDomainService(
+			deps.Repositories.ProjectRepository,
+			deps.Repositories.EnvironmentRepository,
+			deps.Repositories.RoleRepository,
+			deps.Repositories.AccessRepository,
+		),
+		Environment: NewEnvironmentDomainService(
+			deps.Repositories.EnvironmentRepository,
+			deps.Repositories.AccessRepository,
 		),
 	}
 }

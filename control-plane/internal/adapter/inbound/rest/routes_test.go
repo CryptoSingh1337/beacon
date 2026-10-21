@@ -3,10 +3,13 @@ package rest
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/inbound/rest/handlers"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
 )
 
@@ -43,5 +46,56 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 				t.Fatalf("status = %d, want %d", status, tt.want)
 			}
 		})
+	}
+}
+
+func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
+	permissions := map[string]string{
+		"GET /projects/:projectId":                                domain.ProjectRead,
+		"PUT /projects/:projectId":                                domain.ProjectUpdate,
+		"DELETE /projects/:projectId":                             domain.ProjectDelete,
+		"POST /projects/:projectId/environments":                  domain.EnvironmentCreate,
+		"GET /projects/:projectId/environments":                   domain.ProjectRead,
+		"PUT /projects/:projectId/environments/:environmentId":    domain.EnvironmentUpdate,
+		"DELETE /projects/:projectId/environments/:environmentId": domain.EnvironmentDelete,
+	}
+	authorization := &stubAuthorization{err: domain.ErrForbidden}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+
+	guarded := 0
+	for _, route := range e.Router().Routes() {
+		if !slices.Contains(route.Parameters, "projectId") {
+			continue
+		}
+		guarded++
+		name := route.Method + " " + route.Path
+		t.Run(name, func(t *testing.T) {
+			permission, ok := permissions[name]
+			if !ok {
+				t.Fatalf("no permission listed for %s", name)
+			}
+			authorization.queries = nil
+			req := httptest.NewRequest(route.Method, route.Reverse(5, 9), nil)
+			req.Header.Set("X-API-Version", "1.0")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+			}
+			want := domain.AuthorizeQuery{UserId: 3, Permission: permission, ProjectId: 5}
+			if slices.Contains(route.Parameters, "environmentId") {
+				want.EnvironmentId = 9
+			}
+			if !slices.Equal(authorization.queries, []domain.AuthorizeQuery{want}) {
+				t.Fatalf("queries = %+v, want [%+v]", authorization.queries, want)
+			}
+		})
+	}
+	if guarded != len(permissions) {
+		t.Fatalf("found %d routes with a projectId, want %d", guarded, len(permissions))
 	}
 }

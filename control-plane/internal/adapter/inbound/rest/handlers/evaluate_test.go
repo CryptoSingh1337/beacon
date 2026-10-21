@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -33,9 +31,7 @@ func postEvaluate(t *testing.T, evaluator *stubEvaluator, body string) (int, res
 	e := echo.New()
 	e.POST("/evaluate", NewEvaluatorHandler(evaluator).Evaluate)
 
-	req := httptest.NewRequest(http.MethodPost, "/evaluate", strings.NewReader(body))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	status, _, res := serve[*EvaluateResponse](t, e, req)
+	status, _, res := serve[*EvaluateResponse](t, e, jsonRequest(http.MethodPost, "/evaluate", body))
 	return status, res
 }
 

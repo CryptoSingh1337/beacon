@@ -11,6 +11,10 @@ type Repositories struct {
 	UserRepository         UserRepository
 	UserIdentityRepository UserIdentityRepository
 	UserMetadataRepository UserMetadataRepository
+	ProjectRepository      ProjectRepository
+	EnvironmentRepository  EnvironmentRepository
+	RoleRepository         RoleRepository
+	AccessRepository       AccessRepository
 }
 
 type EvaluationEngine interface {
@@ -39,6 +43,33 @@ type UserMetadataRepository interface {
 	FindByKey(ctx context.Context, userId uint64, key string) (domain.UserMetadata, error)
 	Upsert(ctx context.Context, metadata domain.UserMetadata) (domain.UserMetadata, error)
 	Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time) (domain.UserMetadata, error)
+}
+
+type ProjectRepository interface {
+	Create(ctx context.Context, project domain.Project) (domain.Project, error)
+	FindById(ctx context.Context, id uint64) (domain.Project, error)
+	FindByMember(ctx context.Context, userId uint64) ([]domain.Project, error)
+	Update(ctx context.Context, project domain.Project) (domain.Project, error)
+	Delete(ctx context.Context, id uint64, deletedBy uint64, at time.Time) (domain.Project, error)
+}
+
+type EnvironmentRepository interface {
+	Create(ctx context.Context, environment domain.Environment) (domain.Environment, error)
+	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
+	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64, at time.Time) (domain.Environment, error)
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error
+}
+
+type RoleRepository interface {
+	FindByName(ctx context.Context, name string) (domain.Role, error)
+}
+
+type AccessRepository interface {
+	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
+	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
+	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error
+	DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64, at time.Time) error
 }
 
 type PasswordHasher interface {

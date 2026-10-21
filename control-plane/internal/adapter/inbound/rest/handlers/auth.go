@@ -89,7 +89,7 @@ func (h *AuthHandler) SignUp(c *echo.Context) error {
 }
 
 func (h *AuthHandler) CurrentUser(c *echo.Context) error {
-	user, err := contextUser(c)
+	user, err := ContextUser(c)
 	if err != nil {
 		return err
 	}
@@ -192,7 +192,7 @@ func (h *AuthHandler) ResetPassword(c *echo.Context) error {
 }
 
 func (h *AuthHandler) ChangePassword(c *echo.Context) error {
-	user, err := contextUser(c)
+	user, err := ContextUser(c)
 	if err != nil {
 		return err
 	}
@@ -210,7 +210,7 @@ func (h *AuthHandler) ChangePassword(c *echo.Context) error {
 }
 
 func (h *AuthHandler) SignOutAll(c *echo.Context) error {
-	user, err := contextUser(c)
+	user, err := ContextUser(c)
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func (h *AuthHandler) SignOutAll(c *echo.Context) error {
 	return c.JSON(http.StatusOK, Response{})
 }
 
-func contextUser(c *echo.Context) (domain.User, error) {
+func ContextUser(c *echo.Context) (domain.User, error) {
 	user, ok := c.Get("user").(domain.User)
 	if !ok {
 		return domain.User{}, domain.ErrInvalidToken

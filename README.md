@@ -51,6 +51,7 @@ Rules compare dotted paths into the data against numbers and strings, test membe
 | Rule language, compiler, evaluator | Done (`evaluation-engine`)                    |
 | HTTP server                        | Done, with health check and `POST /evaluate`  |
 | Authentication                     | Done: email/password, Google, JWT refresh     |
+| Authorization                      | Done: project and environment roles           |
 | Web client                         | Landing page, login and signup (`client`)     |
 | Flag and rule management API       | Planned                                       |
 | SSE update stream                  | Planned                                       |

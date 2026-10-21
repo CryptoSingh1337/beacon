@@ -112,18 +112,10 @@ func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, stri
 	e.POST("/verify-email", h.VerifyEmail)
 	e.POST("/forgot-password", h.ForgotPassword)
 	e.POST("/reset-password", h.ResetPassword)
-	signedIn := func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			c.Set("user", domain.User{Id: 1, Name: "Alice", Email: "alice@example.com"})
-			return next(c)
-		}
-	}
 	e.POST("/change-password", h.ChangePassword, signedIn)
 	e.POST("/sign-out-all", h.SignOutAll, signedIn)
 
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	return serve[map[string]any](t, e, req)
+	return serve[map[string]any](t, e, jsonRequest(http.MethodPost, path, body))
 }
 
 func TestSignUp(t *testing.T) {

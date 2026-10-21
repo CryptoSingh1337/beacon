@@ -1,0 +1,103 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
+)
+
+const maxNameLength = 255
+
+type ProjectDomainService struct {
+	projects     port.ProjectRepository
+	environments port.EnvironmentRepository
+	roles        port.RoleRepository
+	access       port.AccessRepository
+	now          func() time.Time
+}
+
+func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, roles port.RoleRepository, access port.AccessRepository) *ProjectDomainService {
+	return &ProjectDomainService{projects: projects, environments: environments, roles: roles, access: access, now: time.Now}
+}
+
+func (s *ProjectDomainService) Create(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
+	name, err := validateName(command.Name)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	owner, err := s.roles.FindByName(ctx, domain.OwnerRole)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	now := s.now()
+	project, err := s.projects.Create(ctx, domain.Project{
+		Name:        name,
+		Description: command.Description,
+		CreatedBy:   command.UserId,
+		CreatedAt:   now,
+	})
+	if err != nil {
+		return domain.Project{}, err
+	}
+	_, err = s.access.AssignRole(ctx, domain.UserSubjectRole{
+		UserId:      command.UserId,
+		RoleId:      owner.Id,
+		SubjectId:   project.Id,
+		SubjectType: domain.PROJECT,
+		CreatedBy:   command.UserId,
+		CreatedAt:   now,
+	})
+	if err != nil {
+		return domain.Project{}, err
+	}
+	return project, nil
+}
+
+func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
+	return s.projects.FindByMember(ctx, query.UserId)
+}
+
+func (s *ProjectDomainService) Get(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
+	return s.projects.FindById(ctx, query.ProjectId)
+}
+
+func (s *ProjectDomainService) Update(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
+	name, err := validateName(command.Name)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	now := s.now()
+	return s.projects.Update(ctx, domain.Project{
+		Id:          command.ProjectId,
+		Name:        name,
+		Description: command.Description,
+		UpdatedBy:   &command.UserId,
+		UpdatedAt:   &now,
+	})
+}
+
+func (s *ProjectDomainService) Delete(ctx context.Context, command domain.DeleteProjectCommand) error {
+	now := s.now()
+	if _, err := s.projects.Delete(ctx, command.ProjectId, command.UserId, now); err != nil {
+		return err
+	}
+	if err := s.access.DeleteProjectAccess(ctx, command.ProjectId, command.UserId, now); err != nil {
+		return err
+	}
+	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId, now)
+}
+
+func validateName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
+	}
+	if len(name) > maxNameLength {
+		return "", fmt.Errorf("%w: name must be at most %d bytes", domain.ErrInvalidInput, maxNameLength)
+	}
+	return name, nil
+}

@@ -32,3 +32,42 @@ type ChangePasswordCommand struct {
 type SignOutAllCommand struct {
 	UserId uint64
 }
+
+type CreateProjectCommand struct {
+	UserId      uint64
+	Name        string
+	Description *string
+}
+
+type UpdateProjectCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	Name        string
+	Description *string
+}
+
+type DeleteProjectCommand struct {
+	UserId    uint64
+	ProjectId uint64
+}
+
+type CreateEnvironmentCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	Name        string
+	Description *string
+}
+
+type UpdateEnvironmentCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	EnvironmentId uint64
+	Name          string
+	Description   *string
+}
+
+type DeleteEnvironmentCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	EnvironmentId uint64
+}

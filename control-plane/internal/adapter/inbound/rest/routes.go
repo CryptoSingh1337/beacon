@@ -6,6 +6,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/adapter/inbound/rest/handlers"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
 )
 
@@ -33,6 +34,22 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/change-password", v1(auth.ChangePassword))
 	e.POST("/sign-out-all", v1(auth.SignOutAll))
 	e.GET("/me", v1(auth.CurrentUser))
+
+	can := func(permission string) echo.MiddlewareFunc {
+		return RequirePermission(services.AuthorizationService, permission)
+	}
+	projects := handlers.NewProjectHandler(services.ProjectService)
+	e.POST("/projects", v1(projects.Create))
+	e.GET("/projects", v1(projects.List))
+	e.GET("/projects/:projectId", v1(projects.Get), can(domain.ProjectRead))
+	e.PUT("/projects/:projectId", v1(projects.Update), can(domain.ProjectUpdate))
+	e.DELETE("/projects/:projectId", v1(projects.Delete), can(domain.ProjectDelete))
+
+	environments := handlers.NewEnvironmentHandler(services.EnvironmentService)
+	e.POST("/projects/:projectId/environments", v1(environments.Create), can(domain.EnvironmentCreate))
+	e.GET("/projects/:projectId/environments", v1(environments.List), can(domain.ProjectRead))
+	e.PUT("/projects/:projectId/environments/:environmentId", v1(environments.Update), can(domain.EnvironmentUpdate))
+	e.DELETE("/projects/:projectId/environments/:environmentId", v1(environments.Delete), can(domain.EnvironmentDelete))
 }
 
 func versioned(header string, byVersion map[string]echo.HandlerFunc) echo.HandlerFunc {

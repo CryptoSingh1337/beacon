@@ -17,3 +17,22 @@ type EvaluateQuery struct {
 	Rule string
 	Data map[string]any
 }
+
+type AuthorizeQuery struct {
+	UserId        uint64
+	Permission    string
+	ProjectId     uint64
+	EnvironmentId uint64
+}
+
+type ListProjectsQuery struct {
+	UserId uint64
+}
+
+type GetProjectQuery struct {
+	ProjectId uint64
+}
+
+type ListEnvironmentsQuery struct {
+	ProjectId uint64
+}

@@ -1,0 +1,46 @@
+package application
+
+import (
+	"context"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/port"
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/service"
+)
+
+type ProjectApplicationService struct {
+	projects   *service.ProjectDomainService
+	transactor port.Transactor
+}
+
+func NewProjectApplicationService(projects *service.ProjectDomainService, transactor port.Transactor) *ProjectApplicationService {
+	return &ProjectApplicationService{projects: projects, transactor: transactor}
+}
+
+func (s *ProjectApplicationService) CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
+	var project domain.Project
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		project, err = s.projects.Create(ctx, command)
+		return err
+	})
+	return project, err
+}
+
+func (s *ProjectApplicationService) ListProjects(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
+	return s.projects.List(ctx, query)
+}
+
+func (s *ProjectApplicationService) GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
+	return s.projects.Get(ctx, query)
+}
+
+func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
+	return s.projects.Update(ctx, command)
+}
+
+func (s *ProjectApplicationService) DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error {
+	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		return s.projects.Delete(ctx, command)
+	})
+}

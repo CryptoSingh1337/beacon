@@ -19,11 +19,11 @@ func statusFor(err error) int {
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, domain.ErrInvalidCredentials), errors.Is(err, domain.ErrInvalidToken):
 		return http.StatusUnauthorized
-	case errors.Is(err, domain.ErrUserLocked), errors.Is(err, domain.ErrEmailNotVerified):
+	case errors.Is(err, domain.ErrUserLocked), errors.Is(err, domain.ErrEmailNotVerified), errors.Is(err, domain.ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, domain.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, domain.ErrEmailTaken):
+	case errors.Is(err, domain.ErrEmailTaken), errors.Is(err, domain.ErrEnvironmentKeyTaken):
 		return http.StatusConflict
 	case errors.Is(err, domain.ErrTooManyAttempts):
 		return http.StatusTooManyRequests

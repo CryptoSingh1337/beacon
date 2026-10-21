@@ -11,15 +11,18 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
 )
 
-const (
-	uniqueViolation = "23505"
-	usersEmailKey   = "users_email_key"
-)
+const uniqueViolation = "23505"
+
+var uniqueErrors = map[string]error{
+	"users_email_key":                 domain.ErrEmailTaken,
+	"environments_project_id_key_key": domain.ErrEnvironmentKeyTaken,
+}
 
 type txKey struct{}
 
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
 func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
@@ -68,13 +71,27 @@ func queryOne[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E
 	return toDomain(entity), nil
 }
 
+func queryAll[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E) D, sql string, args ...any) ([]D, error) {
+	rows, _ := conn(ctx, pool).Query(ctx, sql, args...)
+	result, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (D, error) {
+		entity, err := pgx.RowToStructByName[E](row)
+		return toDomain(entity), err
+	})
+	return result, translate(err)
+}
+
+func exec(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) error {
+	_, err := conn(ctx, pool).Exec(ctx, sql, args...)
+	return translate(err)
+}
+
 func translate(err error) error {
 	var pgErr *pgconn.PgError
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return domain.ErrNotFound
-	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == usersEmailKey:
-		return domain.ErrEmailTaken
+	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && uniqueErrors[pgErr.ConstraintName] != nil:
+		return uniqueErrors[pgErr.ConstraintName]
 	}
 	return err
 }

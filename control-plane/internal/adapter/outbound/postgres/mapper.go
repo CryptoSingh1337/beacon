@@ -449,3 +449,12 @@ func toApiKeyScopeEntity(d domain.ApiKeyScope) ApiKeyScopeEntity {
 		CreatedAt:    d.CreatedAt,
 	}
 }
+
+func toGrantDomain(p GrantProjection) domain.Grant {
+	return domain.Grant{
+		SubjectType: p.SubjectType,
+		Permission:  p.Permission,
+		Effect:      p.Effect,
+		Override:    p.Override,
+	}
+}

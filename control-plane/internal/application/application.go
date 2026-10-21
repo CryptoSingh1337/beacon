@@ -23,5 +23,8 @@ func New(deps Dependencies) port.Services {
 			deps.IdentityVerifier,
 			deps.Mailer,
 		),
+		AuthorizationService: NewAuthorizationApplicationService(deps.DomainServices.Authorization),
+		ProjectService:       NewProjectApplicationService(deps.DomainServices.Project, deps.Transactor),
+		EnvironmentService:   NewEnvironmentApplicationService(deps.DomainServices.Environment, deps.Transactor),
 	}
 }

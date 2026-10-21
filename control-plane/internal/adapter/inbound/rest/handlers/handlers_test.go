@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
 )
 
 type result[T any] struct {
@@ -27,4 +30,17 @@ func serve[T any](t *testing.T, e *echo.Echo, req *http.Request) (int, string, r
 		t.Fatalf("decoding response %q: %v", rec.Body.String(), err)
 	}
 	return rec.Code, rec.Body.String(), res
+}
+
+func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Set("user", domain.User{Id: 1, Name: "Alice", Email: "alice@example.com"})
+		return next(c)
+	}
+}
+
+func jsonRequest(method string, path string, body string) *http.Request {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	return req
 }

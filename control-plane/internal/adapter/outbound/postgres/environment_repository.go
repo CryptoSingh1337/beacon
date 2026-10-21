@@ -1,0 +1,66 @@
+package postgres
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+)
+
+const environmentColumns = `id, project_id, key, name, description, is_deleted, created_by, updated_by, created_at, updated_at`
+
+type EnvironmentRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewEnvironmentRepository(pool *pgxpool.Pool) *EnvironmentRepository {
+	return &EnvironmentRepository{pool: pool}
+}
+
+func (r *EnvironmentRepository) Create(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
+	e := toEnvironmentEntity(environment)
+	return queryOne(ctx, r.pool, toEnvironmentDomain, `
+		INSERT INTO environments (project_id, key, name, description, is_deleted, created_by, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING `+environmentColumns,
+		e.ProjectId, e.Key, e.Name, e.Description, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *EnvironmentRepository) FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error) {
+	return queryAll(ctx, r.pool, toEnvironmentDomain, `
+		SELECT `+environmentColumns+` FROM environments
+		WHERE project_id = $1 AND NOT is_deleted
+		ORDER BY id`,
+		projectId,
+	)
+}
+
+func (r *EnvironmentRepository) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
+	e := toEnvironmentEntity(environment)
+	return queryOne(ctx, r.pool, toEnvironmentDomain, `
+		UPDATE environments SET name = $3, description = $4, updated_by = $5, updated_at = $6
+		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		RETURNING `+environmentColumns,
+		e.Id, e.ProjectId, e.Name, e.Description, e.UpdatedBy, e.UpdatedAt,
+	)
+}
+
+func (r *EnvironmentRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64, at time.Time) (domain.Environment, error) {
+	return queryOne(ctx, r.pool, toEnvironmentDomain, `
+		UPDATE environments SET is_deleted = TRUE, updated_by = $3, updated_at = $4
+		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		RETURNING `+environmentColumns,
+		id, projectId, deletedBy, at,
+	)
+}
+
+func (r *EnvironmentRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error {
+	return exec(ctx, r.pool, `
+		UPDATE environments SET is_deleted = TRUE, updated_by = $2, updated_at = $3
+		WHERE project_id = $1 AND NOT is_deleted`,
+		projectId, deletedBy, at,
+	)
+}
