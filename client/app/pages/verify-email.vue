@@ -5,14 +5,13 @@ definePageMeta({
 })
 
 const route = useRoute()
-const { request, notifyError } = useApi()
+const { call, notifyError } = useApi()
+const { verifyEmail } = useAuth()
 
 onMounted(async () => {
   const { token } = route.query
   if (typeof token === 'string' && isWellFormedToken(token, 'email_verification')) {
-    await request('/api/auth/verify-email', {
-      method: 'POST',
-      body: { token },
+    await call(() => verifyEmail(token), {
       successTitle: 'Email verified',
       successDescription: 'You can now log in.'
     })

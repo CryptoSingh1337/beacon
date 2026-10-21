@@ -9,7 +9,8 @@ const emit = defineEmits<{
   close: [saved: boolean]
 }>()
 
-const { request } = useApi()
+const { call } = useApi()
+const { createProject, updateProject } = useProjects()
 
 const state = reactive<Partial<ProjectInput>>({
   name: props.project?.name,
@@ -17,11 +18,11 @@ const state = reactive<Partial<ProjectInput>>({
 })
 
 async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
-  const { ok } = await request(props.project ? `/api/projects/${props.project.id}` : '/api/projects', {
-    method: props.project ? 'PUT' : 'POST',
-    body: event.data,
-    successTitle: props.project ? 'Project updated' : 'Project created'
-  })
+  const { project } = props
+  const { ok } = await call(
+    () => project ? updateProject(project.id, event.data) : createProject(event.data),
+    { successTitle: project ? 'Project updated' : 'Project created' }
+  )
   if (ok) {
     emit('close', true)
   }

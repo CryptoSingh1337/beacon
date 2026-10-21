@@ -7,7 +7,8 @@ definePageMeta({
 })
 
 const route = useRoute()
-const { request, notifyError } = useApi()
+const { call, notifyError } = useApi()
+const { signIn } = useAuth()
 const { fetch: fetchSession } = useUserSession()
 
 const fields: AuthFormField[] = [{
@@ -30,11 +31,7 @@ onMounted(() => {
 })
 
 async function onSubmit(event: FormSubmitEvent<SignIn>) {
-  const { ok } = await request('/api/auth/sign-in', {
-    method: 'POST',
-    body: event.data,
-    successTitle: 'Signed in'
-  })
+  const { ok } = await call(() => signIn(event.data), { successTitle: 'Signed in' })
   if (ok) {
     await fetchSession()
     await navigateTo('/dashboard')

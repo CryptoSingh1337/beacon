@@ -10,7 +10,8 @@ const emit = defineEmits<{
   close: [saved: boolean]
 }>()
 
-const { request } = useApi()
+const { call } = useApi()
+const { createEnvironment, updateEnvironment } = useEnvironments()
 
 const state = reactive<Partial<EnvironmentInput>>({
   name: props.environment?.name,
@@ -18,12 +19,11 @@ const state = reactive<Partial<EnvironmentInput>>({
 })
 
 async function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
-  const environments = `/api/projects/${props.projectId}/environments`
-  const { ok } = await request(props.environment ? `${environments}/${props.environment.id}` : environments, {
-    method: props.environment ? 'PUT' : 'POST',
-    body: event.data,
-    successTitle: props.environment ? 'Environment updated' : 'Environment created'
-  })
+  const { projectId, environment } = props
+  const { ok } = await call(
+    () => environment ? updateEnvironment(projectId, environment.id, event.data) : createEnvironment(projectId, event.data),
+    { successTitle: environment ? 'Environment updated' : 'Environment created' }
+  )
   if (ok) {
     emit('close', true)
   }

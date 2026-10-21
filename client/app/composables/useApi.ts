@@ -1,4 +1,4 @@
-type ApiOptions = NonNullable<Parameters<typeof $fetch>[1]> & {
+interface CallOptions {
   successTitle?: string
   successDescription?: string
 }
@@ -10,9 +10,9 @@ export function useApi() {
     toast.add({ title: message, color: 'error', icon: 'i-lucide-circle-alert' })
   }
 
-  async function request<T>(url: string, { successTitle, successDescription, ...options }: ApiOptions = {}) {
+  async function call<T>(action: () => Promise<T>, { successTitle, successDescription }: CallOptions = {}) {
     try {
-      const data = await $fetch<T>(url, options)
+      const data = await action()
       if (successTitle) {
         toast.add({ title: successTitle, description: successDescription, color: 'success', icon: 'i-lucide-circle-check' })
       }
@@ -23,5 +23,5 @@ export function useApi() {
     }
   }
 
-  return { request, notifyError }
+  return { call, notifyError }
 }

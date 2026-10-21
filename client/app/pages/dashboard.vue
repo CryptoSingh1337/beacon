@@ -7,27 +7,24 @@ definePageMeta({
   layout: 'dashboard'
 })
 
-const { request } = useApi()
+const { call } = useApi()
+const { listProjects, deleteProject } = useProjects()
 const overlay = useOverlay()
 const projectModal = overlay.create(LazyProjectModal)
 const confirmDeleteModal = overlay.create(LazyConfirmDeleteModal)
 
-const projects = ref<Project[]>()
-
-async function loadProjects() {
-  const { ok, data } = await request<Project[]>('/api/projects')
-  if (ok) {
-    projects.value = data
-  }
+const { data: projects, error, refresh: refreshProjects } = await useAsyncData('projects', () => listProjects())
+if (error.value) {
+  throw createError({ status: error.value.status, statusText: 'Could not load your projects', fatal: true })
 }
 
 async function openProjectModal(project?: Project) {
   if (await projectModal.open({ project })) {
-    await loadProjects()
+    await refreshProjects()
   }
 }
 
-async function deleteProject(project: Project) {
+async function confirmDeleteProject(project: Project) {
   const confirmed = await confirmDeleteModal.open({
     title: `Delete ${project.name}?`,
     description: 'Its environments are deleted too.'
@@ -35,23 +32,18 @@ async function deleteProject(project: Project) {
   if (!confirmed) {
     return
   }
-  const { ok } = await request(`/api/projects/${project.id}`, {
-    method: 'DELETE',
-    successTitle: 'Project deleted'
-  })
+  const { ok } = await call(() => deleteProject(project.id), { successTitle: 'Project deleted' })
   if (ok) {
-    await loadProjects()
+    await refreshProjects()
   }
 }
 
 function projectActions(project: Project): DropdownMenuItem[] {
   return [
     { label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openProjectModal(project) },
-    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => deleteProject(project) }
+    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteProject(project) }
   ]
 }
-
-onMounted(loadProjects)
 </script>
 
 <template>
@@ -91,7 +83,7 @@ onMounted(loadProjects)
       </UPageGrid>
 
       <UEmpty
-        v-else-if="projects"
+        v-else
         icon="i-lucide-folder-kanban"
         title="No projects yet"
         description="Create a project to start adding environments."

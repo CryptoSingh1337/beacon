@@ -6,7 +6,8 @@ definePageMeta({
   auth: { unauthenticatedOnly: true }
 })
 
-const { request } = useApi()
+const { call } = useApi()
+const { signUp } = useAuth()
 
 const fields: AuthFormField[] = [{
   name: 'name',
@@ -29,9 +30,7 @@ const fields: AuthFormField[] = [{
 }]
 
 async function onSubmit(event: FormSubmitEvent<SignUp>) {
-  const { ok } = await request('/api/auth/sign-up', {
-    method: 'POST',
-    body: event.data,
+  const { ok } = await call(() => signUp(event.data), {
     successTitle: 'Account created',
     successDescription: 'Check your inbox and verify your email.'
   })

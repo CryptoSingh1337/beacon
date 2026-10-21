@@ -6,7 +6,8 @@ definePageMeta({
   layout: 'dashboard'
 })
 
-const { request } = useApi()
+const { call } = useApi()
+const { changePassword, signOutAll } = useAuth()
 const { clear } = useUserSession()
 
 const fields: AuthFormField[] = [{
@@ -23,9 +24,7 @@ const fields: AuthFormField[] = [{
 }]
 
 async function onSubmit(event: FormSubmitEvent<ChangePassword>) {
-  const { ok } = await request('/api/auth/change-password', {
-    method: 'POST',
-    body: event.data,
+  const { ok } = await call(() => changePassword(event.data), {
     successTitle: 'Password changed',
     successDescription: 'Your other devices were signed out.'
   })
@@ -35,10 +34,7 @@ async function onSubmit(event: FormSubmitEvent<ChangePassword>) {
 }
 
 async function signOutEverywhere() {
-  const { ok } = await request('/api/auth/sign-out-all', {
-    method: 'POST',
-    successTitle: 'Signed out of all devices'
-  })
+  const { ok } = await call(() => signOutAll(), { successTitle: 'Signed out of all devices' })
   if (ok) {
     await clear()
     await navigateTo('/login')

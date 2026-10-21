@@ -10,17 +10,27 @@ definePageMeta({
 const route = useRoute()
 const projectId = Number(route.params.projectId)
 
-const { request } = useApi()
+const { call } = useApi()
+const { getProject } = useProjects()
+const { listEnvironments, deleteEnvironment } = useEnvironments()
 const overlay = useOverlay()
 const environmentModal = overlay.create(LazyEnvironmentModal)
 const confirmDeleteModal = overlay.create(LazyConfirmDeleteModal)
 
-const { data: project, error } = await useFetch(`/api/projects/${projectId}`)
-if (error.value?.statusCode === 404) {
-  throw createError({ statusCode: 404, statusMessage: 'Project not found', fatal: true })
+const { data: project, error: projectError } = await useAsyncData(`project-${projectId}`, () => getProject(projectId))
+if (projectError.value) {
+  const notFound = projectError.value.status === 404
+  throw createError({
+    status: projectError.value.status,
+    statusText: notFound ? 'Project not found' : 'Could not load this project',
+    fatal: true
+  })
 }
 
-const environments = ref<Environment[]>()
+const { data: environments, error: environmentsError, refresh: refreshEnvironments } = await useAsyncData(`project-${projectId}-environments`, () => listEnvironments(projectId))
+if (environmentsError.value) {
+  throw createError({ status: environmentsError.value.status, statusText: 'Could not load the environments', fatal: true })
+}
 
 useSeoMeta({ title: () => project.value?.name })
 
@@ -31,20 +41,13 @@ const columns: TableColumn<Environment>[] = [
   { id: 'actions' }
 ]
 
-async function loadEnvironments() {
-  const { ok, data } = await request<Environment[]>(`/api/projects/${projectId}/environments`)
-  if (ok) {
-    environments.value = data
-  }
-}
-
 async function openEnvironmentModal(environment?: Environment) {
   if (await environmentModal.open({ projectId, environment })) {
-    await loadEnvironments()
+    await refreshEnvironments()
   }
 }
 
-async function deleteEnvironment(environment: Environment) {
+async function confirmDeleteEnvironment(environment: Environment) {
   const confirmed = await confirmDeleteModal.open({
     title: `Delete ${environment.name}?`,
     description: 'This can\'t be undone.'
@@ -52,23 +55,18 @@ async function deleteEnvironment(environment: Environment) {
   if (!confirmed) {
     return
   }
-  const { ok } = await request(`/api/projects/${projectId}/environments/${environment.id}`, {
-    method: 'DELETE',
-    successTitle: 'Environment deleted'
-  })
+  const { ok } = await call(() => deleteEnvironment(projectId, environment.id), { successTitle: 'Environment deleted' })
   if (ok) {
-    await loadEnvironments()
+    await refreshEnvironments()
   }
 }
 
 function environmentActions(environment: Environment): DropdownMenuItem[] {
   return [
     { label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) },
-    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => deleteEnvironment(environment) }
+    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteEnvironment(environment) }
   ]
 }
-
-onMounted(loadEnvironments)
 </script>
 
 <template>
@@ -87,7 +85,6 @@ onMounted(loadEnvironments)
 
     <template #body>
       <UTable
-        v-if="environments"
         :data="environments"
         :columns="columns"
         empty="No environments yet"

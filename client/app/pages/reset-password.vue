@@ -7,7 +7,8 @@ definePageMeta({
 })
 
 const route = useRoute()
-const { request, notifyError } = useApi()
+const { call, notifyError } = useApi()
+const { resetPassword } = useAuth()
 
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const validToken = isWellFormedToken(token, 'password_reset')
@@ -29,9 +30,7 @@ onMounted(async () => {
 })
 
 async function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>) {
-  const { ok } = await request('/api/auth/reset-password', {
-    method: 'POST',
-    body: { ...event.data, token },
+  const { ok } = await call(() => resetPassword({ ...event.data, token }), {
     successTitle: 'Password updated',
     successDescription: 'Log in with your new password.'
   })

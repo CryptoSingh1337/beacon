@@ -6,7 +6,8 @@ definePageMeta({
   auth: { unauthenticatedOnly: true }
 })
 
-const { request } = useApi()
+const { call } = useApi()
+const { forgotPassword } = useAuth()
 
 const fields: AuthFormField[] = [{
   name: 'email',
@@ -17,9 +18,7 @@ const fields: AuthFormField[] = [{
 }]
 
 async function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
-  const { ok } = await request('/api/auth/forgot-password', {
-    method: 'POST',
-    body: event.data,
+  const { ok } = await call(() => forgotPassword(event.data), {
     successTitle: 'Check your inbox',
     successDescription: 'If an account exists for that email, we sent a link to reset your password.'
   })
