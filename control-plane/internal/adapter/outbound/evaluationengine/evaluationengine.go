@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 )
 
 type Engine struct {

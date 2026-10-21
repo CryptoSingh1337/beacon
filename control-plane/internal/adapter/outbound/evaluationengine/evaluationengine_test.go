@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
+	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 )
 
 func TestEvaluate(t *testing.T) {
