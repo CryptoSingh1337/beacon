@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -55,28 +54,28 @@ func (r *AccessRepository) AssignRole(ctx context.Context, role domain.UserSubje
 	)
 }
 
-func (r *AccessRepository) DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error {
+func (r *AccessRepository) DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error {
 	return r.deleteAccess(ctx, `
-			SELECT $3::varchar, $4::bigint
+			SELECT $2::varchar, $3::bigint
 			UNION ALL
-			SELECT $5::varchar, id FROM environments WHERE project_id = $4 AND NOT is_deleted`,
-		deletedBy, at, domain.PROJECT, projectId, domain.ENVIRONMENT,
+			SELECT $4::varchar, id FROM environments WHERE project_id = $3 AND NOT is_deleted`,
+		deletedBy, domain.PROJECT, projectId, domain.ENVIRONMENT,
 	)
 }
 
-func (r *AccessRepository) DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64, at time.Time) error {
-	return r.deleteAccess(ctx, `SELECT $3::varchar, $4::bigint`, deletedBy, at, domain.ENVIRONMENT, environmentId)
+func (r *AccessRepository) DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64) error {
+	return r.deleteAccess(ctx, `SELECT $2::varchar, $3::bigint`, deletedBy, domain.ENVIRONMENT, environmentId)
 }
 
 func (r *AccessRepository) deleteAccess(ctx context.Context, subjects string, args ...any) error {
 	return exec(ctx, r.pool, `
 		WITH subjects (subject_type, subject_id) AS (`+subjects+`),
 		deleted_roles AS (
-			UPDATE user_subject_roles r SET is_deleted = TRUE, updated_by = $1, updated_at = $2
+			UPDATE user_subject_roles r SET is_deleted = TRUE, updated_by = $1
 			FROM subjects s
 			WHERE r.subject_type = s.subject_type AND r.subject_id = s.subject_id AND NOT r.is_deleted
 		)
-		UPDATE user_permission_overrides o SET is_deleted = TRUE, updated_by = $1, updated_at = $2
+		UPDATE user_permission_overrides o SET is_deleted = TRUE, updated_by = $1
 		FROM subjects s
 		WHERE o.subject_type = s.subject_type AND o.subject_id = s.subject_id AND NOT o.is_deleted`,
 		args...,

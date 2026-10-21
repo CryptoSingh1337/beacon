@@ -31,7 +31,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user domain.User) (domain.User, error)
 	Update(ctx context.Context, user domain.User) (domain.User, error)
 	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
-	IncrementVersion(ctx context.Context, id uint64, updatedAt time.Time) (domain.User, error)
+	IncrementVersion(ctx context.Context, id uint64) (domain.User, error)
 }
 
 type UserIdentityRepository interface {
@@ -50,15 +50,15 @@ type ProjectRepository interface {
 	FindById(ctx context.Context, id uint64) (domain.Project, error)
 	FindByMember(ctx context.Context, userId uint64) ([]domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
-	Delete(ctx context.Context, id uint64, deletedBy uint64, at time.Time) (domain.Project, error)
+	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)
 }
 
 type EnvironmentRepository interface {
 	Create(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
-	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64, at time.Time) (domain.Environment, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
 type RoleRepository interface {
@@ -68,8 +68,8 @@ type RoleRepository interface {
 type AccessRepository interface {
 	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
 	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
-	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error
-	DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64, at time.Time) error
+	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64) error
 }
 
 type PasswordHasher interface {

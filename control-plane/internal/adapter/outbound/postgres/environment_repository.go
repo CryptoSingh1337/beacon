@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -41,26 +40,26 @@ func (r *EnvironmentRepository) FindByProject(ctx context.Context, projectId uin
 func (r *EnvironmentRepository) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
 	e := toEnvironmentEntity(environment)
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `
-		UPDATE environments SET name = $3, description = $4, updated_by = $5, updated_at = $6
+		UPDATE environments SET name = $3, description = $4, updated_by = $5
 		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
 		RETURNING `+environmentColumns,
-		e.Id, e.ProjectId, e.Name, e.Description, e.UpdatedBy, e.UpdatedAt,
+		e.Id, e.ProjectId, e.Name, e.Description, e.UpdatedBy,
 	)
 }
 
-func (r *EnvironmentRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64, at time.Time) (domain.Environment, error) {
+func (r *EnvironmentRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error) {
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `
-		UPDATE environments SET is_deleted = TRUE, updated_by = $3, updated_at = $4
+		UPDATE environments SET is_deleted = TRUE, updated_by = $3
 		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
 		RETURNING `+environmentColumns,
-		id, projectId, deletedBy, at,
+		id, projectId, deletedBy,
 	)
 }
 
-func (r *EnvironmentRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64, at time.Time) error {
+func (r *EnvironmentRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {
 	return exec(ctx, r.pool, `
-		UPDATE environments SET is_deleted = TRUE, updated_by = $2, updated_at = $3
+		UPDATE environments SET is_deleted = TRUE, updated_by = $2
 		WHERE project_id = $1 AND NOT is_deleted`,
-		projectId, deletedBy, at,
+		projectId, deletedBy,
 	)
 }

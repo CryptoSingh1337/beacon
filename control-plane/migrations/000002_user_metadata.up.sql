@@ -10,3 +10,9 @@ CREATE TABLE IF NOT EXISTS user_metadata
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS user_metadata_user_id_key_key ON user_metadata (user_id, key) WHERE NOT is_deleted;
+
+CREATE OR REPLACE TRIGGER update_user_metadata_updated_at
+    BEFORE UPDATE
+    ON user_metadata
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();

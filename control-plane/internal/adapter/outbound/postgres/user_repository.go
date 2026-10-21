@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -44,29 +43,29 @@ func (r *UserRepository) Update(ctx context.Context, user domain.User) (domain.U
 	e := toUserEntity(user)
 	return queryOne(ctx, r.pool, toUserDomain, `
 		UPDATE users SET name = $2, email = $3, image = $4, email_verified_at = $5, locked_until = $6,
-			is_deleted = $7, updated_at = $8
+			is_deleted = $7
 		WHERE id = $1
 		RETURNING `+userColumns,
-		e.Id, e.Name, e.Email, e.Image, e.EmailVerifiedAt, e.LockedUntil, e.IsDeleted, e.UpdatedAt,
+		e.Id, e.Name, e.Email, e.Image, e.EmailVerifiedAt, e.LockedUntil, e.IsDeleted,
 	)
 }
 
 func (r *UserRepository) UpdatePassword(ctx context.Context, user domain.User) (domain.User, error) {
 	e := toUserEntity(user)
 	return queryOne(ctx, r.pool, toUserDomain, `
-		UPDATE users SET password = $2, password_changed_at = $3, email_verified_at = $4, updated_at = $5,
+		UPDATE users SET password = $2, password_changed_at = $3, email_verified_at = $4,
 			version = version + 1
-		WHERE id = $1 AND version = $6
+		WHERE id = $1 AND version = $5
 		RETURNING `+userColumns,
-		e.Id, e.Password, e.PasswordChangedAt, e.EmailVerifiedAt, e.UpdatedAt, e.Version,
+		e.Id, e.Password, e.PasswordChangedAt, e.EmailVerifiedAt, e.Version,
 	)
 }
 
-func (r *UserRepository) IncrementVersion(ctx context.Context, id uint64, updatedAt time.Time) (domain.User, error) {
+func (r *UserRepository) IncrementVersion(ctx context.Context, id uint64) (domain.User, error) {
 	return queryOne(ctx, r.pool, toUserDomain, `
-		UPDATE users SET version = version + 1, updated_at = $2
+		UPDATE users SET version = version + 1
 		WHERE id = $1
 		RETURNING `+userColumns,
-		id, updatedAt,
+		id,
 	)
 }

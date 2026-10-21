@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -48,18 +47,18 @@ func (r *ProjectRepository) FindByMember(ctx context.Context, userId uint64) ([]
 func (r *ProjectRepository) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
 	e := toProjectEntity(project)
 	return queryOne(ctx, r.pool, toProjectDomain, `
-		UPDATE projects SET name = $2, description = $3, updated_by = $4, updated_at = $5
+		UPDATE projects SET name = $2, description = $3, updated_by = $4
 		WHERE id = $1 AND NOT is_deleted
 		RETURNING `+projectColumns,
-		e.Id, e.Name, e.Description, e.UpdatedBy, e.UpdatedAt,
+		e.Id, e.Name, e.Description, e.UpdatedBy,
 	)
 }
 
-func (r *ProjectRepository) Delete(ctx context.Context, id uint64, deletedBy uint64, at time.Time) (domain.Project, error) {
+func (r *ProjectRepository) Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error) {
 	return queryOne(ctx, r.pool, toProjectDomain, `
-		UPDATE projects SET is_deleted = TRUE, updated_by = $2, updated_at = $3
+		UPDATE projects SET is_deleted = TRUE, updated_by = $2
 		WHERE id = $1 AND NOT is_deleted
 		RETURNING `+projectColumns,
-		id, deletedBy, at,
+		id, deletedBy,
 	)
 }

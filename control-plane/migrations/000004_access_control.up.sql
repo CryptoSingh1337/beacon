@@ -97,6 +97,48 @@ CREATE TABLE IF NOT EXISTS user_permission_overrides
 CREATE UNIQUE INDEX IF NOT EXISTS user_permission_overrides_user_id_subject_permission_id_key ON user_permission_overrides (user_id, subject_type, subject_id, permission_id) WHERE NOT is_deleted;
 CREATE INDEX IF NOT EXISTS user_permission_overrides_subject_idx ON user_permission_overrides (subject_type, subject_id);
 
+CREATE OR REPLACE TRIGGER update_projects_updated_at
+    BEFORE UPDATE
+    ON projects
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE TRIGGER update_environments_updated_at
+    BEFORE UPDATE
+    ON environments
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE TRIGGER update_roles_updated_at
+    BEFORE UPDATE
+    ON roles
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE TRIGGER update_permissions_updated_at
+    BEFORE UPDATE
+    ON permissions
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE TRIGGER update_role_permissions_updated_at
+    BEFORE UPDATE
+    ON role_permissions
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE TRIGGER update_user_subject_roles_updated_at
+    BEFORE UPDATE
+    ON user_subject_roles
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE TRIGGER update_user_permission_overrides_updated_at
+    BEFORE UPDATE
+    ON user_permission_overrides
+    FOR EACH ROW
+EXECUTE FUNCTION update_updated_at_column();
+
 INSERT INTO roles (name, description)
 VALUES ('OWNER', 'Full control of the project, including deleting it'),
        ('EDITOR', 'Creates and edits environments'),

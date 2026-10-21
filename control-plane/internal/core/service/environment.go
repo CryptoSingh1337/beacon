@@ -53,21 +53,18 @@ func (s *EnvironmentDomainService) Update(ctx context.Context, command domain.Up
 	if err != nil {
 		return domain.Environment{}, err
 	}
-	now := s.now()
 	return s.environments.Update(ctx, domain.Environment{
 		Id:          command.EnvironmentId,
 		ProjectId:   command.ProjectId,
 		Name:        name,
 		Description: command.Description,
 		UpdatedBy:   &command.UserId,
-		UpdatedAt:   &now,
 	})
 }
 
 func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.DeleteEnvironmentCommand) error {
-	now := s.now()
-	if _, err := s.environments.Delete(ctx, command.ProjectId, command.EnvironmentId, command.UserId, now); err != nil {
+	if _, err := s.environments.Delete(ctx, command.ProjectId, command.EnvironmentId, command.UserId); err != nil {
 		return err
 	}
-	return s.access.DeleteEnvironmentAccess(ctx, command.EnvironmentId, command.UserId, now)
+	return s.access.DeleteEnvironmentAccess(ctx, command.EnvironmentId, command.UserId)
 }

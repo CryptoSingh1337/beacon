@@ -44,25 +44,25 @@ func (f *fakeEnvironments) Update(_ context.Context, environment domain.Environm
 	if err != nil {
 		return domain.Environment{}, err
 	}
-	stored.Name, stored.Description, stored.UpdatedBy, stored.UpdatedAt = environment.Name, environment.Description, environment.UpdatedBy, environment.UpdatedAt
+	stored.Name, stored.Description, stored.UpdatedBy = environment.Name, environment.Description, environment.UpdatedBy
 	f.environments[stored.Id] = stored
 	return stored, nil
 }
 
-func (f *fakeEnvironments) Delete(_ context.Context, projectId uint64, id uint64, deletedBy uint64, at time.Time) (domain.Environment, error) {
+func (f *fakeEnvironments) Delete(_ context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error) {
 	stored, err := f.find(projectId, id)
 	if err != nil {
 		return domain.Environment{}, err
 	}
-	stored.IsDeleted, stored.UpdatedBy, stored.UpdatedAt = true, &deletedBy, &at
+	stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
 	f.environments[id] = stored
 	return stored, nil
 }
 
-func (f *fakeEnvironments) DeleteByProject(_ context.Context, projectId uint64, deletedBy uint64, at time.Time) error {
+func (f *fakeEnvironments) DeleteByProject(_ context.Context, projectId uint64, deletedBy uint64) error {
 	for id, stored := range f.environments {
 		if stored.ProjectId == projectId && !stored.IsDeleted {
-			stored.IsDeleted, stored.UpdatedBy, stored.UpdatedAt = true, &deletedBy, &at
+			stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
 			f.environments[id] = stored
 		}
 	}
@@ -151,7 +151,7 @@ func TestUpdateEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Live" || updated.Key != "production" || *updated.UpdatedBy != 4 || !updated.UpdatedAt.Equal(now) {
+	if updated.Name != "Live" || updated.Key != "production" || *updated.UpdatedBy != 4 {
 		t.Fatalf("updated = %+v, want the new name and the original key", updated)
 	}
 

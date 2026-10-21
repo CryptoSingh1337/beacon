@@ -70,25 +70,22 @@ func (s *ProjectDomainService) Update(ctx context.Context, command domain.Update
 	if err != nil {
 		return domain.Project{}, err
 	}
-	now := s.now()
 	return s.projects.Update(ctx, domain.Project{
 		Id:          command.ProjectId,
 		Name:        name,
 		Description: command.Description,
 		UpdatedBy:   &command.UserId,
-		UpdatedAt:   &now,
 	})
 }
 
 func (s *ProjectDomainService) Delete(ctx context.Context, command domain.DeleteProjectCommand) error {
-	now := s.now()
-	if _, err := s.projects.Delete(ctx, command.ProjectId, command.UserId, now); err != nil {
+	if _, err := s.projects.Delete(ctx, command.ProjectId, command.UserId); err != nil {
 		return err
 	}
-	if err := s.access.DeleteProjectAccess(ctx, command.ProjectId, command.UserId, now); err != nil {
+	if err := s.access.DeleteProjectAccess(ctx, command.ProjectId, command.UserId); err != nil {
 		return err
 	}
-	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId, now)
+	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId)
 }
 
 func validateName(name string) (string, error) {

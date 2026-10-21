@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane/internal/core/domain"
 )
@@ -35,12 +34,12 @@ func (f *fakeAccess) AssignRole(_ context.Context, role domain.UserSubjectRole) 
 	return role, nil
 }
 
-func (f *fakeAccess) DeleteProjectAccess(_ context.Context, projectId uint64, _ uint64, _ time.Time) error {
+func (f *fakeAccess) DeleteProjectAccess(_ context.Context, projectId uint64, _ uint64) error {
 	f.deletedProjects = append(f.deletedProjects, projectId)
 	return nil
 }
 
-func (f *fakeAccess) DeleteEnvironmentAccess(_ context.Context, environmentId uint64, _ uint64, _ time.Time) error {
+func (f *fakeAccess) DeleteEnvironmentAccess(_ context.Context, environmentId uint64, _ uint64) error {
 	f.deletedEnvironments = append(f.deletedEnvironments, environmentId)
 	return nil
 }

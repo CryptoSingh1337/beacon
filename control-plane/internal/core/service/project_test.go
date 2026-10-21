@@ -39,17 +39,17 @@ func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (doma
 	if err != nil {
 		return domain.Project{}, err
 	}
-	stored.Name, stored.Description, stored.UpdatedBy, stored.UpdatedAt = project.Name, project.Description, project.UpdatedBy, project.UpdatedAt
+	stored.Name, stored.Description, stored.UpdatedBy = project.Name, project.Description, project.UpdatedBy
 	f.projects[project.Id] = stored
 	return stored, nil
 }
 
-func (f *fakeProjects) Delete(ctx context.Context, id uint64, deletedBy uint64, at time.Time) (domain.Project, error) {
+func (f *fakeProjects) Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error) {
 	stored, err := f.FindById(ctx, id)
 	if err != nil {
 		return domain.Project{}, err
 	}
-	stored.IsDeleted, stored.UpdatedBy, stored.UpdatedAt = true, &deletedBy, &at
+	stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
 	f.projects[id] = stored
 	return stored, nil
 }
@@ -134,7 +134,7 @@ func TestUpdateProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Billing" || updated.Description != nil || *updated.UpdatedBy != 4 || !updated.UpdatedAt.Equal(now) {
+	if updated.Name != "Billing" || updated.Description != nil || *updated.UpdatedBy != 4 {
 		t.Fatalf("updated = %+v, want the trimmed name updated by user 4", updated)
 	}
 }

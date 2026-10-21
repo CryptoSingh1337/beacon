@@ -64,19 +64,17 @@ func (f *fakeUsers) UpdatePassword(_ context.Context, user domain.User) (domain.
 	stored.Password = user.Password
 	stored.PasswordChangedAt = user.PasswordChangedAt
 	stored.EmailVerifiedAt = user.EmailVerifiedAt
-	stored.UpdatedAt = user.UpdatedAt
 	stored.Version++
 	f.users[user.Id] = stored
 	return stored, nil
 }
 
-func (f *fakeUsers) IncrementVersion(_ context.Context, id uint64, updatedAt time.Time) (domain.User, error) {
+func (f *fakeUsers) IncrementVersion(_ context.Context, id uint64) (domain.User, error) {
 	stored, ok := f.users[id]
 	if !ok {
 		return domain.User{}, domain.ErrNotFound
 	}
 	stored.Version++
-	stored.UpdatedAt = &updatedAt
 	f.users[id] = stored
 	return stored, nil
 }

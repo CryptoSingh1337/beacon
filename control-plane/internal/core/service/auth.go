@@ -161,7 +161,6 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 	now := s.now()
 	user.Password = &hash
 	user.PasswordChangedAt = &now
-	user.UpdatedAt = &now
 	updated, err := s.users.UpdatePassword(ctx, user)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, domain.ErrInvalidToken
@@ -170,7 +169,7 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 }
 
 func (s *AuthDomainService) RevokeSessions(ctx context.Context, userId uint64) error {
-	_, err := s.users.IncrementVersion(ctx, userId, s.now())
+	_, err := s.users.IncrementVersion(ctx, userId)
 	return err
 }
 
@@ -214,7 +213,6 @@ func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (doma
 	}
 	now := s.now()
 	user.EmailVerifiedAt = &now
-	user.UpdatedAt = &now
 	return s.users.Update(ctx, user)
 }
 
@@ -248,7 +246,6 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 	case err == nil && user.EmailVerifiedAt == nil:
 		user.Password = nil
 		user.EmailVerifiedAt = &now
-		user.UpdatedAt = &now
 		user, err = s.users.UpdatePassword(ctx, user)
 	}
 	if err != nil {

@@ -146,8 +146,7 @@ func TestAccessRepository(t *testing.T) {
 		})
 	}
 
-	now := time.Now().UTC()
-	if err := access.DeleteEnvironmentAccess(ctx, production.Id, user.Id, now); err != nil {
+	if err := access.DeleteEnvironmentAccess(ctx, production.Id, user.Id); err != nil {
 		t.Fatalf("DeleteEnvironmentAccess: %v", err)
 	}
 	if got, _ := access.FindGrants(ctx, user.Id, checkout.Id, production.Id); !sameGrants(got, projectOnly) {
@@ -155,7 +154,7 @@ func TestAccessRepository(t *testing.T) {
 	}
 
 	assignRole(t, pool, user.Id, domain.EditorRole, domain.ENVIRONMENT, production.Id)
-	if err := access.DeleteProjectAccess(ctx, checkout.Id, user.Id, now); err != nil {
+	if err := access.DeleteProjectAccess(ctx, checkout.Id, user.Id); err != nil {
 		t.Fatalf("DeleteProjectAccess: %v", err)
 	}
 	if got, _ := access.FindGrants(ctx, user.Id, checkout.Id, production.Id); len(got) != 0 {
@@ -210,14 +209,13 @@ func TestProjectRepository(t *testing.T) {
 		t.Fatalf("FindByMember without roles = %#v, %v, want an empty slice", none, err)
 	}
 
-	now := time.Now().UTC()
-	checkout.Name, checkout.Description, checkout.UpdatedBy, checkout.UpdatedAt = "Billing", new("Invoices"), &user.Id, &now
+	checkout.Name, checkout.Description, checkout.UpdatedBy = "Billing", new("Invoices"), &user.Id
 	updated, err := projects.Update(ctx, checkout)
-	if err != nil || updated.Name != "Billing" || *updated.Description != "Invoices" || *updated.UpdatedBy != user.Id {
-		t.Fatalf("Update = %+v, %v", updated, err)
+	if err != nil || updated.Name != "Billing" || *updated.Description != "Invoices" || *updated.UpdatedBy != user.Id || updated.UpdatedAt == nil {
+		t.Fatalf("Update = %+v, %v, want the new name and description with updated_at set", updated, err)
 	}
 
-	if _, err := projects.Delete(ctx, checkout.Id, user.Id, now); err != nil {
+	if _, err := projects.Delete(ctx, checkout.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if _, err := projects.FindById(ctx, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
@@ -226,7 +224,7 @@ func TestProjectRepository(t *testing.T) {
 	if _, err := projects.Update(ctx, checkout); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := projects.Delete(ctx, checkout.Id, user.Id, now); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := projects.Delete(ctx, checkout.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if members, _ := projects.FindByMember(ctx, user.Id); len(members) != 0 {
@@ -258,29 +256,28 @@ func TestEnvironmentRepository(t *testing.T) {
 		t.Fatalf("FindByProject = %+v, %v, want production and staging", found, err)
 	}
 
-	now := time.Now().UTC()
 	moved := production
-	moved.ProjectId, moved.Name, moved.UpdatedBy, moved.UpdatedAt = search.Id, "Live", &user.Id, &now
+	moved.ProjectId, moved.Name, moved.UpdatedBy = search.Id, "Live", &user.Id
 	if _, err := environments.Update(ctx, moved); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update through another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := environments.Delete(ctx, search.Id, production.Id, user.Id, now); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := environments.Delete(ctx, search.Id, production.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Delete through another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	production.Name, production.UpdatedBy, production.UpdatedAt = "Live", &user.Id, &now
+	production.Name, production.UpdatedBy = "Live", &user.Id
 	updated, err := environments.Update(ctx, production)
 	if err != nil || updated.Name != "Live" || updated.Key != "production" {
 		t.Fatalf("Update = %+v, %v, want the new name and the original key", updated, err)
 	}
 
-	if _, err := environments.Delete(ctx, checkout.Id, production.Id, user.Id, now); err != nil {
+	if _, err := environments.Delete(ctx, checkout.Id, production.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if _, err := environments.Create(ctx, duplicate); err != nil {
 		t.Fatalf("Create after Delete: %v, want the key free again", err)
 	}
 
-	if err := environments.DeleteByProject(ctx, checkout.Id, user.Id, now); err != nil {
+	if err := environments.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if found, _ := environments.FindByProject(ctx, checkout.Id); len(found) != 0 {
