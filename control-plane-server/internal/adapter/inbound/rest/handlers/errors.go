@@ -1,0 +1,49 @@
+package handlers
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+var errInvalidBody = echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+
+func statusFor(err error) int {
+	switch {
+	case errors.Is(err, domain.ErrInvalidRule), errors.Is(err, domain.ErrInvalidInput):
+		return http.StatusBadRequest
+	case errors.Is(err, domain.ErrInvalidData):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, domain.ErrInvalidCredentials), errors.Is(err, domain.ErrInvalidToken):
+		return http.StatusUnauthorized
+	case errors.Is(err, domain.ErrUserLocked), errors.Is(err, domain.ErrEmailNotVerified), errors.Is(err, domain.ErrForbidden):
+		return http.StatusForbidden
+	case errors.Is(err, domain.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, domain.ErrEmailTaken), errors.Is(err, domain.ErrEnvironmentKeyTaken):
+		return http.StatusConflict
+	case errors.Is(err, domain.ErrTooManyAttempts):
+		return http.StatusTooManyRequests
+	}
+	if status := echo.StatusCode(err); status != 0 {
+		return status
+	}
+	return http.StatusInternalServerError
+}
+
+func ErrorHandler(c *echo.Context, err error) {
+	if response, _ := echo.UnwrapResponse(c.Response()); response != nil && response.Committed {
+		return
+	}
+	status, message := statusFor(err), err.Error()
+	if httpErr, ok := errors.AsType[*echo.HTTPError](err); ok {
+		message = httpErr.Message
+	}
+	if status == http.StatusInternalServerError {
+		message = "internal server error"
+	}
+	_ = c.JSON(status, Response{Error: &Error{Message: message}})
+}

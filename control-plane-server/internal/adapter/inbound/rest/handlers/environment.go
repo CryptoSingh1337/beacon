@@ -1,0 +1,148 @@
+package handlers
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+type EnvironmentRequest struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+type EnvironmentResponse struct {
+	Id          uint64     `json:"id"`
+	ProjectId   uint64     `json:"project_id"`
+	Key         string     `json:"key"`
+	Name        string     `json:"name"`
+	Description *string    `json:"description"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   *time.Time `json:"updated_at"`
+}
+
+type EnvironmentHandler struct {
+	environments port.EnvironmentService
+}
+
+func NewEnvironmentHandler(environments port.EnvironmentService) *EnvironmentHandler {
+	return &EnvironmentHandler{environments: environments}
+}
+
+func (h *EnvironmentHandler) Create(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	projectId, err := IdParam(c, "projectId")
+	if err != nil {
+		return err
+	}
+	var req EnvironmentRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	}
+
+	command := domain.CreateEnvironmentCommand{UserId: user.Id, ProjectId: projectId, Name: req.Name, Description: req.Description}
+	environment, err := h.environments.CreateEnvironment(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusCreated, Response{Data: newEnvironmentResponse(environment)})
+}
+
+func (h *EnvironmentHandler) List(c *echo.Context) error {
+	projectId, err := IdParam(c, "projectId")
+	if err != nil {
+		return err
+	}
+
+	environments, err := h.environments.ListEnvironments(c.Request().Context(), domain.ListEnvironmentsQuery{ProjectId: projectId})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]EnvironmentResponse, 0, len(environments))
+	for _, environment := range environments {
+		responses = append(responses, newEnvironmentResponse(environment))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
+}
+
+func (h *EnvironmentHandler) Update(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	projectId, err := IdParam(c, "projectId")
+	if err != nil {
+		return err
+	}
+	environmentId, err := IdParam(c, "environmentId")
+	if err != nil {
+		return err
+	}
+	var req EnvironmentRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	}
+
+	command := domain.UpdateEnvironmentCommand{
+		UserId:        user.Id,
+		ProjectId:     projectId,
+		EnvironmentId: environmentId,
+		Name:          req.Name,
+		Description:   req.Description,
+	}
+	environment, err := h.environments.UpdateEnvironment(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newEnvironmentResponse(environment)})
+}
+
+func (h *EnvironmentHandler) Delete(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	projectId, err := IdParam(c, "projectId")
+	if err != nil {
+		return err
+	}
+	environmentId, err := IdParam(c, "environmentId")
+	if err != nil {
+		return err
+	}
+
+	command := domain.DeleteEnvironmentCommand{UserId: user.Id, ProjectId: projectId, EnvironmentId: environmentId}
+	if err := h.environments.DeleteEnvironment(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
+func newEnvironmentResponse(environment domain.Environment) EnvironmentResponse {
+	return EnvironmentResponse{
+		Id:          environment.Id,
+		ProjectId:   environment.ProjectId,
+		Key:         environment.Key,
+		Name:        environment.Name,
+		Description: environment.Description,
+		CreatedAt:   environment.CreatedAt,
+		UpdatedAt:   environment.UpdatedAt,
+	}
+}

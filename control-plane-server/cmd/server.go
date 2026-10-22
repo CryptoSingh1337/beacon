@@ -1,0 +1,28 @@
+package main
+
+import (
+	"log/slog"
+
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/config"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) *echo.Echo {
+	e := echo.New()
+	e.Logger = logger
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.IPExtractor = echo.ExtractIPFromXFFHeader()
+	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+		AllowOrigins: []string{"http://localhost:3000"},
+	}))
+	e.Use(middleware.RequestID(), middleware.Secure())
+	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
+	e.Use(rest.AuthMiddleware(services.AuthService, cfg.Api.WhitelistedPath))
+	rest.RegisterRoutes(e, services, cfg.Api.VersionHeader)
+	return e
+}

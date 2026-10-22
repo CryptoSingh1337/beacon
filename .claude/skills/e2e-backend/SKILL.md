@@ -1,6 +1,6 @@
 ---
 name: e2e-backend
-description: Test the Beacon control plane on its own over HTTP, with no client or browser. Sets up a throwaway Postgres and a fresh control plane, exercises every route's contract, authentication, validation, authorization, rate limits and persistence, then tears it down. Use when asked to test the backend or API end to end, or to verify a control-plane change independently of the client.
+description: Test the Beacon control plane on its own over HTTP, with no client or browser. Sets up a throwaway Postgres and a fresh control plane, exercises every route's contract, authentication, validation, authorization, rate limits and persistence, then tears it down. Use when asked to test the backend or API end to end, or to verify a control-plane-server change independently of the client.
 ---
 
 # End-to-end testing the control plane
@@ -9,7 +9,7 @@ Run a fresh control plane against a throwaway Postgres on its own ports. Call it
 
 Never point tests at the developer's running control plane or database, and never stop or modify them.
 
-`go test ./...` covers units and handlers in isolation. This skill covers the running binary: real config, migrations, middleware order, SQL and tokens. If the change touched Go code, run `go vet ./...` and `go test ./...` in `control-plane/` first.
+`go test ./...` covers units and handlers in isolation. This skill covers the running binary: real config, migrations, middleware order, SQL and tokens. If the change touched Go code, run `go vet ./...` and `go test ./...` in `control-plane-server/` first.
 
 ## 1. Plan the stack
 
@@ -20,7 +20,7 @@ Never point tests at the developer's running control plane or database, and neve
 
 - Check that the E2E ports are free before starting.
 - Keep binaries, logs and scripts in a scratch directory outside the repo, such as the session scratchpad, and refer to it as `$E2E`.
-- Prerequisites: Docker, Go (version in `control-plane/go.mod`) and Node (only for the token and JSON helpers).
+- Prerequisites: Docker, Go (version in `control-plane-server/go.mod`) and Node (only for the token and JSON helpers).
 
 ```sh
 E2E=<scratch>/e2e-backend
@@ -30,7 +30,7 @@ mkdir -p "$E2E"
 
 ## 2. Database
 
-Use the image from `control-plane/docker-compose.yaml`. Don't mount a volume, so the data disappears with the container.
+Use the image from `control-plane-server/docker-compose.yaml`. Don't mount a volume, so the data disappears with the container.
 
 ```sh
 docker run -d --rm --name beacon-e2e-backend-db \
@@ -46,19 +46,19 @@ Query it with `docker exec beacon-e2e-backend-db psql -U beacon -d beacon -tAc "
 Build into `$E2E`, then run the migrations. The server doesn't migrate on startup, and the migrations also seed reference data such as roles and permissions.
 
 ```sh
-cd control-plane
-go build -o "$E2E/control-plane" ./cmd
+cd control-plane-server
+go build -o "$E2E/control-plane-server" ./cmd
 go build -o "$E2E/migrate" ./cmd/migrate
 "$E2E/migrate" -path file://migrations -database_url "$DB_URL"
 ```
 
-- **Where to run it:** start the server from `control-plane/`, because it reads `./config-$GO_ENV.yaml`.
+- **Where to run it:** start the server from `control-plane-server/`, because it reads `./config-$GO_ENV.yaml`.
 - **Config overrides:** every dotted config key can be overridden by an upper-case environment variable with `_` in place of each dot, so `api.server.port` becomes `API_SERVER_PORT`.
 - **Run it in the background** with its output going to a log file.
 
 ```sh
-cd control-plane && GO_ENV=dev API_SERVER_PORT=18080 DATABASE_URL="$DB_URL" \
-  "$E2E/control-plane" > "$E2E/control-plane.log" 2>&1
+cd control-plane-server && GO_ENV=dev API_SERVER_PORT=18080 DATABASE_URL="$DB_URL" \
+  "$E2E/control-plane-server" > "$E2E/control-plane-server.log" 2>&1
 ```
 
 It's ready when `curl --retry 15 --retry-connrefused --retry-delay 1 http://localhost:18080/healthz` returns 200.
@@ -69,14 +69,14 @@ Also test migrations in both directions: run `"$E2E/migrate" -down ...` and then
 
 Work out what to cover from the code at hand, not from memory:
 
-| What                                                                                                    | Where                                                   |
-|---------------------------------------------------------------------------------------------------------|---------------------------------------------------------|
-| Every route, its method and path, and its middleware: API version wrapper, permission guard, rate limit | `control-plane/internal/adapter/inbound/rest/routes.go` |
-| Routes that need no access token                                                                        | `api.whitelisted_path` in `config-dev.yaml`             |
-| Request and response JSON shapes, required fields                                                       | `internal/adapter/inbound/rest/handlers/*.go`           |
-| Response envelope, and how domain errors map to HTTP statuses                                           | `handlers/response.go`, `handlers/errors.go`            |
-| Business rules: length limits, formats, derived fields                                                  | `internal/core/service/*.go`                            |
-| Tables, soft-delete and audit columns, seeded roles and permissions                                     | `migrations/*.up.sql`                                   |
+| What                                                                                                    | Where                                                          |
+|---------------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
+| Every route, its method and path, and its middleware: API version wrapper, permission guard, rate limit | `control-plane-server/internal/adapter/inbound/rest/routes.go` |
+| Routes that need no access token                                                                        | `api.whitelisted_path` in `config-dev.yaml`                    |
+| Request and response JSON shapes, required fields                                                       | `internal/adapter/inbound/rest/handlers/*.go`                  |
+| Response envelope, and how domain errors map to HTTP statuses                                           | `handlers/response.go`, `handlers/errors.go`                   |
+| Business rules: length limits, formats, derived fields                                                  | `internal/core/service/*.go`                                   |
+| Tables, soft-delete and audit columns, seeded roles and permissions                                     | `migrations/*.up.sql`                                          |
 
 Write the scenarios down as a list of routes times checks before calling anything, so the coverage is visible.
 
@@ -206,16 +206,16 @@ Apply each group to every route it concerns. Don't only cover the happy path.
 
 ## 8. Check the logs
 
-Summarize the request lines in `$E2E/control-plane.log`:
+Summarize the request lines in `$E2E/control-plane-server.log`:
 ```sh
-grep -o 'method=[A-Z]* uri=[^ ]* status=[0-9]*' "$E2E/control-plane.log" | sort | uniq -c
+grep -o 'method=[A-Z]* uri=[^ ]* status=[0-9]*' "$E2E/control-plane-server.log" | sort | uniq -c
 ```
 - Every status should be one a scenario expected.
 - Any 5xx, and any `ERROR` line other than failed mail sends, is a finding.
 
 ## 9. Tear down
 
-- Stop the control-plane background process.
+- Stop the control-plane-server background process.
 - `docker rm -f beacon-e2e-backend-db`
 - Delete `$E2E`.
 - Confirm that the developer's own control plane still responds and that `git status` shows nothing left over from the run.

@@ -46,29 +46,29 @@ Rules compare dotted paths into the data against numbers and strings, test membe
 
 ## Status
 
-| Component                          | State                                         |
-|------------------------------------|-----------------------------------------------|
-| Rule language, compiler, evaluator | Done (`evaluation-engine`)                    |
-| HTTP server                        | Done, with health check and `POST /evaluate`  |
-| Authentication                     | Done: email/password, Google, JWT refresh     |
-| Authorization                      | Done: project and environment roles           |
-| Web client                         | Landing page, login and signup (`client`)     |
-| Flag and rule management API       | Planned                                       |
-| SSE update stream                  | Planned                                       |
-| Service SDK                        | Planned                                       |
+| Component                          | State                                                   |
+|------------------------------------|---------------------------------------------------------|
+| Rule language, compiler, evaluator | Done (`evaluation-engine`)                              |
+| HTTP server                        | Done, with health check and `POST /evaluate`            |
+| Authentication                     | Done: email/password, Google, JWT refresh               |
+| Authorization                      | Done: project and environment roles                     |
+| Web client                         | Landing page, login and signup (`control-plane-client`) |
+| Flag and rule management API       | Planned                                                 |
+| SSE update stream                  | Planned                                                 |
+| Service SDK                        | Planned                                                 |
 
 ## Repository layout
 
-| Path                 | Description                                                                                           |
-|----------------------|-------------------------------------------------------------------------------------------------------|
-| `evaluation-engine/` | Rule grammar, generated parser, compiler and evaluator. See its [README](evaluation-engine/README.md) |
-| `control-plane/`     | HTTP API. See its [README](control-plane/README.md)                                                   |
-| `client/`            | Web app. See its [README](client/README.md)                                                           |
+| Path                    | Description                                                                                           |
+|-------------------------|-------------------------------------------------------------------------------------------------------|
+| `evaluation-engine/`    | Rule grammar, generated parser, compiler and evaluator. See its [README](evaluation-engine/README.md) |
+| `control-plane-server/` | HTTP API. See its [README](control-plane-server/README.md)                                            |
+| `control-plane-client/` | Web app. See its [README](control-plane-client/README.md)                                             |
 
-`evaluation-engine` and `control-plane` are separate Go modules. The `go.work` file at the root links them for local
+`evaluation-engine` and `control-plane-server` are separate Go modules. The `go.work` file at the root links them for local
 development, so changes in one module are picked up by the other without publishing a version.
 
 ## Getting started
 
 To run Beacon locally, start the server and then the client, following the
-[control-plane](control-plane/README.md#getting-started) and [client](client/README.md#getting-started) READMEs.
+[control-plane-server](control-plane-server/README.md#getting-started) and [control-plane-client](control-plane-client/README.md#getting-started) READMEs.

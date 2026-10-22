@@ -1,0 +1,94 @@
+package rest
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+
+	echojwt "github.com/labstack/echo-jwt/v5"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
+	return middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
+		LogMethod:   true,
+		LogURI:      true,
+		LogStatus:   true,
+		LogLatency:  true,
+		HandleError: true,
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			level := slog.LevelInfo
+			if v.Status >= http.StatusInternalServerError {
+				level = slog.LevelError
+			}
+			attrs := []slog.Attr{
+				slog.String("method", v.Method),
+				slog.String("uri", v.URI),
+				slog.Int("status", v.Status),
+				slog.Duration("latency", v.Latency),
+			}
+			if v.Error != nil {
+				attrs = append(attrs, slog.String("error", v.Error.Error()))
+			}
+			logger.LogAttrs(c.Request().Context(), level, "Request", attrs...)
+			return nil
+		},
+	})
+}
+
+func RateLimitMiddleware(requestsPerMinute int) echo.MiddlewareFunc {
+	return middleware.RateLimiter(middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+		Rate:  float64(requestsPerMinute) / 60,
+		Burst: requestsPerMinute,
+	}))
+}
+
+func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.MiddlewareFunc {
+	return echojwt.WithConfig(echojwt.Config{
+		Skipper: func(c *echo.Context) bool {
+			return slices.Contains(publicPaths, c.Request().URL.Path)
+		},
+		ParseTokenFunc: func(c *echo.Context, token string) (any, error) {
+			return auth.VerifyAccessToken(c.Request().Context(), domain.VerifyAccessTokenQuery{AccessToken: token})
+		},
+		ErrorHandler: func(c *echo.Context, err error) error {
+			if errors.Is(err, echojwt.ErrJWTMissing) {
+				return echojwt.ErrJWTMissing
+			}
+			return err
+		},
+	})
+}
+
+func RequirePermission(authz port.AuthorizationService, permission string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			user, err := handlers.ContextUser(c)
+			if err != nil {
+				return err
+			}
+			projectId, err := handlers.IdParam(c, "projectId")
+			if err != nil {
+				return err
+			}
+			var environmentId uint64
+			if c.Param("environmentId") != "" {
+				if environmentId, err = handlers.IdParam(c, "environmentId"); err != nil {
+					return err
+				}
+			}
+
+			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectId: projectId, EnvironmentId: environmentId}
+			if err := authz.Authorize(c.Request().Context(), query); err != nil {
+				return err
+			}
+			return next(c)
+		}
+	}
+}

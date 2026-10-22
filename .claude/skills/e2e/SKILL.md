@@ -26,8 +26,8 @@ Never point tests at the developer's running servers or database, and never stop
 - Keep binaries, logs and the client copy in a scratch directory outside the repo, such as the session scratchpad, and refer to it as `$E2E`.
 - Prerequisites:
   - Docker
-  - Go (version in `control-plane/go.mod`)
-  - Node and pnpm (version in `packageManager` in `client/package.json`)
+  - Go (version in `control-plane-server/go.mod`)
+  - Node and pnpm (version in `packageManager` in `control-plane-client/package.json`)
 
 ```sh
 E2E=<scratch>/e2e
@@ -37,7 +37,7 @@ mkdir -p "$E2E"
 
 ## 2. Database
 
-Use the image from `control-plane/docker-compose.yaml`. Don't mount a volume, so the data disappears with the container.
+Use the image from `control-plane-server/docker-compose.yaml`. Don't mount a volume, so the data disappears with the container.
 
 ```sh
 docker run -d --rm --name beacon-e2e-db \
@@ -51,25 +51,25 @@ until docker exec beacon-e2e-db pg_isready -U beacon -d beacon; do sleep 1; done
 Build into `$E2E`, then run the migrations. The server doesn't migrate on startup, and the migrations also seed reference data the app needs.
 
 ```sh
-cd control-plane
-go build -o "$E2E/control-plane" ./cmd
+cd control-plane-server
+go build -o "$E2E/control-plane-server" ./cmd
 go build -o "$E2E/migrate" ./cmd/migrate
 "$E2E/migrate" -path file://migrations -database_url "$DB_URL"
 ```
 
-- **Where to run it:** start the server from `control-plane/`, because it reads `./config-$GO_ENV.yaml`.
+- **Where to run it:** start the server from `control-plane-server/`, because it reads `./config-$GO_ENV.yaml`.
 - **Config overrides:** every dotted config key can be overridden by an upper-case environment variable with `_` in place of each dot, so `api.server.port` becomes `API_SERVER_PORT`.
 - **Email links:** point the mail link URLs at the E2E client.
 - **Run it in the background** with its output going to a log file.
 
 ```sh
-cd control-plane && GO_ENV=dev \
+cd control-plane-server && GO_ENV=dev \
   API_SERVER_PORT=18080 \
   DATABASE_URL="$DB_URL" \
   MAIL_VERIFY_URL=http://localhost:3100/verify-email \
   MAIL_RESET_PASSWORD_URL=http://localhost:3100/reset-password \
   MAIL_FORGOT_PASSWORD_URL=http://localhost:3100/forgot-password \
-  "$E2E/control-plane" > "$E2E/control-plane.log" 2>&1
+  "$E2E/control-plane-server" > "$E2E/control-plane-server.log" 2>&1
 ```
 
 It's ready when `GET http://localhost:18080/healthz` returns 200. Direct API calls need the version header from `api.version_header` in the config (`X-API-Version: 1.0`).
@@ -81,16 +81,16 @@ Test a production build, because that's what gets deployed and it renders on the
 - the developer's dev server and its `.nuxt` directory stay untouched.
 
 ```sh
-mkdir -p "$E2E/client"
-(cd client && git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -xf - -C "$E2E/client")
-cd "$E2E/client"
+mkdir -p "$E2E/control-plane-client"
+(cd control-plane-client && git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -xf - -C "$E2E/control-plane-client")
+cd "$E2E/control-plane-client"
 pnpm install --prefer-offline --frozen-lockfile
 ./node_modules/.bin/nuxt build
 PORT=3100 NUXT_BEACON_API_URL=http://localhost:18080 NUXT_SESSION_PASSWORD=<at least 32 random characters> \
-  node .output/server/index.mjs > "$E2E/client.log" 2>&1
+  node .output/server/index.mjs > "$E2E/control-plane-client.log" 2>&1
 ```
 
-- **Runtime config** comes from `NUXT_*` environment variables, listed in `client/.env.example`. Leave the OAuth provider credentials unset and skip social login.
+- **Runtime config** comes from `NUXT_*` environment variables, listed in `control-plane-client/.env.example`. Leave the OAuth provider credentials unset and skip social login.
 - **Install dependencies; don't link them.** Don't symlink or junction the repo's `node_modules` into the copy. If the copy sits on another drive (on Windows the temp folder is on `C:`), Nuxt's component scan fails with `path should be a path.relative()d string`.
 - **`--prefer-offline`** reuses the local pnpm store and fetches only missing packages. The frozen lockfile pins exact versions and hashes.
 - **Wait for readiness** with `curl --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3100/` instead of sleep loops.
@@ -104,7 +104,7 @@ PORT=3100 NUXT_BEACON_API_URL=http://localhost:18080 NUXT_SESSION_PASSWORD=<at l
 - **Password reset tokens** are minted the same way for `/reset-password?token=<token>`. They carry the user's current `users.version`, so read it from the database first.
 - **Use at least two users**, so you can test that one user can't see or change another's data.
 
-Tokens are HS256 JWTs, issued in `control-plane/internal/adapter/outbound/tokenissuer`:
+Tokens are HS256 JWTs, issued in `control-plane-server/internal/adapter/outbound/tokenissuer`:
 - **Header:** `kid` is the base64url encoding of the first 6 bytes of the SHA-256 of the secret.
 - **Claims:**
   - `token_type`;
@@ -131,9 +131,9 @@ console.log(`${unsigned}.${createHmac('sha256', secret).update(unsigned).digest(
 ## 6. Drive the app
 
 Work out what to cover from the code at hand, not from memory:
-- **Pages:** `client/app/pages/**`. Note which are public, guest-only or protected (the `auth` and `layout` values in `definePageMeta`).
-- **Client server routes:** `client/server/api/**`.
-- **Control-plane routes:** `control-plane/internal/adapter/inbound/rest/routes.go`. Note which routes are guarded by a permission.
+- **Pages:** `control-plane-client/app/pages/**`. Note which are public, guest-only or protected (the `auth` and `layout` values in `definePageMeta`).
+- **Client server routes:** `control-plane-client/server/api/**`.
+- **Control-plane routes:** `control-plane-server/internal/adapter/inbound/rest/routes.go`. Note which routes are guarded by a permission.
 
 For every feature, check:
 - **Server rendering:** fetch the page's HTML with the session from inside the browser, using `fetch(location.pathname, { headers: { accept: 'text/html' } })`. The data should already be in the HTML, not appear only after hydration.
@@ -162,7 +162,7 @@ Browser (Playwright MCP) tips:
 
 ## 8. Tear down
 
-- Stop the client and control-plane background processes.
+- Stop the control-plane-client and control-plane-server background processes.
 - `docker rm -f beacon-e2e-db`
 - Delete `$E2E` and `.playwright-mcp/`.
 - Confirm that the developer's own servers still respond and that `git status` shows nothing left over from the run.
