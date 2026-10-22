@@ -36,6 +36,8 @@ export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
 export type Role = z.output<typeof role>
+export type Permission = 'project:read' | 'project:update' | 'project:delete'
+  | 'environment:create' | 'environment:update' | 'environment:delete' | 'member:invite'
 
 export interface Project {
   id: number
@@ -67,4 +69,9 @@ export interface Invitation {
 
 export interface CreatedInvitation extends Invitation {
   email_sent: boolean
+}
+
+export interface ProjectAccess {
+  role: Role
+  permissions: Permission[]
 }

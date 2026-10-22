@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -22,6 +23,28 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 		return err
 	}
 	return decide(grants, query.Permission)
+}
+
+func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
+	grants, err := s.access.FindGrants(ctx, query.UserId, query.ProjectId, 0)
+	if err != nil {
+		return domain.ProjectAccess{}, err
+	}
+
+	access := domain.ProjectAccess{Permissions: []string{}}
+	for _, grant := range grants {
+		if !grant.Override {
+			access.Role = grant.Role
+		}
+		if grant.Permission != "" && !slices.Contains(access.Permissions, grant.Permission) && decide(grants, grant.Permission) == nil {
+			access.Permissions = append(access.Permissions, grant.Permission)
+		}
+	}
+	if access.Role == "" {
+		return domain.ProjectAccess{}, domain.ErrNotFound
+	}
+	slices.Sort(access.Permissions)
+	return access, nil
 }
 
 func decide(grants []domain.Grant, permission string) error {

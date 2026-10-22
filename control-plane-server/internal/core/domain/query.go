@@ -25,6 +25,11 @@ type AuthorizeQuery struct {
 	EnvironmentId uint64
 }
 
+type GetProjectAccessQuery struct {
+	UserId    uint64
+	ProjectId uint64
+}
+
 type ListProjectsQuery struct {
 	UserId uint64
 }

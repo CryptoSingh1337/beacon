@@ -45,6 +45,9 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.PUT("/projects/:projectId", v1(projects.Update), can(domain.ProjectUpdate))
 	e.DELETE("/projects/:projectId", v1(projects.Delete), can(domain.ProjectDelete))
 
+	access := handlers.NewAccessHandler(services.AuthorizationService)
+	e.GET("/projects/:projectId/access", v1(access.Get), can(domain.ProjectRead))
+
 	environments := handlers.NewEnvironmentHandler(services.EnvironmentService)
 	e.POST("/projects/:projectId/environments", v1(environments.Create), can(domain.EnvironmentCreate))
 	e.GET("/projects/:projectId/environments", v1(environments.List), can(domain.ProjectRead))

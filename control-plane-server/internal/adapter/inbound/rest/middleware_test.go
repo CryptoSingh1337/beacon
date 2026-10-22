@@ -23,6 +23,10 @@ func (s *stubAuthorization) Authorize(_ context.Context, query domain.AuthorizeQ
 	return s.err
 }
 
+func (s *stubAuthorization) GetProjectAccess(_ context.Context, _ domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
+	return domain.ProjectAccess{}, s.err
+}
+
 func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		c.Set("user", domain.User{Id: 3})

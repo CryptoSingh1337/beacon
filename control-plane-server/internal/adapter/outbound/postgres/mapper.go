@@ -453,6 +453,7 @@ func toApiKeyScopeEntity(d domain.ApiKeyScope) ApiKeyScopeEntity {
 func toGrantDomain(p GrantProjection) domain.Grant {
 	return domain.Grant{
 		SubjectType: p.SubjectType,
+		Role:        p.Role,
 		Permission:  p.Permission,
 		Effect:      p.Effect,
 		Override:    p.Override,

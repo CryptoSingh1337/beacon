@@ -159,9 +159,15 @@ type UserPermissionOverride struct {
 
 type Grant struct {
 	SubjectType SubjectType
+	Role        string
 	Permission  string
 	Effect      Effect
 	Override    bool
+}
+
+type ProjectAccess struct {
+	Role        string
+	Permissions []string
 }
 
 type Invitation struct {

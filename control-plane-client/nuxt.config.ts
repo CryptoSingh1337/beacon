@@ -6,7 +6,8 @@ export default defineNuxtConfig({
     'nuxt-auth-utils',
     '@nuxt/image',
     '@nuxt/fonts',
-    'nuxt-security'
+    'nuxt-security',
+    '@pinia/nuxt'
   ],
 
   ssr: true,

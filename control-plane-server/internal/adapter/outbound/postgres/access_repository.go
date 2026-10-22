@@ -26,7 +26,7 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 			UNION ALL
 			SELECT $4::varchar, id FROM environments WHERE id = $5 AND project_id = $3 AND NOT is_deleted
 		)
-		SELECT s.subject_type, COALESCE(p.name, '') AS permission, $6::varchar AS effect, FALSE AS is_override
+		SELECT s.subject_type, r.name AS role, COALESCE(p.name, '') AS permission, $6::varchar AS effect, FALSE AS is_override
 		FROM subjects s
 		JOIN user_subject_roles usr ON usr.subject_type = s.subject_type AND usr.subject_id = s.subject_id
 			AND usr.user_id = $1 AND NOT usr.is_deleted
@@ -34,7 +34,7 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 		LEFT JOIN role_permissions rp ON rp.role_id = r.id AND NOT rp.is_deleted
 		LEFT JOIN permissions p ON p.id = rp.permission_id AND NOT p.is_deleted
 		UNION ALL
-		SELECT s.subject_type, p.name, o.effect, TRUE
+		SELECT s.subject_type, '', p.name, o.effect, TRUE
 		FROM subjects s
 		JOIN user_permission_overrides o ON o.subject_type = s.subject_type AND o.subject_id = s.subject_id
 			AND o.user_id = $1 AND NOT o.is_deleted

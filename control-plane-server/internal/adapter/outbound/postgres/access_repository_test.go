@@ -69,10 +69,10 @@ func addOverride(t *testing.T, pool *pgxpool.Pool, userId uint64, permission str
 	}
 }
 
-func roleGrants(subjectType domain.SubjectType, permissions ...string) []domain.Grant {
+func roleGrants(subjectType domain.SubjectType, role string, permissions ...string) []domain.Grant {
 	grants := make([]domain.Grant, 0, len(permissions))
 	for _, permission := range permissions {
-		grants = append(grants, domain.Grant{SubjectType: subjectType, Permission: permission, Effect: domain.ALLOW})
+		grants = append(grants, domain.Grant{SubjectType: subjectType, Role: role, Permission: permission, Effect: domain.ALLOW})
 	}
 	return grants
 }
@@ -118,8 +118,8 @@ func TestAccessRepository(t *testing.T) {
 
 	access := NewAccessRepository(pool)
 	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite}
-	projectOnly := roleGrants(domain.PROJECT, domain.ProjectRead)
-	withEnvironment := slices.Concat(roleGrants(domain.ENVIRONMENT, owner...), projectOnly, []domain.Grant{
+	projectOnly := roleGrants(domain.PROJECT, domain.ViewerRole, domain.ProjectRead)
+	withEnvironment := slices.Concat(roleGrants(domain.ENVIRONMENT, domain.OwnerRole, owner...), projectOnly, []domain.Grant{
 		{SubjectType: domain.ENVIRONMENT, Permission: domain.EnvironmentDelete, Effect: domain.DENY, Override: true},
 	})
 
@@ -160,7 +160,7 @@ func TestAccessRepository(t *testing.T) {
 	if got, _ := access.FindGrants(ctx, user.Id, checkout.Id, production.Id); len(got) != 0 {
 		t.Fatalf("after DeleteProjectAccess FindGrants = %+v, want none", got)
 	}
-	if got, _ := access.FindGrants(ctx, user.Id, search.Id, elsewhere.Id); !sameGrants(got, roleGrants(domain.ENVIRONMENT, owner...)) {
+	if got, _ := access.FindGrants(ctx, user.Id, search.Id, elsewhere.Id); !sameGrants(got, roleGrants(domain.ENVIRONMENT, domain.OwnerRole, owner...)) {
 		t.Fatalf("other project FindGrants = %+v, want its environment role untouched", got)
 	}
 }
@@ -216,7 +216,7 @@ func TestAccessRepository_RoleWithoutPermissions(t *testing.T) {
 	assignRole(t, pool, user.Id, "EMPTY", domain.PROJECT, project.Id)
 
 	got, err := NewAccessRepository(pool).FindGrants(ctx, user.Id, project.Id, 0)
-	want := []domain.Grant{{SubjectType: domain.PROJECT, Effect: domain.ALLOW}}
+	want := []domain.Grant{{SubjectType: domain.PROJECT, Role: "EMPTY", Effect: domain.ALLOW}}
 	if err != nil || !sameGrants(got, want) {
 		t.Fatalf("FindGrants = %+v, %v, want %+v", got, err, want)
 	}

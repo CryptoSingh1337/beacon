@@ -8,6 +8,7 @@ import (
 
 type GrantProjection struct {
 	SubjectType domain.SubjectType `db:"subject_type"`
+	Role        string             `db:"role"`
 	Permission  string             `db:"permission"`
 	Effect      domain.Effect      `db:"effect"`
 	Override    bool               `db:"is_override"`

@@ -138,3 +138,23 @@ The invitee opens the emailed link:
    gets the invitation's role and lands on the project. Otherwise the error shows as a toast and they land on the
    dashboard. Beacon rejects links that are expired, revoked or already used, links sent to a different email than the
    signed-in user's, and invitations to a project the user already belongs to.
+
+## Project access
+
+The project page shows the user's role and only the actions they can take. It gets them from Beacon and keeps them in a
+[Pinia](https://pinia.vuejs.org/) store:
+
+1. `app/stores/access.ts` loads a project's access through `useProjects().getProjectAccess`, which calls
+   `/api/projects/:projectId/access`, which calls `GET /projects/:projectId/access`. Beacon answers with the user's
+   `role` and `permissions` on the project, overrides included.
+2. The page loads it with `callOnce(..., { mode: 'navigation' })`. It is fetched while rendering on the server, carried
+   to the browser in the payload instead of being fetched again, and fetched again each time the user navigates to the
+   project, so a changed role shows up without a reload.
+3. The store keeps one entry per project. Pages read it with `access.can(projectId, permission)` and
+   `access.role(projectId)`. "Invitations" needs `member:invite`, "New environment" `environment:create`, and the Edit
+   and Delete actions `environment:update` and `environment:delete`.
+4. The store empties itself when the user signs out, so another user signing in on the same tab never sees it.
+
+The store only hides controls. Beacon still decides every request, and answers `403` to one the user isn't allowed. It
+holds project permissions, so an environment role or override set on a single environment isn't reflected. The
+dashboard's Edit and Delete project actions aren't gated yet.

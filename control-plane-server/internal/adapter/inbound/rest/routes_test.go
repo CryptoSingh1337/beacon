@@ -54,6 +54,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"GET /projects/:projectId":                                domain.ProjectRead,
 		"PUT /projects/:projectId":                                domain.ProjectUpdate,
 		"DELETE /projects/:projectId":                             domain.ProjectDelete,
+		"GET /projects/:projectId/access":                         domain.ProjectRead,
 		"POST /projects/:projectId/environments":                  domain.EnvironmentCreate,
 		"GET /projects/:projectId/environments":                   domain.ProjectRead,
 		"PUT /projects/:projectId/environments/:environmentId":    domain.EnvironmentUpdate,
