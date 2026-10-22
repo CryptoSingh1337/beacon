@@ -1,132 +1,124 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
-import { LazyConfirmDeleteModal, LazyEnvironmentModal } from '#components'
+import { LazyEnvironmentModal } from '#components'
 
-definePageMeta({
-  layout: 'dashboard',
-  validate: route => /^[1-9]\d*$/.test(String(route.params.projectId))
-})
+const { project } = defineProps<{
+  project: Project
+}>()
 
-const route = useRoute()
-const projectId = Number(route.params.projectId)
+useSeoMeta({ title: () => project.name })
 
-const { call } = useApi()
-const { getProject } = useProjects()
-const { listEnvironments, deleteEnvironment } = useEnvironments()
 const access = useAccessStore()
-const overlay = useOverlay()
-const environmentModal = overlay.create(LazyEnvironmentModal)
-const confirmDeleteModal = overlay.create(LazyConfirmDeleteModal)
+const environmentModal = useOverlay().create(LazyEnvironmentModal)
+const { data: environments } = useNuxtData<Environment[]>(environmentsKey(project.id))
 
-const { data: project, error: projectError } = await useAsyncData(`project-${projectId}`, async () => {
-  const [project] = await Promise.all([getProject(projectId), access.load(projectId)])
-  return project
-})
-if (projectError.value) {
-  const notFound = projectError.value.status === 404
-  throw createError({
-    status: projectError.value.status,
-    statusText: notFound ? 'Project not found' : 'Could not load this project',
-    fatal: true
-  })
-}
+const role = computed(() => access.role(project.id))
+const canCreate = computed(() => access.can(project.id, 'environment:create'))
 
-const { data: environments, error: environmentsError, refresh: refreshEnvironments } = await useAsyncData(`project-${projectId}-environments`, () => listEnvironments(projectId))
-if (environmentsError.value) {
-  throw createError({ status: environmentsError.value.status, statusText: 'Could not load the environments', fatal: true })
-}
-
-useSeoMeta({ title: () => project.value?.name })
-
-const environmentActions = computed(() => {
-  const actions: ((environment: Environment) => DropdownMenuItem)[] = []
-  if (access.can(projectId, 'environment:update')) {
-    actions.push(environment => ({ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }))
-  }
-  if (access.can(projectId, 'environment:delete')) {
-    actions.push(environment => ({ label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteEnvironment(environment) }))
-  }
-  return actions
-})
-
-const columns = computed<TableColumn<Environment>[]>(() => [
-  { accessorKey: 'name', header: 'Name' },
-  { accessorKey: 'key', header: 'Key' },
-  { accessorKey: 'description', header: 'Description' },
-  ...(environmentActions.value.length ? [{ id: 'actions' }] : [])
-])
-
-async function openEnvironmentModal(environment?: Environment) {
-  if (await environmentModal.open({ projectId, environment })) {
-    await refreshEnvironments()
-  }
-}
-
-async function confirmDeleteEnvironment(environment: Environment) {
-  const confirmed = await confirmDeleteModal.open({
-    title: `Delete ${environment.name}?`,
-    description: 'This can\'t be undone.'
-  })
-  if (!confirmed) {
-    return
-  }
-  const { ok } = await call(() => deleteEnvironment(projectId, environment.id), { successTitle: 'Environment deleted' })
-  if (ok) {
-    await refreshEnvironments()
+async function openEnvironmentModal() {
+  if (await environmentModal.open({ projectId: project.id })) {
+    await refreshNuxtData(environmentsKey(project.id))
   }
 }
 </script>
 
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="project?.name">
-        <template #trailing>
-          <UBadge
-            v-if="access.role(projectId)"
-            :label="access.role(projectId)"
-            color="neutral"
-            variant="subtle"
-          />
-        </template>
+  <div class="flex flex-1 flex-col gap-8">
+    <UPageHeader
+      :title="project.name"
+      :description="project.description ?? undefined"
+    >
+      <template #links>
+        <UButton
+          v-if="canCreate"
+          label="New environment"
+          icon="i-lucide-plus"
+          @click="openEnvironmentModal"
+        />
+      </template>
+    </UPageHeader>
 
-        <template #right>
-          <UButton
-            v-if="access.can(projectId, 'member:invite')"
-            label="Invitations"
-            icon="i-lucide-mail"
-            color="neutral"
-            variant="outline"
-            :to="`/projects/${projectId}/invitations`"
-          />
+    <dl class="grid gap-px overflow-hidden border border-default bg-(--ui-border) sm:grid-cols-3">
+      <div class="bg-default p-5">
+        <dt class="font-mono text-[11px] text-muted">
+          Environments
+        </dt>
+        <dd class="mt-2 font-mono text-2xl font-semibold tracking-tight text-highlighted">
+          {{ environments?.length ?? 0 }}
+        </dd>
+      </div>
 
-          <UButton
-            v-if="access.can(projectId, 'environment:create')"
-            label="New environment"
-            icon="i-lucide-plus"
-            @click="openEnvironmentModal()"
-          />
+      <div class="bg-default p-5">
+        <dt class="font-mono text-[11px] text-muted">
+          Your role
+        </dt>
+        <template v-if="role">
+          <dd class="mt-2 text-lg font-semibold text-highlighted">
+            {{ roleDetails[role].label }}
+          </dd>
+          <dd class="mt-1 text-sm text-muted">
+            {{ roleDetails[role].description }}
+          </dd>
         </template>
-      </UDashboardNavbar>
-    </template>
+      </div>
 
-    <template #body>
-      <UTable
-        :data="environments"
-        :columns="columns"
-        empty="No environments yet"
-      >
-        <template #actions-cell="{ row }">
-          <UDropdownMenu :items="environmentActions.map(action => action(row.original))">
-            <UButton
-              icon="i-lucide-ellipsis-vertical"
-              aria-label="Environment actions"
-              color="neutral"
-              variant="ghost"
-            />
-          </UDropdownMenu>
-        </template>
-      </UTable>
-    </template>
-  </UDashboardPanel>
+      <div class="bg-default p-5">
+        <dt class="font-mono text-[11px] text-muted">
+          Created
+        </dt>
+        <dd class="mt-2 text-lg font-semibold text-highlighted">
+          <NuxtTime
+            :datetime="project.created_at"
+            date-style="medium"
+          />
+        </dd>
+      </div>
+    </dl>
+
+    <section
+      v-if="environments?.length"
+      class="border border-default"
+    >
+      <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/40 px-4 py-2.5">
+        <h2 class="font-mono text-[11px] text-muted">
+          Environments
+        </h2>
+        <ULink
+          :to="`/projects/${project.id}/environments`"
+          class="text-sm text-muted hover:text-highlighted"
+        >
+          View all
+        </ULink>
+      </div>
+
+      <ul class="divide-y divide-default">
+        <li
+          v-for="environment in environments.slice(0, 5)"
+          :key="environment.id"
+          class="flex items-center justify-between gap-4 px-4 py-3"
+        >
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium text-highlighted">
+              {{ environment.name }}
+            </p>
+            <p
+              v-if="environment.description"
+              class="truncate text-sm text-muted"
+            >
+              {{ environment.description }}
+            </p>
+          </div>
+          <CopyableKey :value="environment.key" />
+        </li>
+      </ul>
+    </section>
+
+    <UEmpty
+      v-else
+      icon="i-lucide-layers"
+      title="Add your first environment"
+      :description="canCreate ? 'Environments separate the stages you ship to, like development and production.' : 'This project has no environments yet. Someone who can create environments needs to add the first one.'"
+      :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
+      class="flex-1"
+    />
+  </div>
 </template>

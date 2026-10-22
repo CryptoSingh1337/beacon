@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
+import { LazyConfirmModal } from '#components'
 
 useSeoMeta({ title: 'Account' })
 definePageMeta({
@@ -8,7 +9,9 @@ definePageMeta({
 
 const { call } = useApi()
 const { changePassword, signOutAll } = useAuth()
-const { clear } = useUserSession()
+const { user, clear } = useUserSession()
+const confirmModal = useOverlay().create(LazyConfirmModal)
+const passwordFormKey = ref(0)
 
 const fields: AuthFormField[] = [{
   name: 'current_password',
@@ -29,11 +32,19 @@ async function onSubmit(event: FormSubmitEvent<ChangePassword>) {
     successDescription: 'Your other devices were signed out.'
   })
   if (ok) {
-    await navigateTo('/dashboard')
+    passwordFormKey.value++
   }
 }
 
 async function signOutEverywhere() {
+  const confirmed = await confirmModal.open({
+    title: 'Sign out of all devices?',
+    description: 'You\'ll be signed out here too, and every device will need to sign in again.',
+    confirmLabel: 'Sign out everywhere'
+  })
+  if (!confirmed) {
+    return
+  }
   const { ok } = await call(() => signOutAll(), { successTitle: 'Signed out of all devices' })
   if (ok) {
     await clear()
@@ -49,34 +60,94 @@ async function signOutEverywhere() {
     </template>
 
     <template #body>
-      <div class="flex flex-col items-center gap-6">
-        <UPageCard class="w-full max-w-md">
-          <UAuthForm
-            :schema="changePasswordSchema"
-            :fields="fields"
-            :submit="{ label: 'Change password' }"
-            title="Change password"
-            description="Your other devices will be signed out."
-            loading-auto
-            @submit="onSubmit"
-          />
-        </UPageCard>
+      <div class="mx-auto flex w-full max-w-5xl flex-col gap-8">
+        <UPageHeader
+          title="Account"
+          description="Your profile, password and sessions."
+        />
 
-        <UPageCard
-          title="Sign out of all devices"
-          description="Signs you out everywhere, including this browser."
-          class="w-full max-w-md"
+        <div
+          v-if="user"
+          class="flex max-w-2xl flex-col gap-8"
         >
-          <UButton
-            label="Sign out everywhere"
-            icon="i-lucide-log-out"
-            color="error"
+          <UPageCard
+            title="Profile"
+            description="Your name and picture come from your sign-up or your Google account."
             variant="outline"
-            class="self-start"
-            loading-auto
-            @click="signOutEverywhere"
-          />
-        </UPageCard>
+          >
+            <UUser
+              :name="user.name"
+              :description="user.email"
+              :avatar="{ src: user.image, alt: user.name }"
+              size="xl"
+            />
+
+            <dl class="mt-4 grid gap-px overflow-hidden border border-default bg-(--ui-border) sm:grid-cols-2">
+              <div class="bg-default p-4">
+                <dt class="font-mono text-[11px] text-muted">
+                  Email
+                </dt>
+                <dd class="mt-2">
+                  <UBadge
+                    v-if="user.email_verified_at"
+                    label="Verified"
+                    icon="i-lucide-badge-check"
+                    color="success"
+                  />
+                  <UBadge
+                    v-else
+                    label="Not verified"
+                    icon="i-lucide-mail-warning"
+                    color="warning"
+                  />
+                </dd>
+              </div>
+
+              <div class="bg-default p-4">
+                <dt class="font-mono text-[11px] text-muted">
+                  Member since
+                </dt>
+                <dd class="mt-2 text-sm font-medium text-highlighted">
+                  <NuxtTime
+                    :datetime="user.created_at"
+                    month="long"
+                    year="numeric"
+                  />
+                </dd>
+              </div>
+            </dl>
+          </UPageCard>
+
+          <UPageCard
+            title="Password"
+            description="Changing it signs out your other devices."
+            variant="outline"
+          >
+            <UAuthForm
+              :key="passwordFormKey"
+              :schema="changePasswordSchema"
+              :fields="fields"
+              :submit="{ label: 'Update password', block: false, class: 'self-end' }"
+              loading-auto
+              @submit="onSubmit"
+            />
+          </UPageCard>
+
+          <UPageCard
+            title="Sessions"
+            description="Signs you out everywhere, including this browser."
+            variant="outline"
+          >
+            <UButton
+              label="Sign out everywhere"
+              icon="i-lucide-log-out"
+              color="error"
+              variant="subtle"
+              class="self-start"
+              @click="signOutEverywhere"
+            />
+          </UPageCard>
+        </div>
       </div>
     </template>
   </UDashboardPanel>

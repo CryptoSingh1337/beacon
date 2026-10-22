@@ -1,38 +1,33 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
 
-const props = defineProps<{
-  project?: Project
-}>()
-
 const emit = defineEmits<{
-  close: [saved: boolean]
+  close: [project?: Project]
 }>()
 
 const { call } = useApi()
-const { createProject, updateProject } = useProjects()
+const { createProject } = useProjects()
+const form = useTemplateRef('form')
 
-const state = reactive<Partial<ProjectInput>>({
-  name: props.project?.name,
-  description: props.project?.description ?? undefined
-})
+const state = reactive<Partial<ProjectInput>>({})
 
 async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
-  const { project } = props
-  const { ok } = await call(
-    () => project ? updateProject(project.id, event.data) : createProject(event.data),
-    { successTitle: project ? 'Project updated' : 'Project created' }
-  )
+  const { ok, data } = await call(() => createProject(event.data), { successTitle: 'Project created' })
   if (ok) {
-    emit('close', true)
+    emit('close', data)
   }
 }
 </script>
 
 <template>
-  <UModal :title="project ? 'Edit project' : 'New project'">
+  <UModal
+    title="New project"
+    description="A project groups the environments for one product or service."
+  >
     <template #body>
       <UForm
+        id="project-form"
+        ref="form"
         :schema="projectSchema"
         :state="state"
         class="flex flex-col gap-4"
@@ -45,6 +40,7 @@ async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
         >
           <UInput
             v-model="state.name"
+            placeholder="Checkout"
             class="w-full"
           />
         </UFormField>
@@ -52,20 +48,30 @@ async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
         <UFormField
           label="Description"
           name="description"
+          hint="Optional"
         >
           <UTextarea
             v-model="state.description"
             class="w-full"
           />
         </UFormField>
-
-        <UButton
-          type="submit"
-          :label="project ? 'Save' : 'Create project'"
-          class="self-end"
-          loading-auto
-        />
       </UForm>
+    </template>
+
+    <template #footer>
+      <UButton
+        label="Cancel"
+        color="neutral"
+        variant="subtle"
+        @click="emit('close')"
+      />
+
+      <UButton
+        type="submit"
+        form="project-form"
+        label="Create project"
+        :loading="form?.loading"
+      />
     </template>
   </UModal>
 </template>

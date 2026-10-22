@@ -23,6 +23,12 @@ const role = z.enum(['OWNER', 'EDITOR', 'VIEWER'], { error: 'Choose a role' })
 
 export const roles = role.options
 
+export const roleDetails: Record<Role, { label: string, description: string }> = {
+  OWNER: { label: 'Owner', description: 'Full control of the project, including deleting it' },
+  EDITOR: { label: 'Editor', description: 'Creates and edits environments' },
+  VIEWER: { label: 'Viewer', description: 'Reads the project and its environments' }
+}
+
 export const invitationSchema = z.object({
   email,
   role

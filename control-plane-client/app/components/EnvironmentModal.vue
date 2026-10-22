@@ -12,6 +12,7 @@ const emit = defineEmits<{
 
 const { call } = useApi()
 const { createEnvironment, updateEnvironment } = useEnvironments()
+const form = useTemplateRef('form')
 
 const state = reactive<Partial<EnvironmentInput>>({
   name: props.environment?.name,
@@ -31,9 +32,14 @@ async function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
 </script>
 
 <template>
-  <UModal :title="environment ? 'Edit environment' : 'New environment'">
+  <UModal
+    :title="environment ? 'Edit environment' : 'New environment'"
+    :description="environment ? 'Renaming keeps the key, so your services keep working.' : 'The key is generated from the name. It can\'t be changed later.'"
+  >
     <template #body>
       <UForm
+        id="environment-form"
+        ref="form"
         :schema="environmentSchema"
         :state="state"
         class="flex flex-col gap-4"
@@ -46,27 +52,45 @@ async function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
         >
           <UInput
             v-model="state.name"
+            placeholder="Production"
             class="w-full"
           />
         </UFormField>
 
         <UFormField
+          v-if="environment"
+          label="Key"
+        >
+          <CopyableKey :value="environment.key" />
+        </UFormField>
+
+        <UFormField
           label="Description"
           name="description"
+          hint="Optional"
         >
           <UTextarea
             v-model="state.description"
             class="w-full"
           />
         </UFormField>
-
-        <UButton
-          type="submit"
-          :label="environment ? 'Save' : 'Create environment'"
-          class="self-end"
-          loading-auto
-        />
       </UForm>
+    </template>
+
+    <template #footer>
+      <UButton
+        label="Cancel"
+        color="neutral"
+        variant="subtle"
+        @click="emit('close', false)"
+      />
+
+      <UButton
+        type="submit"
+        form="environment-form"
+        :label="environment ? 'Save changes' : 'Create environment'"
+        :loading="form?.loading"
+      />
     </template>
   </UModal>
 </template>

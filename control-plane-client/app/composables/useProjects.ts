@@ -5,16 +5,8 @@ export function useProjects() {
     return requestFetch('/api/projects')
   }
 
-  function getProject(id: number) {
-    return requestFetch(`/api/projects/${id}`)
-  }
-
   function listProjectAccess() {
     return requestFetch('/api/projects/access')
-  }
-
-  function getProjectAccess(id: number) {
-    return requestFetch(`/api/projects/${id}/access`)
   }
 
   function createProject(body: ProjectInput) {
@@ -29,5 +21,5 @@ export function useProjects() {
     return requestFetch(`/api/projects/${id}`, { method: 'DELETE' })
   }
 
-  return { listProjects, getProject, listProjectAccess, getProjectAccess, createProject, updateProject, deleteProject }
+  return { listProjects, listProjectAccess, createProject, updateProject, deleteProject }
 }

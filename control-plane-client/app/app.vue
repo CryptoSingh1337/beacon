@@ -23,7 +23,10 @@ useSeoMeta({
 
 <template>
   <UApp :toaster="{ expand: false }">
-    <NuxtLoadingIndicator />
+    <NuxtLoadingIndicator
+      color="var(--ui-primary)"
+      :height="2"
+    />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

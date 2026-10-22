@@ -1,7 +1,7 @@
 # Client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/). It has a landing page,
-login, signup, password reset and an account page.
+login, signup and password reset, and a signed-in app for projects, environments, members and the user's account.
 
 ## Prerequisites
 
@@ -59,12 +59,14 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    - The page posts the token and a new password to `/api/auth/reset-password`, which calls `POST /reset-password`,
      then sends the user to `/login`.
    - The reset invalidates the user's earlier tokens, so other sessions are signed out the next time they call Beacon.
-6. The user menu links to `/account`, which needs a signed-in user:
-   - "Change password" posts the current and new password to `/api/auth/change-password`. That calls
-     `POST /change-password` with the session's access token and saves the new token pair Beacon returns, so this
-     browser stays signed in while other sessions are signed out the next time they call Beacon.
-   - "Sign out everywhere" posts to `/api/auth/sign-out-all`, which calls `POST /sign-out-all`. The page then clears the
-     session, the same way signing out does, and goes to `/login`.
+6. The sidebar and the user menu link to `/account`, which needs a signed-in user:
+   - "Profile" shows the name, email, image, whether the email is verified and when the account was created, all from
+     `GET /me`.
+   - "Password" posts the current and new password to `/api/auth/change-password`. That calls `POST /change-password`
+     with the session's access token and saves the new token pair Beacon returns, so this browser stays signed in while
+     other sessions are signed out the next time they call Beacon. The form clears and the page stays open.
+   - "Sign out everywhere" asks for confirmation, then posts to `/api/auth/sign-out-all`, which calls
+     `POST /sign-out-all`. The page then clears the session, the same way signing out does, and goes to `/login`.
 
 Pages need a signed-in user unless they opt out. `app/middleware/auth.global.ts` sends a signed-out visitor to `/login`
 and keeps the page they asked for in a `redirect` cookie for an hour. The first page opened after signing in, with a
@@ -73,8 +75,9 @@ in, so the cookie waits for the login that follows.
 
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
 browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it
-once after hydration. `server/plugins/session.ts` hooks into that fetch and calls `GET /me`, so the header always shows
-the user's current name, email and image.
+once after hydration. `server/plugins/session.ts` hooks into that fetch and calls `GET /me`, so the app always shows
+the user's current name, email, image, verification date and creation date (`toSessionUser` in
+`server/utils/beacon.ts` picks these fields).
 
 Nuxt server routes call authenticated Beacon routes through `beaconSessionFetch` in `server/utils/beacon.ts`:
 
@@ -111,63 +114,225 @@ Google sign-in starts at `/auth/google`. It redirects to Google, then sends the 
 3. Set the Beacon server's `api.oauth.google.client_id` (or `API_OAUTH_GOOGLE_CLIENT_ID`) to the same client ID. The
    server rejects ID tokens issued for any other client. See its [configuration](../control-plane-server/README.md#configuration).
 
+## App shell
+
+Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with a sidebar:
+
+- **Logo:** links to `/dashboard`, the projects list. Collapsed, the sidebar shows only the beacon mark.
+- **Project switcher:** lists the user's projects and shows their role in the current one, with "All projects" and
+  "New project". Switching keeps the current section, so one project's Members page leads to the other's.
+- **Search:** `UDashboardSearch` in `app/components/AppSearch.vue`, opened with Ctrl K (⌘K on macOS). It lists the
+  current project's sections and environments, every project, a few actions and a theme switcher.
+- **Project sections:** Overview, Environments, Members and Settings, shown when the route has a project. They come
+  from `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
+- **Footer:** All projects, Account, the user menu with "Sign out", the theme button and the collapse button.
+
+The sidebar collapses to an icon rail with its button or `[`. The state is kept in the `dashboard-sidebar-main`
+cookie, so the server renders the same width after a reload. Below the `lg` breakpoint the sidebar is a slideover
+opened from the navbar.
+
+| Shortcut                | Goes to                                                    |
+|-------------------------|------------------------------------------------------------|
+| Ctrl K / ⌘K             | Search                                                     |
+| `[`                     | Collapse or expand the sidebar                             |
+| `g` `p`                 | All projects                                               |
+| `g` `a`                 | Account                                                    |
+| `g` `o`, `e`, `m`, `s`  | The project's Overview, Environments, Members or Settings  |
+
+Shortcuts don't fire while typing in a field.
+
+### Data
+
+Each piece of data has one owner, which calls `useAsyncData`. Everything else reads it with `useNuxtData` and refreshes
+it with `refreshNuxtData`:
+
+| Key                        | Owner                                        | Holds                                                          |
+|----------------------------|----------------------------------------------|----------------------------------------------------------------|
+| `projects`                 | `app/layouts/dashboard.vue`                  | The user's projects. The same call runs `access.loadAll()`     |
+| `project-:id-environments` | `app/pages/projects/[projectId].vue`         | The project's environments, keyed with `environmentsKey`       |
+| `project-:id-invitations`  | `app/pages/projects/[projectId]/members.vue` | Pending invitations, fetched only with `member:invite`         |
+
+- The layout owns the project list because it renders the switcher. Vue renders the layout before the page's setup
+  finishes, so a list loaded by the page would be missing from the server-rendered sidebar.
+- `pages/projects/[projectId].vue` is the parent of the four project sections. It finds the project in the list
+  (`404` if it isn't there, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb,
+  and passes `project` to the section page. Section pages render only their content.
+- After creating a project or accepting an invitation, the app refreshes `projects` and then opens the project. After
+  deleting one, it goes to `/dashboard` first and refreshes after, so the project page never renders without its
+  project.
+
+### Errors
+
+- When the project list fails to load, the layout shows "Couldn't load your projects" with "Try again" in place of the
+  page, and keeps the response status.
+- Any other fatal error renders `app/error.vue`. Signed in, it shows inside the app shell with "Try again" (except for a
+  `404`) and "Back to projects", and the sidebar keeps working. Signed out, it shows the plain error page.
+
 ## Invitations
 
-Users with the `member:invite` permission, which owners have, invite people from the "Invitations" button on a project
-page, which opens `/projects/:projectId/invitations`:
+People with `member:invite`, which owners have, manage invitations on the project's Members page,
+`/projects/:projectId/members`:
 
-1. "Invite member" posts an email and a role (`OWNER`, `EDITOR` or `VIEWER`) to `/api/projects/:projectId/invitations`,
-   which calls `POST /projects/:projectId/invitations`. Beacon saves the invitation and emails a link to
+1. "Invite member" posts an email and a role to `/api/projects/:projectId/invitations`, which calls
+   `POST /projects/:projectId/invitations`. Beacon saves the invitation and emails a link to
    `/accept-invitation?token=...` that works for 7 days.
+   - The role picker shows each role's description from `roleDetails` in `shared/utils/projects.ts`.
    - If the email can't be sent, Beacon still saves the invitation and the inviter sees an error toast.
-   - Inviting the same address again revokes the earlier invitation and emails a new link. That is also how to resend
-     one.
 2. The page lists pending invitations through `GET /projects/:projectId/invitations`. Expired ones stay in the list,
-   marked "Expired", until they are revoked or the address is invited again.
-3. "Revoke" calls `DELETE /projects/:projectId/invitations/:invitationId`, and the emailed link stops working.
+   marked "Expired", until they are revoked or resent.
+3. "Resend" opens the same form with the email filled in and the role editable. It posts the invitation again, which
+   revokes the earlier one and emails a new link.
+4. "Revoke" asks for confirmation, then calls `DELETE /projects/:projectId/invitations/:invitationId`, and the emailed
+   link stops working.
 
-Managing invitations needs `member:invite`. Beacon answers `403` to anyone without it, which the page shows as an error
-page. Beacon has no members list yet, so an accepted invitation just leaves the list.
+Without `member:invite`, the page doesn't request invitations and says the user can't invite people. Everyone sees
+their own role. Beacon has no members list yet, so the page shows it as coming soon, and an accepted invitation just
+leaves the pending list.
 
 The invitee opens the emailed link:
 
 1. `/accept-invitation` needs a signed-in user. A signed-out invitee goes to `/login` and comes back after signing in,
    through the `redirect` cookie described in [Authentication](#authentication). An invitee without an account signs up
    with the invited email, verifies it, then logs in.
-2. The page posts the token to `/api/accept-invitation`, which calls `POST /accept-invitation`. On success the invitee
-   gets the invitation's role and lands on the project. Otherwise the error shows as a toast and they land on the
-   dashboard. Beacon rejects links that are expired, revoked or already used, links sent to a different email than the
-   signed-in user's, and invitations to a project the user already belongs to.
+2. The page shows "Joining the project" and posts the token to `/api/accept-invitation`, which calls
+   `POST /accept-invitation`. On success the invitee gets the invitation's role, sees "You joined {project}" and lands on
+   the project.
+3. Otherwise the page explains what went wrong:
+
+   | Answer        | Shown as                                                                                  |
+   |---------------|-------------------------------------------------------------------------------------------|
+   | No token      | "This invitation link is incomplete"                                                      |
+   | `403`         | "This invitation is for another email address", with "Switch account", which signs out and returns to the link after the next sign-in |
+   | `404`         | "This invitation is no longer valid": it expired, was revoked or was already used         |
+   | `409`         | "You're already a member of this project"                                                 |
+   | Anything else | The server's message, with "Try again"                                                    |
 
 ## Project access
 
-The dashboard and the project page show only the actions the user can take, and the project page shows their role.
-They get these from Beacon and keep them in a [Pinia](https://pinia.vuejs.org/) store, `app/stores/access.ts`, with
-one entry per project:
+The app shows only the actions the user can take. It gets their role and permissions from Beacon and keeps them in a
+[Pinia](https://pinia.vuejs.org/) store, `app/stores/access.ts`, with one entry per project:
 
-1. The dashboard calls `access.loadAll()`. It goes through `useProjects().listProjectAccess` and
-   `/api/projects/access` to `GET /projects/access`, which answers with the user's `role` and `permissions` on every
-   project they belong to, overrides included, in one request. It runs in parallel with `listProjects()` inside the
-   `projects` `useAsyncData`, so either one failing shows "Could not load your projects", and refreshing the list after
-   creating, editing or deleting a project reloads the access too.
-2. The project page calls `access.load(projectId)`. It goes through `useProjects().getProjectAccess` and
-   `/api/projects/:projectId/access` to `GET /projects/:projectId/access` for that project alone. It runs in parallel
-   with `getProject(projectId)` inside the project's `useAsyncData`, so either one failing shows "Project not found" or
-   "Could not load this project".
-3. On both pages the access is fetched while rendering on the server, carried to the browser in the payload instead of
-   being fetched again, and fetched again each time the user navigates to the page, so a changed role shows up without
-   a reload.
-4. Pages read the store with `access.can(projectId, permission)` and `access.role(projectId)`:
+1. The layout calls `access.loadAll()` inside the `projects` `useAsyncData`, in parallel with `listProjects()`. It goes
+   through `useProjects().listProjectAccess` and `/api/projects/access` to `GET /projects/access`, which answers with
+   the user's `role` and `permissions` on every project they belong to, overrides included, in one request.
+2. The access is fetched while rendering on the server and carried to the browser in the payload. It's fetched again
+   whenever `projects` is refreshed: after creating, renaming or deleting a project, after accepting an invitation, and
+   on a full page load. A role changed by someone else shows up after the next of these.
+3. Pages read the store with `access.can(projectId, permission)` and `access.role(projectId)`:
 
-   | Action                                      | Permission                                    |
-   |---------------------------------------------|-----------------------------------------------|
-   | Edit and Delete on a dashboard project card | `project:update` and `project:delete`         |
-   | "Invitations" on the project page           | `member:invite`                               |
-   | "New environment"                           | `environment:create`                          |
-   | Edit and Delete on an environment           | `environment:update` and `environment:delete` |
+   | Action                                                  | Permission                                    |
+   |---------------------------------------------------------|-----------------------------------------------|
+   | Opening a project                                       | `project:read`                                |
+   | Editing the name and description in Settings            | `project:update`                              |
+   | The Settings danger zone                                | `project:delete`                              |
+   | Pending invitations, "Invite member" and their actions  | `member:invite`                               |
+   | "New environment"                                       | `environment:create`                          |
+   | Edit and Delete on an environment                       | `environment:update` and `environment:delete` |
 
-   A project card or environment table with neither action left hides its menu.
-5. The store empties itself when the user signs out, so another user signing in on the same tab never sees it.
+   Without `project:update`, Settings shows the form disabled with a note. An environment table with neither Edit nor
+   Delete left hides its actions column.
+4. The store empties itself when the user signs out, so another user signing in on the same tab never sees it.
 
 The store only hides controls. Beacon still decides every request, and answers `403` to one the user isn't allowed. It
 holds project permissions, so an environment role or override set on a single environment isn't reflected.
+
+## Design system
+
+The signed-in app uses the landing page's visual language: square panels with hairline borders, round accents, Geist
+Mono for machine values, and amber used as a signal rather than as decoration.
+
+### Tokens
+
+`app/assets/css/main.css` and `app/app.config.ts` hold every token. There are no custom utility classes; repeated
+patterns are written inline with Tailwind, as on the landing page.
+
+- **Fonts:** Space Grotesk for text, and Geist Mono (`font-mono`) for keys, IDs, labels and metadata.
+- **Colours:** `primary` is amber (700 in light mode, 400 in dark), `neutral` is slate and `success` is emerald (700 in
+  light mode, so small text stays readable on white). Dark mode uses deeper slate surfaces.
+- **Radius:** `--ui-radius` is `0`, so every `rounded-*` class except `rounded-full` is square. People (avatars) are
+  round; things (panels, tiles, buttons) are square.
+- **Text levels:** `text-highlighted` for titles and values, `text-muted` for body text and anything that must be
+  read, `text-dimmed` only for decoration (it is too faint for small text on white), and `text-primary` for signals.
+- **Tints:** `bg-muted/40` for chrome such as the sidebar and panel bars, `bg-muted/50` for table heads.
+- **Motion:** the landing keyframes, such as `animate-beacon-radiate`. Anything that moves on its own carries
+  `motion-reduce:hidden`.
+
+### Component defaults
+
+`app/app.config.ts` sets defaults only for components the signed-in app uses, so the landing and auth pages keep their
+look:
+
+| Component          | Default                                                       |
+|--------------------|---------------------------------------------------------------|
+| `badge`            | Neutral and subtle                                            |
+| `table`            | A hairline border, a tinted head and mono column labels       |
+| `empty`            | A dot-grid background and a square, amber-tinted icon tile    |
+| `dashboardSidebar` | A tinted background and a border above the footer             |
+| `navigationMenu`   | In the vertical menu, an amber bar beside the active link     |
+| `modal`            | Footer buttons aligned to the end                             |
+| `pageHeader`       | A compact `text-2xl` title with its actions beside it         |
+
+### Shared pieces
+
+| File                                  | Use                                                                                  |
+|---------------------------------------|--------------------------------------------------------------------------------------|
+| `app/components/CopyableKey.vue`      | A mono value with a copy button, for environment keys and project IDs                |
+| `app/components/BeaconPulse.vue`      | The beacon mark with radiating rings, for empty and waiting states                   |
+| `app/components/AppSearch.vue`        | The search palette                                                                   |
+| `app/components/ConfirmModal.vue`     | Confirmation for destructive actions. With `confirmText`, the user types a value first |
+| `app/composables/useCreateProject.ts` | Opens "New project", then refreshes the list and opens the new project               |
+| `app/utils/navigation.ts`             | `projectSections`                                                                    |
+| `app/utils/avatar.ts`                 | `projectAvatar`, the square initials tile for a project                              |
+| `app/utils/keys.ts`                   | `environmentsKey`                                                                    |
+| `shared/utils/projects.ts`            | `roleDetails`, the label and description of each role                                |
+
+### Recipes
+
+- **Hairline grid**, for a fixed number of cells such as stats: `grid gap-px overflow-hidden border border-default
+  bg-(--ui-border)` with `bg-default` cells. With a variable number of cells, a half-filled last row shows as a grey
+  block, so card lists use `gap-4` instead.
+- **Panel with a bar:** `border border-default`, then a bar with `border-b border-default bg-muted/40 px-4 py-2.5` and a
+  mono label.
+- **Mono label:** `font-mono text-[11px] text-muted`.
+- **Coming soon:** a `border border-dashed border-accented` panel with an outline "Coming soon" badge. Never show
+  placeholder data as if it were real.
+
+### Pages
+
+- **Header:** the navbar shows the page name, or a breadcrumb inside a project (`project › section`). The body starts
+  with a `UPageHeader` with the title, one line of description and at most one primary action.
+- **Width:** page bodies are `max-w-5xl`; forms and settings sections are `max-w-2xl`.
+- **Buttons:** primary actions are solid primary; secondary ones such as Cancel are neutral and subtle; icon buttons and
+  row menus are neutral and ghost; a destructive trigger is error and subtle, and the button that confirms it is solid
+  error.
+- **Modals:** the form sits in the body with an `id`, and the footer holds Cancel and the submit button, linked by
+  `form="…"`, so Enter still submits.
+- **Rows:** actions live in a ⋮ menu built from the permitted actions. A missing permission removes an action rather
+  than disabling it, except in Settings, where the form stays visible but disabled.
+
+### States
+
+- **Empty:** every list has a `UEmpty` that says what's missing and offers the action, or says that someone with
+  permission has to act.
+- **Loading:** pages wait for their data before rendering, and the loading bar at the top of the window shows progress.
+  Buttons show a spinner while their request runs.
+- **Errors:** a failed write shows the server's message in a toast and leaves the form usable. A failed initial load
+  shows an error inside the shell, as described in [Errors](#errors).
+
+### Copy
+
+- Roles are always shown in Title Case through `roleDetails` ("Owner"), never as raw values.
+- Sentence case everywhere, with contractions.
+- "New X" opens a form and "Create X" submits it. Edits save with "Save changes".
+- Confirmation titles are questions that name the object ("Delete Staging?"), and the confirm button repeats the verb
+  ("Delete environment").
+- Toasts are in the past tense and name the object: "Project created", "Invitation resent", "You joined Checkout".
+- Dates are absolute ("Oct 23, 2026"), except expiry, which is relative ("in 7 days").
+
+### Adding a project section
+
+1. Add an entry to `projectSections` in `app/utils/navigation.ts` with a label, an icon, a path and its `g` shortcut.
+2. Add the page under `app/pages/projects/[projectId]/`. It receives `project` as a prop and starts with a
+   `UPageHeader`.
+
+The sidebar, breadcrumb, search and shortcuts pick the section up from the array.

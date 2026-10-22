@@ -1,106 +1,88 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
-import { LazyConfirmDeleteModal, LazyProjectModal } from '#components'
-
-useSeoMeta({ title: 'Dashboard' })
+useSeoMeta({ title: 'Projects' })
 definePageMeta({
   layout: 'dashboard'
 })
 
-const { call } = useApi()
-const { listProjects, deleteProject } = useProjects()
 const access = useAccessStore()
-const overlay = useOverlay()
-const projectModal = overlay.create(LazyProjectModal)
-const confirmDeleteModal = overlay.create(LazyConfirmDeleteModal)
-
-const { data: projects, error, refresh: refreshProjects } = await useAsyncData('projects', async () => {
-  const [projects] = await Promise.all([listProjects(), access.loadAll()])
-  return projects
-})
-if (error.value) {
-  throw createError({ status: error.value.status, statusText: 'Could not load your projects', fatal: true })
-}
-
-async function openProjectModal(project?: Project) {
-  if (await projectModal.open({ project })) {
-    await refreshProjects()
-  }
-}
-
-async function confirmDeleteProject(project: Project) {
-  const confirmed = await confirmDeleteModal.open({
-    title: `Delete ${project.name}?`,
-    description: 'Its environments are deleted too.'
-  })
-  if (!confirmed) {
-    return
-  }
-  const { ok } = await call(() => deleteProject(project.id), { successTitle: 'Project deleted' })
-  if (ok) {
-    await refreshProjects()
-  }
-}
-
-function projectActions(project: Project) {
-  const actions: DropdownMenuItem[] = []
-  if (access.can(project.id, 'project:update')) {
-    actions.push({ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openProjectModal(project) })
-  }
-  if (access.can(project.id, 'project:delete')) {
-    actions.push({ label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteProject(project) })
-  }
-  return actions
-}
+const createProject = useCreateProject()
+const { data: projects } = useNuxtData<Project[]>('projects')
 </script>
 
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Dashboard">
-        <template #right>
-          <UButton
-            label="New project"
-            icon="i-lucide-plus"
-            @click="openProjectModal()"
-          />
-        </template>
-      </UDashboardNavbar>
+      <UDashboardNavbar title="Projects" />
     </template>
 
     <template #body>
-      <UPageGrid v-if="projects?.length">
-        <UPageCard
-          v-for="project in projects"
-          :key="project.id"
-          :title="project.name"
-          :description="project.description ?? undefined"
-          :to="`/projects/${project.id}`"
-          :ui="{ wrapper: 'pe-8' }"
+      <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8">
+        <UPageHeader
+          title="Projects"
+          description="Each project holds the environments for one product or service."
         >
-          <UDropdownMenu
-            v-if="projectActions(project).length"
-            :items="projectActions(project)"
-          >
+          <template #links>
             <UButton
-              icon="i-lucide-ellipsis-vertical"
-              aria-label="Project actions"
-              color="neutral"
-              variant="ghost"
-              class="absolute top-3 right-3 z-10"
+              label="New project"
+              icon="i-lucide-plus"
+              @click="createProject()"
             />
-          </UDropdownMenu>
-        </UPageCard>
-      </UPageGrid>
+          </template>
+        </UPageHeader>
 
-      <UEmpty
-        v-else
-        icon="i-lucide-folder-kanban"
-        title="No projects yet"
-        description="Create a project to start adding environments."
-        :actions="[{ label: 'New project', icon: 'i-lucide-plus', onClick: () => openProjectModal() }]"
-        class="flex-1"
-      />
+        <div
+          v-if="projects?.length"
+          class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <UPageCard
+            v-for="project in projects"
+            :key="project.id"
+            :title="project.name"
+            :description="project.description ?? 'No description'"
+            :to="`/projects/${project.id}`"
+            variant="outline"
+            :ui="{ description: 'mb-4 line-clamp-2', footer: 'flex w-full items-center justify-between gap-3 border-t border-default pt-3' }"
+          >
+            <template #leading>
+              <UAvatar
+                v-bind="projectAvatar(project)"
+                size="md"
+              />
+            </template>
+
+            <template #footer>
+              <UBadge
+                v-if="access.role(project.id)"
+                :label="roleDetails[access.role(project.id)!].label"
+              />
+              <span class="font-mono text-[11px] text-muted">
+                Created <NuxtTime
+                  :datetime="project.created_at"
+                  date-style="medium"
+                />
+              </span>
+            </template>
+          </UPageCard>
+        </div>
+
+        <UEmpty
+          v-else
+          title="Create your first project"
+          description="Projects hold your environments. Flags and API keys will live here too."
+          :actions="[{ label: 'New project', icon: 'i-lucide-plus', onClick: () => createProject() }]"
+          class="flex-1"
+        >
+          <template #leading>
+            <BeaconPulse />
+          </template>
+
+          <template #footer>
+            <p class="font-mono text-[11px] text-muted">
+              Have an invitation? Open the link in the email to join.
+            </p>
+          </template>
+        </UEmpty>
+      </div>
     </template>
   </UDashboardPanel>
 </template>

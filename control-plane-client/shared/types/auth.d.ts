@@ -4,6 +4,8 @@ declare module '#auth-utils' {
     name: string
     email: string
     image: string
+    email_verified_at: string | null
+    created_at: string
   }
 
   interface SecureSessionData {

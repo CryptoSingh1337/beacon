@@ -97,6 +97,7 @@
 :root,
 .light {
   --ui-primary: var(--ui-color-primary-700);
+  --ui-success: var(--ui-color-success-700);
 }
 
 :root {

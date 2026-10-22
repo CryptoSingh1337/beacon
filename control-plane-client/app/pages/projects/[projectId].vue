@@ -1,0 +1,55 @@
+<script setup lang="ts">
+definePageMeta({
+  layout: 'dashboard',
+  validate: route => /^[1-9]\d*$/.test(String(route.params.projectId))
+})
+
+const route = useRoute()
+const projectId = Number(route.params.projectId)
+
+const access = useAccessStore()
+const { listEnvironments } = useEnvironments()
+const { data: projects } = useNuxtData<Project[]>('projects')
+const project = computed(() => projects.value?.find(candidate => candidate.id === projectId))
+
+if (!project.value) {
+  throw createError({ status: 404, statusText: 'Project not found', fatal: true })
+}
+if (!access.can(projectId, 'project:read')) {
+  throw createError({ status: 403, statusText: 'You don\'t have access to this project', fatal: true })
+}
+
+const { error } = await useAsyncData(environmentsKey(projectId), () => listEnvironments(projectId))
+if (error.value) {
+  throw createError({ status: error.value.status, statusText: 'Could not load the environments', fatal: true })
+}
+
+const breadcrumb = computed(() => {
+  const section = projectSections(projectId).find(candidate => !candidate.exact && route.path.startsWith(candidate.to))
+  return [
+    { label: project.value?.name, to: `/projects/${projectId}` },
+    ...(section ? [{ label: section.label }] : [])
+  ]
+})
+</script>
+
+<template>
+  <UDashboardPanel>
+    <template #header>
+      <UDashboardNavbar>
+        <template #title>
+          <UBreadcrumb :items="breadcrumb" />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
+    <template #body>
+      <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col">
+        <NuxtPage
+          v-if="project"
+          :project="project"
+        />
+      </div>
+    </template>
+  </UDashboardPanel>
+</template>
