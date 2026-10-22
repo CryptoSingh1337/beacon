@@ -51,6 +51,23 @@ go run ./cmd/migrate -database_url 'postgres://beacon:beacon@localhost:5432/beac
 BEACON_TEST_DATABASE_URL='postgres://beacon:beacon@localhost:5432/beacon_test?sslmode=disable' go test ./internal/adapter/outbound/postgres/
 ```
 
+## Docker
+
+Build the image from the repository root, since the server depends on `../evaluation-engine`:
+
+```sh
+docker build -f control-plane-server/Dockerfile -t beacon-control-plane-server .
+```
+
+The image holds the server and the `config-*.yaml` files in `/app`, and listens on `0.0.0.0:8080`. It doesn't include
+the migrations, so apply them with `go run ./cmd/migrate` first. Set `GO_ENV` to pick a config file and override its
+keys with environment variables as described in [Configuration](#configuration). To use a config file that isn't in
+the image, mount it into `/app`. Against the Compose database:
+
+```sh
+docker run --rm --network beacon_default -p 8080:8080 -e GO_ENV=dev -e DATABASE_URL='postgres://beacon:beacon@beacon-db:5432/beacon?sslmode=disable' beacon-control-plane-server
+```
+
 ## Configuration
 
 Settings are read from `config-$GO_ENV.yaml` in the working directory, for example `config-dev.yaml`. An environment

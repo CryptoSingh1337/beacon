@@ -1,0 +1,18 @@
+FROM golang:1.27-alpine AS build
+WORKDIR /src/control-plane-server
+COPY evaluation-engine/go.mod evaluation-engine/go.sum ../evaluation-engine/
+COPY control-plane-server/go.mod control-plane-server/go.sum ./
+RUN go mod download
+COPY evaluation-engine ../evaluation-engine
+COPY control-plane-server ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd
+
+FROM alpine:3.24
+RUN adduser -D -H beacon
+WORKDIR /app
+COPY --from=build /out/server ./
+COPY control-plane-server/config-*.yaml ./
+USER beacon
+ENV API_SERVER_ADDR=0.0.0.0
+EXPOSE 8080
+CMD ["/app/server"]

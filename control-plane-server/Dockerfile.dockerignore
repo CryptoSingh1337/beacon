@@ -1,0 +1,8 @@
+*
+!evaluation-engine
+!control-plane-server
+**/.env
+**/.claude
+control-plane-server/volume
+evaluation-engine/bench-results
+evaluation-engine/third_party
