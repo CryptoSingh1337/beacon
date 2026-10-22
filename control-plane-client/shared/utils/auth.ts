@@ -1,8 +1,5 @@
 import { z } from 'zod'
-import { requiredString } from './validation'
-
-const email = requiredString('Email')
-  .pipe(z.email('Enter a valid email address'))
+import { email, requiredString } from './validation'
 
 const password = requiredString('Password')
   .pipe(

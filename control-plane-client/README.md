@@ -66,6 +66,11 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    - "Sign out everywhere" posts to `/api/auth/sign-out-all`, which calls `POST /sign-out-all`. The page then clears the
      session, the same way signing out does, and goes to `/login`.
 
+Pages need a signed-in user unless they opt out. `app/middleware/auth.global.ts` sends a signed-out visitor to `/login`
+and keeps the page they asked for in a `redirect` cookie for an hour. The first page opened after signing in, with a
+password or Google, sends them there instead and clears the cookie. Signing up and verifying an email don't sign anyone
+in, so the cookie waits for the login that follows.
+
 On every page load the app reads the session through `/api/_auth/session`. During SSR the server does this, and the
 browser reuses the result instead of fetching it again while hydrating. On the prerendered `/`, the browser fetches it
 once after hydration. `server/plugins/session.ts` hooks into that fetch and calls `GET /me`, so the header always shows
@@ -105,3 +110,31 @@ Google sign-in starts at `/auth/google`. It redirects to Google, then sends the 
 2. Put its ID and secret in `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`.
 3. Set the Beacon server's `api.oauth.google.client_id` (or `API_OAUTH_GOOGLE_CLIENT_ID`) to the same client ID. The
    server rejects ID tokens issued for any other client. See its [configuration](../control-plane-server/README.md#configuration).
+
+## Invitations
+
+Project owners invite people from the "Invitations" button on a project page, which opens
+`/projects/:projectId/invitations`:
+
+1. "Invite member" posts an email and a role (`OWNER`, `EDITOR` or `VIEWER`) to `/api/projects/:projectId/invitations`,
+   which calls `POST /projects/:projectId/invitations`. Beacon saves the invitation and emails a link to
+   `/accept-invitation?token=...` that works for 7 days.
+   - If the email can't be sent, Beacon still saves the invitation and the owner sees an error toast.
+   - Inviting the same address again revokes the earlier invitation and emails a new link. That is also how to resend
+     one.
+2. The page lists pending invitations through `GET /projects/:projectId/invitations`. Expired ones stay in the list,
+   marked "Expired", until they are revoked or the address is invited again.
+3. "Revoke" calls `DELETE /projects/:projectId/invitations/:invitationId`, and the emailed link stops working.
+
+Only owners can manage invitations. Beacon answers `403` to anyone else, which the page shows as an error page. Beacon
+has no members list yet, so an accepted invitation just leaves the list.
+
+The invitee opens the emailed link:
+
+1. `/accept-invitation` needs a signed-in user. A signed-out invitee goes to `/login` and comes back after signing in,
+   through the `redirect` cookie described in [Authentication](#authentication). An invitee without an account signs up
+   with the invited email, verifies it, then logs in.
+2. The page posts the token to `/api/accept-invitation`, which calls `POST /accept-invitation`. On success the invitee
+   gets the invitation's role and lands on the project. Otherwise the error shows as a toast and they land on the
+   dashboard. Beacon rejects links that are expired, revoked or already used, links sent to a different email than the
+   signed-in user's, and invitations to a project the user already belongs to.

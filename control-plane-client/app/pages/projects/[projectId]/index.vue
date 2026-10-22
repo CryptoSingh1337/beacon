@@ -75,6 +75,14 @@ function environmentActions(environment: Environment): DropdownMenuItem[] {
       <UDashboardNavbar :title="project?.name">
         <template #right>
           <UButton
+            label="Invitations"
+            icon="i-lucide-mail"
+            color="neutral"
+            variant="outline"
+            :to="`/projects/${projectId}/invitations`"
+          />
+
+          <UButton
             label="New environment"
             icon="i-lucide-plus"
             @click="openEnvironmentModal()"

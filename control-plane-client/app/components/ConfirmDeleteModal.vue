@@ -1,7 +1,8 @@
 <script setup lang="ts">
-defineProps<{
+const { confirmLabel = 'Delete' } = defineProps<{
   title: string
   description: string
+  confirmLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -24,7 +25,7 @@ const emit = defineEmits<{
       />
 
       <UButton
-        label="Delete"
+        :label="confirmLabel"
         color="error"
         @click="emit('close', true)"
       />

@@ -6,6 +6,10 @@ interface CallOptions {
 export function useApi() {
   const toast = useToast()
 
+  function notifySuccess(title: string, description?: string) {
+    toast.add({ title, description, color: 'success', icon: 'i-lucide-circle-check' })
+  }
+
   function notifyError(message: string) {
     toast.add({ title: message, color: 'error', icon: 'i-lucide-circle-alert' })
   }
@@ -14,7 +18,7 @@ export function useApi() {
     try {
       const data = await action()
       if (successTitle) {
-        toast.add({ title: successTitle, description: successDescription, color: 'success', icon: 'i-lucide-circle-check' })
+        notifySuccess(successTitle, successDescription)
       }
       return { ok: true as const, data }
     } catch (error) {
@@ -23,5 +27,5 @@ export function useApi() {
     }
   }
 
-  return { call, notifyError }
+  return { call, notifySuccess, notifyError }
 }
