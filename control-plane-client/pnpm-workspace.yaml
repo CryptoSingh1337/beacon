@@ -4,5 +4,7 @@ allowBuilds:
   esbuild: false
   unrs-resolver: false
   vue-demi: false
+overrides:
+  xss: 1.0.15
 minimumReleaseAgeExclude:
   - '@nuxt/image@2.2.0'
