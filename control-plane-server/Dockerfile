@@ -9,6 +9,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd
 
 FROM alpine:3.24
 RUN adduser -D -H beacon
+RUN usermod -a -G 1000 beacon
 WORKDIR /app
 COPY --from=build /out/server ./
 COPY control-plane-server/config-*.yaml ./
