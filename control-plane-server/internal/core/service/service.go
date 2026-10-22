@@ -14,6 +14,7 @@ type Services struct {
 	Authorization *AuthorizationDomainService
 	Project       *ProjectDomainService
 	Environment   *EnvironmentDomainService
+	Invitation    *InvitationDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -31,9 +32,17 @@ func New(deps Dependencies) Services {
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.RoleRepository,
 			deps.Repositories.AccessRepository,
+			deps.Repositories.InvitationRepository,
 		),
 		Environment: NewEnvironmentDomainService(
 			deps.Repositories.EnvironmentRepository,
+			deps.Repositories.AccessRepository,
+		),
+		Invitation: NewInvitationDomainService(
+			deps.Repositories.InvitationRepository,
+			deps.Repositories.ProjectRepository,
+			deps.Repositories.UserRepository,
+			deps.Repositories.RoleRepository,
 			deps.Repositories.AccessRepository,
 		),
 	}

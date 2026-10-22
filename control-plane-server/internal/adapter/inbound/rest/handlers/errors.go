@@ -23,7 +23,8 @@ func statusFor(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, domain.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, domain.ErrEmailTaken), errors.Is(err, domain.ErrEnvironmentKeyTaken):
+	case errors.Is(err, domain.ErrEmailTaken), errors.Is(err, domain.ErrEnvironmentKeyTaken),
+		errors.Is(err, domain.ErrAlreadyMember), errors.Is(err, domain.ErrInvitationPending):
 		return http.StatusConflict
 	case errors.Is(err, domain.ErrTooManyAttempts):
 		return http.StatusTooManyRequests

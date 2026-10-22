@@ -117,7 +117,7 @@ func TestAccessRepository(t *testing.T) {
 	addOverride(t, pool, user.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
 
 	access := NewAccessRepository(pool)
-	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete}
+	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite}
 	projectOnly := roleGrants(domain.PROJECT, domain.ProjectRead)
 	withEnvironment := slices.Concat(roleGrants(domain.ENVIRONMENT, owner...), projectOnly, []domain.Grant{
 		{SubjectType: domain.ENVIRONMENT, Permission: domain.EnvironmentDelete, Effect: domain.DENY, Override: true},
@@ -162,6 +162,39 @@ func TestAccessRepository(t *testing.T) {
 	}
 	if got, _ := access.FindGrants(ctx, user.Id, search.Id, elsewhere.Id); !sameGrants(got, roleGrants(domain.ENVIRONMENT, owner...)) {
 		t.Fatalf("other project FindGrants = %+v, want its environment role untouched", got)
+	}
+}
+
+func TestAccessRepository_FindRole(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create user: %v", err)
+	}
+	checkout := newProject(t, pool, user.Id, "Checkout")
+	search := newProject(t, pool, user.Id, "Search")
+	assignRole(t, pool, user.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
+	access := NewAccessRepository(pool)
+
+	role, err := access.FindRole(ctx, user.Id, domain.PROJECT, checkout.Id)
+	if err != nil || role.UserId != user.Id || role.SubjectId != checkout.Id || role.SubjectType != domain.PROJECT {
+		t.Fatalf("FindRole = %+v, %v, want the role on project %d", role, err, checkout.Id)
+	}
+	if _, err := access.FindRole(ctx, user.Id, domain.PROJECT, search.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindRole on another project err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	duplicate := domain.UserSubjectRole{UserId: user.Id, RoleId: role.RoleId, SubjectId: checkout.Id, SubjectType: domain.PROJECT, CreatedBy: user.Id, CreatedAt: time.Now().UTC()}
+	if _, err := access.AssignRole(ctx, duplicate); !errors.Is(err, domain.ErrAlreadyMember) {
+		t.Fatalf("duplicate AssignRole err = %v, want %v", err, domain.ErrAlreadyMember)
+	}
+
+	if err := access.DeleteProjectAccess(ctx, checkout.Id, user.Id); err != nil {
+		t.Fatalf("DeleteProjectAccess: %v", err)
+	}
+	if _, err := access.FindRole(ctx, user.Id, domain.PROJECT, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindRole after DeleteProjectAccess err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
 

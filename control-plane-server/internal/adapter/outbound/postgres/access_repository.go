@@ -43,6 +43,14 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 	)
 }
 
+func (r *AccessRepository) FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error) {
+	return queryOne(ctx, r.pool, toUserSubjectRoleDomain, `
+		SELECT `+userSubjectRoleColumns+` FROM user_subject_roles
+		WHERE user_id = $1 AND subject_type = $2 AND subject_id = $3 AND NOT is_deleted`,
+		userId, subjectType, subjectId,
+	)
+}
+
 func (r *AccessRepository) AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
 	e := toUserSubjectRoleEntity(role)
 	return queryOne(ctx, r.pool, toUserSubjectRoleDomain, `

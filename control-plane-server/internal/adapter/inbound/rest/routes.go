@@ -50,6 +50,12 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/projects/:projectId/environments", v1(environments.List), can(domain.ProjectRead))
 	e.PUT("/projects/:projectId/environments/:environmentId", v1(environments.Update), can(domain.EnvironmentUpdate))
 	e.DELETE("/projects/:projectId/environments/:environmentId", v1(environments.Delete), can(domain.EnvironmentDelete))
+
+	invitations := handlers.NewInvitationHandler(services.InvitationService)
+	e.POST("/projects/:projectId/invitations", v1(invitations.Create), can(domain.MemberInvite))
+	e.GET("/projects/:projectId/invitations", v1(invitations.List), can(domain.MemberInvite))
+	e.DELETE("/projects/:projectId/invitations/:invitationId", v1(invitations.Delete), can(domain.MemberInvite))
+	e.POST("/accept-invitation", v1(invitations.Accept))
 }
 
 func versioned(header string, byVersion map[string]echo.HandlerFunc) echo.HandlerFunc {

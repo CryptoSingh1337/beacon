@@ -128,6 +128,7 @@ sql() { docker exec beacon-e2e-backend-db psql -U beacon -d beacon -tAc "$1"; }
 - **Verify the email before signing in.** Call the verify route with a minted verification token, or take the shortcut: `sql "update users set email_verified_at = now() where email = '<email>'"`.
 - **Sign in** returns an access token and a refresh token inside `data`. Use `TOKEN=$(field data.access_token)`.
 - **Use at least two users**, plus a third if you need a member with a narrower role, so you can test isolation between users.
+- **Invitations work without mail.** The invite route answers `201` with `email_sent: false`, and the invitation is kept. Only the SHA-256 of an invitation token is stored, so to accept one, set a known token: `sql "update invitations set token_hash = encode(sha256('test-token'::bytea), 'hex') where id = <id>"`, then post `{"token": "test-token"}`.
 
 Tokens are HS256 JWTs, issued in `internal/adapter/outbound/tokenissuer`:
 - **Header:** `kid` is the base64url encoding of the first 6 bytes of the SHA-256 of the secret.

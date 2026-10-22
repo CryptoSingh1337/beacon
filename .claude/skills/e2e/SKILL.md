@@ -69,6 +69,7 @@ cd control-plane-server && GO_ENV=dev \
   MAIL_VERIFY_URL=http://localhost:3100/verify-email \
   MAIL_RESET_PASSWORD_URL=http://localhost:3100/reset-password \
   MAIL_FORGOT_PASSWORD_URL=http://localhost:3100/forgot-password \
+  MAIL_ACCEPT_INVITATION_URL=http://localhost:3100/accept-invitation \
   "$E2E/control-plane-server" > "$E2E/control-plane-server.log" 2>&1
 ```
 

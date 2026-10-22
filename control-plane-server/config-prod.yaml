@@ -48,3 +48,4 @@ mail:
   verify_url: ""
   reset_password_url: ""
   forgot_password_url: ""
+  accept_invitation_url: ""

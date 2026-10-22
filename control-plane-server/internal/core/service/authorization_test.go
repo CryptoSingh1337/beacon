@@ -12,7 +12,7 @@ import (
 var (
 	viewer = []string{domain.ProjectRead}
 	editor = []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate}
-	owner  = []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete}
+	owner  = []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite}
 )
 
 type fakeAccess struct {
@@ -28,7 +28,19 @@ func (f *fakeAccess) FindGrants(_ context.Context, userId uint64, projectId uint
 	return f.grants, nil
 }
 
-func (f *fakeAccess) AssignRole(_ context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
+func (f *fakeAccess) FindRole(_ context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error) {
+	for _, role := range f.assigned {
+		if role.UserId == userId && role.SubjectType == subjectType && role.SubjectId == subjectId {
+			return role, nil
+		}
+	}
+	return domain.UserSubjectRole{}, domain.ErrNotFound
+}
+
+func (f *fakeAccess) AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
+	if _, err := f.FindRole(ctx, role.UserId, role.SubjectType, role.SubjectId); err == nil {
+		return domain.UserSubjectRole{}, domain.ErrAlreadyMember
+	}
 	role.Id = uint64(len(f.assigned) + 1)
 	f.assigned = append(f.assigned, role)
 	return role, nil

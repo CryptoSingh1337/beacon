@@ -47,17 +47,24 @@ var (
 		Action:  "Reset password",
 		Footer:  "If you changed it yourself, you can ignore this email.",
 	}
+	invitationEmail = email{
+		Subject: "You're invited to a Beacon project",
+		Intro:   "%s invited you to join the %s project on Beacon with the %s role.",
+		Action:  "Accept invitation",
+		Footer:  "If you weren't expecting this invitation, you can ignore this email.",
+	}
 )
 
 type Config struct {
-	Host              string
-	Port              string
-	Username          string
-	Password          string
-	From              string
-	VerifyUrl         string
-	ResetPasswordUrl  string
-	ForgotPasswordUrl string
+	Host                string
+	Port                string
+	Username            string
+	Password            string
+	From                string
+	VerifyUrl           string
+	ResetPasswordUrl    string
+	ForgotPasswordUrl   string
+	AcceptInvitationUrl string
 }
 
 type Mailer struct {
@@ -88,6 +95,16 @@ func (m *Mailer) SendPasswordResetEmail(_ context.Context, user domain.User, tok
 
 func (m *Mailer) SendPasswordChangedEmail(_ context.Context, user domain.User) error {
 	return m.send(user, passwordChangedEmail, m.cfg.ForgotPasswordUrl)
+}
+
+func (m *Mailer) SendInvitationEmail(_ context.Context, invitation domain.PendingInvitation, token string) error {
+	return m.send(domain.User{Email: invitation.Email}, invitedEmail(invitation), tokenLink(m.cfg.AcceptInvitationUrl, token))
+}
+
+func invitedEmail(invitation domain.PendingInvitation) email {
+	e := invitationEmail
+	e.Intro = fmt.Sprintf(e.Intro, invitation.InvitedBy, invitation.Project, invitation.Role)
+	return e
 }
 
 func tokenLink(pageUrl string, token string) string {

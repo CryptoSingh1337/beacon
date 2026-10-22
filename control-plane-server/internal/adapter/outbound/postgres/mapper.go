@@ -458,3 +458,16 @@ func toGrantDomain(p GrantProjection) domain.Grant {
 		Override:    p.Override,
 	}
 }
+
+func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvitation {
+	return domain.PendingInvitation{
+		Id:        p.Id,
+		ProjectId: p.ProjectId,
+		Project:   p.Project,
+		Email:     p.Email,
+		Role:      p.Role,
+		InvitedBy: p.InvitedBy,
+		ExpiresAt: p.ExpiresAt,
+		CreatedAt: p.CreatedAt,
+	}
+}

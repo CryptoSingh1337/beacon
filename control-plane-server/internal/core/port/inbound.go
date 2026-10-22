@@ -12,6 +12,7 @@ type Services struct {
 	AuthorizationService AuthorizationService
 	ProjectService       ProjectService
 	EnvironmentService   EnvironmentService
+	InvitationService    InvitationService
 }
 
 type EvaluatorService interface {
@@ -48,4 +49,11 @@ type EnvironmentService interface {
 	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error)
 	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
 	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
+}
+
+type InvitationService interface {
+	InviteMember(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, bool, error)
+	ListInvitations(ctx context.Context, query domain.ListInvitationsQuery) ([]domain.PendingInvitation, error)
+	RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error
+	AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error)
 }

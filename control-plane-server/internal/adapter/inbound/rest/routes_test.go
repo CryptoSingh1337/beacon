@@ -58,6 +58,9 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"GET /projects/:projectId/environments":                   domain.ProjectRead,
 		"PUT /projects/:projectId/environments/:environmentId":    domain.EnvironmentUpdate,
 		"DELETE /projects/:projectId/environments/:environmentId": domain.EnvironmentDelete,
+		"POST /projects/:projectId/invitations":                   domain.MemberInvite,
+		"GET /projects/:projectId/invitations":                    domain.MemberInvite,
+		"DELETE /projects/:projectId/invitations/:invitationId":   domain.MemberInvite,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()

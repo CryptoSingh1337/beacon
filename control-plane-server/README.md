@@ -42,7 +42,8 @@ curl localhost:8080/healthz
 ```
 
 To run the repository tests against a database, set `BEACON_TEST_DATABASE_URL`. They truncate the user, project,
-environment, role assignment and override tables, so point them at a separate, migrated database such as `beacon_test`.
+environment, role assignment, override and invitation tables, so point them at a separate, migrated database such as
+`beacon_test`.
 Without it, they are skipped.
 
 ```sh
@@ -78,7 +79,7 @@ ignores its environment variable, so list it in the file, even with an empty val
 `config-prod.yaml` leaves secrets and deployment-specific values empty. With `GO_ENV=prod`, set `API_JWT_AUDIENCE`,
 `API_JWT_ACCESS_TOKEN_SECRETS`, `API_JWT_REFRESH_TOKEN_SECRETS`, `API_JWT_EMAIL_VERIFICATION_SECRETS`,
 `API_JWT_PASSWORD_RESET_SECRETS`, `DATABASE_URL`, `MAIL_HOST`, `MAIL_FROM`, `MAIL_VERIFY_URL`,
-`MAIL_RESET_PASSWORD_URL` and `MAIL_FORGOT_PASSWORD_URL`, or the server refuses to start. Set
+`MAIL_RESET_PASSWORD_URL`, `MAIL_FORGOT_PASSWORD_URL` and `MAIL_ACCEPT_INVITATION_URL`, or the server refuses to start. Set
 `API_OAUTH_GOOGLE_CLIENT_ID` for Google sign-in and `MAIL_USERNAME` and `MAIL_PASSWORD` if the SMTP server needs them.
 Every other `GO_ENV` logs the loaded configuration, secrets included, at startup; `prod` doesn't.
 
@@ -107,6 +108,7 @@ Every other `GO_ENV` logs the loaded configuration, secrets included, at startup
 | `mail.verify_url`                            | Client page that verification links open, with `?token=` appended                                       |
 | `mail.reset_password_url`                    | Client page that password reset links open, with `?token=` appended                                     |
 | `mail.forgot_password_url`                   | Client page that the password changed email links to                                                    |
+| `mail.accept_invitation_url`                 | Client page that invitation links open, with `?token=` appended                                         |
 
 A pool setting that is missing or `0` keeps the pgx default.
 
@@ -309,9 +311,51 @@ curl -X POST localhost:8080/projects \
 - An environment's `key` is derived from its name when it is created: lowercased, with each run of whitespace replaced by
   `_`. It may only contain `a-z`, `0-9`, `_` and `-`, is at most 64 characters, is unique among the project's
   environments and never changes, even when the environment is renamed.
-- Deleting is a soft delete. Deleting a project also deletes its environments and every role and override on the
-  project and its environments. Deleting an environment also deletes the roles and overrides on it, and frees its key.
+- Deleting is a soft delete. Deleting a project also deletes its environments, its pending
+  [invitations](#invitations) and every role and override on the project and its environments. Deleting an environment
+  also deletes the roles and overrides on it, and frees its key.
 - An environment id in the path must belong to the project in the path; otherwise the route answers `404`.
+
+### Invitations
+
+People join a project by invitation. Every route here needs an access token, and bodies are JSON.
+
+| Route                                                   | Body            | Permission      | Success                                                             |
+|---------------------------------------------------------|-----------------|-----------------|---------------------------------------------------------------------|
+| `POST /projects/:projectId/invitations`                 | `{email, role}` | `member:invite` | `201` with the invitation and `email_sent`                          |
+| `GET /projects/:projectId/invitations`                  | None            | `member:invite` | `200` with the project's pending invitations, expired ones included |
+| `DELETE /projects/:projectId/invitations/:invitationId` | None            | `member:invite` | `200` with no data                                                  |
+| `POST /accept-invitation`                               | `{token}`       | None            | `200` with the project                                              |
+
+`role` is `OWNER`, `EDITOR` or `VIEWER`. An invitation is `{id, project_id, email, role, invited_by, expires_at,
+created_at}`, where `invited_by` is the inviter's name.
+
+```sh
+curl -X POST localhost:8080/projects/1/invitations \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"email": "bob@example.com", "role": "EDITOR"}'
+```
+
+| Status | When                                                                                                                                              |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, `email`, `role` or `token` is missing, the email is invalid, the role is unknown, or an id in the path isn't a number |
+| `403`  | The user lacks `member:invite`, or accepts an invitation that was sent to another email                                                           |
+| `404`  | The user has no role in the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                     |
+| `409`  | The email belongs to a member of the project, or another invitation to it was created at the same time                                            |
+
+- Inviting emails a link to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters. Only its
+  SHA-256 is stored, so it can't be read back. It expires after 7 days (`invitationLifetime` in
+  `internal/core/service/invitation.go`).
+- The email is sent after the invitation is saved, outside the transaction. If sending fails, the invitation is kept,
+  the error is logged and the response has `email_sent: false`. Whether the email was sent isn't stored, so only that
+  response reports it.
+- Inviting an email that already has a pending invitation to the project revokes that one and creates a new one, with
+  a new link, role and expiry. To retry a failed email or resend an expired invitation, post the same invitation again.
+  Emails are compared case-insensitively and stored lowercased.
+- The invitee accepts while signed in with the invited email, so someone without an account signs up with that email
+  first. Accepting gives the user the invitation's role on the project, with the inviter as its `created_by`, and works
+  once. A bad invitation answers `404` or `403`, never `401`, which clients treat as an expired session.
+- Revoking is a soft delete and only applies to pending invitations.
 
 ### Authorization
 
@@ -332,6 +376,7 @@ project and, for environment routes, the environment) and the action (a permissi
 | `environment:create` | ✓       | ✓        |          |
 | `environment:update` | ✓       | ✓        |          |
 | `environment:delete` | ✓       |          |          |
+| `member:invite`      | ✓       |          |          |
 
 A request is decided in this order:
 
@@ -342,7 +387,8 @@ A request is decided in this order:
 4. Otherwise the request answers `403` with `permission denied: <permission>`.
 
 Roles and overrides are read from the database on every request, so a change applies to the next request without
-signing in again. There are no routes yet to manage members or overrides; rows are added with SQL. Two known gaps:
+signing in again. Members join through [invitations](#invitations); there are no routes yet to change or remove a
+member's role or to manage overrides, so those rows are changed with SQL. Two known gaps:
 `GET /projects` lists every project the user has a role in, even one where a `DENY` on `project:read` stops them opening
 it, and an environment override on a project permission such as `project:read` has no effect.
 

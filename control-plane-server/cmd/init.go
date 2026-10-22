@@ -59,14 +59,15 @@ func NewApp() *App {
 	})
 	mailCfg := app.Config.Mail
 	mails := util.MustFatalWithReturn(mailer.New(mailer.Config{
-		Host:              mailCfg.Host,
-		Port:              mailCfg.Port,
-		Username:          mailCfg.Username,
-		Password:          mailCfg.Password,
-		From:              mailCfg.From,
-		VerifyUrl:         mailCfg.VerifyUrl,
-		ResetPasswordUrl:  mailCfg.ResetPasswordUrl,
-		ForgotPasswordUrl: mailCfg.ForgotPasswordUrl,
+		Host:                mailCfg.Host,
+		Port:                mailCfg.Port,
+		Username:            mailCfg.Username,
+		Password:            mailCfg.Password,
+		From:                mailCfg.From,
+		VerifyUrl:           mailCfg.VerifyUrl,
+		ResetPasswordUrl:    mailCfg.ResetPasswordUrl,
+		ForgotPasswordUrl:   mailCfg.ForgotPasswordUrl,
+		AcceptInvitationUrl: mailCfg.AcceptInvitationUrl,
 	}))
 	repositories := postgres.New(app.Pool)
 	domainServices := service.New(service.Dependencies{

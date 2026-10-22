@@ -1,0 +1,126 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+const invitationLifetime = 7 * 24 * time.Hour
+
+type InvitationDomainService struct {
+	invitations port.InvitationRepository
+	projects    port.ProjectRepository
+	users       port.UserRepository
+	roles       port.RoleRepository
+	access      port.AccessRepository
+	now         func() time.Time
+}
+
+func NewInvitationDomainService(invitations port.InvitationRepository, projects port.ProjectRepository, users port.UserRepository, roles port.RoleRepository, access port.AccessRepository) *InvitationDomainService {
+	return &InvitationDomainService{invitations: invitations, projects: projects, users: users, roles: roles, access: access, now: time.Now}
+}
+
+func (s *InvitationDomainService) Invite(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, string, error) {
+	email, err := normalizeEmail(command.Email)
+	if err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
+	role, err := s.roles.FindByName(ctx, command.Role)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.PendingInvitation{}, "", fmt.Errorf("%w: unknown role", domain.ErrInvalidInput)
+	}
+	if err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
+	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
+	if err := s.invitations.DeletePendingByEmail(ctx, command.ProjectId, email, command.UserId); err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
+	token := rand.Text()
+	now := s.now()
+	invitation, err := s.invitations.Create(ctx, domain.Invitation{
+		ProjectId: command.ProjectId,
+		Email:     email,
+		RoleId:    role.Id,
+		TokenHash: hashToken(token),
+		ExpiresAt: now.Add(invitationLifetime),
+		CreatedBy: command.UserId,
+		CreatedAt: now,
+	})
+	if err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
+	return invitation, token, nil
+}
+
+func (s *InvitationDomainService) List(ctx context.Context, query domain.ListInvitationsQuery) ([]domain.PendingInvitation, error) {
+	return s.invitations.FindPendingByProject(ctx, query.ProjectId)
+}
+
+func (s *InvitationDomainService) Revoke(ctx context.Context, command domain.RevokeInvitationCommand) error {
+	_, err := s.invitations.Delete(ctx, command.ProjectId, command.InvitationId, command.UserId)
+	return err
+}
+
+func (s *InvitationDomainService) Accept(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error) {
+	invitation, err := s.invitations.FindPendingByTokenHash(ctx, hashToken(command.Token))
+	if err != nil {
+		return domain.Project{}, err
+	}
+	now := s.now()
+	if !now.Before(invitation.ExpiresAt) {
+		return domain.Project{}, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
+	}
+	if !strings.EqualFold(invitation.Email, command.Email) {
+		return domain.Project{}, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
+	}
+	if _, err := s.invitations.Accept(ctx, invitation.Id, command.UserId, now); err != nil {
+		return domain.Project{}, err
+	}
+	_, err = s.access.AssignRole(ctx, domain.UserSubjectRole{
+		UserId:      command.UserId,
+		RoleId:      invitation.RoleId,
+		SubjectId:   invitation.ProjectId,
+		SubjectType: domain.PROJECT,
+		CreatedBy:   invitation.CreatedBy,
+		CreatedAt:   now,
+	})
+	if err != nil {
+		return domain.Project{}, err
+	}
+	return s.projects.FindById(ctx, invitation.ProjectId)
+}
+
+func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId uint64, email string) error {
+	user, err := s.users.FindByEmail(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = s.access.FindRole(ctx, user.Id, domain.PROJECT, projectId)
+	switch {
+	case err == nil:
+		return domain.ErrAlreadyMember
+	case errors.Is(err, domain.ErrNotFound):
+		return nil
+	}
+	return err
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}

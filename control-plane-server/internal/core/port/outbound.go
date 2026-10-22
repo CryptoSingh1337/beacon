@@ -15,6 +15,7 @@ type Repositories struct {
 	EnvironmentRepository  EnvironmentRepository
 	RoleRepository         RoleRepository
 	AccessRepository       AccessRepository
+	InvitationRepository   InvitationRepository
 }
 
 type EvaluationEngine interface {
@@ -67,9 +68,20 @@ type RoleRepository interface {
 
 type AccessRepository interface {
 	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
+	FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error)
 	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
 	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error
 	DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64) error
+}
+
+type InvitationRepository interface {
+	Create(ctx context.Context, invitation domain.Invitation) (domain.PendingInvitation, error)
+	FindPendingByProject(ctx context.Context, projectId uint64) ([]domain.PendingInvitation, error)
+	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.Invitation, error)
+	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error)
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
+	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) error
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
 type PasswordHasher interface {
@@ -95,4 +107,5 @@ type Mailer interface {
 	SendVerificationEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordChangedEmail(ctx context.Context, user domain.User) error
+	SendInvitationEmail(ctx context.Context, invitation domain.PendingInvitation, token string) error
 }

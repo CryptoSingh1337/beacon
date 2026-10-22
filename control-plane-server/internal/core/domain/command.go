@@ -71,3 +71,22 @@ type DeleteEnvironmentCommand struct {
 	ProjectId     uint64
 	EnvironmentId uint64
 }
+
+type InviteMemberCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	Email     string
+	Role      string
+}
+
+type RevokeInvitationCommand struct {
+	UserId       uint64
+	ProjectId    uint64
+	InvitationId uint64
+}
+
+type AcceptInvitationCommand struct {
+	UserId uint64
+	Email  string
+	Token  string
+}

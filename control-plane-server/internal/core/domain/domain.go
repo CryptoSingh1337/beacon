@@ -57,6 +57,7 @@ const (
 	EnvironmentCreate = "environment:create"
 	EnvironmentUpdate = "environment:update"
 	EnvironmentDelete = "environment:delete"
+	MemberInvite      = "member:invite"
 )
 
 type User struct {
@@ -176,6 +177,17 @@ type Invitation struct {
 	UpdatedBy  *uint64
 	CreatedAt  time.Time
 	UpdatedAt  *time.Time
+}
+
+type PendingInvitation struct {
+	Id        uint64
+	ProjectId uint64
+	Project   string
+	Email     string
+	Role      string
+	InvitedBy string
+	ExpiresAt time.Time
+	CreatedAt time.Time
 }
 
 type Project struct {

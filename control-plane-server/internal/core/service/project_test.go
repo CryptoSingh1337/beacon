@@ -69,6 +69,7 @@ type projectFixture struct {
 	projects     *fakeProjects
 	environments *fakeEnvironments
 	access       *fakeAccess
+	invitations  *fakeInvitations
 }
 
 func newProjectFixture(roles fakeRoles) projectFixture {
@@ -76,8 +77,9 @@ func newProjectFixture(roles fakeRoles) projectFixture {
 		projects:     &fakeProjects{projects: map[uint64]domain.Project{}},
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
 		access:       &fakeAccess{},
+		invitations:  &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
 	}
-	f.svc = NewProjectDomainService(f.projects, f.environments, roles, f.access)
+	f.svc = NewProjectDomainService(f.projects, f.environments, roles, f.access, f.invitations)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -152,6 +154,9 @@ func TestDeleteProject(t *testing.T) {
 	}
 	if len(f.access.deletedProjects) != 1 || f.access.deletedProjects[0] != project.Id {
 		t.Fatalf("deleted access of projects %v, want [%d]", f.access.deletedProjects, project.Id)
+	}
+	if len(f.invitations.deletedProjects) != 1 || f.invitations.deletedProjects[0] != project.Id {
+		t.Fatalf("deleted invitations of projects %v, want [%d]", f.invitations.deletedProjects, project.Id)
 	}
 
 	err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})

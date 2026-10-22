@@ -1,0 +1,56 @@
+package application
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/service"
+)
+
+type InvitationApplicationService struct {
+	invitations *service.InvitationDomainService
+	transactor  port.Transactor
+	mailer      port.Mailer
+}
+
+func NewInvitationApplicationService(invitations *service.InvitationDomainService, transactor port.Transactor, mailer port.Mailer) *InvitationApplicationService {
+	return &InvitationApplicationService{invitations: invitations, transactor: transactor, mailer: mailer}
+}
+
+func (s *InvitationApplicationService) InviteMember(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, bool, error) {
+	var invitation domain.PendingInvitation
+	var token string
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		invitation, token, err = s.invitations.Invite(ctx, command)
+		return err
+	})
+	if err != nil {
+		return domain.PendingInvitation{}, false, err
+	}
+	if err := s.mailer.SendInvitationEmail(ctx, invitation, token); err != nil {
+		slog.ErrorContext(ctx, "Failed to send invitation email", "invitation_id", invitation.Id, "error", err)
+		return invitation, false, nil
+	}
+	return invitation, true, nil
+}
+
+func (s *InvitationApplicationService) ListInvitations(ctx context.Context, query domain.ListInvitationsQuery) ([]domain.PendingInvitation, error) {
+	return s.invitations.List(ctx, query)
+}
+
+func (s *InvitationApplicationService) RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error {
+	return s.invitations.Revoke(ctx, command)
+}
+
+func (s *InvitationApplicationService) AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error) {
+	var project domain.Project
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		project, err = s.invitations.Accept(ctx, command)
+		return err
+	})
+	return project, err
+}
