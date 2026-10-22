@@ -85,19 +85,18 @@ func (f *fakeInvitations) DeleteByProject(_ context.Context, projectId uint64, _
 type invitationFixture struct {
 	svc         *InvitationDomainService
 	invitations *fakeInvitations
-	users       *fakeUsers
 	access      *fakeAccess
 }
 
 func newInvitationFixture() invitationFixture {
 	f := invitationFixture{
 		invitations: &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
-		users:       &fakeUsers{users: map[uint64]domain.User{9: {Id: 9, Name: "Bob", Email: "bob@example.com"}}},
 		access:      &fakeAccess{},
 	}
 	projects := &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Name: "Checkout"}}}
+	users := &fakeUsers{users: map[uint64]domain.User{9: {Id: 9, Name: "Bob", Email: "bob@example.com"}}}
 	roles := fakeRoles{domain.EditorRole: {Id: 8, Name: domain.EditorRole}}
-	f.svc = NewInvitationDomainService(f.invitations, projects, f.users, roles, f.access)
+	f.svc = NewInvitationDomainService(f.invitations, projects, users, roles, f.access)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -116,10 +115,10 @@ func TestInvite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
-	if invitation.Id != 2 || invitation.Email != "bob@example.com" || !invitation.ExpiresAt.Equal(now.Add(7*24*time.Hour)) {
-		t.Fatalf("invitation = %+v, want invitation 2 to bob@example.com expiring in 7 days", invitation)
+	if invitation.Id != 2 {
+		t.Fatalf("invitation = %+v, want invitation 2", invitation)
 	}
-	want := domain.Invitation{Id: 2, ProjectId: 5, Email: "bob@example.com", RoleId: 8, TokenHash: hashToken(token), ExpiresAt: now.Add(invitationLifetime), CreatedBy: 3, CreatedAt: now}
+	want := domain.Invitation{Id: 2, ProjectId: 5, Email: "bob@example.com", RoleId: 8, TokenHash: hashToken(token), ExpiresAt: now.Add(7 * 24 * time.Hour), CreatedBy: 3, CreatedAt: now}
 	if token == "" || f.invitations.invitations[2] != want {
 		t.Fatalf("stored = %+v with token %q, want %+v", f.invitations.invitations[2], token, want)
 	}

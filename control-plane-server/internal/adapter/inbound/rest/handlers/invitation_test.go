@@ -154,8 +154,6 @@ func TestAcceptInvitation(t *testing.T) {
 }
 
 func TestInvitations_Error(t *testing.T) {
-	expired := fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
-	otherEmail := fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
 	tests := []struct {
 		name       string
 		method     string
@@ -176,8 +174,8 @@ func TestInvitations_Error(t *testing.T) {
 		{"revoke invalid id", http.MethodDelete, "/projects/5/invitations/abc", "", nil, http.StatusBadRequest, "invalid invitationId", false},
 		{"revoke missing", http.MethodDelete, "/projects/5/invitations/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"accept missing token", http.MethodPost, "/accept-invitation", `{}`, nil, http.StatusBadRequest, "token is required", false},
-		{"accept expired", http.MethodPost, "/accept-invitation", `{"token": "abc"}`, expired, http.StatusNotFound, expired.Error(), true},
-		{"accept another email", http.MethodPost, "/accept-invitation", `{"token": "abc"}`, otherEmail, http.StatusForbidden, otherEmail.Error(), true},
+		{"accept unknown token", http.MethodPost, "/accept-invitation", `{"token": "abc"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"accept another email", http.MethodPost, "/accept-invitation", `{"token": "abc"}`, domain.ErrForbidden, http.StatusForbidden, domain.ErrForbidden.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

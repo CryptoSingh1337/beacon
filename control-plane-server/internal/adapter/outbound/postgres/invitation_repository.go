@@ -15,7 +15,7 @@ const invitationColumns = `id, project_id, email, role_id, token_hash, expires_a
 const pendingInvitationSelect = `
 	SELECT i.id, i.project_id, p.name AS project, i.email, r.name AS role, u.name AS invited_by, i.expires_at,
 		i.created_at
-	FROM invitation i
+	FROM pending i
 	JOIN projects p ON p.id = i.project_id
 	JOIN roles r ON r.id = i.role_id
 	JOIN users u ON u.id = i.created_by`
@@ -31,7 +31,7 @@ func NewInvitationRepository(pool *pgxpool.Pool) *InvitationRepository {
 func (r *InvitationRepository) Create(ctx context.Context, invitation domain.Invitation) (domain.PendingInvitation, error) {
 	e := toInvitationEntity(invitation)
 	return queryOne(ctx, r.pool, toPendingInvitationDomain, `
-		WITH invitation AS (
+		WITH pending AS (
 			INSERT INTO invitations (project_id, email, role_id, token_hash, expires_at, is_deleted, created_by,
 				created_at, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -43,7 +43,7 @@ func (r *InvitationRepository) Create(ctx context.Context, invitation domain.Inv
 
 func (r *InvitationRepository) FindPendingByProject(ctx context.Context, projectId uint64) ([]domain.PendingInvitation, error) {
 	return queryAll(ctx, r.pool, toPendingInvitationDomain, `
-		WITH invitation AS (
+		WITH pending AS (
 			SELECT `+invitationColumns+` FROM invitations
 			WHERE project_id = $1 AND accepted_at IS NULL AND NOT is_deleted
 		)`+pendingInvitationSelect+`

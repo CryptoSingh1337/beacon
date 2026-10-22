@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"bytes"
+	"html"
 	"io"
 	"mime/quotedprintable"
 	"net/mail"
@@ -13,28 +14,38 @@ import (
 
 func TestMessage(t *testing.T) {
 	m, err := New(Config{
-		From:              "Beacon <no-reply@beacon.dev>",
-		VerifyUrl:         "http://localhost:3000/verify-email",
-		ResetPasswordUrl:  "http://localhost:3000/reset-password",
-		ForgotPasswordUrl: "http://localhost:3000/forgot-password",
+		From:                "Beacon <no-reply@beacon.dev>",
+		VerifyUrl:           "http://localhost:3000/verify-email",
+		ResetPasswordUrl:    "http://localhost:3000/reset-password",
+		ForgotPasswordUrl:   "http://localhost:3000/forgot-password",
+		AcceptInvitationUrl: "http://localhost:3000/accept-invitation",
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 
+	alice := userAddress(domain.User{Name: "Alice", Email: "alice@example.com"})
+	invitation := invitationEmail(domain.PendingInvitation{Project: "Checkout <beta>", Role: domain.EditorRole, InvitedBy: "Alice"})
 	tests := []struct {
 		name     string
+		to       *mail.Address
 		email    email
 		link     string
-		wantLink string
+		wantTo   string
+		wantBody []string
 	}{
-		{"verification", verificationEmail, tokenLink(m.cfg.VerifyUrl, "header.payload.signature"), `href="http://localhost:3000/verify-email?token=header.payload.signature"`},
-		{"password reset", passwordResetEmail, tokenLink(m.cfg.ResetPasswordUrl, "header.payload.signature"), `href="http://localhost:3000/reset-password?token=header.payload.signature"`},
-		{"password changed", passwordChangedEmail, m.cfg.ForgotPasswordUrl, `href="http://localhost:3000/forgot-password"`},
+		{"verification", alice, verificationEmail, tokenLink(m.cfg.VerifyUrl, "header.payload.signature"), `"Alice" <alice@example.com>`,
+			[]string{"Hi Alice,", `href="http://localhost:3000/verify-email?token=header.payload.signature"`}},
+		{"password reset", alice, passwordResetEmail, tokenLink(m.cfg.ResetPasswordUrl, "header.payload.signature"), `"Alice" <alice@example.com>`,
+			[]string{"Hi Alice,", `href="http://localhost:3000/reset-password?token=header.payload.signature"`}},
+		{"password changed", alice, passwordChangedEmail, m.cfg.ForgotPasswordUrl, `"Alice" <alice@example.com>`,
+			[]string{"Hi Alice,", `href="http://localhost:3000/forgot-password"`}},
+		{"invitation", &mail.Address{Address: "bob@example.com"}, invitation, tokenLink(m.cfg.AcceptInvitationUrl, "abc"), "<bob@example.com>",
+			[]string{"Hi,", "Alice invited you to join the Checkout &lt;beta&gt; project on Beacon with the EDITOR role.", `href="http://localhost:3000/accept-invitation?token=abc"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			raw, err := m.message(domain.User{Name: "Alice", Email: "alice@example.com"}, tt.email, tt.link)
+			raw, err := m.message(tt.to, tt.email, tt.link)
 			if err != nil {
 				t.Fatalf("message: %v", err)
 			}
@@ -45,7 +56,7 @@ func TestMessage(t *testing.T) {
 			}
 			headers := map[string]string{
 				"From":         `"Beacon" <no-reply@beacon.dev>`,
-				"To":           `"Alice" <alice@example.com>`,
+				"To":           tt.wantTo,
 				"Subject":      tt.email.Subject,
 				"Content-Type": "text/html; charset=UTF-8",
 			}
@@ -59,46 +70,12 @@ func TestMessage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decoding body: %v", err)
 			}
-			for _, want := range []string{"<title>" + tt.email.Subject + "</title>", "Hi Alice,", tt.email.Action, tt.wantLink} {
+			for _, want := range append([]string{"<title>" + html.EscapeString(tt.email.Subject) + "</title>", tt.email.Action}, tt.wantBody...) {
 				if !strings.Contains(string(body), want) {
 					t.Fatalf("body does not contain %q:\n%s", want, body)
 				}
 			}
 		})
-	}
-}
-
-func TestInvitationMessage(t *testing.T) {
-	m, err := New(Config{From: "Beacon <no-reply@beacon.dev>", AcceptInvitationUrl: "http://localhost:3000/accept-invitation"})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	invitation := domain.PendingInvitation{Email: "bob@example.com", Project: "Checkout <beta>", Role: domain.EditorRole, InvitedBy: "Alice"}
-	raw, err := m.message(domain.User{Email: invitation.Email}, invitedEmail(invitation), tokenLink(m.cfg.AcceptInvitationUrl, "abc"))
-	if err != nil {
-		t.Fatalf("message: %v", err)
-	}
-
-	msg, err := mail.ReadMessage(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatalf("ReadMessage: %v", err)
-	}
-	if to := msg.Header.Get("To"); to != "<bob@example.com>" {
-		t.Fatalf("To = %q, want %q", to, "<bob@example.com>")
-	}
-	body, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
-	if err != nil {
-		t.Fatalf("decoding body: %v", err)
-	}
-	for _, want := range []string{
-		"Hi,",
-		"Alice invited you to join the Checkout &lt;beta&gt; project on Beacon with the EDITOR role.",
-		invitationEmail.Action,
-		`href="http://localhost:3000/accept-invitation?token=abc"`,
-	} {
-		if !strings.Contains(string(body), want) {
-			t.Fatalf("body does not contain %q:\n%s", want, body)
-		}
 	}
 }
 
