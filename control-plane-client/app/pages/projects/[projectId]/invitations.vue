@@ -21,7 +21,7 @@ const { data: invitations, error, refresh: refreshInvitations } = await useAsync
 if (error.value) {
   const { status } = error.value
   const statusText = status === 403
-    ? 'Only project owners can manage invitations'
+    ? 'You don\'t have permission to manage this project\'s invitations'
     : status === 404 ? 'Project not found' : 'Could not load the invitations'
   throw createError({ status, statusText, fatal: true })
 }

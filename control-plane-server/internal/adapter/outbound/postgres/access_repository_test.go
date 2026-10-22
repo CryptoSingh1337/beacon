@@ -190,17 +190,13 @@ func TestAccessRepository_FindProjectGrants(t *testing.T) {
 	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.PROJECT, billing.Id)
 	addOverride(t, pool, alice.Id, domain.MemberInvite, domain.ALLOW, domain.PROJECT, checkout.Id)
 	addOverride(t, pool, alice.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	if _, err := pool.Exec(ctx, `UPDATE projects SET is_deleted = TRUE WHERE id = $1`, archived.Id); err != nil {
-		t.Fatalf("deleting project: %v", err)
+	if _, err := NewProjectRepository(pool).Delete(ctx, archived.Id, alice.Id); err != nil {
+		t.Fatalf("Delete archived: %v", err)
 	}
 
 	got, err := NewAccessRepository(pool).FindProjectGrants(ctx, alice.Id)
 	if err != nil {
 		t.Fatalf("FindProjectGrants: %v", err)
-	}
-	grantsByProject := map[uint64][]domain.Grant{}
-	for _, projectGrant := range got {
-		grantsByProject[projectGrant.ProjectId] = append(grantsByProject[projectGrant.ProjectId], projectGrant.Grant)
 	}
 	want := map[uint64][]domain.Grant{
 		checkout.Id: slices.Concat(roleGrants(domain.PROJECT, domain.ViewerRole, domain.ProjectRead), []domain.Grant{
@@ -208,12 +204,12 @@ func TestAccessRepository_FindProjectGrants(t *testing.T) {
 		}),
 		search.Id: roleGrants(domain.PROJECT, domain.EditorRole, domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate),
 	}
-	if len(grantsByProject) != len(want) {
+	if len(got) != len(want) {
 		t.Fatalf("FindProjectGrants = %+v, want grants for projects %d and %d only", got, checkout.Id, search.Id)
 	}
 	for projectId, grants := range want {
-		if !sameGrants(grantsByProject[projectId], grants) {
-			t.Fatalf("project %d grants = %+v, want %+v", projectId, grantsByProject[projectId], grants)
+		if !sameGrants(got[projectId], grants) {
+			t.Fatalf("project %d grants = %+v, want %+v", projectId, got[projectId], grants)
 		}
 	}
 }

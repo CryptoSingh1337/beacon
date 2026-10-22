@@ -460,10 +460,6 @@ func toGrantDomain(p GrantProjection) domain.Grant {
 	}
 }
 
-func toProjectGrantDomain(p ProjectGrantProjection) domain.ProjectGrant {
-	return domain.ProjectGrant{ProjectId: p.ProjectId, Grant: toGrantDomain(p.GrantProjection)}
-}
-
 func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvitation {
 	return domain.PendingInvitation{
 		Id:        p.Id,

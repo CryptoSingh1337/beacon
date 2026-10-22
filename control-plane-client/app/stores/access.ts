@@ -21,17 +21,13 @@ export const useAccessStore = defineStore('access', () => {
     return projects.value[projectId]?.permissions.includes(permission) ?? false
   }
 
-  function $reset() {
-    projects.value = {}
-  }
-
   watch(loggedIn, (signedIn) => {
     if (!signedIn) {
-      $reset()
+      projects.value = {}
     }
   })
 
-  return { projects, loadAll, load, role, can, $reset }
+  return { projects, loadAll, load, role, can }
 })
 
 if (import.meta.hot) {

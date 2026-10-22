@@ -43,8 +43,8 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 	)
 }
 
-func (r *AccessRepository) FindProjectGrants(ctx context.Context, userId uint64) ([]domain.ProjectGrant, error) {
-	return queryAll(ctx, r.pool, toProjectGrantDomain, `
+func (r *AccessRepository) FindProjectGrants(ctx context.Context, userId uint64) (map[uint64][]domain.Grant, error) {
+	rows, err := queryAll(ctx, r.pool, func(p ProjectGrantProjection) ProjectGrantProjection { return p }, `
 		SELECT usr.subject_id AS project_id, usr.subject_type, r.name AS role, COALESCE(p.name, '') AS permission,
 			$3::varchar AS effect, FALSE AS is_override
 		FROM user_subject_roles usr
@@ -60,6 +60,15 @@ func (r *AccessRepository) FindProjectGrants(ctx context.Context, userId uint64)
 		WHERE o.user_id = $1 AND o.subject_type = $2 AND NOT o.is_deleted`,
 		userId, domain.PROJECT, domain.ALLOW,
 	)
+	if err != nil {
+		return nil, err
+	}
+
+	grants := map[uint64][]domain.Grant{}
+	for _, row := range rows {
+		grants[row.ProjectId] = append(grants[row.ProjectId], toGrantDomain(row.GrantProjection))
+	}
+	return grants, nil
 }
 
 func (r *AccessRepository) FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error) {

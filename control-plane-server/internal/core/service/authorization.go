@@ -27,19 +27,14 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 }
 
 func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
-	projectGrants, err := s.access.FindProjectGrants(ctx, query.UserId)
+	grantsByProject, err := s.access.FindProjectGrants(ctx, query.UserId)
 	if err != nil {
 		return nil, err
 	}
 
-	grantsByProject := map[uint64][]domain.Grant{}
-	for _, projectGrant := range projectGrants {
-		grantsByProject[projectGrant.ProjectId] = append(grantsByProject[projectGrant.ProjectId], projectGrant.Grant)
-	}
-	accesses := []domain.ProjectAccess{}
+	var accesses []domain.ProjectAccess
 	for _, projectId := range slices.Sorted(maps.Keys(grantsByProject)) {
-		access, err := projectAccess(projectId, grantsByProject[projectId])
-		if err == nil {
+		if access, member := projectAccess(projectId, grantsByProject[projectId]); member {
 			accesses = append(accesses, access)
 		}
 	}
@@ -51,24 +46,26 @@ func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query
 	if err != nil {
 		return domain.ProjectAccess{}, err
 	}
-	return projectAccess(query.ProjectId, grants)
+	access, member := projectAccess(query.ProjectId, grants)
+	if !member {
+		return domain.ProjectAccess{}, domain.ErrNotFound
+	}
+	return access, nil
 }
 
-func projectAccess(projectId uint64, grants []domain.Grant) (domain.ProjectAccess, error) {
+func projectAccess(projectId uint64, grants []domain.Grant) (domain.ProjectAccess, bool) {
 	access := domain.ProjectAccess{ProjectId: projectId, Permissions: []string{}}
 	for _, grant := range grants {
 		if !grant.Override {
 			access.Role = grant.Role
 		}
-		if grant.Permission != "" && !slices.Contains(access.Permissions, grant.Permission) && decide(grants, grant.Permission) == nil {
+		if grant.Permission != "" && decide(grants, grant.Permission) == nil {
 			access.Permissions = append(access.Permissions, grant.Permission)
 		}
 	}
-	if access.Role == "" {
-		return domain.ProjectAccess{}, domain.ErrNotFound
-	}
 	slices.Sort(access.Permissions)
-	return access, nil
+	access.Permissions = slices.Compact(access.Permissions)
+	return access, access.Role != ""
 }
 
 func decide(grants []domain.Grant, permission string) error {

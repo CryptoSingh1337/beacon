@@ -113,21 +113,21 @@ Google sign-in starts at `/auth/google`. It redirects to Google, then sends the 
 
 ## Invitations
 
-Project owners invite people from the "Invitations" button on a project page, which opens
-`/projects/:projectId/invitations`:
+Users with the `member:invite` permission, which owners have, invite people from the "Invitations" button on a project
+page, which opens `/projects/:projectId/invitations`:
 
 1. "Invite member" posts an email and a role (`OWNER`, `EDITOR` or `VIEWER`) to `/api/projects/:projectId/invitations`,
    which calls `POST /projects/:projectId/invitations`. Beacon saves the invitation and emails a link to
    `/accept-invitation?token=...` that works for 7 days.
-   - If the email can't be sent, Beacon still saves the invitation and the owner sees an error toast.
+   - If the email can't be sent, Beacon still saves the invitation and the inviter sees an error toast.
    - Inviting the same address again revokes the earlier invitation and emails a new link. That is also how to resend
      one.
 2. The page lists pending invitations through `GET /projects/:projectId/invitations`. Expired ones stay in the list,
    marked "Expired", until they are revoked or the address is invited again.
 3. "Revoke" calls `DELETE /projects/:projectId/invitations/:invitationId`, and the emailed link stops working.
 
-Only owners can manage invitations. Beacon answers `403` to anyone else, which the page shows as an error page. Beacon
-has no members list yet, so an accepted invitation just leaves the list.
+Managing invitations needs `member:invite`. Beacon answers `403` to anyone without it, which the page shows as an error
+page. Beacon has no members list yet, so an accepted invitation just leaves the list.
 
 The invitee opens the emailed link:
 
@@ -147,12 +147,16 @@ one entry per project:
 
 1. The dashboard calls `access.loadAll()`. It goes through `useProjects().listProjectAccess` and
    `/api/projects/access` to `GET /projects/access`, which answers with the user's `role` and `permissions` on every
-   project they belong to, overrides included, in one request. The dashboard calls it again after creating a project.
+   project they belong to, overrides included, in one request. It runs in parallel with `listProjects()` inside the
+   `projects` `useAsyncData`, so either one failing shows "Could not load your projects", and refreshing the list after
+   creating, editing or deleting a project reloads the access too.
 2. The project page calls `access.load(projectId)`. It goes through `useProjects().getProjectAccess` and
-   `/api/projects/:projectId/access` to `GET /projects/:projectId/access` for that project alone.
-3. Both pages load with `callOnce(..., { mode: 'navigation' })`. The access is fetched while rendering on the server,
-   carried to the browser in the payload instead of being fetched again, and fetched again each time the user navigates
-   to the page, so a changed role shows up without a reload.
+   `/api/projects/:projectId/access` to `GET /projects/:projectId/access` for that project alone. It runs in parallel
+   with `getProject(projectId)` inside the project's `useAsyncData`, so either one failing shows "Project not found" or
+   "Could not load this project".
+3. On both pages the access is fetched while rendering on the server, carried to the browser in the payload instead of
+   being fetched again, and fetched again each time the user navigates to the page, so a changed role shows up without
+   a reload.
 4. Pages read the store with `access.can(projectId, permission)` and `access.role(projectId)`:
 
    | Action                                      | Permission                                    |

@@ -33,10 +33,7 @@ func (s *stubAuthorization) ListProjectAccess(_ context.Context, query domain.Li
 
 func (s *stubAuthorization) GetProjectAccess(_ context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
 	s.called, s.query = true, query
-	if s.err != nil {
-		return domain.ProjectAccess{}, s.err
-	}
-	return s.access, nil
+	return s.access, s.err
 }
 
 func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path string) (int, string, result[T]) {

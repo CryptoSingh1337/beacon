@@ -14,16 +14,17 @@ const overlay = useOverlay()
 const projectModal = overlay.create(LazyProjectModal)
 const confirmDeleteModal = overlay.create(LazyConfirmDeleteModal)
 
-const { data: projects, error, refresh: refreshProjects } = await useAsyncData('projects', () => listProjects())
+const { data: projects, error, refresh: refreshProjects } = await useAsyncData('projects', async () => {
+  const [projects] = await Promise.all([listProjects(), access.loadAll()])
+  return projects
+})
 if (error.value) {
   throw createError({ status: error.value.status, statusText: 'Could not load your projects', fatal: true })
 }
 
-await callOnce('projects-access', () => access.loadAll(), { mode: 'navigation' })
-
 async function openProjectModal(project?: Project) {
   if (await projectModal.open({ project })) {
-    await Promise.all([refreshProjects(), access.loadAll()])
+    await refreshProjects()
   }
 }
 
@@ -39,10 +40,6 @@ async function confirmDeleteProject(project: Project) {
   if (ok) {
     await refreshProjects()
   }
-}
-
-function canChangeProject(project: Project) {
-  return access.can(project.id, 'project:update') || access.can(project.id, 'project:delete')
 }
 
 function projectActions(project: Project) {
@@ -82,7 +79,7 @@ function projectActions(project: Project) {
           :ui="{ wrapper: 'pe-8' }"
         >
           <UDropdownMenu
-            v-if="canChangeProject(project)"
+            v-if="projectActions(project).length"
             :items="projectActions(project)"
           >
             <UButton
