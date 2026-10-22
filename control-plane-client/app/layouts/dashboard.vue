@@ -93,7 +93,7 @@ defineShortcuts(computed(() => ({
         >
           <UButton
             color="neutral"
-            variant="outline"
+            :variant="rail ? 'ghost' : 'outline'"
             :block="!rail"
             :square="rail"
             :trailing-icon="rail ? undefined : 'i-lucide-chevrons-up-down'"
@@ -104,7 +104,7 @@ defineShortcuts(computed(() => ({
             <UAvatar
               v-if="project"
               v-bind="projectAvatar(project)"
-              size="xs"
+              :size="rail ? '2xs' : 'xs'"
             />
             <UIcon
               v-else

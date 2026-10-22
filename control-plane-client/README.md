@@ -301,7 +301,8 @@ look:
 
 - **Header:** the navbar shows the page name, or a breadcrumb inside a project (`project › section`). The body starts
   with a `UPageHeader` with the title, one line of description and at most one primary action.
-- **Width:** page bodies are `max-w-5xl`; forms and settings sections are `max-w-2xl`.
+- **Width:** pages are a centered `max-w-5xl` column. Settings and Account are a narrower `max-w-2xl` column, header
+  included, so the title lines up with the forms below it.
 - **Buttons:** primary actions are solid primary; secondary ones such as Cancel are neutral and subtle; icon buttons and
   row menus are neutral and ghost; a destructive trigger is error and subtle, and the button that confirms it is solid
   error.

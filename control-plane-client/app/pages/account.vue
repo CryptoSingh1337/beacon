@@ -60,16 +60,13 @@ async function signOutEverywhere() {
     </template>
 
     <template #body>
-      <div class="mx-auto flex w-full max-w-5xl flex-col gap-8">
+      <div class="mx-auto flex w-full max-w-2xl flex-col gap-8">
         <UPageHeader
           title="Account"
           description="Your profile, password and sessions."
         />
 
-        <div
-          v-if="user"
-          class="flex max-w-2xl flex-col gap-8"
-        >
+        <template v-if="user">
           <UPageCard
             title="Profile"
             description="Your name and picture come from your sign-up or your Google account."
@@ -127,7 +124,7 @@ async function signOutEverywhere() {
               :key="passwordFormKey"
               :schema="changePasswordSchema"
               :fields="fields"
-              :submit="{ label: 'Update password', block: false, class: 'self-end' }"
+              :submit="{ label: 'Update password', block: false, class: 'ms-auto flex w-fit' }"
               loading-auto
               @submit="onSubmit"
             />
@@ -147,7 +144,7 @@ async function signOutEverywhere() {
               @click="signOutEverywhere"
             />
           </UPageCard>
-        </div>
+        </template>
       </div>
     </template>
   </UDashboardPanel>
