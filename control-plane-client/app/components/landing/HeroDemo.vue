@@ -21,6 +21,7 @@ const fanOutPaths = [
 const enabled = ref(true)
 const ruleIndex = ref(0)
 const version = ref(14)
+const published = ref(0)
 const sent = ref(0)
 const broadcast = ref(0)
 const autoplaying = ref(false)
@@ -30,10 +31,10 @@ const services = reactive<ConnectedService[]>([
   { name: 'pricing-service', version: 14, enabled: true, received: 0 }
 ])
 
-const synced = computed(() => services.every(service => service.version === version.value))
+const synced = computed(() => services.every(service => service.received === published.value))
 const announcement = computed(() => {
   if (autoplaying.value || !synced.value) return ''
-  return `Version ${version.value} of new-checkout is live on all ${services.length} services.`
+  return `Version ${version.value} of new-checkout is ${enabled.value ? 'enabled' : 'disabled'} on all ${services.length} services.`
 })
 
 const timers = new Set<ReturnType<typeof setTimeout>>()
@@ -50,11 +51,10 @@ function later(callback: () => void, delay: number) {
 }
 
 function publish() {
-  version.value++
+  published.value++
   const update = { version: version.value, enabled: enabled.value }
 
   const deliver = (service: ConnectedService) => {
-    if (update.version <= service.version) return
     service.version = update.version
     service.enabled = update.enabled
     service.received++
@@ -85,6 +85,7 @@ function setEnabled(value: boolean) {
 
 function nextRule() {
   ruleIndex.value = (ruleIndex.value + 1) % rules.length
+  version.value++
 }
 
 function changeRule() {

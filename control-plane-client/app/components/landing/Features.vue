@@ -17,7 +17,7 @@ const gradualSteps = [10, 25, 50, 100]
 const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 const history = [
-  { version: 15, change: 'Enabled in production', author: 'Asha Rao', when: '2m ago' },
+  { version: 15, change: 'Added an age condition', author: 'Asha Rao', when: '2m ago' },
   { version: 14, change: 'Changed rule', author: 'Ravi Kumar', when: '1h ago' },
   { version: 13, change: 'Created flag', author: 'Asha Rao', when: '3d ago' }
 ]
@@ -180,7 +180,7 @@ const extras = [{
       <LandingBentoCard
         icon="i-lucide-history"
         title="Version history"
-        description="Every change saves a snapshot of the flag, so you can see who changed what, and when."
+        description="Every rule change saves a snapshot of the flag, so you can see who changed what, and when."
       >
         <ol class="w-full max-w-64 space-y-2">
           <li
