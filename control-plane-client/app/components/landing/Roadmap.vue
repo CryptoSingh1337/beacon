@@ -7,9 +7,9 @@ const milestones = [
   { label: 'Service SDK', done: false }
 ]
 
-const goExample = `import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+const goExample = `import "github.com/CryptoSingh1337/beacon/evaluation-engine"
 
-engine := evalengine.NewEngine()
+engine := evaluation_engine.NewEngine()
 
 ok, err := engine.Evaluate(
 \t\`Rider.city == "Bangalore" and Rider.age > 20\`,
@@ -141,7 +141,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
         />
       </div>
 
-      <pre class="min-h-72 overflow-x-auto p-5 font-mono text-[13px]/6 [tab-size:4] [scrollbar-color:var(--ui-border-accented)_transparent] [scrollbar-width:thin]"><HighlightedCode
+      <pre class="min-h-72 p-5 font-mono text-[13px]/6 break-words whitespace-pre-wrap [tab-size:4]"><HighlightedCode
         :key="snippet.value"
         :code="snippet.code"
         :language="snippet.language"
