@@ -72,6 +72,7 @@ export interface CreatedInvitation extends Invitation {
 }
 
 export interface ProjectAccess {
+  project_id: number
   role: Role
   permissions: Permission[]
 }

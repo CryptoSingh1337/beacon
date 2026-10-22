@@ -23,6 +23,10 @@ func (s *stubAuthorization) Authorize(_ context.Context, query domain.AuthorizeQ
 	return s.err
 }
 
+func (s *stubAuthorization) ListProjectAccess(_ context.Context, _ domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
+	return nil, s.err
+}
+
 func (s *stubAuthorization) GetProjectAccess(_ context.Context, _ domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
 	return domain.ProjectAccess{}, s.err
 }

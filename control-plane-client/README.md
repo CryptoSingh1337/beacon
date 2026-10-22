@@ -141,20 +141,29 @@ The invitee opens the emailed link:
 
 ## Project access
 
-The project page shows the user's role and only the actions they can take. It gets them from Beacon and keeps them in a
-[Pinia](https://pinia.vuejs.org/) store:
+The dashboard and the project page show only the actions the user can take, and the project page shows their role.
+They get these from Beacon and keep them in a [Pinia](https://pinia.vuejs.org/) store, `app/stores/access.ts`, with
+one entry per project:
 
-1. `app/stores/access.ts` loads a project's access through `useProjects().getProjectAccess`, which calls
-   `/api/projects/:projectId/access`, which calls `GET /projects/:projectId/access`. Beacon answers with the user's
-   `role` and `permissions` on the project, overrides included.
-2. The page loads it with `callOnce(..., { mode: 'navigation' })`. It is fetched while rendering on the server, carried
-   to the browser in the payload instead of being fetched again, and fetched again each time the user navigates to the
-   project, so a changed role shows up without a reload.
-3. The store keeps one entry per project. Pages read it with `access.can(projectId, permission)` and
-   `access.role(projectId)`. "Invitations" needs `member:invite`, "New environment" `environment:create`, and the Edit
-   and Delete actions `environment:update` and `environment:delete`.
-4. The store empties itself when the user signs out, so another user signing in on the same tab never sees it.
+1. The dashboard calls `access.loadAll()`. It goes through `useProjects().listProjectAccess` and
+   `/api/projects/access` to `GET /projects/access`, which answers with the user's `role` and `permissions` on every
+   project they belong to, overrides included, in one request. The dashboard calls it again after creating a project.
+2. The project page calls `access.load(projectId)`. It goes through `useProjects().getProjectAccess` and
+   `/api/projects/:projectId/access` to `GET /projects/:projectId/access` for that project alone.
+3. Both pages load with `callOnce(..., { mode: 'navigation' })`. The access is fetched while rendering on the server,
+   carried to the browser in the payload instead of being fetched again, and fetched again each time the user navigates
+   to the page, so a changed role shows up without a reload.
+4. Pages read the store with `access.can(projectId, permission)` and `access.role(projectId)`:
+
+   | Action                                      | Permission                                    |
+   |---------------------------------------------|-----------------------------------------------|
+   | Edit and Delete on a dashboard project card | `project:update` and `project:delete`         |
+   | "Invitations" on the project page           | `member:invite`                               |
+   | "New environment"                           | `environment:create`                          |
+   | Edit and Delete on an environment           | `environment:update` and `environment:delete` |
+
+   A project card or environment table with neither action left hides its menu.
+5. The store empties itself when the user signs out, so another user signing in on the same tab never sees it.
 
 The store only hides controls. Beacon still decides every request, and answers `403` to one the user isn't allowed. It
-holds project permissions, so an environment role or override set on a single environment isn't reflected. The
-dashboard's Edit and Delete project actions aren't gated yet.
+holds project permissions, so an environment role or override set on a single environment isn't reflected.

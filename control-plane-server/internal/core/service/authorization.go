@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -25,13 +26,36 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 	return decide(grants, query.Permission)
 }
 
+func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
+	projectGrants, err := s.access.FindProjectGrants(ctx, query.UserId)
+	if err != nil {
+		return nil, err
+	}
+
+	grantsByProject := map[uint64][]domain.Grant{}
+	for _, projectGrant := range projectGrants {
+		grantsByProject[projectGrant.ProjectId] = append(grantsByProject[projectGrant.ProjectId], projectGrant.Grant)
+	}
+	accesses := []domain.ProjectAccess{}
+	for _, projectId := range slices.Sorted(maps.Keys(grantsByProject)) {
+		access, err := projectAccess(projectId, grantsByProject[projectId])
+		if err == nil {
+			accesses = append(accesses, access)
+		}
+	}
+	return accesses, nil
+}
+
 func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
 	grants, err := s.access.FindGrants(ctx, query.UserId, query.ProjectId, 0)
 	if err != nil {
 		return domain.ProjectAccess{}, err
 	}
+	return projectAccess(query.ProjectId, grants)
+}
 
-	access := domain.ProjectAccess{Permissions: []string{}}
+func projectAccess(projectId uint64, grants []domain.Grant) (domain.ProjectAccess, error) {
+	access := domain.ProjectAccess{ProjectId: projectId, Permissions: []string{}}
 	for _, grant := range grants {
 		if !grant.Override {
 			access.Role = grant.Role

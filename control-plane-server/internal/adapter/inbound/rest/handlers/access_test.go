@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,14 +14,21 @@ import (
 )
 
 type stubAuthorization struct {
-	err    error
-	called bool
-	access domain.ProjectAccess
-	query  domain.GetProjectAccessQuery
+	err      error
+	called   bool
+	access   domain.ProjectAccess
+	accesses []domain.ProjectAccess
+	query    domain.GetProjectAccessQuery
+	list     domain.ListProjectAccessQuery
 }
 
 func (s *stubAuthorization) Authorize(_ context.Context, _ domain.AuthorizeQuery) error {
 	return s.err
+}
+
+func (s *stubAuthorization) ListProjectAccess(_ context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
+	s.called, s.list = true, query
+	return s.accesses, s.err
 }
 
 func (s *stubAuthorization) GetProjectAccess(_ context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
@@ -35,12 +43,35 @@ func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path str
 	t.Helper()
 	h := NewAccessHandler(authorization)
 	e := echo.New()
+	e.GET("/projects/access", h.List, signedIn)
 	e.GET("/projects/:projectId/access", h.Get, signedIn)
 	return serve[T](t, e, jsonRequest(http.MethodGet, path, ""))
 }
 
+func TestListProjectAccess(t *testing.T) {
+	authorization := &stubAuthorization{accesses: []domain.ProjectAccess{
+		{ProjectId: 3, Role: domain.OwnerRole, Permissions: []string{domain.ProjectDelete, domain.ProjectRead}},
+		{ProjectId: 7, Role: domain.ViewerRole, Permissions: []string{domain.ProjectRead}},
+	}}
+	status, _, res := serveAccess[[]ProjectAccessResponse](t, authorization, "/projects/access")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if authorization.list != (domain.ListProjectAccessQuery{UserId: 1}) {
+		t.Fatalf("query = %+v", authorization.list)
+	}
+	if len(res.Data) != 2 || res.Data[0].ProjectId != 3 || res.Data[0].Role != domain.OwnerRole || res.Data[1].ProjectId != 7 || res.Data[1].Permissions[0] != domain.ProjectRead {
+		t.Fatalf("data = %+v", res.Data)
+	}
+
+	_, body, _ := serveAccess[any](t, &stubAuthorization{}, "/projects/access")
+	if !strings.Contains(body, `"data":[]`) {
+		t.Fatalf("body = %s, want an empty data array", body)
+	}
+}
+
 func TestGetProjectAccess(t *testing.T) {
-	authorization := &stubAuthorization{access: domain.ProjectAccess{Role: domain.EditorRole, Permissions: []string{domain.EnvironmentCreate, domain.ProjectRead}}}
+	authorization := &stubAuthorization{access: domain.ProjectAccess{ProjectId: 5, Role: domain.EditorRole, Permissions: []string{domain.EnvironmentCreate, domain.ProjectRead}}}
 	status, _, res := serveAccess[ProjectAccessResponse](t, authorization, "/projects/5/access")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
@@ -48,7 +79,7 @@ func TestGetProjectAccess(t *testing.T) {
 	if authorization.query != (domain.GetProjectAccessQuery{UserId: 1, ProjectId: 5}) {
 		t.Fatalf("query = %+v", authorization.query)
 	}
-	if res.Data.Role != domain.EditorRole || strings.Join(res.Data.Permissions, ",") != "environment:create,project:read" {
+	if res.Data.ProjectId != 5 || res.Data.Role != domain.EditorRole || strings.Join(res.Data.Permissions, ",") != "environment:create,project:read" {
 		t.Fatalf("data = %+v", res.Data)
 	}
 
@@ -69,6 +100,7 @@ func TestGetProjectAccess_Error(t *testing.T) {
 		message    string
 		wantCalled bool
 	}{
+		{"list unexpected error", "/projects/access", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"invalid id", "/projects/abc/access", nil, http.StatusBadRequest, "invalid projectId", false},
 		{"not a member", "/projects/5/access", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"forbidden", "/projects/5/access", forbidden, http.StatusForbidden, forbidden.Error(), true},

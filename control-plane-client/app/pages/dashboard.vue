@@ -9,6 +9,7 @@ definePageMeta({
 
 const { call } = useApi()
 const { listProjects, deleteProject } = useProjects()
+const access = useAccessStore()
 const overlay = useOverlay()
 const projectModal = overlay.create(LazyProjectModal)
 const confirmDeleteModal = overlay.create(LazyConfirmDeleteModal)
@@ -18,9 +19,11 @@ if (error.value) {
   throw createError({ status: error.value.status, statusText: 'Could not load your projects', fatal: true })
 }
 
+await callOnce('projects-access', () => access.loadAll(), { mode: 'navigation' })
+
 async function openProjectModal(project?: Project) {
   if (await projectModal.open({ project })) {
-    await refreshProjects()
+    await Promise.all([refreshProjects(), access.loadAll()])
   }
 }
 
@@ -38,11 +41,19 @@ async function confirmDeleteProject(project: Project) {
   }
 }
 
-function projectActions(project: Project): DropdownMenuItem[] {
-  return [
-    { label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openProjectModal(project) },
-    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteProject(project) }
-  ]
+function canChangeProject(project: Project) {
+  return access.can(project.id, 'project:update') || access.can(project.id, 'project:delete')
+}
+
+function projectActions(project: Project) {
+  const actions: DropdownMenuItem[] = []
+  if (access.can(project.id, 'project:update')) {
+    actions.push({ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openProjectModal(project) })
+  }
+  if (access.can(project.id, 'project:delete')) {
+    actions.push({ label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteProject(project) })
+  }
+  return actions
 }
 </script>
 
@@ -70,7 +81,10 @@ function projectActions(project: Project): DropdownMenuItem[] {
           :to="`/projects/${project.id}`"
           :ui="{ wrapper: 'pe-8' }"
         >
-          <UDropdownMenu :items="projectActions(project)">
+          <UDropdownMenu
+            v-if="canChangeProject(project)"
+            :items="projectActions(project)"
+          >
             <UButton
               icon="i-lucide-ellipsis-vertical"
               aria-label="Project actions"

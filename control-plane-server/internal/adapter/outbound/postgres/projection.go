@@ -14,6 +14,11 @@ type GrantProjection struct {
 	Override    bool               `db:"is_override"`
 }
 
+type ProjectGrantProjection struct {
+	ProjectId uint64 `db:"project_id"`
+	GrantProjection
+}
+
 type PendingInvitationProjection struct {
 	Id        uint64    `db:"id"`
 	ProjectId uint64    `db:"project_id"`

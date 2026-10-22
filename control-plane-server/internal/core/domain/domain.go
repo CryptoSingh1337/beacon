@@ -165,7 +165,13 @@ type Grant struct {
 	Override    bool
 }
 
+type ProjectGrant struct {
+	ProjectId uint64
+	Grant
+}
+
 type ProjectAccess struct {
+	ProjectId   uint64
 	Role        string
 	Permissions []string
 }

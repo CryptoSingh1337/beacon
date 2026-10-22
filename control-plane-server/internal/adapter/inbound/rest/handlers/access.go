@@ -10,6 +10,7 @@ import (
 )
 
 type ProjectAccessResponse struct {
+	ProjectId   uint64   `json:"project_id"`
 	Role        string   `json:"role"`
 	Permissions []string `json:"permissions"`
 }
@@ -20,6 +21,24 @@ type AccessHandler struct {
 
 func NewAccessHandler(authorization port.AuthorizationService) *AccessHandler {
 	return &AccessHandler{authorization: authorization}
+}
+
+func (h *AccessHandler) List(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+
+	accesses, err := h.authorization.ListProjectAccess(c.Request().Context(), domain.ListProjectAccessQuery{UserId: user.Id})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]ProjectAccessResponse, 0, len(accesses))
+	for _, access := range accesses {
+		responses = append(responses, newProjectAccessResponse(access))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
 func (h *AccessHandler) Get(c *echo.Context) error {
@@ -38,5 +57,9 @@ func (h *AccessHandler) Get(c *echo.Context) error {
 		return err
 	}
 
-	return c.JSON(http.StatusOK, Response{Data: ProjectAccessResponse{Role: access.Role, Permissions: access.Permissions}})
+	return c.JSON(http.StatusOK, Response{Data: newProjectAccessResponse(access)})
+}
+
+func newProjectAccessResponse(access domain.ProjectAccess) ProjectAccessResponse {
+	return ProjectAccessResponse{ProjectId: access.ProjectId, Role: access.Role, Permissions: access.Permissions}
 }

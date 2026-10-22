@@ -103,3 +103,23 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		t.Fatalf("found %d routes with a projectId, want %d", guarded, len(permissions))
 	}
 }
+
+func TestRegisterRoutes_ListsProjectAccessWithoutAProjectId(t *testing.T) {
+	authorization := &stubAuthorization{}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+
+	req := httptest.NewRequest(http.MethodGet, "/projects/access", nil)
+	req.Header.Set("X-API-Version", "1.0")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "{\"data\":[]}\n" {
+		t.Fatalf("status = %d, body = %s, want 200 with an empty list", rec.Code, rec.Body.String())
+	}
+	if len(authorization.queries) != 0 {
+		t.Fatalf("queries = %+v, want no permission check", authorization.queries)
+	}
+}

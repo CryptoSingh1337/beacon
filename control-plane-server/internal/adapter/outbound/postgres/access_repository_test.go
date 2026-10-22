@@ -165,6 +165,59 @@ func TestAccessRepository(t *testing.T) {
 	}
 }
 
+func TestAccessRepository_FindProjectGrants(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	users := NewUserRepository(pool)
+	alice, err := users.Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create alice: %v", err)
+	}
+	bob, err := users.Create(ctx, newUser("bob@example.com"))
+	if err != nil {
+		t.Fatalf("Create bob: %v", err)
+	}
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	search := newProject(t, pool, alice.Id, "Search")
+	archived := newProject(t, pool, alice.Id, "Archived")
+	billing := newProject(t, pool, bob.Id, "Billing")
+
+	assignRole(t, pool, alice.Id, domain.ViewerRole, domain.PROJECT, checkout.Id)
+	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.ENVIRONMENT, production.Id)
+	assignRole(t, pool, alice.Id, domain.EditorRole, domain.PROJECT, search.Id)
+	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, archived.Id)
+	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.PROJECT, billing.Id)
+	addOverride(t, pool, alice.Id, domain.MemberInvite, domain.ALLOW, domain.PROJECT, checkout.Id)
+	addOverride(t, pool, alice.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
+	if _, err := pool.Exec(ctx, `UPDATE projects SET is_deleted = TRUE WHERE id = $1`, archived.Id); err != nil {
+		t.Fatalf("deleting project: %v", err)
+	}
+
+	got, err := NewAccessRepository(pool).FindProjectGrants(ctx, alice.Id)
+	if err != nil {
+		t.Fatalf("FindProjectGrants: %v", err)
+	}
+	grantsByProject := map[uint64][]domain.Grant{}
+	for _, projectGrant := range got {
+		grantsByProject[projectGrant.ProjectId] = append(grantsByProject[projectGrant.ProjectId], projectGrant.Grant)
+	}
+	want := map[uint64][]domain.Grant{
+		checkout.Id: slices.Concat(roleGrants(domain.PROJECT, domain.ViewerRole, domain.ProjectRead), []domain.Grant{
+			{SubjectType: domain.PROJECT, Permission: domain.MemberInvite, Effect: domain.ALLOW, Override: true},
+		}),
+		search.Id: roleGrants(domain.PROJECT, domain.EditorRole, domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate),
+	}
+	if len(grantsByProject) != len(want) {
+		t.Fatalf("FindProjectGrants = %+v, want grants for projects %d and %d only", got, checkout.Id, search.Id)
+	}
+	for projectId, grants := range want {
+		if !sameGrants(grantsByProject[projectId], grants) {
+			t.Fatalf("project %d grants = %+v, want %+v", projectId, grantsByProject[projectId], grants)
+		}
+	}
+}
+
 func TestAccessRepository_FindRole(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)

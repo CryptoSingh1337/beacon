@@ -290,6 +290,7 @@ Every route here needs an access token. Bodies are JSON, and `description` is op
 | `GET /projects/:projectId`                                | None                    | `project:read`       | `200` with the project                                        |
 | `PUT /projects/:projectId`                                | `{name, description}`   | `project:update`     | `200` with the project                                        |
 | `DELETE /projects/:projectId`                             | None                    | `project:delete`     | `200` with no data                                            |
+| `GET /projects/access`                                    | None                    | None                 | `200` with the user's access on each of their projects        |
 | `GET /projects/:projectId/access`                         | None                    | `project:read`       | `200` with the user's `role` and `permissions` on it          |
 | `POST /projects/:projectId/environments`                  | `{name, description}`   | `environment:create` | `201` with the environment                                    |
 | `GET /projects/:projectId/environments`                   | None                    | `project:read`       | `200` with the project's environments                         |
@@ -396,12 +397,16 @@ it, and an environment override on a project permission such as `project:read` h
 `GET /projects/:projectId/access` tells clients what the user can do in a project, so they can hide what they can't:
 
 ```json
-{"data": {"role": "EDITOR", "permissions": ["environment:create", "environment:update", "project:read"]}}
+{"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:update", "project:read"]}}
 ```
 
 `permissions` is sorted and holds every permission that the role or an override names and that `decide` allows on the
 project, so a `DENY` removes one and an `ALLOW` adds one. It covers the project only: inside an environment, an
 environment role or override can still change the answer. Every request is still decided on its own.
+
+`GET /projects/access` answers the same for every project the user has a role in, ordered by `project_id`, from one
+query (`AccessRepository.FindProjectGrants`). Like `GET /projects`, it includes a project where a `DENY` on
+`project:read` stops the user opening it; that project's `permissions` lack `project:read`.
 
 The decision is made by `decide` in `internal/core/service/authorization.go`, from the grants
 `AccessRepository.FindGrants` loads in one query. Routes ask for it with the `RequirePermission` middleware, which

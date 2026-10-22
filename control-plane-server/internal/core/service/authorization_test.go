@@ -17,6 +17,8 @@ var (
 
 type fakeAccess struct {
 	grants              []domain.Grant
+	projectGrants       []domain.ProjectGrant
+	projectGrantsUser   uint64
 	findArgs            [3]uint64
 	assigned            []domain.UserSubjectRole
 	deletedProjects     []uint64
@@ -26,6 +28,11 @@ type fakeAccess struct {
 func (f *fakeAccess) FindGrants(_ context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error) {
 	f.findArgs = [3]uint64{userId, projectId, environmentId}
 	return f.grants, nil
+}
+
+func (f *fakeAccess) FindProjectGrants(_ context.Context, userId uint64) ([]domain.ProjectGrant, error) {
+	f.projectGrantsUser = userId
+	return f.projectGrants, nil
 }
 
 func (f *fakeAccess) FindRole(_ context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error) {
@@ -148,12 +155,51 @@ func TestGetProjectAccess(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("GetProjectAccess error = %v, want %v", err, tt.wantErr)
 			}
-			if got.Role != tt.want.Role || !slices.Equal(got.Permissions, tt.want.Permissions) || (err == nil && got.Permissions == nil) {
+			if got.Role != tt.want.Role || !slices.Equal(got.Permissions, tt.want.Permissions) || (err == nil && (got.Permissions == nil || got.ProjectId != 2)) {
 				t.Fatalf("GetProjectAccess = %+v, want %+v", got, tt.want)
 			}
 			if access.findArgs != [3]uint64{1, 2, 0} {
 				t.Fatalf("FindGrants args = %v, want user 1, project 2, no environment", access.findArgs)
 			}
 		})
+	}
+}
+
+func inProject(projectId uint64, grants []domain.Grant) []domain.ProjectGrant {
+	projectGrants := make([]domain.ProjectGrant, 0, len(grants))
+	for _, grant := range grants {
+		projectGrants = append(projectGrants, domain.ProjectGrant{ProjectId: projectId, Grant: grant})
+	}
+	return projectGrants
+}
+
+func TestListProjectAccess(t *testing.T) {
+	access := &fakeAccess{projectGrants: slices.Concat(
+		inProject(7, named(domain.ViewerRole, role(domain.PROJECT, viewer))),
+		inProject(3, named(domain.OwnerRole, role(domain.PROJECT, owner))),
+		inProject(7, override(domain.PROJECT, domain.MemberInvite, domain.ALLOW)),
+		inProject(9, override(domain.PROJECT, domain.ProjectRead, domain.ALLOW)),
+	)}
+
+	got, err := NewAuthorizationDomainService(access).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	if err != nil {
+		t.Fatalf("ListProjectAccess: %v", err)
+	}
+	want := []domain.ProjectAccess{
+		{ProjectId: 3, Role: domain.OwnerRole, Permissions: slices.Sorted(slices.Values(owner))},
+		{ProjectId: 7, Role: domain.ViewerRole, Permissions: []string{domain.MemberInvite, domain.ProjectRead}},
+	}
+	if !slices.EqualFunc(got, want, func(a, b domain.ProjectAccess) bool {
+		return a.ProjectId == b.ProjectId && a.Role == b.Role && slices.Equal(a.Permissions, b.Permissions)
+	}) {
+		t.Fatalf("ListProjectAccess = %+v, want %+v", got, want)
+	}
+	if access.projectGrantsUser != 1 {
+		t.Fatalf("FindProjectGrants user = %d, want 1", access.projectGrantsUser)
+	}
+
+	none, err := NewAuthorizationDomainService(&fakeAccess{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	if err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("ListProjectAccess without grants = %#v, %v, want an empty list", none, err)
 	}
 }

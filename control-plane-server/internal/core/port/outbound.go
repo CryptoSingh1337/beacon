@@ -68,6 +68,7 @@ type RoleRepository interface {
 
 type AccessRepository interface {
 	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
+	FindProjectGrants(ctx context.Context, userId uint64) ([]domain.ProjectGrant, error)
 	FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error)
 	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
 	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error

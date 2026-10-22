@@ -43,6 +43,25 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 	)
 }
 
+func (r *AccessRepository) FindProjectGrants(ctx context.Context, userId uint64) ([]domain.ProjectGrant, error) {
+	return queryAll(ctx, r.pool, toProjectGrantDomain, `
+		SELECT usr.subject_id AS project_id, usr.subject_type, r.name AS role, COALESCE(p.name, '') AS permission,
+			$3::varchar AS effect, FALSE AS is_override
+		FROM user_subject_roles usr
+		JOIN projects pr ON pr.id = usr.subject_id AND NOT pr.is_deleted
+		JOIN roles r ON r.id = usr.role_id AND NOT r.is_deleted
+		LEFT JOIN role_permissions rp ON rp.role_id = r.id AND NOT rp.is_deleted
+		LEFT JOIN permissions p ON p.id = rp.permission_id AND NOT p.is_deleted
+		WHERE usr.user_id = $1 AND usr.subject_type = $2 AND NOT usr.is_deleted
+		UNION ALL
+		SELECT o.subject_id, o.subject_type, '', p.name, o.effect, TRUE
+		FROM user_permission_overrides o
+		JOIN permissions p ON p.id = o.permission_id AND NOT p.is_deleted
+		WHERE o.user_id = $1 AND o.subject_type = $2 AND NOT o.is_deleted`,
+		userId, domain.PROJECT, domain.ALLOW,
+	)
+}
+
 func (r *AccessRepository) FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error) {
 	return queryOne(ctx, r.pool, toUserSubjectRoleDomain, `
 		SELECT `+userSubjectRoleColumns+` FROM user_subject_roles

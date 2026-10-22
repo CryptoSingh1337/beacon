@@ -34,6 +34,7 @@ type AuthService interface {
 
 type AuthorizationService interface {
 	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
+	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error)
 	GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error)
 }
 
