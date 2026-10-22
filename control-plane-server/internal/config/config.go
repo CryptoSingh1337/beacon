@@ -48,7 +48,12 @@ type Config struct {
 		} `mapstructure:"oauth"`
 	} `mapstructure:"api"`
 	Database struct {
-		Url string `mapstructure:"url"`
+		Url               string `mapstructure:"url"`
+		MaxConns          int32  `mapstructure:"max_conns"`
+		MinConns          int32  `mapstructure:"min_conns"`
+		MaxConnLifetime   int64  `mapstructure:"max_conn_lifetime"`
+		MaxConnIdleTime   int64  `mapstructure:"max_conn_idle_time"`
+		HealthCheckPeriod int64  `mapstructure:"health_check_period"`
 	} `mapstructure:"database"`
 	Mail struct {
 		Host              string `mapstructure:"host"`
@@ -74,7 +79,7 @@ func Load() *Config {
 	viperCfg.AutomaticEnv()
 	util.MustFatal(viperCfg.ReadInConfig())
 	util.MustFatal(viperCfg.Unmarshal(cfg))
-	if env != "PROD" {
+	if env != "prod" {
 		slog.Info("Configuration loaded", "config", cfg)
 	}
 	util.MustFatal(validate(cfg))
@@ -83,13 +88,13 @@ func Load() *Config {
 
 func validate(cfg *Config) error {
 	jwt := cfg.Api.Jwt
-	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" || cfg.Database.Url == "" ||
+	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" || cfg.Database.Url == "" || jwt.Audience == "" ||
 		!validSecrets(jwt.AccessToken.Secrets) || !validSecrets(jwt.RefreshToken.Secrets) ||
 		!validSecrets(jwt.EmailVerification.Secrets) || !validSecrets(jwt.PasswordReset.Secrets) ||
 		cfg.Mail.Host == "" || cfg.Mail.Port == "" || cfg.Mail.From == "" || cfg.Mail.VerifyUrl == "" ||
 		cfg.Mail.ResetPasswordUrl == "" || cfg.Mail.ForgotPasswordUrl == "" {
-		return errors.New("invalid configuration: server addr and port, database url, non-empty jwt secrets " +
-			"and mail host, port, from, verify_url, reset_password_url and forgot_password_url are required")
+		return errors.New("invalid configuration: server addr and port, database url, jwt audience, non-empty jwt " +
+			"secrets and mail host, port, from, verify_url, reset_password_url and forgot_password_url are required")
 	}
 	return nil
 }

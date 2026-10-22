@@ -1,0 +1,50 @@
+api:
+  server:
+    addr: 0.0.0.0
+    port: 8080
+  debug_mode: false
+  jwt:
+    audience: ""
+    issuer: beacon
+    access_token:
+      exp: 10800
+      secrets: []
+    refresh_token:
+      exp: 172800
+      secrets: []
+    email_verification:
+      exp: 1800
+      secrets: []
+    password_reset:
+      exp: 1800
+      secrets: []
+  oauth:
+    google:
+      client_id: ""
+  whitelisted_path:
+    - /healthz
+    - /evaluate
+    - /sign-up
+    - /sign-in
+    - /sign-in/google
+    - /refresh-token
+    - /verify-email
+    - /forgot-password
+    - /reset-password
+  version_header: X-API-Version
+database:
+  url: ""
+  max_conns: 10
+  min_conns: 2
+  max_conn_lifetime: 3600
+  max_conn_idle_time: 1800
+  health_check_period: 60
+mail:
+  host: ""
+  port: 587
+  username: ""
+  password: ""
+  from: ""
+  verify_url: ""
+  reset_password_url: ""
+  forgot_password_url: ""

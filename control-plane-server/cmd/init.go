@@ -35,7 +35,15 @@ func NewApp() *App {
 	app.Config = config.Load()
 	app.Logger = logging.NewLogger(app.Config.Api.DebugMode, app.Config.Api.LogFile)
 	ctx := context.Background()
-	app.Pool = util.MustFatalWithReturn(postgres.NewPool(ctx, app.Config.Database.Url))
+	dbCfg := app.Config.Database
+	app.Pool = util.MustFatalWithReturn(postgres.NewPool(ctx, postgres.PoolConfig{
+		Url:               dbCfg.Url,
+		MaxConns:          dbCfg.MaxConns,
+		MinConns:          dbCfg.MinConns,
+		MaxConnLifetime:   time.Duration(dbCfg.MaxConnLifetime) * time.Second,
+		MaxConnIdleTime:   time.Duration(dbCfg.MaxConnIdleTime) * time.Second,
+		HealthCheckPeriod: time.Duration(dbCfg.HealthCheckPeriod) * time.Second,
+	}))
 	jwtCfg := app.Config.Api.Jwt
 	tokens := tokenissuer.New(tokenissuer.Config{
 		Issuer:               jwtCfg.Issuer,

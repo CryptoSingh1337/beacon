@@ -19,7 +19,7 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		t.Skip("BEACON_TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
-	pool, err := NewPool(ctx, url)
+	pool, err := NewPool(ctx, PoolConfig{Url: url})
 	if err != nil {
 		t.Fatalf("connecting: %v", err)
 	}

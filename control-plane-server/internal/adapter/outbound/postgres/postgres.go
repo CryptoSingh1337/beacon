@@ -1,8 +1,10 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -25,8 +27,26 @@ type querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+type PoolConfig struct {
+	Url               string
+	MaxConns          int32
+	MinConns          int32
+	MaxConnLifetime   time.Duration
+	MaxConnIdleTime   time.Duration
+	HealthCheckPeriod time.Duration
+}
+
+func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
+	poolCfg, err := pgxpool.ParseConfig(cfg.Url)
+	if err != nil {
+		return nil, err
+	}
+	poolCfg.MaxConns = cmp.Or(cfg.MaxConns, poolCfg.MaxConns)
+	poolCfg.MinConns = cmp.Or(cfg.MinConns, poolCfg.MinConns)
+	poolCfg.MaxConnLifetime = cmp.Or(cfg.MaxConnLifetime, poolCfg.MaxConnLifetime)
+	poolCfg.MaxConnIdleTime = cmp.Or(cfg.MaxConnIdleTime, poolCfg.MaxConnIdleTime)
+	poolCfg.HealthCheckPeriod = cmp.Or(cfg.HealthCheckPeriod, poolCfg.HealthCheckPeriod)
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, err
 	}

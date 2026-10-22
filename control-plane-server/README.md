@@ -75,6 +75,13 @@ variable can override any key that appears in that file: uppercase the key and r
 `database.url` becomes `DATABASE_URL`. Use this for secrets in deployed environments. A key missing from the file
 ignores its environment variable, so list it in the file, even with an empty value, to set it from the environment.
 
+`config-prod.yaml` leaves secrets and deployment-specific values empty. With `GO_ENV=prod`, set `API_JWT_AUDIENCE`,
+`API_JWT_ACCESS_TOKEN_SECRETS`, `API_JWT_REFRESH_TOKEN_SECRETS`, `API_JWT_EMAIL_VERIFICATION_SECRETS`,
+`API_JWT_PASSWORD_RESET_SECRETS`, `DATABASE_URL`, `MAIL_HOST`, `MAIL_FROM`, `MAIL_VERIFY_URL`,
+`MAIL_RESET_PASSWORD_URL` and `MAIL_FORGOT_PASSWORD_URL`, or the server refuses to start. Set
+`API_OAUTH_GOOGLE_CLIENT_ID` for Google sign-in and `MAIL_USERNAME` and `MAIL_PASSWORD` if the SMTP server needs them.
+Every other `GO_ENV` logs the loaded configuration, secrets included, at startup; `prod` doesn't.
+
 | Key                                          | Description                                                                                             |
 |----------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | `api.server.addr`, `api.server.port`         | Address and port to listen on                                                                           |
@@ -89,12 +96,19 @@ ignores its environment variable, so list it in the file, even with an empty val
 | `api.jwt.password_reset.secrets`, `.exp`     | Password reset token signing secrets, newest first, and lifetime in seconds                             |
 | `api.oauth.google.client_id`                 | Google OAuth client ID that ID tokens must be issued for                                                |
 | `database.url`                               | PostgreSQL connection URL                                                                               |
+| `database.max_conns`                         | Most connections the pool opens                                                                         |
+| `database.min_conns`                         | Connections the pool keeps open even when idle                                                          |
+| `database.max_conn_lifetime`                 | Seconds a connection is used before it's replaced                                                       |
+| `database.max_conn_idle_time`                | Seconds an idle connection is kept before it's closed                                                   |
+| `database.health_check_period`               | Seconds between health checks of idle connections                                                       |
 | `mail.host`, `mail.port`                     | SMTP server that sends emails                                                                           |
 | `mail.username`, `mail.password`             | SMTP credentials, usually from `MAIL_USERNAME` and `MAIL_PASSWORD`                                      |
 | `mail.from`                                  | Sender of emails, such as `Beacon <no-reply@beacon.dev>`                                                |
 | `mail.verify_url`                            | Client page that verification links open, with `?token=` appended                                       |
 | `mail.reset_password_url`                    | Client page that password reset links open, with `?token=` appended                                     |
 | `mail.forgot_password_url`                   | Client page that the password changed email links to                                                    |
+
+A pool setting that is missing or `0` keeps the pgx default.
 
 ## API
 
