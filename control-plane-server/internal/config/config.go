@@ -88,13 +88,34 @@ func Load() *Config {
 
 func validate(cfg *Config) error {
 	jwt := cfg.Api.Jwt
-	if cfg.Api.Server.Addr == "" || cfg.Api.Server.Port == "" || cfg.Database.Url == "" || jwt.Audience == "" ||
-		!validSecrets(jwt.AccessToken.Secrets) || !validSecrets(jwt.RefreshToken.Secrets) ||
-		!validSecrets(jwt.EmailVerification.Secrets) || !validSecrets(jwt.PasswordReset.Secrets) ||
-		cfg.Mail.Host == "" || cfg.Mail.Port == "" || cfg.Mail.From == "" || cfg.Mail.VerifyUrl == "" ||
-		cfg.Mail.ResetPasswordUrl == "" || cfg.Mail.ForgotPasswordUrl == "" {
-		return errors.New("invalid configuration: server addr and port, database url, jwt audience, non-empty jwt " +
-			"secrets and mail host, port, from, verify_url, reset_password_url and forgot_password_url are required")
+	mail := cfg.Mail
+	required := []struct {
+		key   string
+		valid bool
+	}{
+		{"api.server.addr", cfg.Api.Server.Addr != ""},
+		{"api.server.port", cfg.Api.Server.Port != ""},
+		{"database.url", cfg.Database.Url != ""},
+		{"api.jwt.audience", jwt.Audience != ""},
+		{"api.jwt.access_token.secrets", validSecrets(jwt.AccessToken.Secrets)},
+		{"api.jwt.refresh_token.secrets", validSecrets(jwt.RefreshToken.Secrets)},
+		{"api.jwt.email_verification.secrets", validSecrets(jwt.EmailVerification.Secrets)},
+		{"api.jwt.password_reset.secrets", validSecrets(jwt.PasswordReset.Secrets)},
+		{"mail.host", mail.Host != ""},
+		{"mail.port", mail.Port != ""},
+		{"mail.from", mail.From != ""},
+		{"mail.verify_url", mail.VerifyUrl != ""},
+		{"mail.reset_password_url", mail.ResetPasswordUrl != ""},
+		{"mail.forgot_password_url", mail.ForgotPasswordUrl != ""},
+	}
+	var missing []string
+	for _, r := range required {
+		if !r.valid {
+			missing = append(missing, r.key+" ("+strings.ToUpper(strings.ReplaceAll(r.key, ".", "_"))+")")
+		}
+	}
+	if len(missing) > 0 {
+		return errors.New("invalid configuration: missing or empty " + strings.Join(missing, ", "))
 	}
 	return nil
 }
