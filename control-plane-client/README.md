@@ -182,6 +182,11 @@ key matches every key that starts with it.
   Components on the same screen share one request, so the four project sections reuse the environments their parent
   loaded. Queries on screen refetch after writes, when the window regains focus or the network reconnects, and when
   another component mounts with them more than 5 seconds after they loaded.
+- Pinia Colada counts a component as using a query only once it mounts. A page or layout that awaits queries in its
+  setup mounts only after all of them answer, so with `gcTime: 0` the first to answer would be dropped while it waits
+  for the rest, and the component would keep a query that refetches after writes never reach. The plugin in
+  `colada.options.ts` prevents this: a component uses a query from the moment its setup calls `refresh()`, and
+  `useQuery` still releases it when the component unmounts.
 - Queries fetched while rendering on the server travel to the browser in the payload, so the page doesn't fetch them
   again. `app/plugins/fetch-error.ts` turns a failed request into a `NuxtError` there, because the payload can't carry
   other errors.
