@@ -80,6 +80,13 @@ async function confirmDeleteProject() {
         @error="submitted = true"
       >
         <UFormField
+          label="Project ID"
+          orientation="horizontal"
+        >
+          <CopyableKey :value="String(project.id)" />
+        </UFormField>
+
+        <UFormField
           label="Name"
           name="name"
           required
@@ -103,11 +110,7 @@ async function confirmDeleteProject() {
           />
         </UFormField>
 
-        <UFormField label="Project ID">
-          <CopyableKey :value="String(project.id)" />
-        </UFormField>
-
-        <div class="flex items-center justify-end gap-3 border-t border-default pt-4">
+        <div class="flex items-center justify-end gap-3">
           <UButton
             v-if="canUpdate"
             type="submit"
