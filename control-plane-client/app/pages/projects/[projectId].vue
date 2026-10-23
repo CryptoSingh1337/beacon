@@ -10,7 +10,14 @@ const projectId = Number(route.params.projectId)
 const access = useProjectAccess()
 const { projectsQuery } = useProjects()
 const { environmentsQuery } = useEnvironments()
-const { data: projects } = useQuery(projectsQuery())
+const { data: projects, isPending, refresh } = useQuery(projectsQuery())
+if (isPending.value || access.isPending.value) {
+  const [projectsState, accessState] = await Promise.all([refresh(), access.refresh()])
+  const error = projectsState.error ?? accessState.error
+  if (error) {
+    throw createError({ status: error.status, statusText: 'Could not load your projects', fatal: true })
+  }
+}
 const project = computed(() => projects.value?.find(candidate => candidate.id === projectId))
 
 if (!project.value) {

@@ -18,6 +18,7 @@ const state = reactive<Partial<EnvironmentInput>>({
   name: props.environment?.name,
   description: props.environment?.description ?? undefined
 })
+const submitted = ref(false)
 
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: EnvironmentInput) => {
@@ -49,11 +50,13 @@ function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
         :state="state"
         class="flex flex-col gap-4"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <UFormField
           label="Name"
           name="name"
           required
+          :eager-validation="submitted"
         >
           <UInput
             v-model="state.name"
@@ -73,6 +76,7 @@ function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
           label="Description"
           name="description"
           hint="Optional"
+          :eager-validation="submitted"
         >
           <UTextarea
             v-model="state.description"

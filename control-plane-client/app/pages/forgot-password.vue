@@ -8,14 +8,16 @@ definePageMeta({
 
 const { notifySuccess, notifyFailure } = useNotify()
 const { forgotPassword } = useAuth()
+const submitted = ref(false)
 
-const fields: AuthFormField[] = [{
+const fields = computed<AuthFormField[]>(() => [{
   name: 'email',
   type: 'email',
   label: 'Email',
   placeholder: 'you@example.com',
-  required: true
-}]
+  required: true,
+  eagerValidation: submitted.value
+}])
 
 const { mutate, isLoading } = useMutation({
   mutation: forgotPassword,
@@ -41,6 +43,7 @@ function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
         title="Reset your password"
         :loading="isLoading"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <template #description>
           Remembered it?

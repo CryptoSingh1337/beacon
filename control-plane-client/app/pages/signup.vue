@@ -8,26 +8,30 @@ definePageMeta({
 
 const { notifySuccess, notifyFailure } = useNotify()
 const { signUp } = useAuth()
+const submitted = ref(false)
 
-const fields: AuthFormField[] = [{
+const fields = computed<AuthFormField[]>(() => [{
   name: 'name',
   type: 'text',
   label: 'Name',
   placeholder: 'Ada Lovelace',
-  required: true
+  required: true,
+  eagerValidation: submitted.value
 }, {
   name: 'email',
   type: 'email',
   label: 'Email',
   placeholder: 'you@example.com',
-  required: true
+  required: true,
+  eagerValidation: submitted.value
 }, {
   name: 'password',
   type: 'password',
   label: 'Password',
   help: 'At least 8 characters.',
-  required: true
-}]
+  required: true,
+  eagerValidation: submitted.value
+}])
 
 const { mutate, isLoading } = useMutation({
   mutation: signUp,
@@ -54,6 +58,7 @@ function onSubmit(event: FormSubmitEvent<SignUp>) {
         title="Create your Beacon account"
         :loading="isLoading"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <template #description>
           Already have an account?

@@ -18,6 +18,7 @@ const state = reactive<Partial<InvitationInput>>({
   email: props.invitation?.email,
   role: props.invitation?.role ?? 'VIEWER'
 })
+const submitted = ref(false)
 
 const roleItems = roles.map(role => ({ value: role, ...roleDetails[role] }))
 
@@ -52,11 +53,13 @@ function onSubmit(event: FormSubmitEvent<InvitationInput>) {
         :state="state"
         class="flex flex-col gap-4"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <UFormField
           label="Email"
           name="email"
           required
+          :eager-validation="submitted"
         >
           <UInput
             v-model="state.email"

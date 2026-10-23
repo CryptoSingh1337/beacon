@@ -10,19 +10,22 @@ const route = useRoute()
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { signIn } = useAuth()
 const { fetch: fetchSession } = useUserSession()
+const submitted = ref(false)
 
-const fields: AuthFormField[] = [{
+const fields = computed<AuthFormField[]>(() => [{
   name: 'email',
   type: 'email',
   label: 'Email',
   placeholder: 'you@example.com',
-  required: true
+  required: true,
+  eagerValidation: submitted.value
 }, {
   name: 'password',
   type: 'password',
   label: 'Password',
-  required: true
-}]
+  required: true,
+  eagerValidation: submitted.value
+}])
 
 onMounted(() => {
   if (typeof route.query.error === 'string') {
@@ -56,6 +59,7 @@ function onSubmit(event: FormSubmitEvent<SignIn>) {
         title="Log in to Beacon"
         :loading="isLoading"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <template #description>
           Don't have an account?

@@ -192,6 +192,8 @@ key matches every key that starts with it.
   user signing in on the same tab never sees the last user's data.
 - The layout loads the project list because it renders the switcher. Vue renders the layout before the page's setup
   finishes, so a list loaded by the page would be missing from the server-rendered sidebar.
+- On client-side navigation from a page with another layout, such as `/login`, Nuxt runs the new page's setup before
+  the dashboard layout's, so a page that reads the project list or access waits for them while they're pending.
 - `pages/projects/[projectId].vue` is the parent of the four project sections. It finds the project in the list
   (`404` if it isn't there, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb,
   and passes `project` to the section page. Section pages render only their content.
@@ -350,6 +352,10 @@ look:
   error.
 - **Modals:** the form sits in the body with an `id`, and the footer holds Cancel and the submit button, linked by
   `form="…"`, so Enter still submits.
+- **Validation:** a field shows its error when it loses focus or the form is submitted. After a failed submit, the
+  form's `@error` sets `submitted`, which turns on `eagerValidation` for its fields, so errors clear as the user types.
+  Otherwise the stale error would only clear when the click on the submit button blurs the field, and the button would
+  move before the click lands.
 - **Rows:** actions live in a ⋮ menu built from the permitted actions. A missing permission removes an action rather
   than disabling it, except in Settings, where the form stays visible but disabled.
 

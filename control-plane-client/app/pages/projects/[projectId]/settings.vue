@@ -21,6 +21,7 @@ const state = reactive<Partial<ProjectInput>>({
   name: project.name,
   description: project.description ?? undefined
 })
+const submitted = ref(false)
 
 const { mutate: update, isLoading: updating } = useMutation({
   mutation: (body: ProjectInput) => updateProject(project.id, body),
@@ -76,11 +77,13 @@ async function confirmDeleteProject() {
         :disabled="!canUpdate"
         class="flex flex-col gap-4"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <UFormField
           label="Name"
           name="name"
           required
+          :eager-validation="submitted"
         >
           <UInput
             v-model="state.name"
@@ -92,6 +95,7 @@ async function confirmDeleteProject() {
           label="Description"
           name="description"
           hint="Optional"
+          :eager-validation="submitted"
         >
           <UTextarea
             v-model="state.description"

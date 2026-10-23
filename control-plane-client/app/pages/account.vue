@@ -12,25 +12,29 @@ const { changePassword, signOutAll } = useAuth()
 const { user, clear } = useUserSession()
 const confirmModal = useOverlay().create(LazyConfirmModal)
 const passwordFormKey = ref(0)
+const submitted = ref(false)
 
-const fields: AuthFormField[] = [{
+const fields = computed<AuthFormField[]>(() => [{
   name: 'current_password',
   type: 'password',
   label: 'Current password',
-  required: true
+  required: true,
+  eagerValidation: submitted.value
 }, {
   name: 'new_password',
   type: 'password',
   label: 'New password',
   help: 'At least 8 characters.',
-  required: true
-}]
+  required: true,
+  eagerValidation: submitted.value
+}])
 
 const { mutate: change, isLoading: changingPassword } = useMutation({
   mutation: changePassword,
   onSuccess: () => {
     notifySuccess('Password changed', 'Your other devices were signed out.')
     passwordFormKey.value++
+    submitted.value = false
   },
   onError: notifyFailure
 })
@@ -135,6 +139,7 @@ async function signOutEverywhere() {
               :submit="{ label: 'Update password', block: false, class: 'ms-auto flex w-fit' }"
               :loading="changingPassword"
               @submit="onSubmit"
+              @error="submitted = true"
             />
           </UPageCard>
 

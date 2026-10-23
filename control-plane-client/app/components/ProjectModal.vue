@@ -10,6 +10,7 @@ const { createProject } = useProjects()
 const queryCache = useQueryCache()
 
 const state = reactive<Partial<ProjectInput>>({})
+const submitted = ref(false)
 
 const { mutate: create, isLoading } = useMutation({
   mutation: createProject,
@@ -38,11 +39,13 @@ function onSubmit(event: FormSubmitEvent<ProjectInput>) {
         :state="state"
         class="flex flex-col gap-4"
         @submit="onSubmit"
+        @error="submitted = true"
       >
         <UFormField
           label="Name"
           name="name"
           required
+          :eager-validation="submitted"
         >
           <UInput
             v-model="state.name"
@@ -55,6 +58,7 @@ function onSubmit(event: FormSubmitEvent<ProjectInput>) {
           label="Description"
           name="description"
           hint="Optional"
+          :eager-validation="submitted"
         >
           <UTextarea
             v-model="state.description"

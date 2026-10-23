@@ -13,14 +13,16 @@ const { resetPassword } = useAuth()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const validToken = isWellFormedToken(token, 'password_reset')
 const schema = resetPasswordSchema.pick({ password: true })
+const submitted = ref(false)
 
-const fields: AuthFormField[] = [{
+const fields = computed<AuthFormField[]>(() => [{
   name: 'password',
   type: 'password',
   label: 'New password',
   help: 'At least 8 characters.',
-  required: true
-}]
+  required: true,
+  eagerValidation: submitted.value
+}])
 
 onMounted(async () => {
   if (!validToken) {
@@ -56,6 +58,7 @@ function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>) {
         title="Choose a new password"
         :loading="isLoading"
         @submit="onSubmit"
+        @error="submitted = true"
       />
     </UPageCard>
   </UContainer>
