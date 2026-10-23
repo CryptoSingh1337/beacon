@@ -143,13 +143,13 @@ Shortcuts don't fire while typing in a field.
 
 ### Data
 
-Data goes through [Pinia Colada](https://pinia-colada.esm.dev/), which caches each query by key:
+Data goes through [Pinia Colada](https://pinia-colada.esm.dev/), which shares each query by key:
 
 - The composables in `app/composables/` are services. They own the URLs, call them with `useRequestFetch` so requests
   made while rendering on the server carry the session cookie, and hand out query options such as
   `environmentsQuery(projectId)`, a key and the function that fetches it.
 - Pages and components call `useQuery(environmentsQuery(projectId))` themselves. Every component that asks for the same
-  key shares one cache entry and one request.
+  key shares one entry and one request.
 - Every write is a `useMutation` where the write starts. Its `onSuccess` shows the toast, awaits
   `useQueryCache().invalidateQueries({ key })` for the keys it changed, then closes the modal or navigates. Its
   `onError` shows the server's message. Buttons show `isLoading`.
@@ -164,17 +164,19 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/), which caches ea
 The keys live in `app/utils/keys.ts`. Invalidating `['projects']` also refetches `['projects', 'access']`, because a
 key matches every key that starts with it.
 
-- A page waits for a query only the first time, when it's still pending. Coming back to a project renders the cached
-  data at once and refetches it in the background. Data is fresh for 5 seconds, and queries on screen refetch when the
-  window regains focus or the network reconnects.
+- Nothing is cached between visits. `colada.options.ts` sets `gcTime: 0`, so a query keeps its data only while a
+  component on screen uses it. Every visit to a page creates the query again, and the page waits while it's pending.
+  Components on the same screen share one request, so the four project sections reuse the environments their parent
+  loaded. Queries on screen refetch after writes, when the window regains focus or the network reconnects, and when
+  another component mounts with them more than 5 seconds after they loaded.
 - Queries fetched while rendering on the server travel to the browser in the payload, so the page doesn't fetch them
   again. `app/plugins/fetch-error.ts` turns a failed request into a `NuxtError` there, because the payload can't carry
   other errors.
 - `colada.options.ts` sets `ssrCatchError`, so a query that fails while rendering on the server keeps the error in its
   state, as it does in the browser. The page decides what to show, such as the layout's "Couldn't load your projects".
   Without it, Pinia Colada rethrows the error and Nuxt replaces the page with the error page.
-- Signing out clears the cache (`app/plugins/query-cache.client.ts`), so another user signing in on the same tab never
-  sees it.
+- Signing out clears every query (`app/plugins/query-cache.client.ts`), so another user signing in on the same tab never
+  sees the last user's data.
 - The layout loads the project list because it renders the switcher. Vue renders the layout before the page's setup
   finishes, so a list loaded by the page would be missing from the server-rendered sidebar.
 - `pages/projects/[projectId].vue` is the parent of the four project sections. It finds the project in the list
@@ -186,9 +188,10 @@ key matches every key that starts with it.
 
 ### Errors
 
-- When the project list or access fails to load and there's nothing cached, the layout shows "Couldn't load your
+- When the project list or access fails to load and there's no data to show, the layout shows "Couldn't load your
   projects" with "Try again" in place of the page, and keeps the response status.
-- A query that fails to load the first time is a fatal error. A failed background refetch keeps the cached data.
+- A query that fails while its page loads is a fatal error. A failed refetch of data already on screen, such as on
+  window focus, keeps that data.
 - Any other fatal error renders `app/error.vue`. Signed in, it shows inside the app shell with "Try again" (except for a
   `404`) and "Back to projects", and the sidebar keeps working. Signed out, it shows the plain error page.
 
@@ -256,7 +259,7 @@ The app shows only the actions the user can take. It gets their role and permiss
 
    Without `project:update`, Settings shows the form disabled with a note. An environment table with neither Edit nor
    Delete left hides its actions column.
-4. Signing out clears it with the rest of the cache, so another user signing in on the same tab never sees it.
+4. Signing out clears it with every other query, so another user signing in on the same tab never sees it.
 
 It only hides controls. Beacon still decides every request, and answers `403` to one the user isn't allowed. It
 holds project permissions, so an environment role or override set on a single environment isn't reflected.
@@ -341,9 +344,8 @@ look:
 
 - **Empty:** every list has a `UEmpty` that says what's missing and offers the action, or says that someone with
   permission has to act.
-- **Loading:** pages wait for their data the first time it loads, and the loading bar at the top of the window shows
-  progress. After that they render the cached data and refresh it in the background. Buttons show a spinner while
-  their mutation runs.
+- **Loading:** pages wait for their data every time they load it, and the loading bar at the top of the window shows
+  progress. Buttons show a spinner while their mutation runs.
 - **Errors:** a failed write shows the server's message in a toast and leaves the form usable. A failed initial load
   shows an error inside the shell, as described in [Errors](#errors).
 
