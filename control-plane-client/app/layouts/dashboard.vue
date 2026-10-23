@@ -104,7 +104,7 @@ defineShortcuts(computed(() => ({
             <UAvatar
               v-if="project"
               v-bind="projectAvatar(project)"
-              :size="rail ? '2xs' : 'xs'"
+              :size="rail ? '2xs' : 'md'"
             />
             <UIcon
               v-else
@@ -155,7 +155,7 @@ defineShortcuts(computed(() => ({
             v-if="user"
             :items="userMenuItems"
             :content="{ align: rail ? 'start' : 'center', side: rail ? 'right' : 'top' }"
-            :ui="{ content: rail ? 'w-56' : 'w-(--reka-dropdown-menu-trigger-width)' }"
+            :ui="{ content: 'w-56'}"
           >
             <UButton
               :avatar="{ src: user.image, alt: user.name, loading: 'lazy' }"
