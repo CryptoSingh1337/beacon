@@ -7,7 +7,7 @@ definePageMeta({
 })
 
 const route = useRoute()
-const { call, notifyError } = useApi()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { signIn } = useAuth()
 const { fetch: fetchSession } = useUserSession()
 
@@ -30,12 +30,18 @@ onMounted(() => {
   }
 })
 
-async function onSubmit(event: FormSubmitEvent<SignIn>) {
-  const { ok } = await call(() => signIn(event.data), { successTitle: 'Signed in' })
-  if (ok) {
+const { mutate, isLoading } = useMutation({
+  mutation: signIn,
+  onSuccess: async () => {
+    notifySuccess('Signed in')
     await fetchSession()
     await navigateTo('/dashboard')
-  }
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<SignIn>) {
+  mutate(event.data)
 }
 </script>
 
@@ -48,7 +54,7 @@ async function onSubmit(event: FormSubmitEvent<SignIn>) {
         :providers="authProviders"
         :submit="{ label: 'Log in' }"
         title="Log in to Beacon"
-        loading-auto
+        :loading="isLoading"
         @submit="onSubmit"
       >
         <template #description>

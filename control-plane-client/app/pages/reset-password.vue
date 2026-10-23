@@ -7,7 +7,7 @@ definePageMeta({
 })
 
 const route = useRoute()
-const { call, notifyError } = useApi()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { resetPassword } = useAuth()
 
 const token = typeof route.query.token === 'string' ? route.query.token : ''
@@ -29,14 +29,17 @@ onMounted(async () => {
   }
 })
 
-async function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>) {
-  const { ok } = await call(() => resetPassword({ ...event.data, token }), {
-    successTitle: 'Password updated',
-    successDescription: 'Log in with your new password.'
-  })
-  if (ok) {
+const { mutate, isLoading } = useMutation({
+  mutation: resetPassword,
+  onSuccess: async () => {
+    notifySuccess('Password updated', 'Log in with your new password.')
     await navigateTo('/login')
-  }
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>) {
+  mutate({ ...event.data, token })
 }
 </script>
 
@@ -51,7 +54,7 @@ async function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>)
         :fields="fields"
         :submit="{ label: 'Update password' }"
         title="Choose a new password"
-        loading-auto
+        :loading="isLoading"
         @submit="onSubmit"
       />
     </UPageCard>

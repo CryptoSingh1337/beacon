@@ -5,20 +5,24 @@ definePageMeta({
 })
 
 const route = useRoute()
-const { call, notifyError } = useApi()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { verifyEmail } = useAuth()
+
+const { mutate } = useMutation({
+  mutation: verifyEmail,
+  onSuccess: () => notifySuccess('Email verified', 'You can now log in.'),
+  onError: notifyFailure,
+  onSettled: () => navigateTo('/login', { replace: true })
+})
 
 onMounted(async () => {
   const { token } = route.query
   if (typeof token === 'string' && isWellFormedToken(token, 'email_verification')) {
-    await call(() => verifyEmail(token), {
-      successTitle: 'Email verified',
-      successDescription: 'You can now log in.'
-    })
+    mutate(token)
   } else {
     notifyError('Verification link is invalid or has expired')
+    await navigateTo('/login', { replace: true })
   }
-  await navigateTo('/login', { replace: true })
 })
 </script>
 

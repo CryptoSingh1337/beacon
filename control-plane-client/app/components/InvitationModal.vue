@@ -7,12 +7,12 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  close: [sent: boolean]
+  close: []
 }>()
 
-const { call, notifySuccess, notifyError } = useApi()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createInvitation } = useInvitations()
-const form = useTemplateRef('form')
+const queryCache = useQueryCache()
 
 const state = reactive<Partial<InvitationInput>>({
   email: props.invitation?.email,
@@ -21,17 +21,22 @@ const state = reactive<Partial<InvitationInput>>({
 
 const roleItems = roles.map(role => ({ value: role, ...roleDetails[role] }))
 
-async function onSubmit(event: FormSubmitEvent<InvitationInput>) {
-  const { ok, data } = await call(() => createInvitation(props.projectId, event.data))
-  if (!ok) {
-    return
-  }
-  if (data.email_sent) {
-    notifySuccess(props.invitation ? 'Invitation resent' : 'Invitation sent')
-  } else {
-    notifyError('The invitation was saved but the email could not be sent. Resend it to try again.')
-  }
-  emit('close', true)
+const { mutate: send, isLoading } = useMutation({
+  mutation: (body: InvitationInput) => createInvitation(props.projectId, body),
+  onSuccess: async (invitation) => {
+    if (invitation.email_sent) {
+      notifySuccess(props.invitation ? 'Invitation resent' : 'Invitation sent')
+    } else {
+      notifyError('The invitation was saved but the email could not be sent. Resend it to try again.')
+    }
+    await queryCache.invalidateQueries({ key: invitationsKey(props.projectId) })
+    emit('close')
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<InvitationInput>) {
+  send(event.data)
 }
 </script>
 
@@ -43,7 +48,6 @@ async function onSubmit(event: FormSubmitEvent<InvitationInput>) {
     <template #body>
       <UForm
         id="invitation-form"
-        ref="form"
         :schema="invitationSchema"
         :state="state"
         class="flex flex-col gap-4"
@@ -82,14 +86,14 @@ async function onSubmit(event: FormSubmitEvent<InvitationInput>) {
         label="Cancel"
         color="neutral"
         variant="subtle"
-        @click="emit('close', false)"
+        @click="emit('close')"
       />
 
       <UButton
         type="submit"
         form="invitation-form"
         :label="invitation ? 'Resend invitation' : 'Send invitation'"
-        :loading="form?.loading"
+        :loading="isLoading"
       />
     </template>
   </UModal>

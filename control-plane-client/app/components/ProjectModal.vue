@@ -5,17 +5,24 @@ const emit = defineEmits<{
   close: [project?: Project]
 }>()
 
-const { call } = useApi()
+const { notifySuccess, notifyFailure } = useNotify()
 const { createProject } = useProjects()
-const form = useTemplateRef('form')
+const queryCache = useQueryCache()
 
 const state = reactive<Partial<ProjectInput>>({})
 
-async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
-  const { ok, data } = await call(() => createProject(event.data), { successTitle: 'Project created' })
-  if (ok) {
-    emit('close', data)
-  }
+const { mutate: create, isLoading } = useMutation({
+  mutation: createProject,
+  onSuccess: async (project) => {
+    notifySuccess('Project created')
+    await queryCache.invalidateQueries({ key: projectsKey })
+    emit('close', project)
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<ProjectInput>) {
+  create(event.data)
 }
 </script>
 
@@ -27,7 +34,6 @@ async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
     <template #body>
       <UForm
         id="project-form"
-        ref="form"
         :schema="projectSchema"
         :state="state"
         class="flex flex-col gap-4"
@@ -70,7 +76,7 @@ async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
         type="submit"
         form="project-form"
         label="Create project"
-        :loading="form?.loading"
+        :loading="isLoading"
       />
     </template>
   </UModal>

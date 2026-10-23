@@ -6,8 +6,10 @@ const { project } = defineProps<{
 }>()
 
 const createProject = useCreateProject()
-const { data: projects } = useNuxtData<Project[]>('projects')
-const { data: environments } = useNuxtData<Environment[]>(environmentsKey(project?.id ?? 0))
+const { projectsQuery } = useProjects()
+const { environmentsQuery } = useEnvironments()
+const { data: projects } = useQuery(projectsQuery())
+const { data: environments } = useQuery({ ...environmentsQuery(project?.id ?? 0), enabled: !!project })
 
 const groups = computed<CommandPaletteGroup[]>(() => [
   {

@@ -7,27 +7,33 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  close: [saved: boolean]
+  close: []
 }>()
 
-const { call } = useApi()
+const { notifySuccess, notifyFailure } = useNotify()
 const { createEnvironment, updateEnvironment } = useEnvironments()
-const form = useTemplateRef('form')
+const queryCache = useQueryCache()
 
 const state = reactive<Partial<EnvironmentInput>>({
   name: props.environment?.name,
   description: props.environment?.description ?? undefined
 })
 
-async function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
-  const { projectId, environment } = props
-  const { ok } = await call(
-    () => environment ? updateEnvironment(projectId, environment.id, event.data) : createEnvironment(projectId, event.data),
-    { successTitle: environment ? 'Environment updated' : 'Environment created' }
-  )
-  if (ok) {
-    emit('close', true)
-  }
+const { mutate: save, isLoading } = useMutation({
+  mutation: (body: EnvironmentInput) => {
+    const { projectId, environment } = props
+    return environment ? updateEnvironment(projectId, environment.id, body) : createEnvironment(projectId, body)
+  },
+  onSuccess: async () => {
+    notifySuccess(props.environment ? 'Environment updated' : 'Environment created')
+    await queryCache.invalidateQueries({ key: environmentsKey(props.projectId) })
+    emit('close')
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
+  save(event.data)
 }
 </script>
 
@@ -39,7 +45,6 @@ async function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
     <template #body>
       <UForm
         id="environment-form"
-        ref="form"
         :schema="environmentSchema"
         :state="state"
         class="flex flex-col gap-4"
@@ -82,14 +87,14 @@ async function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
         label="Cancel"
         color="neutral"
         variant="subtle"
-        @click="emit('close', false)"
+        @click="emit('close')"
       />
 
       <UButton
         type="submit"
         form="environment-form"
         :label="environment ? 'Save changes' : 'Create environment'"
-        :loading="form?.loading"
+        :loading="isLoading"
       />
     </template>
   </UModal>

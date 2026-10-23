@@ -3,16 +3,21 @@ import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 
 const route = useRoute()
 const { user, clear } = useUserSession()
-const { listProjects } = useProjects()
-const access = useAccessStore()
+const { projectsQuery } = useProjects()
+const access = useProjectAccess()
 const createProject = useCreateProject()
 
-const { data: projects, error, refresh } = await useAsyncData('projects', async () => {
-  const [projects] = await Promise.all([listProjects(), access.loadAll()])
-  return projects
-})
+const { data: projects, error: projectsError, isPending, refresh, refetch } = useQuery(projectsQuery())
+if (isPending.value || access.isPending.value) {
+  await Promise.all([refresh(), access.refresh()])
+}
+const error = computed(() => (!projects.value && projectsError.value) || (!access.data.value && access.error.value) || null)
 if (error.value) {
   setResponseStatus(useRequestEvent()!, error.value.status)
+}
+
+function retry() {
+  return Promise.all([refetch(), access.refetch()])
 }
 
 const collapsed = ref(false)
@@ -155,7 +160,7 @@ defineShortcuts(computed(() => ({
             v-if="user"
             :items="userMenuItems"
             :content="{ align: rail ? 'start' : 'center', side: rail ? 'right' : 'top' }"
-            :ui="{ content: 'w-56'}"
+            :ui="{ content: 'w-56' }"
           >
             <UButton
               :avatar="{ src: user.image, alt: user.name, loading: 'lazy' }"
@@ -190,8 +195,8 @@ defineShortcuts(computed(() => ({
         <UEmpty
           icon="i-lucide-cloud-off"
           title="Couldn't load your projects"
-          :description="(error.data as { message?: string } | undefined)?.message ?? 'Beacon didn\'t answer. Check that the server is running, then try again.'"
-          :actions="[{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: () => refresh() }]"
+          :description="error.data?.message ?? 'Beacon didn\'t answer. Check that the server is running, then try again.'"
+          :actions="[{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: retry }]"
           class="flex-1"
         />
       </template>

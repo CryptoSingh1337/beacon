@@ -4,9 +4,10 @@ definePageMeta({
   layout: 'dashboard'
 })
 
-const access = useAccessStore()
+const access = useProjectAccess()
 const createProject = useCreateProject()
-const { data: projects } = useNuxtData<Project[]>('projects')
+const { projectsQuery } = useProjects()
+const { data: projects } = useQuery(projectsQuery())
 </script>
 
 <template>

@@ -6,7 +6,7 @@ definePageMeta({
   auth: { unauthenticatedOnly: true }
 })
 
-const { call } = useApi()
+const { notifySuccess, notifyFailure } = useNotify()
 const { signUp } = useAuth()
 
 const fields: AuthFormField[] = [{
@@ -29,14 +29,17 @@ const fields: AuthFormField[] = [{
   required: true
 }]
 
-async function onSubmit(event: FormSubmitEvent<SignUp>) {
-  const { ok } = await call(() => signUp(event.data), {
-    successTitle: 'Account created',
-    successDescription: 'Check your inbox and verify your email.'
-  })
-  if (ok) {
-    navigateTo('/login')
-  }
+const { mutate, isLoading } = useMutation({
+  mutation: signUp,
+  onSuccess: async () => {
+    notifySuccess('Account created', 'Check your inbox and verify your email.')
+    await navigateTo('/login')
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<SignUp>) {
+  mutate(event.data)
 }
 </script>
 
@@ -49,7 +52,7 @@ async function onSubmit(event: FormSubmitEvent<SignUp>) {
         :providers="authProviders"
         :submit="{ label: 'Create account' }"
         title="Create your Beacon account"
-        loading-auto
+        :loading="isLoading"
         @submit="onSubmit"
       >
         <template #description>

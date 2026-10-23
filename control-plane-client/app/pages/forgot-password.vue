@@ -6,7 +6,7 @@ definePageMeta({
   auth: { unauthenticatedOnly: true }
 })
 
-const { call } = useApi()
+const { notifySuccess, notifyFailure } = useNotify()
 const { forgotPassword } = useAuth()
 
 const fields: AuthFormField[] = [{
@@ -17,14 +17,17 @@ const fields: AuthFormField[] = [{
   required: true
 }]
 
-async function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
-  const { ok } = await call(() => forgotPassword(event.data), {
-    successTitle: 'Check your inbox',
-    successDescription: 'If an account exists for that email, we sent a link to reset your password.'
-  })
-  if (ok) {
+const { mutate, isLoading } = useMutation({
+  mutation: forgotPassword,
+  onSuccess: async () => {
+    notifySuccess('Check your inbox', 'If an account exists for that email, we sent a link to reset your password.')
     await navigateTo('/login')
-  }
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
+  mutate(event.data)
 }
 </script>
 
@@ -36,7 +39,7 @@ async function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
         :fields="fields"
         :submit="{ label: 'Send reset link' }"
         title="Reset your password"
-        loading-auto
+        :loading="isLoading"
         @submit="onSubmit"
       >
         <template #description>

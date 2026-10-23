@@ -8,10 +8,11 @@ const { project } = defineProps<{
 
 useSeoMeta({ title: () => `Members · ${project.name}` })
 
-const { call } = useApi()
-const { listInvitations, revokeInvitation } = useInvitations()
+const { notifySuccess, notifyFailure } = useNotify()
+const { invitationsQuery, revokeInvitation } = useInvitations()
 const { user } = useUserSession()
-const access = useAccessStore()
+const access = useProjectAccess()
+const queryCache = useQueryCache()
 const overlay = useOverlay()
 const invitationModal = overlay.create(LazyInvitationModal)
 const confirmModal = overlay.create(LazyConfirmModal)
@@ -19,10 +20,22 @@ const confirmModal = overlay.create(LazyConfirmModal)
 const role = computed(() => access.role(project.id))
 const canInvite = access.can(project.id, 'member:invite')
 
-const { data: invitations, error, refresh: refreshInvitations } = await useAsyncData(`project-${project.id}-invitations`, () => listInvitations(project.id), { immediate: canInvite })
-if (error.value) {
-  throw createError({ status: error.value.status, statusText: 'Could not load the invitations', fatal: true })
+const { data: invitations, isPending, refresh } = useQuery({ ...invitationsQuery(project.id), enabled: canInvite })
+if (canInvite && isPending.value) {
+  const { error } = await refresh()
+  if (error) {
+    throw createError({ status: error.status, statusText: 'Could not load the invitations', fatal: true })
+  }
 }
+
+const { mutate: revoke } = useMutation({
+  mutation: (invitation: Invitation) => revokeInvitation(project.id, invitation.id),
+  onSuccess: () => {
+    notifySuccess('Invitation revoked')
+    return queryCache.invalidateQueries({ key: invitationsKey(project.id) })
+  },
+  onError: notifyFailure
+})
 
 const columns: TableColumn<Invitation>[] = [
   { accessorKey: 'email', header: 'Email' },
@@ -43,10 +56,8 @@ function invitationActions(invitation: Invitation): DropdownMenuItem[] {
   ]
 }
 
-async function openInvitationModal(invitation?: Invitation) {
-  if (await invitationModal.open({ projectId: project.id, invitation })) {
-    await refreshInvitations()
-  }
+function openInvitationModal(invitation?: Invitation) {
+  invitationModal.open({ projectId: project.id, invitation })
 }
 
 async function confirmRevokeInvitation(invitation: Invitation) {
@@ -55,12 +66,8 @@ async function confirmRevokeInvitation(invitation: Invitation) {
     description: 'The link in the email stops working.',
     confirmLabel: 'Revoke'
   })
-  if (!confirmed) {
-    return
-  }
-  const { ok } = await call(() => revokeInvitation(project.id, invitation.id), { successTitle: 'Invitation revoked' })
-  if (ok) {
-    await refreshInvitations()
+  if (confirmed) {
+    revoke(invitation)
   }
 }
 </script>

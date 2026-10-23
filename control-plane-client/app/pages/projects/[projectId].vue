@@ -7,9 +7,10 @@ definePageMeta({
 const route = useRoute()
 const projectId = Number(route.params.projectId)
 
-const access = useAccessStore()
-const { listEnvironments } = useEnvironments()
-const { data: projects } = useNuxtData<Project[]>('projects')
+const access = useProjectAccess()
+const { projectsQuery } = useProjects()
+const { environmentsQuery } = useEnvironments()
+const { data: projects } = useQuery(projectsQuery())
 const project = computed(() => projects.value?.find(candidate => candidate.id === projectId))
 
 if (!project.value) {
@@ -19,9 +20,12 @@ if (!access.can(projectId, 'project:read')) {
   throw createError({ status: 403, statusText: 'You don\'t have access to this project', fatal: true })
 }
 
-const { error } = await useAsyncData(environmentsKey(projectId), () => listEnvironments(projectId))
-if (error.value) {
-  throw createError({ status: error.value.status, statusText: 'Could not load the environments', fatal: true })
+const environments = useQuery(environmentsQuery(projectId))
+if (environments.isPending.value) {
+  const { error } = await environments.refresh()
+  if (error) {
+    throw createError({ status: error.status, statusText: 'Could not load the environments', fatal: true })
+  }
 }
 
 const breadcrumb = computed(() => {

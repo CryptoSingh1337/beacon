@@ -97,8 +97,8 @@ instead:
 - It copies that cookie into the request's `cookie` header. The internal session read copies its headers from the page
   request, so the hook calls `GET /me` with the new token and doesn't refresh a second time.
 
-Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Pages make API calls
-through the `useApi` composable, which shows a toast on success and on error.
+Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Every write is a
+`useMutation` whose hooks show a toast through `useNotify`, on success and on error. See [Data](#data).
 
 Every call from `beaconFetch` to Beacon carries the browser's IP in `X-Forwarded-For`: the incoming header, if there is
 one, followed by the socket address. Beacon uses it to rate-limit sign-up, sign-in and forgot password per IP. It also
@@ -143,28 +143,52 @@ Shortcuts don't fire while typing in a field.
 
 ### Data
 
-Each piece of data has one owner, which calls `useAsyncData`. Everything else reads it with `useNuxtData` and refreshes
-it with `refreshNuxtData`:
+Data goes through [Pinia Colada](https://pinia-colada.esm.dev/), which caches each query by key:
 
-| Key                        | Owner                                        | Holds                                                          |
-|----------------------------|----------------------------------------------|----------------------------------------------------------------|
-| `projects`                 | `app/layouts/dashboard.vue`                  | The user's projects. The same call runs `access.loadAll()`     |
-| `project-:id-environments` | `app/pages/projects/[projectId].vue`         | The project's environments, keyed with `environmentsKey`       |
-| `project-:id-invitations`  | `app/pages/projects/[projectId]/members.vue` | Pending invitations, fetched only with `member:invite`         |
+- The composables in `app/composables/` are services. They own the URLs, call them with `useRequestFetch` so requests
+  made while rendering on the server carry the session cookie, and hand out query options such as
+  `environmentsQuery(projectId)`, a key and the function that fetches it.
+- Pages and components call `useQuery(environmentsQuery(projectId))` themselves. Every component that asks for the same
+  key shares one cache entry and one request.
+- Every write is a `useMutation` where the write starts. Its `onSuccess` shows the toast, awaits
+  `useQueryCache().invalidateQueries({ key })` for the keys it changed, then closes the modal or navigates. Its
+  `onError` shows the server's message. Buttons show `isLoading`.
 
-- The layout owns the project list because it renders the switcher. Vue renders the layout before the page's setup
+| Key                          | First loaded by                              | Holds                                                     |
+|------------------------------|----------------------------------------------|-----------------------------------------------------------|
+| `['projects']`               | `app/layouts/dashboard.vue`                  | The user's projects                                       |
+| `['projects', 'access']`     | `app/layouts/dashboard.vue`                  | Their role and permissions on each project                |
+| `['environments', :id]`      | `app/pages/projects/[projectId].vue`         | The project's environments                                |
+| `['invitations', :id]`       | `app/pages/projects/[projectId]/members.vue` | Pending invitations, fetched only with `member:invite`    |
+
+The keys live in `app/utils/keys.ts`. Invalidating `['projects']` also refetches `['projects', 'access']`, because a
+key matches every key that starts with it.
+
+- A page waits for a query only the first time, when it's still pending. Coming back to a project renders the cached
+  data at once and refetches it in the background. Data is fresh for 5 seconds, and queries on screen refetch when the
+  window regains focus or the network reconnects.
+- Queries fetched while rendering on the server travel to the browser in the payload, so the page doesn't fetch them
+  again. `app/plugins/fetch-error.ts` turns a failed request into a `NuxtError` there, because the payload can't carry
+  other errors.
+- `colada.options.ts` sets `ssrCatchError`, so a query that fails while rendering on the server keeps the error in its
+  state, as it does in the browser. The page decides what to show, such as the layout's "Couldn't load your projects".
+  Without it, Pinia Colada rethrows the error and Nuxt replaces the page with the error page.
+- Signing out clears the cache (`app/plugins/query-cache.client.ts`), so another user signing in on the same tab never
+  sees it.
+- The layout loads the project list because it renders the switcher. Vue renders the layout before the page's setup
   finishes, so a list loaded by the page would be missing from the server-rendered sidebar.
 - `pages/projects/[projectId].vue` is the parent of the four project sections. It finds the project in the list
   (`404` if it isn't there, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb,
   and passes `project` to the section page. Section pages render only their content.
-- After creating a project or accepting an invitation, the app refreshes `projects` and then opens the project. After
-  deleting one, it goes to `/dashboard` first and refreshes after, so the project page never renders without its
-  project.
+- After creating a project or accepting an invitation, the app waits for `['projects']` to refetch and then opens the
+  project. After deleting one, it goes to `/dashboard` first and invalidates after, so the project page never renders
+  without its project.
 
 ### Errors
 
-- When the project list fails to load, the layout shows "Couldn't load your projects" with "Try again" in place of the
-  page, and keeps the response status.
+- When the project list or access fails to load and there's nothing cached, the layout shows "Couldn't load your
+  projects" with "Try again" in place of the page, and keeps the response status.
+- A query that fails to load the first time is a fatal error. A failed background refetch keeps the cached data.
 - Any other fatal error renders `app/error.vue`. Signed in, it shows inside the app shell with "Try again" (except for a
   `404`) and "Back to projects", and the sidebar keeps working. Signed out, it shows the plain error page.
 
@@ -209,16 +233,17 @@ The invitee opens the emailed link:
 
 ## Project access
 
-The app shows only the actions the user can take. It gets their role and permissions from Beacon and keeps them in a
-[Pinia](https://pinia.vuejs.org/) store, `app/stores/access.ts`, with one entry per project:
+The app shows only the actions the user can take. It gets their role and permissions from Beacon through
+`useProjectAccess()` in `app/composables/useProjects.ts`, the one composable that wraps a query:
 
-1. The layout calls `access.loadAll()` inside the `projects` `useAsyncData`, in parallel with `listProjects()`. It goes
-   through `useProjects().listProjectAccess` and `/api/projects/access` to `GET /projects/access`, which answers with
-   the user's `role` and `permissions` on every project they belong to, overrides included, in one request.
+1. It queries `['projects', 'access']`, which goes through `/api/projects/access` to `GET /projects/access`. Beacon
+   answers with the user's `role` and `permissions` on every project they belong to, overrides included, in one
+   request. The layout loads it in parallel with the project list.
 2. The access is fetched while rendering on the server and carried to the browser in the payload. It's fetched again
-   whenever `projects` is refreshed: after creating, renaming or deleting a project, after accepting an invitation, and
-   on a full page load. A role changed by someone else shows up after the next of these.
-3. Pages read the store with `access.can(projectId, permission)` and `access.role(projectId)`:
+   whenever `['projects']` is invalidated (after creating, renaming or deleting a project, and after accepting an
+   invitation) and when the window regains focus. A role changed by someone else shows up the next time the user comes
+   back to the tab.
+3. Pages call `access.can(projectId, permission)` and `access.role(projectId)`:
 
    | Action                                                  | Permission                                    |
    |---------------------------------------------------------|-----------------------------------------------|
@@ -231,9 +256,9 @@ The app shows only the actions the user can take. It gets their role and permiss
 
    Without `project:update`, Settings shows the form disabled with a note. An environment table with neither Edit nor
    Delete left hides its actions column.
-4. The store empties itself when the user signs out, so another user signing in on the same tab never sees it.
+4. Signing out clears it with the rest of the cache, so another user signing in on the same tab never sees it.
 
-The store only hides controls. Beacon still decides every request, and answers `403` to one the user isn't allowed. It
+It only hides controls. Beacon still decides every request, and answers `403` to one the user isn't allowed. It
 holds project permissions, so an environment role or override set on a single environment isn't reflected.
 
 ## Design system
@@ -280,10 +305,11 @@ look:
 | `app/components/BeaconPulse.vue`      | The beacon mark with radiating rings, for empty and waiting states                   |
 | `app/components/AppSearch.vue`        | The search palette                                                                   |
 | `app/components/ConfirmModal.vue`     | Confirmation for destructive actions. With `confirmText`, the user types a value first |
-| `app/composables/useCreateProject.ts` | Opens "New project", then refreshes the list and opens the new project               |
+| `app/composables/useCreateProject.ts` | Opens "New project", then opens the new project                                      |
+| `app/composables/useNotify.ts`        | `notifySuccess`, `notifyError` and `notifyFailure`, the toasts mutations show        |
 | `app/utils/navigation.ts`             | `projectSections`                                                                    |
 | `app/utils/avatar.ts`                 | `projectAvatar`, the square initials tile for a project                              |
-| `app/utils/keys.ts`                   | `environmentsKey`                                                                    |
+| `app/utils/keys.ts`                   | The query keys                                                                       |
 | `shared/utils/projects.ts`            | `roleDetails`, the label and description of each role                                |
 
 ### Recipes
@@ -315,8 +341,9 @@ look:
 
 - **Empty:** every list has a `UEmpty` that says what's missing and offers the action, or says that someone with
   permission has to act.
-- **Loading:** pages wait for their data before rendering, and the loading bar at the top of the window shows progress.
-  Buttons show a spinner while their request runs.
+- **Loading:** pages wait for their data the first time it loads, and the loading bar at the top of the window shows
+  progress. After that they render the cached data and refresh it in the background. Buttons show a spinner while
+  their mutation runs.
 - **Errors:** a failed write shows the server's message in a toast and leaves the form usable. A failed initial load
   shows an error inside the shell, as described in [Errors](#errors).
 

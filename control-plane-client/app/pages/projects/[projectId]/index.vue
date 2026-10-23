@@ -7,17 +7,16 @@ const { project } = defineProps<{
 
 useSeoMeta({ title: () => project.name })
 
-const access = useAccessStore()
+const access = useProjectAccess()
 const environmentModal = useOverlay().create(LazyEnvironmentModal)
-const { data: environments } = useNuxtData<Environment[]>(environmentsKey(project.id))
+const { environmentsQuery } = useEnvironments()
+const { data: environments } = useQuery(environmentsQuery(project.id))
 
 const role = computed(() => access.role(project.id))
 const canCreate = computed(() => access.can(project.id, 'environment:create'))
 
-async function openEnvironmentModal() {
-  if (await environmentModal.open({ projectId: project.id })) {
-    await refreshNuxtData(environmentsKey(project.id))
-  }
+function openEnvironmentModal() {
+  environmentModal.open({ projectId: project.id })
 }
 </script>
 

@@ -7,7 +7,8 @@ export default defineNuxtConfig({
     '@nuxt/image',
     '@nuxt/fonts',
     'nuxt-security',
-    '@pinia/nuxt'
+    '@pinia/nuxt',
+    '@pinia/colada-nuxt'
   ],
 
   ssr: true,

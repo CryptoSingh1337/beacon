@@ -1,8 +1,8 @@
 export function useInvitations() {
   const requestFetch = useRequestFetch()
 
-  function listInvitations(projectId: number) {
-    return requestFetch(`/api/projects/${projectId}/invitations`)
+  function invitationsQuery(projectId: number) {
+    return { key: invitationsKey(projectId), query: () => requestFetch(`/api/projects/${projectId}/invitations`) }
   }
 
   function createInvitation(projectId: number, body: InvitationInput) {
@@ -17,5 +17,5 @@ export function useInvitations() {
     return requestFetch('/api/accept-invitation', { method: 'POST', body: { token } })
   }
 
-  return { listInvitations, createInvitation, revokeInvitation, acceptInvitation }
+  return { invitationsQuery, createInvitation, revokeInvitation, acceptInvitation }
 }

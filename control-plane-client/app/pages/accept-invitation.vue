@@ -8,8 +8,9 @@ definePageMeta({
 
 const route = useRoute()
 const { user, clear } = useUserSession()
-const { notifySuccess } = useApi()
+const { notifySuccess } = useNotify()
 const { acceptInvitation } = useInvitations()
+const queryCache = useQueryCache()
 
 const failure = ref<{ status?: number, message?: string }>()
 
@@ -30,22 +31,26 @@ const failureContent = computed(() => {
   }
 })
 
-async function accept() {
+const { mutate } = useMutation({
+  mutation: acceptInvitation,
+  onSuccess: async (project) => {
+    notifySuccess(`You joined ${project.name}`)
+    await queryCache.invalidateQueries({ key: projectsKey })
+    await navigateTo(`/projects/${project.id}`, { replace: true })
+  },
+  onError: (error) => {
+    failure.value = { status: error.status, message: error.data?.message }
+  }
+})
+
+function accept() {
   const { token } = route.query
   failure.value = undefined
   if (typeof token !== 'string') {
     failure.value = { status: 400 }
     return
   }
-  try {
-    const project = await acceptInvitation(token)
-    notifySuccess(`You joined ${project.name}`)
-    await refreshNuxtData('projects')
-    await navigateTo(`/projects/${project.id}`, { replace: true })
-  } catch (error) {
-    const { status, data } = error as { status?: number, data?: { message?: string } }
-    failure.value = { status, message: data?.message }
-  }
+  mutate(token)
 }
 
 async function switchAccount() {

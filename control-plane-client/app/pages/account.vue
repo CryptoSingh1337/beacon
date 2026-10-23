@@ -7,7 +7,7 @@ definePageMeta({
   layout: 'dashboard'
 })
 
-const { call } = useApi()
+const { notifySuccess, notifyFailure } = useNotify()
 const { changePassword, signOutAll } = useAuth()
 const { user, clear } = useUserSession()
 const confirmModal = useOverlay().create(LazyConfirmModal)
@@ -26,14 +26,27 @@ const fields: AuthFormField[] = [{
   required: true
 }]
 
-async function onSubmit(event: FormSubmitEvent<ChangePassword>) {
-  const { ok } = await call(() => changePassword(event.data), {
-    successTitle: 'Password changed',
-    successDescription: 'Your other devices were signed out.'
-  })
-  if (ok) {
+const { mutate: change, isLoading: changingPassword } = useMutation({
+  mutation: changePassword,
+  onSuccess: () => {
+    notifySuccess('Password changed', 'Your other devices were signed out.')
     passwordFormKey.value++
-  }
+  },
+  onError: notifyFailure
+})
+
+const { mutate: signOutDevices } = useMutation({
+  mutation: signOutAll,
+  onSuccess: async () => {
+    notifySuccess('Signed out of all devices')
+    await clear()
+    await navigateTo('/login')
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<ChangePassword>) {
+  change(event.data)
 }
 
 async function signOutEverywhere() {
@@ -42,13 +55,8 @@ async function signOutEverywhere() {
     description: 'You\'ll be signed out here too, and every device will need to sign in again.',
     confirmLabel: 'Sign out everywhere'
   })
-  if (!confirmed) {
-    return
-  }
-  const { ok } = await call(() => signOutAll(), { successTitle: 'Signed out of all devices' })
-  if (ok) {
-    await clear()
-    await navigateTo('/login')
+  if (confirmed) {
+    signOutDevices()
   }
 }
 </script>
@@ -125,7 +133,7 @@ async function signOutEverywhere() {
               :schema="changePasswordSchema"
               :fields="fields"
               :submit="{ label: 'Update password', block: false, class: 'ms-auto flex w-fit' }"
-              loading-auto
+              :loading="changingPassword"
               @submit="onSubmit"
             />
           </UPageCard>

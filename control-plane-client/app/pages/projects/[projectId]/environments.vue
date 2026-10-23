@@ -8,13 +8,23 @@ const { project } = defineProps<{
 
 useSeoMeta({ title: () => `Environments · ${project.name}` })
 
-const { call } = useApi()
-const { deleteEnvironment } = useEnvironments()
-const access = useAccessStore()
+const { notifySuccess, notifyFailure } = useNotify()
+const { environmentsQuery, deleteEnvironment } = useEnvironments()
+const access = useProjectAccess()
+const queryCache = useQueryCache()
 const overlay = useOverlay()
 const environmentModal = overlay.create(LazyEnvironmentModal)
 const confirmModal = overlay.create(LazyConfirmModal)
-const { data: environments } = useNuxtData<Environment[]>(environmentsKey(project.id))
+const { data: environments } = useQuery(environmentsQuery(project.id))
+
+const { mutate: removeEnvironment } = useMutation({
+  mutation: (environment: Environment) => deleteEnvironment(project.id, environment.id),
+  onSuccess: () => {
+    notifySuccess('Environment deleted')
+    return queryCache.invalidateQueries({ key: environmentsKey(project.id) })
+  },
+  onError: notifyFailure
+})
 
 const canCreate = computed(() => access.can(project.id, 'environment:create'))
 
@@ -36,10 +46,8 @@ const columns = computed<TableColumn<Environment>[]>(() => [
   ...(environmentActions.value.length ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
-async function openEnvironmentModal(environment?: Environment) {
-  if (await environmentModal.open({ projectId: project.id, environment })) {
-    await refreshNuxtData(environmentsKey(project.id))
-  }
+function openEnvironmentModal(environment?: Environment) {
+  environmentModal.open({ projectId: project.id, environment })
 }
 
 async function confirmDeleteEnvironment(environment: Environment) {
@@ -48,12 +56,8 @@ async function confirmDeleteEnvironment(environment: Environment) {
     description: 'It\'s removed for everyone in the project. This can\'t be undone.',
     confirmLabel: 'Delete environment'
   })
-  if (!confirmed) {
-    return
-  }
-  const { ok } = await call(() => deleteEnvironment(project.id, environment.id), { successTitle: 'Environment deleted' })
-  if (ok) {
-    await refreshNuxtData(environmentsKey(project.id))
+  if (confirmed) {
+    removeEnvironment(environment)
   }
 }
 </script>

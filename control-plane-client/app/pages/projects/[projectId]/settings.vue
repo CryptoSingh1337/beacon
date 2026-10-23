@@ -8,9 +8,10 @@ const { project } = defineProps<{
 
 useSeoMeta({ title: () => `Settings · ${project.name}` })
 
-const { call } = useApi()
+const { notifySuccess, notifyFailure } = useNotify()
 const { updateProject, deleteProject } = useProjects()
-const access = useAccessStore()
+const access = useProjectAccess()
+const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
 
 const canUpdate = computed(() => access.can(project.id, 'project:update'))
@@ -21,11 +22,27 @@ const state = reactive<Partial<ProjectInput>>({
   description: project.description ?? undefined
 })
 
-async function onSubmit(event: FormSubmitEvent<ProjectInput>) {
-  const { ok } = await call(() => updateProject(project.id, event.data), { successTitle: 'Project updated' })
-  if (ok) {
-    await refreshNuxtData('projects')
-  }
+const { mutate: update, isLoading: updating } = useMutation({
+  mutation: (body: ProjectInput) => updateProject(project.id, body),
+  onSuccess: () => {
+    notifySuccess('Project updated')
+    return queryCache.invalidateQueries({ key: projectsKey })
+  },
+  onError: notifyFailure
+})
+
+const { mutate: remove } = useMutation({
+  mutation: () => deleteProject(project.id),
+  onSuccess: async () => {
+    notifySuccess('Project deleted')
+    await navigateTo('/dashboard')
+    await queryCache.invalidateQueries({ key: projectsKey })
+  },
+  onError: notifyFailure
+})
+
+function onSubmit(event: FormSubmitEvent<ProjectInput>) {
+  update(event.data)
 }
 
 async function confirmDeleteProject() {
@@ -35,13 +52,8 @@ async function confirmDeleteProject() {
     confirmLabel: 'Delete project',
     confirmText: project.name
   })
-  if (!confirmed) {
-    return
-  }
-  const { ok } = await call(() => deleteProject(project.id), { successTitle: 'Project deleted' })
-  if (ok) {
-    await navigateTo('/dashboard')
-    await refreshNuxtData('projects')
+  if (confirmed) {
+    remove()
   }
 }
 </script>
@@ -96,7 +108,7 @@ async function confirmDeleteProject() {
             v-if="canUpdate"
             type="submit"
             label="Save changes"
-            loading-auto
+            :loading="updating"
           />
           <p
             v-else

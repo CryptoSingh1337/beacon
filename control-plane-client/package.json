@@ -17,6 +17,8 @@
     "@nuxt/fonts": "1.0.1",
     "@nuxt/image": "2.2.0",
     "@nuxt/ui": "^4.11.3",
+    "@pinia/colada": "^1.4.8",
+    "@pinia/colada-nuxt": "1.2.0",
     "@pinia/nuxt": "1.0.3",
     "nuxt": "^4.6.2",
     "nuxt-auth-utils": "^0.5.32",

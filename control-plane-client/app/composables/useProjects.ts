@@ -1,12 +1,12 @@
 export function useProjects() {
   const requestFetch = useRequestFetch()
 
-  function listProjects() {
-    return requestFetch('/api/projects')
+  function projectsQuery() {
+    return { key: projectsKey, query: () => requestFetch('/api/projects') }
   }
 
-  function listProjectAccess() {
-    return requestFetch('/api/projects/access')
+  function projectAccessQuery() {
+    return { key: projectAccessKey, query: () => requestFetch('/api/projects/access') }
   }
 
   function createProject(body: ProjectInput) {
@@ -21,5 +21,22 @@ export function useProjects() {
     return requestFetch(`/api/projects/${id}`, { method: 'DELETE' })
   }
 
-  return { listProjects, listProjectAccess, createProject, updateProject, deleteProject }
+  return { projectsQuery, projectAccessQuery, createProject, updateProject, deleteProject }
+}
+
+export function useProjectAccess() {
+  const { projectAccessQuery } = useProjects()
+  const query = useQuery(projectAccessQuery())
+
+  const projects = computed(() => Object.fromEntries((query.data.value ?? []).map(access => [access.project_id, access])))
+
+  function role(projectId: number) {
+    return projects.value[projectId]?.role
+  }
+
+  function can(projectId: number, permission: Permission) {
+    return projects.value[projectId]?.permissions.includes(permission) ?? false
+  }
+
+  return { ...query, role, can }
 }
