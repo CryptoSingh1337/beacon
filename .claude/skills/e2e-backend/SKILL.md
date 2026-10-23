@@ -54,10 +54,11 @@ go build -o "$E2E/migrate" ./cmd/migrate
 
 - **Where to run it:** start the server from `control-plane-server/`, because it reads `./config-$GO_ENV.yaml`.
 - **Config overrides:** every dotted config key can be overridden by an upper-case environment variable with `_` in place of each dot, so `api.server.port` becomes `API_SERVER_PORT`.
+- **Mail:** `config-dev.yaml` points at a real SMTP sandbox with the developer's credentials. Point `MAIL_HOST` and `MAIL_PORT` at a closed local port, so every send fails at once and nothing leaves the machine. Otherwise each sign-up, invite and password email logs in to that account, failed logins get it locked out, and every request that sends mail waits seconds on SMTP.
 - **Run it in the background** with its output going to a log file.
 
 ```sh
-cd control-plane-server && GO_ENV=dev API_SERVER_PORT=18080 DATABASE_URL="$DB_URL" \
+cd control-plane-server && GO_ENV=dev API_SERVER_PORT=18080 DATABASE_URL="$DB_URL" MAIL_HOST=127.0.0.1 MAIL_PORT=1 \
   "$E2E/control-plane-server" > "$E2E/control-plane-server.log" 2>&1
 ```
 
@@ -124,7 +125,7 @@ sql() { docker exec beacon-e2e-backend-db psql -U beacon -d beacon -tAc "$1"; }
 
 ## 6. Test users and tokens
 
-- **Sign-up works without mail.** Sign up through the sign-up route. Mail isn't configured, so sending fails and is only logged; the account is still created.
+- **Sign-up works without mail.** Sign up through the sign-up route. Mail can't be delivered (step 3), so sending fails and is only logged; the account is still created.
 - **Verify the email before signing in.** Call the verify route with a minted verification token, or take the shortcut: `sql "update users set email_verified_at = now() where email = '<email>'"`.
 - **Sign in** returns an access token and a refresh token inside `data`. Use `TOKEN=$(field data.access_token)`.
 - **Use at least two users**, plus a third if you need a member with a narrower role, so you can test isolation between users.

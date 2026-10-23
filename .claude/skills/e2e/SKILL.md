@@ -59,6 +59,7 @@ go build -o "$E2E/migrate" ./cmd/migrate
 
 - **Where to run it:** start the server from `control-plane-server/`, because it reads `./config-$GO_ENV.yaml`.
 - **Config overrides:** every dotted config key can be overridden by an upper-case environment variable with `_` in place of each dot, so `api.server.port` becomes `API_SERVER_PORT`.
+- **Mail:** `config-dev.yaml` points at a real SMTP sandbox with the developer's credentials. Point `MAIL_HOST` and `MAIL_PORT` at a closed local port, so every send fails at once and nothing leaves the machine. Otherwise each sign-up, invite and password email logs in to that account, failed logins get it locked out, and every request that sends mail waits seconds on SMTP.
 - **Email links:** point the mail link URLs at the E2E client.
 - **Run it in the background** with its output going to a log file.
 
@@ -66,6 +67,8 @@ go build -o "$E2E/migrate" ./cmd/migrate
 cd control-plane-server && GO_ENV=dev \
   API_SERVER_PORT=18080 \
   DATABASE_URL="$DB_URL" \
+  MAIL_HOST=127.0.0.1 \
+  MAIL_PORT=1 \
   MAIL_VERIFY_URL=http://localhost:3100/verify-email \
   MAIL_RESET_PASSWORD_URL=http://localhost:3100/reset-password \
   MAIL_FORGOT_PASSWORD_URL=http://localhost:3100/forgot-password \
@@ -98,12 +101,13 @@ PORT=3100 NUXT_BEACON_API_URL=http://localhost:18080 NUXT_SESSION_PASSWORD=<at l
 
 ## 5. Test users
 
-- **Sign-up works without mail.** Sign up through the UI, or with `POST /sign-up` on the control plane. Mail isn't configured, so sending fails and is only logged; the account is still created.
+- **Sign-up works without mail.** Sign up through the UI, or with `POST /sign-up` on the control plane. Mail can't be delivered (step 3), so sending fails and is only logged; the account is still created.
 - **Verify the email before signing in.** Either:
   - exercise the real page: mint a verification token and open `/verify-email?token=<token>`; or
   - take the shortcut: `docker exec beacon-e2e-db psql -U beacon -d beacon -c "update users set email_verified_at = now() where email = '<email>'"`.
 - **Password reset tokens** are minted the same way for `/reset-password?token=<token>`. They carry the user's current `users.version`, so read it from the database first.
-- **Use at least two users**, so you can test that one user can't see or change another's data.
+- **Invitations work without mail.** Inviting still saves the invitation, and the UI says the email couldn't be sent. Only the SHA-256 of an invitation token is stored, so set a known one and open `/accept-invitation?token=test-token`: `docker exec beacon-e2e-db psql -U beacon -d beacon -c "update invitations set token_hash = encode(sha256('test-token'::bytea), 'hex') where id = <id>"`.
+- **Use at least three users:** a project owner, a member with a narrower role who joined through an invitation, and a non-member. Together they cover what each role sees and that a non-member can't see or change anything.
 
 Tokens are HS256 JWTs, issued in `control-plane-server/internal/adapter/outbound/tokenissuer`:
 - **Header:** `kid` is the base64url encoding of the first 6 bytes of the SHA-256 of the secret.
@@ -141,16 +145,22 @@ For every feature, check:
 - **Writes:**
   - a success toast appears and the page shows the change;
   - client-side validation blocks bad input without sending a request;
+  - after a validation error, fixing the input, pausing for half a second as a person would, and clicking submit once sends the form. Errors re-check 300 ms after typing stops, so an instant click can still land before the error clears. If the first click is lost after the pause, the layout moved under the pointer;
   - server-side validation errors appear as an error toast and leave the form usable.
 - **Destructive actions** ask for confirmation, and Cancel changes nothing.
 - **Missing and forbidden resources** render `app/error.vue` with the right HTTP status. Check both a direct load and client-side navigation, using `document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$router.push('<path>')`.
-- **Access control:** a second user can't list, open or change the first user's resources. Also try calling the `/api/**` routes directly with `fetch` from that user's session.
+- **Navigation across layouts:** reach every dashboard page client-side from a page with the default layout, both with `$router.push` from `/` and through the login redirect (open a protected deep link while logged out, then log in). Nuxt runs the new page's setup before the new layout's, so a page that relies on the layout's data breaks only here; direct loads and navigation inside the app hide it.
+- **Access control:** a member with a narrower role sees only the actions their role allows, and a non-member can't list, open or change the project. Also call the `/api/**` routes directly with `fetch` from each user's session.
 - **Auth guards:** logged out, protected pages redirect to `/login`; logged in, guest-only pages redirect away.
+- **Session ending in the background:** sign in as the same user with `curl` and a cookie jar against the client's `/api/auth/sign-in`, post to `/api/auth/sign-out-all`, then submit a write in the browser tab. Expect one toast, `/login`, and the same page again after logging in.
 - **Database state:** confirm every write with `psql` in the container, not only in the UI.
 
 Browser (Playwright MCP) tips:
 - **Snapshots:** take a fresh one before using element refs. Refs go stale after navigation or a re-render.
 - **Modals:** don't batch actions across a modal or menu opening or closing. Wait for its text to appear or disappear first, because overlays animate.
+- **Toasts:** read them from the DOM with `[...document.querySelectorAll('[aria-label^="Notifications"] li')].map(li => li.innerText)`. While a modal is open the toast region is `aria-hidden`, so role queries and snapshots miss it. Poll for the toast instead of waiting a fixed time; signing in and changing a password take a few seconds.
+- **Layout:** the dashboard layout has no `<main>`, so read text from `body` there.
+- **Cache:** before testing a rebuilt client on a port the browser has used, clear its cache with `(await page.context().newCDPSession(page)).send('Network.clearBrowserCache')`. Chunks are served `immutable`, and a chunk can keep its name while its content changes, so a stale copy fails the SRI check and the app never hydrates.
 - **Full-card links:** links such as `UPageCard` with `to` render as a zero-size `<a>` with an absolutely positioned overlay `span`. Click the overlay.
 - **Viewport:** below the `lg` breakpoint the dashboard sidebar collapses behind a toggle. Resize to at least 1024px wide to test the desktop layout.
 - **Artifacts:** the tool writes snapshots, console logs and screenshots to `.playwright-mcp/` in the repo root, which is also the only place it can save screenshots. Delete that folder when you finish.
@@ -161,9 +171,21 @@ Browser (Playwright MCP) tips:
 - **Client:** look at the `[request error]` entries. Deliberate error pages, such as a 404 for a missing resource, are logged as fatal with a stack trace; anything else needs a look.
 - **Browser console:** expect failed-resource errors for deliberate 4xx responses. Investigate anything else.
 
-## 8. Tear down
+## 8. New or existing bug
 
-- Stop the control-plane-client and control-plane-server background processes.
+When a failure might predate the change under test, build the committed client the same way and run it beside the first one:
+
+```sh
+mkdir -p "$E2E/head"
+git archive HEAD control-plane-client | tar -x --strip-components=1 -C "$E2E/head"
+```
+
+- Run it on another port, such as 3101, with the same `NUXT_SESSION_PASSWORD`. Cookies ignore the port, so both clients share one session cookie; with a different password, signing in on one signs you out of the other.
+- Repeat the failing steps against it. The bug is new only if the committed build passes.
+
+## 9. Tear down
+
+- Stop the control-plane-client and control-plane-server background processes, and the committed client if you started one.
 - `docker rm -f beacon-e2e-db`
 - Delete `$E2E` and `.playwright-mcp/`.
 - Confirm that the developer's own servers still respond and that `git status` shows nothing left over from the run.
@@ -171,12 +193,13 @@ Browser (Playwright MCP) tips:
 ## Report
 
 - What was covered, with pass or fail for each area.
-- The exact error text for every failure.
+- The exact error text for every failure, and whether it's new or already in the committed code.
 - Things you noticed that aren't failures.
 - Anything you couldn't clean up, with its full path.
 
 ## Windows (Git Bash)
 
 - Use `/c/...`-style paths. Go binaries get an `.exe` suffix.
+- Keep `$E2E` short and put each client copy directly in it. pnpm's paths under `node_modules/.pnpm` are long, and past the 260-character path limit `pnpm install` fails in `nuxt prepare` with `Loading @nuxt/nitro-server server builder failed`.
 - MSYS path conversion mangles `cmd /c` switches such as `mklink /J`. Use PowerShell if you need a link.
 - Foreground `sleep` may be blocked. Use `curl --retry` or a monitor to wait for readiness.
