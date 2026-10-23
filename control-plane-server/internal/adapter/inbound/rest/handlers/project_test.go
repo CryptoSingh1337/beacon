@@ -20,7 +20,6 @@ type stubProjects struct {
 	projects []domain.Project
 	create   domain.CreateProjectCommand
 	list     domain.ListProjectsQuery
-	get      domain.GetProjectQuery
 	update   domain.UpdateProjectCommand
 	delete   domain.DeleteProjectCommand
 }
@@ -35,9 +34,9 @@ func (s *stubProjects) ListProjects(_ context.Context, query domain.ListProjects
 	return s.projects, s.err
 }
 
-func (s *stubProjects) GetProject(_ context.Context, query domain.GetProjectQuery) (domain.Project, error) {
-	s.called, s.get = true, query
-	return s.project(query.ProjectId, "Checkout", nil)
+func (s *stubProjects) GetProject(_ context.Context, _ domain.GetProjectQuery) (domain.Project, error) {
+	s.called = true
+	return domain.Project{}, s.err
 }
 
 func (s *stubProjects) UpdateProject(_ context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
@@ -108,8 +107,8 @@ func TestGetProject(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if projects.get != (domain.GetProjectQuery{ProjectId: 5}) || res.Data["id"] != float64(5) || res.Data["key"] != "checkout" {
-		t.Fatalf("query = %+v, data = %v", projects.get, res.Data)
+	if projects.called || res.Data["id"] != float64(5) || res.Data["key"] != "checkout" || res.Data["name"] != "Checkout" {
+		t.Fatalf("service called = %v, data = %v, want the project the guard loaded", projects.called, res.Data)
 	}
 }
 
@@ -158,7 +157,6 @@ func TestProjects_Error(t *testing.T) {
 		{"create missing name", http.MethodPost, "/projects", `{}`, nil, http.StatusBadRequest, "name is required", false},
 		{"create invalid name", http.MethodPost, "/projects", `{"name": " "}`, fmt.Errorf("%w: name is required", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: name is required", true},
 		{"list unexpected error", http.MethodGet, "/projects", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"get missing", http.MethodGet, "/projects/checkout", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"update forbidden", http.MethodPut, "/projects/checkout", `{"name": "Billing"}`, forbidden, http.StatusForbidden, forbidden.Error(), true},
 		{"update missing name", http.MethodPut, "/projects/checkout", `{}`, nil, http.StatusBadRequest, "name is required", false},
 		{"delete missing", http.MethodDelete, "/projects/checkout", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},

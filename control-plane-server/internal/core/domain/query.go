@@ -21,7 +21,7 @@ type EvaluateQuery struct {
 type AuthorizeQuery struct {
 	UserId        uint64
 	Permission    string
-	ProjectKey    string
+	ProjectId     uint64
 	EnvironmentId uint64
 }
 
@@ -39,7 +39,7 @@ type ListProjectsQuery struct {
 }
 
 type GetProjectQuery struct {
-	ProjectId uint64
+	ProjectKey string
 }
 
 type ListEnvironmentsQuery struct {

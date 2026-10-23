@@ -119,33 +119,16 @@ func TestDecide(t *testing.T) {
 }
 
 func TestAuthorize(t *testing.T) {
-	project := domain.Project{Id: 2, Key: "checkout", Name: "Checkout"}
-	tests := []struct {
-		name       string
-		key        string
-		permission string
-		want       domain.Project
-		wantErr    error
-		findArgs   [3]uint64
-	}{
-		{"allowed", project.Key, domain.ProjectRead, project, nil, [3]uint64{1, 2, 3}},
-		{"denied", project.Key, domain.ProjectUpdate, domain.Project{}, domain.ErrForbidden, [3]uint64{1, 2, 3}},
-		{"unknown key", "missing", domain.ProjectRead, domain.Project{}, domain.ErrNotFound, [3]uint64{}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			projects := &fakeProjects{projects: map[uint64]domain.Project{project.Id: project}}
-			access := &fakeAccess{grants: role(domain.PROJECT, viewer)}
-			query := domain.AuthorizeQuery{UserId: 1, Permission: tt.permission, ProjectKey: tt.key, EnvironmentId: 3}
+	access := &fakeAccess{grants: role(domain.PROJECT, viewer)}
+	authorization := NewAuthorizationDomainService(access)
+	query := domain.AuthorizeQuery{UserId: 1, Permission: domain.ProjectUpdate, ProjectId: 2, EnvironmentId: 3}
 
-			got, err := NewAuthorizationDomainService(projects, access).Authorize(context.Background(), query)
-			if !errors.Is(err, tt.wantErr) || got != tt.want {
-				t.Fatalf("Authorize = %+v, %v, want %+v, %v", got, err, tt.want, tt.wantErr)
-			}
-			if access.findArgs != tt.findArgs {
-				t.Fatalf("FindGrants args = %v, want %v", access.findArgs, tt.findArgs)
-			}
-		})
+	err := authorization.Authorize(context.Background(), query)
+	if !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("Authorize = %v, want %v", err, domain.ErrForbidden)
+	}
+	if access.findArgs != [3]uint64{1, 2, 3} {
+		t.Fatalf("FindGrants args = %v, want user 1, project 2, environment 3", access.findArgs)
 	}
 }
 
@@ -169,7 +152,7 @@ func TestGetProjectAccess(t *testing.T) {
 			access := &fakeAccess{grants: tt.grants}
 			query := domain.GetProjectAccessQuery{UserId: 1, ProjectId: 2}
 
-			got, err := NewAuthorizationDomainService(&fakeProjects{}, access).GetProjectAccess(context.Background(), query)
+			got, err := NewAuthorizationDomainService(access).GetProjectAccess(context.Background(), query)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("GetProjectAccess error = %v, want %v", err, tt.wantErr)
 			}
@@ -190,7 +173,7 @@ func TestListProjectAccess(t *testing.T) {
 		9: override(domain.PROJECT, domain.ProjectRead, domain.ALLOW),
 	}}
 
-	got, err := NewAuthorizationDomainService(&fakeProjects{}, access).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	got, err := NewAuthorizationDomainService(access).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err != nil {
 		t.Fatalf("ListProjectAccess: %v", err)
 	}
@@ -205,7 +188,7 @@ func TestListProjectAccess(t *testing.T) {
 		t.Fatalf("FindProjectGrants user = %d, want 1", access.projectGrantsUser)
 	}
 
-	none, err := NewAuthorizationDomainService(&fakeProjects{}, &fakeAccess{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	none, err := NewAuthorizationDomainService(&fakeAccess{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err != nil || len(none) != 0 {
 		t.Fatalf("ListProjectAccess without grants = %#v, %v, want an empty list", none, err)
 	}

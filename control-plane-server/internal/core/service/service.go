@@ -26,10 +26,7 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserMetadataRepository,
 			deps.PasswordHasher,
 		),
-		Authorization: NewAuthorizationDomainService(
-			deps.Repositories.ProjectRepository,
-			deps.Repositories.AccessRepository,
-		),
+		Authorization: NewAuthorizationDomainService(deps.Repositories.AccessRepository),
 		Project: NewProjectDomainService(
 			deps.Repositories.ProjectRepository,
 			deps.Repositories.EnvironmentRepository,

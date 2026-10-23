@@ -78,11 +78,6 @@ func (h *ProjectHandler) Get(c *echo.Context) error {
 		return err
 	}
 
-	project, err = h.projects.GetProject(c.Request().Context(), domain.GetProjectQuery{ProjectId: project.Id})
-	if err != nil {
-		return err
-	}
-
 	return c.JSON(http.StatusOK, Response{Data: newProjectResponse(project)})
 }
 

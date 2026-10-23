@@ -66,7 +66,7 @@ func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjec
 }
 
 func (s *ProjectDomainService) Get(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
-	return s.projects.FindById(ctx, query.ProjectId)
+	return s.projects.FindByKey(ctx, query.ProjectKey)
 }
 
 func (s *ProjectDomainService) Update(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {

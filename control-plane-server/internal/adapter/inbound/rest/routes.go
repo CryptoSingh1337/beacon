@@ -36,7 +36,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/me", v1(auth.CurrentUser))
 
 	can := func(permission string) echo.MiddlewareFunc {
-		return RequirePermission(services.AuthorizationService, permission)
+		return RequirePermission(services.ProjectService, services.AuthorizationService, permission)
 	}
 	projects := handlers.NewProjectHandler(services.ProjectService)
 	e.POST("/projects", v1(projects.Create))

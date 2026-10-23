@@ -66,7 +66,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 	})
 }
 
-func RequirePermission(authz port.AuthorizationService, permission string) echo.MiddlewareFunc {
+func RequirePermission(projects port.ProjectService, authz port.AuthorizationService, permission string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			user, err := handlers.ContextUser(c)
@@ -80,9 +80,13 @@ func RequirePermission(authz port.AuthorizationService, permission string) echo.
 				}
 			}
 
-			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectKey: c.Param("projectKey"), EnvironmentId: environmentId}
-			project, err := authz.Authorize(c.Request().Context(), query)
+			project, err := projects.GetProject(c.Request().Context(), domain.GetProjectQuery{ProjectKey: c.Param("projectKey")})
 			if err != nil {
+				return err
+			}
+
+			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectId: project.Id, EnvironmentId: environmentId}
+			if err := authz.Authorize(c.Request().Context(), query); err != nil {
 				return err
 			}
 			c.Set("project", project)

@@ -67,7 +67,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+	RegisterRoutes(e, port.Services{ProjectService: &stubProjects{}, AuthorizationService: authorization}, "X-API-Version")
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {
@@ -90,7 +90,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
 			}
-			want := domain.AuthorizeQuery{UserId: 3, Permission: permission, ProjectKey: "checkout"}
+			want := domain.AuthorizeQuery{UserId: 3, Permission: permission, ProjectId: 5}
 			if slices.Contains(route.Parameters, "environmentId") {
 				want.EnvironmentId = 9
 			}
