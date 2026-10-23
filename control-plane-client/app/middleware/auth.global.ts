@@ -1,12 +1,6 @@
-interface MiddlewareOptions {
-  unauthenticatedOnly: boolean
-  navigateAuthenticatedTo?: string
-  navigateUnauthenticatedTo?: string
-}
-
 declare module '#app' {
   interface PageMeta {
-    auth?: boolean | MiddlewareOptions
+    auth?: boolean | { unauthenticatedOnly: boolean }
   }
 }
 
@@ -16,11 +10,7 @@ export default defineNuxtRouteMiddleware((to) => {
   }
 
   const { loggedIn } = useUserSession()
-  const {
-    unauthenticatedOnly,
-    navigateAuthenticatedTo = '/dashboard',
-    navigateUnauthenticatedTo = '/login'
-  }: MiddlewareOptions = typeof to.meta.auth === 'object' ? to.meta.auth : { unauthenticatedOnly: false }
+  const unauthenticatedOnly = typeof to.meta.auth === 'object' && to.meta.auth.unauthenticatedOnly
   const redirect = useCookie<string | null>('redirect', { maxAge: 60 * 60, sameSite: 'lax' })
 
   if (loggedIn.value && redirect.value) {
@@ -30,11 +20,11 @@ export default defineNuxtRouteMiddleware((to) => {
   }
 
   if (unauthenticatedOnly && loggedIn.value) {
-    return navigateTo(navigateAuthenticatedTo)
+    return navigateTo('/dashboard')
   }
 
   if (!unauthenticatedOnly && !loggedIn.value) {
     redirect.value = to.fullPath
-    return navigateTo(navigateUnauthenticatedTo)
+    return navigateTo('/login')
   }
 })

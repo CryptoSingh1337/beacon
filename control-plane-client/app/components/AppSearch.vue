@@ -9,7 +9,7 @@ const createProject = useCreateProject()
 const { projectsQuery } = useProjects()
 const { environmentsQuery } = useEnvironments()
 const { data: projects } = useQuery(projectsQuery())
-const { data: environments } = useQuery({ ...environmentsQuery(project?.id ?? 0), enabled: !!project })
+const { data: environments } = useQuery(() => ({ ...environmentsQuery(project?.id ?? 0), enabled: !!project }))
 
 const groups = computed<CommandPaletteGroup[]>(() => [
   {
@@ -44,8 +44,7 @@ const groups = computed<CommandPaletteGroup[]>(() => [
     label: 'Actions',
     items: [
       { label: 'New project', icon: 'i-lucide-plus', onSelect: createProject },
-      { label: 'All projects', icon: 'i-lucide-folders', to: '/dashboard', kbds: ['g', 'p'] },
-      { label: 'Account', icon: 'i-lucide-user', to: '/account', kbds: ['g', 'a'] }
+      ...appLinks
     ]
   }
 ].filter(group => group.items?.length))

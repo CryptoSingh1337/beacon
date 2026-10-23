@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem } from '@nuxt/ui'
 
 const route = useRoute()
 const { user, clear } = useUserSession()
@@ -25,11 +25,6 @@ const projectId = computed(() => Number(route.params.projectId) || undefined)
 const project = computed(() => projects.value?.find(candidate => candidate.id === projectId.value))
 const role = computed(() => project.value && access.role(project.value.id))
 const sections = computed(() => project.value ? projectSections(project.value.id) : [])
-
-const appLinks: NavigationMenuItem[] = [
-  { label: 'All projects', icon: 'i-lucide-folders', to: '/dashboard', exact: true },
-  { label: 'Account', icon: 'i-lucide-user', to: '/account' }
-]
 
 const projectItems = computed<DropdownMenuItem[][]>(() => [
   [
@@ -60,12 +55,10 @@ async function signOut() {
 }
 
 defineShortcuts(computed(() => ({
-  'g-p': () => navigateTo('/dashboard'),
-  'g-a': () => navigateTo('/account'),
   '[': () => {
     collapsed.value = !collapsed.value
   },
-  ...Object.fromEntries(sections.value.map(section => [section.kbds.join('-'), () => navigateTo(section.to)]))
+  ...Object.fromEntries([...appLinks, ...sections.value].map(link => [link.kbds.join('-'), () => navigateTo(link.to)]))
 })))
 </script>
 
@@ -181,10 +174,7 @@ defineShortcuts(computed(() => ({
       </template>
     </UDashboardSidebar>
 
-    <AppSearch
-      :key="project?.id ?? 'none'"
-      :project="project"
-    />
+    <AppSearch :project="project" />
 
     <UDashboardPanel v-if="error">
       <template #header>

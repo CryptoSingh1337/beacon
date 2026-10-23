@@ -11,15 +11,27 @@ const { user, clear } = useUserSession()
 const { notifySuccess } = useNotify()
 const { acceptInvitation } = useInvitations()
 const queryCache = useQueryCache()
-
-const failure = ref<{ status?: number, message?: string }>()
+const token = typeof route.query.token === 'string' ? route.query.token : undefined
 
 const goToProjects: ButtonProps = { label: 'Go to projects', color: 'neutral', variant: 'subtle', to: '/dashboard' }
 
+const { mutate, error } = useMutation({
+  mutation: acceptInvitation,
+  onSuccess: async (project) => {
+    notifySuccess(`You joined ${project.name}`)
+    await queryCache.invalidateQueries({ key: projectsKey })
+    await navigateTo(`/projects/${project.id}`, { replace: true })
+  }
+})
+
 const failureContent = computed(() => {
-  switch (failure.value?.status) {
-    case 400:
-      return { title: 'This invitation link is incomplete', description: 'Open the link from the email again, or ask for a new invitation.', actions: [goToProjects] }
+  if (!token) {
+    return { title: 'This invitation link is incomplete', description: 'Open the link from the email again, or ask for a new invitation.', actions: [goToProjects] }
+  }
+  if (!error.value) {
+    return undefined
+  }
+  switch (error.value.status) {
     case 403:
       return { title: 'This invitation is for another email address', description: `You're signed in as ${user.value?.email}. Sign in with the invited email to accept it.`, actions: [{ label: 'Switch account', icon: 'i-lucide-log-out', onClick: switchAccount }, goToProjects] }
     case 404:
@@ -27,30 +39,14 @@ const failureContent = computed(() => {
     case 409:
       return { title: 'You\'re already a member of this project', description: 'Find it in your projects.', actions: [goToProjects] }
     default:
-      return { title: 'We couldn\'t accept the invitation', description: failure.value?.message, actions: [{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: accept }, goToProjects] }
-  }
-})
-
-const { mutate } = useMutation({
-  mutation: acceptInvitation,
-  onSuccess: async (project) => {
-    notifySuccess(`You joined ${project.name}`)
-    await queryCache.invalidateQueries({ key: projectsKey })
-    await navigateTo(`/projects/${project.id}`, { replace: true })
-  },
-  onError: (error) => {
-    failure.value = { status: error.status, message: error.data?.message }
+      return { title: 'We couldn\'t accept the invitation', description: error.value.data?.message, actions: [{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: accept }, goToProjects] }
   }
 })
 
 function accept() {
-  const { token } = route.query
-  failure.value = undefined
-  if (typeof token !== 'string') {
-    failure.value = { status: 400 }
-    return
+  if (token) {
+    mutate(token)
   }
-  mutate(token)
 }
 
 async function switchAccount() {
@@ -69,7 +65,7 @@ onMounted(accept)
 
     <template #body>
       <UEmpty
-        v-if="failure"
+        v-if="failureContent"
         icon="i-lucide-mail-x"
         :title="failureContent.title"
         :description="failureContent.description"

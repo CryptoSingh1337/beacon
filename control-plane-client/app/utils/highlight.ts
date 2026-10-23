@@ -2,7 +2,7 @@ export type TokenKind = 'keyword' | 'identifier' | 'property' | 'string' | 'numb
 
 export type CodeLanguage = 'rule' | 'json' | 'shell' | 'go'
 
-export interface Token {
+interface Token {
   text: string
   kind: TokenKind
 }

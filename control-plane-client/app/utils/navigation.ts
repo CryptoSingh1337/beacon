@@ -1,3 +1,8 @@
+export const appLinks = [
+  { label: 'All projects', icon: 'i-lucide-folders', to: '/dashboard', exact: true, kbds: ['g', 'p'] },
+  { label: 'Account', icon: 'i-lucide-user', to: '/account', kbds: ['g', 'a'] }
+]
+
 export function projectSections(projectId: number) {
   const base = `/projects/${projectId}`
   return [

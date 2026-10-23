@@ -11,8 +11,6 @@ export default defineNuxtConfig({
     '@pinia/colada-nuxt'
   ],
 
-  ssr: true,
-
   devtools: {
     enabled: true
   },

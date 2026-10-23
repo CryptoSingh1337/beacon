@@ -44,10 +44,10 @@ Nuxt server, and the Nuxt server calls the Beacon server:
    emails a verification link to `/verify-email?token=...`. That page posts the token to `/api/auth/verify-email`,
    which calls `POST /verify-email`, then sends the user to `/login`. It skips the call and shows an error if the
    token doesn't look like an unexpired email verification JWT, checked like the password reset token below.
-2. The login form posts to `/api/auth/sign-in`, which calls `POST /sign-in`, then `GET /me` with the new access token.
-   Until the email is verified, Beacon answers `403`.
-3. The user goes into an encrypted, HTTP-only session cookie. The access and refresh tokens go into its server-only
-   part, so browser code never sees them.
+2. The login form posts to `/api/auth/sign-in`, which calls `POST /sign-in`. Until the email is verified, Beacon
+   answers `403`.
+3. The access and refresh tokens go into the server-only part of an encrypted, HTTP-only session cookie, so browser
+   code never sees them. The user isn't stored; every session read gets it from `GET /me` (see below).
 4. The session cookie lasts 48 hours from when the session was created, the same as the refresh token. Signing out
    clears the cookie; Beacon's tokens are stateless, so they stay valid until they expire. To end every session, use
    "Sign out everywhere" on the account page (step 6).

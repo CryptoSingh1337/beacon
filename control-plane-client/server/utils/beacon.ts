@@ -61,17 +61,7 @@ function toSecureSession(tokens: BeaconTokens) {
 
 export async function startBeaconSession(event: H3Event, signInPath: string, body: Record<string, unknown>) {
   const tokens = await beaconFetch<BeaconTokens>(event, signInPath, { body })
-  const user = await beaconFetch<User>(event, '/me', { method: 'GET', accessToken: tokens.access_token })
-
-  await replaceUserSession(event, {
-    user: toSessionUser(user),
-    secure: toSecureSession(tokens)
-  })
-}
-
-export function isTokenExpired(token: string) {
-  const { exp = 0 } = jwtPayload(token)
-  return exp * 1000 <= Date.now()
+  await replaceUserSession(event, { secure: toSecureSession(tokens) })
 }
 
 export async function refreshBeaconSession(event: H3Event, refreshToken: string) {
