@@ -45,6 +45,8 @@ enum AuthProvider {
  */
 entity Project {
     id Long
+    /** Random UUID v4 as unpadded base64url, generated at creation. Unique among all projects, deleted ones included, and never changes. API routes and client URLs identify the project by it. */
+    key String required unique maxlength(22) pattern(/^[A-Za-z0-9_-]+$/)
     name String required
     description String
     isDeleted Boolean required

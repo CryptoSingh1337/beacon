@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS projects_key_key;
+ALTER TABLE projects DROP COLUMN IF EXISTS key;

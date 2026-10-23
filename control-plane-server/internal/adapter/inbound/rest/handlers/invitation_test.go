@@ -57,16 +57,16 @@ func (s *stubInvitations) AcceptInvitation(_ context.Context, command domain.Acc
 	if s.err != nil {
 		return domain.Project{}, s.err
 	}
-	return domain.Project{Id: 5, Name: "Checkout"}, nil
+	return domain.Project{Id: 5, Key: "checkout", Name: "Checkout"}, nil
 }
 
 func serveInvitations[T any](t *testing.T, invitations *stubInvitations, method string, path string, body string) (int, string, result[T]) {
 	t.Helper()
 	h := NewInvitationHandler(invitations)
 	e := echo.New()
-	e.POST("/projects/:projectId/invitations", h.Create, signedIn)
-	e.GET("/projects/:projectId/invitations", h.List, signedIn)
-	e.DELETE("/projects/:projectId/invitations/:invitationId", h.Delete, signedIn)
+	e.POST("/projects/:projectKey/invitations", h.Create, signedIn, inProject)
+	e.GET("/projects/:projectKey/invitations", h.List, signedIn, inProject)
+	e.DELETE("/projects/:projectKey/invitations/:invitationId", h.Delete, signedIn, inProject)
 	e.POST("/accept-invitation", h.Accept, signedIn)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
@@ -82,7 +82,7 @@ func TestCreateInvitation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			invitations := &stubInvitations{emailFailed: tt.emailFailed}
-			status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodPost, "/projects/5/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`)
+			status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`)
 			if status != http.StatusCreated {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
 			}
@@ -105,7 +105,7 @@ func TestCreateInvitation(t *testing.T) {
 
 func TestListInvitations(t *testing.T) {
 	invitations := &stubInvitations{invitations: []domain.PendingInvitation{{Id: 1, Email: "bob@example.com"}, {Id: 2, Email: "carol@example.com"}}}
-	status, _, res := serveInvitations[[]map[string]any](t, invitations, http.MethodGet, "/projects/5/invitations", "")
+	status, _, res := serveInvitations[[]map[string]any](t, invitations, http.MethodGet, "/projects/checkout/invitations", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
@@ -119,7 +119,7 @@ func TestListInvitations(t *testing.T) {
 		t.Fatalf("data = %v, want no email_sent in the list", res.Data)
 	}
 
-	_, body, _ := serveInvitations[[]map[string]any](t, &stubInvitations{}, http.MethodGet, "/projects/5/invitations", "")
+	_, body, _ := serveInvitations[[]map[string]any](t, &stubInvitations{}, http.MethodGet, "/projects/checkout/invitations", "")
 	if !strings.Contains(body, `"data":[]`) {
 		t.Fatalf("body = %s, want an empty data array", body)
 	}
@@ -127,7 +127,7 @@ func TestListInvitations(t *testing.T) {
 
 func TestRevokeInvitation(t *testing.T) {
 	invitations := &stubInvitations{}
-	status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodDelete, "/projects/5/invitations/7", "")
+	status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodDelete, "/projects/checkout/invitations/7", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
@@ -148,7 +148,7 @@ func TestAcceptInvitation(t *testing.T) {
 	if invitations.accept != (domain.AcceptInvitationCommand{UserId: 1, Email: "alice@example.com", Token: "abc"}) {
 		t.Fatalf("command = %+v", invitations.accept)
 	}
-	if res.Data["id"] != float64(5) || res.Data["name"] != "Checkout" {
+	if res.Data["id"] != float64(5) || res.Data["key"] != "checkout" || res.Data["name"] != "Checkout" {
 		t.Fatalf("data = %v", res.Data)
 	}
 }
@@ -164,15 +164,15 @@ func TestInvitations_Error(t *testing.T) {
 		message    string
 		wantCalled bool
 	}{
-		{"create malformed json", http.MethodPost, "/projects/5/invitations", `{"email": `, nil, http.StatusBadRequest, "invalid request body", false},
-		{"create missing role", http.MethodPost, "/projects/5/invitations", `{"email": "bob@example.com"}`, nil, http.StatusBadRequest, "email and role are required", false},
-		{"create missing email", http.MethodPost, "/projects/5/invitations", `{"role": "EDITOR"}`, nil, http.StatusBadRequest, "email and role are required", false},
-		{"create unknown role", http.MethodPost, "/projects/5/invitations", `{"email": "bob@example.com", "role": "ADMIN"}`, fmt.Errorf("%w: unknown role", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown role", true},
-		{"create already a member", http.MethodPost, "/projects/5/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`, domain.ErrAlreadyMember, http.StatusConflict, domain.ErrAlreadyMember.Error(), true},
-		{"create pending", http.MethodPost, "/projects/5/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`, domain.ErrInvitationPending, http.StatusConflict, domain.ErrInvitationPending.Error(), true},
-		{"list unexpected error", http.MethodGet, "/projects/5/invitations", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"revoke invalid id", http.MethodDelete, "/projects/5/invitations/abc", "", nil, http.StatusBadRequest, "invalid invitationId", false},
-		{"revoke missing", http.MethodDelete, "/projects/5/invitations/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"create malformed json", http.MethodPost, "/projects/checkout/invitations", `{"email": `, nil, http.StatusBadRequest, "invalid request body", false},
+		{"create missing role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com"}`, nil, http.StatusBadRequest, "email and role are required", false},
+		{"create missing email", http.MethodPost, "/projects/checkout/invitations", `{"role": "EDITOR"}`, nil, http.StatusBadRequest, "email and role are required", false},
+		{"create unknown role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "ADMIN"}`, fmt.Errorf("%w: unknown role", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown role", true},
+		{"create already a member", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`, domain.ErrAlreadyMember, http.StatusConflict, domain.ErrAlreadyMember.Error(), true},
+		{"create pending", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`, domain.ErrInvitationPending, http.StatusConflict, domain.ErrInvitationPending.Error(), true},
+		{"list unexpected error", http.MethodGet, "/projects/checkout/invitations", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
+		{"revoke invalid id", http.MethodDelete, "/projects/checkout/invitations/abc", "", nil, http.StatusBadRequest, "invalid invitationId", false},
+		{"revoke missing", http.MethodDelete, "/projects/checkout/invitations/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"accept missing token", http.MethodPost, "/accept-invitation", `{}`, nil, http.StatusBadRequest, "token is required", false},
 		{"accept unknown token", http.MethodPost, "/accept-invitation", `{"token": "abc"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"accept another email", http.MethodPost, "/accept-invitation", `{"token": "abc"}`, domain.ErrForbidden, http.StatusForbidden, domain.ErrForbidden.Error(), true},

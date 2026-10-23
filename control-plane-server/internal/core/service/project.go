@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -36,6 +38,7 @@ func (s *ProjectDomainService) Create(ctx context.Context, command domain.Create
 	}
 	now := s.now()
 	project, err := s.projects.Create(ctx, domain.Project{
+		Key:         newProjectKey(),
 		Name:        name,
 		Description: command.Description,
 		CreatedBy:   command.UserId,
@@ -90,6 +93,11 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 		return err
 	}
 	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId)
+}
+
+func newProjectKey() string {
+	id := uuid.NewV4()
+	return base64.RawURLEncoding.EncodeToString(id[:])
 }
 
 func validateName(name string) (string, error) {

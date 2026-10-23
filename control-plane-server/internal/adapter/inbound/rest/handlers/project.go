@@ -17,6 +17,7 @@ type ProjectRequest struct {
 
 type ProjectResponse struct {
 	Id          uint64     `json:"id"`
+	Key         string     `json:"key"`
 	Name        string     `json:"name"`
 	Description *string    `json:"description"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -72,12 +73,12 @@ func (h *ProjectHandler) List(c *echo.Context) error {
 }
 
 func (h *ProjectHandler) Get(c *echo.Context) error {
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
 
-	project, err := h.projects.GetProject(c.Request().Context(), domain.GetProjectQuery{ProjectId: projectId})
+	project, err = h.projects.GetProject(c.Request().Context(), domain.GetProjectQuery{ProjectId: project.Id})
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ func (h *ProjectHandler) Update(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
@@ -102,8 +103,8 @@ func (h *ProjectHandler) Update(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
 	}
 
-	command := domain.UpdateProjectCommand{UserId: user.Id, ProjectId: projectId, Name: req.Name, Description: req.Description}
-	project, err := h.projects.UpdateProject(c.Request().Context(), command)
+	command := domain.UpdateProjectCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, Description: req.Description}
+	project, err = h.projects.UpdateProject(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}
@@ -116,12 +117,12 @@ func (h *ProjectHandler) Delete(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
 
-	command := domain.DeleteProjectCommand{UserId: user.Id, ProjectId: projectId}
+	command := domain.DeleteProjectCommand{UserId: user.Id, ProjectId: project.Id}
 	if err := h.projects.DeleteProject(c.Request().Context(), command); err != nil {
 		return err
 	}
@@ -129,9 +130,18 @@ func (h *ProjectHandler) Delete(c *echo.Context) error {
 	return c.JSON(http.StatusOK, Response{})
 }
 
+func ContextProject(c *echo.Context) (domain.Project, error) {
+	project, ok := c.Get("project").(domain.Project)
+	if !ok {
+		return domain.Project{}, domain.ErrNotFound
+	}
+	return project, nil
+}
+
 func newProjectResponse(project domain.Project) ProjectResponse {
 	return ProjectResponse{
 		Id:          project.Id,
+		Key:         project.Key,
 		Name:        project.Name,
 		Description: project.Description,
 		CreatedAt:   project.CreatedAt,

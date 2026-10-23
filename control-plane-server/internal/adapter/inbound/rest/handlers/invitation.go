@@ -47,7 +47,7 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "email and role are required")
 	}
 
-	command := domain.InviteMemberCommand{UserId: user.Id, ProjectId: projectId, Email: req.Email, Role: req.Role}
+	command := domain.InviteMemberCommand{UserId: user.Id, ProjectId: project.Id, Email: req.Email, Role: req.Role}
 	invitation, emailSent, err := h.invitations.InviteMember(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -69,12 +69,12 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 }
 
 func (h *InvitationHandler) List(c *echo.Context) error {
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
 
-	invitations, err := h.invitations.ListInvitations(c.Request().Context(), domain.ListInvitationsQuery{ProjectId: projectId})
+	invitations, err := h.invitations.ListInvitations(c.Request().Context(), domain.ListInvitationsQuery{ProjectId: project.Id})
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (h *InvitationHandler) Delete(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (h *InvitationHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.RevokeInvitationCommand{UserId: user.Id, ProjectId: projectId, InvitationId: invitationId}
+	command := domain.RevokeInvitationCommand{UserId: user.Id, ProjectId: project.Id, InvitationId: invitationId}
 	if err := h.invitations.RevokeInvitation(c.Request().Context(), command); err != nil {
 		return err
 	}

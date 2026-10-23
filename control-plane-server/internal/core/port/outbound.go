@@ -49,6 +49,7 @@ type UserMetadataRepository interface {
 type ProjectRepository interface {
 	Create(ctx context.Context, project domain.Project) (domain.Project, error)
 	FindById(ctx context.Context, id uint64) (domain.Project, error)
+	FindByKey(ctx context.Context, key string) (domain.Project, error)
 	FindByMember(ctx context.Context, userId uint64) ([]domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)

@@ -15,7 +15,7 @@ import (
 
 func newProject(t *testing.T, pool *pgxpool.Pool, userId uint64, name string) domain.Project {
 	t.Helper()
-	project, err := NewProjectRepository(pool).Create(context.Background(), domain.Project{Name: name, CreatedBy: userId, CreatedAt: time.Now().UTC()})
+	project, err := NewProjectRepository(pool).Create(context.Background(), domain.Project{Key: name, Name: name, CreatedBy: userId, CreatedAt: time.Now().UTC()})
 	if err != nil {
 		t.Fatalf("Create project: %v", err)
 	}
@@ -290,6 +290,15 @@ func TestProjectRepository(t *testing.T) {
 	if none, err := projects.FindByMember(ctx, 999); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("FindByMember without roles = %#v, %v, want an empty slice", none, err)
 	}
+	if found, err := projects.FindByKey(ctx, "Checkout"); err != nil || found.Id != checkout.Id || found.Key != "Checkout" {
+		t.Fatalf("FindByKey = %+v, %v, want project %d", found, err, checkout.Id)
+	}
+	if _, err := projects.FindByKey(ctx, "checkout"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByKey in another case err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := projects.Create(ctx, domain.Project{Key: "Checkout", Name: "Copy", CreatedBy: user.Id, CreatedAt: time.Now().UTC()}); err == nil {
+		t.Fatalf("Create with a taken key succeeded, want an error")
+	}
 
 	checkout.Name, checkout.Description, checkout.UpdatedBy = "Billing", new("Invoices"), &user.Id
 	updated, err := projects.Update(ctx, checkout)
@@ -302,6 +311,9 @@ func TestProjectRepository(t *testing.T) {
 	}
 	if _, err := projects.FindById(ctx, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := projects.FindByKey(ctx, checkout.Key); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByKey after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if _, err := projects.Update(ctx, checkout); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update after Delete err = %v, want %v", err, domain.ErrNotFound)

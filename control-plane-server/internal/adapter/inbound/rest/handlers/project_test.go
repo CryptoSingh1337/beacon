@@ -54,7 +54,7 @@ func (s *stubProjects) project(id uint64, name string, description *string) (dom
 	if s.err != nil {
 		return domain.Project{}, s.err
 	}
-	return domain.Project{Id: id, Name: name, Description: description, CreatedBy: 1, CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
+	return domain.Project{Id: id, Key: "checkout", Name: name, Description: description, CreatedBy: 1, CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
 }
 
 func serveProjects[T any](t *testing.T, projects *stubProjects, method string, path string, body string) (int, string, result[T]) {
@@ -63,9 +63,9 @@ func serveProjects[T any](t *testing.T, projects *stubProjects, method string, p
 	e := echo.New()
 	e.POST("/projects", h.Create, signedIn)
 	e.GET("/projects", h.List, signedIn)
-	e.GET("/projects/:projectId", h.Get, signedIn)
-	e.PUT("/projects/:projectId", h.Update, signedIn)
-	e.DELETE("/projects/:projectId", h.Delete, signedIn)
+	e.GET("/projects/:projectKey", h.Get, signedIn, inProject)
+	e.PUT("/projects/:projectKey", h.Update, signedIn, inProject)
+	e.DELETE("/projects/:projectKey", h.Delete, signedIn, inProject)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -78,7 +78,7 @@ func TestCreateProject(t *testing.T) {
 	if projects.create.UserId != 1 || projects.create.Name != "Checkout" || *projects.create.Description != "Payments" {
 		t.Fatalf("command = %+v", projects.create)
 	}
-	if res.Data["id"] != float64(5) || res.Data["name"] != "Checkout" || res.Data["description"] != "Payments" {
+	if res.Data["id"] != float64(5) || res.Data["key"] != "checkout" || res.Data["name"] != "Checkout" || res.Data["description"] != "Payments" {
 		t.Fatalf("data = %v", res.Data)
 	}
 }
@@ -104,18 +104,18 @@ func TestListProjects(t *testing.T) {
 
 func TestGetProject(t *testing.T) {
 	projects := &stubProjects{}
-	status, _, res := serveProjects[map[string]any](t, projects, http.MethodGet, "/projects/5", "")
+	status, _, res := serveProjects[map[string]any](t, projects, http.MethodGet, "/projects/checkout", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if projects.get != (domain.GetProjectQuery{ProjectId: 5}) || res.Data["id"] != float64(5) {
+	if projects.get != (domain.GetProjectQuery{ProjectId: 5}) || res.Data["id"] != float64(5) || res.Data["key"] != "checkout" {
 		t.Fatalf("query = %+v, data = %v", projects.get, res.Data)
 	}
 }
 
 func TestUpdateProject(t *testing.T) {
 	projects := &stubProjects{}
-	status, _, res := serveProjects[map[string]any](t, projects, http.MethodPut, "/projects/5", `{"name": "Billing"}`)
+	status, _, res := serveProjects[map[string]any](t, projects, http.MethodPut, "/projects/checkout", `{"name": "Billing"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
@@ -130,7 +130,7 @@ func TestUpdateProject(t *testing.T) {
 
 func TestDeleteProject(t *testing.T) {
 	projects := &stubProjects{}
-	status, _, res := serveProjects[map[string]any](t, projects, http.MethodDelete, "/projects/5", "")
+	status, _, res := serveProjects[map[string]any](t, projects, http.MethodDelete, "/projects/checkout", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
@@ -158,12 +158,10 @@ func TestProjects_Error(t *testing.T) {
 		{"create missing name", http.MethodPost, "/projects", `{}`, nil, http.StatusBadRequest, "name is required", false},
 		{"create invalid name", http.MethodPost, "/projects", `{"name": " "}`, fmt.Errorf("%w: name is required", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: name is required", true},
 		{"list unexpected error", http.MethodGet, "/projects", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"get invalid id", http.MethodGet, "/projects/abc", "", nil, http.StatusBadRequest, "invalid projectId", false},
-		{"get zero id", http.MethodGet, "/projects/0", "", nil, http.StatusBadRequest, "invalid projectId", false},
-		{"get missing", http.MethodGet, "/projects/5", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"update forbidden", http.MethodPut, "/projects/5", `{"name": "Billing"}`, forbidden, http.StatusForbidden, forbidden.Error(), true},
-		{"update missing name", http.MethodPut, "/projects/5", `{}`, nil, http.StatusBadRequest, "name is required", false},
-		{"delete missing", http.MethodDelete, "/projects/5", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"get missing", http.MethodGet, "/projects/checkout", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update forbidden", http.MethodPut, "/projects/checkout", `{"name": "Billing"}`, forbidden, http.StatusForbidden, forbidden.Error(), true},
+		{"update missing name", http.MethodPut, "/projects/checkout", `{}`, nil, http.StatusBadRequest, "name is required", false},
+		{"delete missing", http.MethodDelete, "/projects/checkout", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

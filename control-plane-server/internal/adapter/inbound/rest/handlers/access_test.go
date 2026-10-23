@@ -22,8 +22,8 @@ type stubAuthorization struct {
 	list     domain.ListProjectAccessQuery
 }
 
-func (s *stubAuthorization) Authorize(_ context.Context, _ domain.AuthorizeQuery) error {
-	return s.err
+func (s *stubAuthorization) Authorize(_ context.Context, _ domain.AuthorizeQuery) (domain.Project, error) {
+	return domain.Project{}, s.err
 }
 
 func (s *stubAuthorization) ListProjectAccess(_ context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
@@ -41,7 +41,7 @@ func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path str
 	h := NewAccessHandler(authorization)
 	e := echo.New()
 	e.GET("/projects/access", h.List, signedIn)
-	e.GET("/projects/:projectId/access", h.Get, signedIn)
+	e.GET("/projects/:projectKey/access", h.Get, signedIn, inProject)
 	return serve[T](t, e, jsonRequest(http.MethodGet, path, ""))
 }
 
@@ -69,7 +69,7 @@ func TestListProjectAccess(t *testing.T) {
 
 func TestGetProjectAccess(t *testing.T) {
 	authorization := &stubAuthorization{access: domain.ProjectAccess{ProjectId: 5, Role: domain.EditorRole, Permissions: []string{domain.EnvironmentCreate, domain.ProjectRead}}}
-	status, _, res := serveAccess[ProjectAccessResponse](t, authorization, "/projects/5/access")
+	status, _, res := serveAccess[ProjectAccessResponse](t, authorization, "/projects/checkout/access")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
@@ -81,7 +81,7 @@ func TestGetProjectAccess(t *testing.T) {
 	}
 
 	empty := &stubAuthorization{access: domain.ProjectAccess{Role: domain.ViewerRole, Permissions: []string{}}}
-	_, body, _ := serveAccess[any](t, empty, "/projects/5/access")
+	_, body, _ := serveAccess[any](t, empty, "/projects/checkout/access")
 	if !strings.Contains(body, `"permissions":[]`) {
 		t.Fatalf("body = %s, want an empty permissions array", body)
 	}
@@ -98,9 +98,8 @@ func TestGetProjectAccess_Error(t *testing.T) {
 		wantCalled bool
 	}{
 		{"list unexpected error", "/projects/access", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"invalid id", "/projects/abc/access", nil, http.StatusBadRequest, "invalid projectId", false},
-		{"not a member", "/projects/5/access", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"forbidden", "/projects/5/access", forbidden, http.StatusForbidden, forbidden.Error(), true},
+		{"not a member", "/projects/checkout/access", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"forbidden", "/projects/checkout/access", forbidden, http.StatusForbidden, forbidden.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

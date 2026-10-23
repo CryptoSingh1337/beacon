@@ -73,10 +73,6 @@ func RequirePermission(authz port.AuthorizationService, permission string) echo.
 			if err != nil {
 				return err
 			}
-			projectId, err := handlers.IdParam(c, "projectId")
-			if err != nil {
-				return err
-			}
 			var environmentId uint64
 			if c.Param("environmentId") != "" {
 				if environmentId, err = handlers.IdParam(c, "environmentId"); err != nil {
@@ -84,10 +80,12 @@ func RequirePermission(authz port.AuthorizationService, permission string) echo.
 				}
 			}
 
-			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectId: projectId, EnvironmentId: environmentId}
-			if err := authz.Authorize(c.Request().Context(), query); err != nil {
+			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectKey: c.Param("projectKey"), EnvironmentId: environmentId}
+			project, err := authz.Authorize(c.Request().Context(), query)
+			if err != nil {
 				return err
 			}
+			c.Set("project", project)
 			return next(c)
 		}
 	}

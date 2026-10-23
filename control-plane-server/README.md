@@ -283,19 +283,19 @@ In an environment variable, separate the secrets with commas and no spaces. A se
 
 Every route here needs an access token. Bodies are JSON, and `description` is optional.
 
-| Route                                                     | Body                    | Permission           | Success                                                       |
-|-----------------------------------------------------------|-------------------------|----------------------|---------------------------------------------------------------|
-| `POST /projects`                                          | `{name, description}`   | None                 | `201` with the project. The creator becomes its `OWNER`       |
-| `GET /projects`                                           | None                    | None                 | `200` with every project the user has a role in, `[]` if none |
-| `GET /projects/:projectId`                                | None                    | `project:read`       | `200` with the project                                        |
-| `PUT /projects/:projectId`                                | `{name, description}`   | `project:update`     | `200` with the project                                        |
-| `DELETE /projects/:projectId`                             | None                    | `project:delete`     | `200` with no data                                            |
-| `GET /projects/access`                                    | None                    | None                 | `200` with the user's access on each of their projects        |
-| `GET /projects/:projectId/access`                         | None                    | `project:read`       | `200` with the user's `role` and `permissions` on it          |
-| `POST /projects/:projectId/environments`                  | `{name, description}`   | `environment:create` | `201` with the environment                                    |
-| `GET /projects/:projectId/environments`                   | None                    | `project:read`       | `200` with the project's environments                         |
-| `PUT /projects/:projectId/environments/:environmentId`    | `{name, description}`   | `environment:update` | `200` with the environment                                    |
-| `DELETE /projects/:projectId/environments/:environmentId` | None                    | `environment:delete` | `200` with no data                                            |
+| Route                                                      | Body                    | Permission           | Success                                                       |
+|------------------------------------------------------------|-------------------------|----------------------|---------------------------------------------------------------|
+| `POST /projects`                                           | `{name, description}`   | None                 | `201` with the project. The creator becomes its `OWNER`       |
+| `GET /projects`                                            | None                    | None                 | `200` with every project the user has a role in, `[]` if none |
+| `GET /projects/:projectKey`                                | None                    | `project:read`       | `200` with the project                                        |
+| `PUT /projects/:projectKey`                                | `{name, description}`   | `project:update`     | `200` with the project                                        |
+| `DELETE /projects/:projectKey`                             | None                    | `project:delete`     | `200` with no data                                            |
+| `GET /projects/access`                                     | None                    | None                 | `200` with the user's access on each of their projects        |
+| `GET /projects/:projectKey/access`                         | None                    | `project:read`       | `200` with the user's `role` and `permissions` on it          |
+| `POST /projects/:projectKey/environments`                  | `{name, description}`   | `environment:create` | `201` with the environment                                    |
+| `GET /projects/:projectKey/environments`                   | None                    | `project:read`       | `200` with the project's environments                         |
+| `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}`   | `environment:update` | `200` with the environment                                    |
+| `DELETE /projects/:projectKey/environments/:environmentId` | None                    | `environment:delete` | `200` with no data                                            |
 
 ```sh
 curl -X POST localhost:8080/projects \
@@ -303,13 +303,17 @@ curl -X POST localhost:8080/projects \
   -d '{"name": "Checkout", "description": "Payments and carts"}'
 ```
 
-| Status | When                                                                                                        |
-|--------|-------------------------------------------------------------------------------------------------------------|
-| `400`  | The body is not valid JSON, `name` is missing or longer than 255 bytes, or an id in the path isn't a number |
-| `403`  | The user is a member of the project but lacks the permission (see [Authorization](#authorization))          |
-| `404`  | The user has no role in the project, or the project or environment doesn't exist                           |
-| `409`  | The project already has an environment with that key                                                        |
+| Status | When                                                                                                                     |
+|--------|--------------------------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, `name` is missing or longer than 255 bytes, or the environment id in the path isn't a number |
+| `403`  | The user is a member of the project but lacks the permission (see [Authorization](#authorization))                       |
+| `404`  | The user has no role in the project, or the project or environment doesn't exist                                         |
+| `409`  | The project already has an environment with that key                                                                     |
 
+- A project is `{id, key, name, description, created_at, updated_at}`. Its `key` is generated when it is created: a
+  random version 4 UUID encoded as unpadded base64url, so 22 characters of `A-Z`, `a-z`, `0-9`, `-` and `_`. It is
+  unique among all projects, deleted ones included, and never changes. Routes take the key, so URLs never show the
+  numeric `id`; responses keep `id` and `project_id` for clients to use internally. An unknown key answers `404`.
 - An environment's `key` is derived from its name when it is created: lowercased, with each run of whitespace replaced by
   `_`. It may only contain `a-z`, `0-9`, `_` and `-`, is at most 64 characters, is unique among the project's
   environments and never changes, even when the environment is renamed.
@@ -322,28 +326,28 @@ curl -X POST localhost:8080/projects \
 
 People join a project by invitation. Every route here needs an access token, and bodies are JSON.
 
-| Route                                                   | Body            | Permission      | Success                                                             |
-|---------------------------------------------------------|-----------------|-----------------|---------------------------------------------------------------------|
-| `POST /projects/:projectId/invitations`                 | `{email, role}` | `member:invite` | `201` with the invitation and `email_sent`                          |
-| `GET /projects/:projectId/invitations`                  | None            | `member:invite` | `200` with the project's pending invitations, expired ones included |
-| `DELETE /projects/:projectId/invitations/:invitationId` | None            | `member:invite` | `200` with no data                                                  |
-| `POST /accept-invitation`                               | `{token}`       | None            | `200` with the project                                              |
+| Route                                                    | Body            | Permission      | Success                                                             |
+|----------------------------------------------------------|-----------------|-----------------|---------------------------------------------------------------------|
+| `POST /projects/:projectKey/invitations`                 | `{email, role}` | `member:invite` | `201` with the invitation and `email_sent`                          |
+| `GET /projects/:projectKey/invitations`                  | None            | `member:invite` | `200` with the project's pending invitations, expired ones included |
+| `DELETE /projects/:projectKey/invitations/:invitationId` | None            | `member:invite` | `200` with no data                                                  |
+| `POST /accept-invitation`                                | `{token}`       | None            | `200` with the project                                              |
 
 `role` is `OWNER`, `EDITOR` or `VIEWER`. An invitation is `{id, project_id, email, role, invited_by, expires_at,
 created_at}`, where `invited_by` is the inviter's name.
 
 ```sh
-curl -X POST localhost:8080/projects/1/invitations \
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/invitations \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"email": "bob@example.com", "role": "EDITOR"}'
 ```
 
-| Status | When                                                                                                                                              |
-|--------|---------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | The body is not valid JSON, `email`, `role` or `token` is missing, the email is invalid, the role is unknown, or an id in the path isn't a number |
-| `403`  | The user lacks `member:invite`, or accepts an invitation that was sent to another email                                                           |
-| `404`  | The user has no role in the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                     |
-| `409`  | The email belongs to a member of the project, or another invitation to it was created at the same time                                            |
+| Status | When                                                                                                                                                          |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, `email`, `role` or `token` is missing, the email is invalid, the role is unknown, or the invitation id in the path isn't a number |
+| `403`  | The user lacks `member:invite`, or accepts an invitation that was sent to another email                                                                       |
+| `404`  | The user has no role in the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                                 |
+| `409`  | The email belongs to a member of the project, or another invitation to it was created at the same time                                                        |
 
 - Inviting emails a link to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters. Only its
   SHA-256 is stored, so it can't be read back. It expires after 7 days (`invitationLifetime` in
@@ -394,7 +398,7 @@ member's role or to manage overrides, so those rows are changed with SQL. Two kn
 `GET /projects` lists every project the user has a role in, even one where a `DENY` on `project:read` stops them opening
 it, and an environment override on a project permission such as `project:read` has no effect.
 
-`GET /projects/:projectId/access` tells clients what the user can do in a project, so they can hide what they can't:
+`GET /projects/:projectKey/access` tells clients what the user can do in a project, so they can hide what they can't:
 
 ```json
 {"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:update", "project:read"]}}
@@ -410,9 +414,10 @@ query (`AccessRepository.FindProjectGrants`). Like `GET /projects`, it includes 
 
 The decision is made by `decide` in `internal/core/service/authorization.go`, from the grants
 `AccessRepository.FindGrants` loads in one query. Routes ask for it with the `RequirePermission` middleware, which
-`rest/routes.go` wraps as `can(permission)`. It reads `:projectId` and, if the route has one, `:environmentId`.
-Every route with a `:projectId` must name its permission with `can(...)`; `TestRegisterRoutes_GuardsProjectRoutes`
-fails for one that doesn't.
+`rest/routes.go` wraps as `can(permission)`. It reads `:projectKey` and, if the route has one, `:environmentId`, looks
+the project up by its key and puts it in the request context, where handlers read it with `ContextProject` and work
+with its numeric id. Every route with a `:projectKey` must name its permission with `can(...)`;
+`TestRegisterRoutes_GuardsProjectRoutes` fails for one that doesn't.
 
 ## Logging
 

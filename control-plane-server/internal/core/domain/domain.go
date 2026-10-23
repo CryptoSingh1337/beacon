@@ -199,6 +199,7 @@ type PendingInvitation struct {
 
 type Project struct {
 	Id          uint64
+	Key         string
 	Name        string
 	Description *string
 	IsDeleted   bool

@@ -21,7 +21,7 @@ type EvaluateQuery struct {
 type AuthorizeQuery struct {
 	UserId        uint64
 	Permission    string
-	ProjectId     uint64
+	ProjectKey    string
 	EnvironmentId uint64
 }
 

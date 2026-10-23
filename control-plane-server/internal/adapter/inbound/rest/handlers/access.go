@@ -46,12 +46,12 @@ func (h *AccessHandler) Get(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	projectId, err := IdParam(c, "projectId")
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
 
-	query := domain.GetProjectAccessQuery{UserId: user.Id, ProjectId: projectId}
+	query := domain.GetProjectAccessQuery{UserId: user.Id, ProjectId: project.Id}
 	access, err := h.authorization.GetProjectAccess(c.Request().Context(), query)
 	if err != nil {
 		return err

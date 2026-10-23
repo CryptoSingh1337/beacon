@@ -14,13 +14,14 @@ import (
 )
 
 type stubAuthorization struct {
+	project domain.Project
 	err     error
 	queries []domain.AuthorizeQuery
 }
 
-func (s *stubAuthorization) Authorize(_ context.Context, query domain.AuthorizeQuery) error {
+func (s *stubAuthorization) Authorize(_ context.Context, query domain.AuthorizeQuery) (domain.Project, error) {
 	s.queries = append(s.queries, query)
-	return s.err
+	return s.project, s.err
 }
 
 func (s *stubAuthorization) ListProjectAccess(_ context.Context, _ domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
@@ -39,7 +40,13 @@ func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func TestRequirePermission(t *testing.T) {
-	ok := func(c *echo.Context) error { return c.NoContent(http.StatusOK) }
+	ok := func(c *echo.Context) error {
+		project, err := handlers.ContextProject(c)
+		if err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, project.Key)
+	}
 	tests := []struct {
 		name   string
 		path   string
@@ -48,30 +55,32 @@ func TestRequirePermission(t *testing.T) {
 		status int
 		want   []domain.AuthorizeQuery
 	}{
-		{"allowed", "/projects/5/environments/9", true, nil, http.StatusOK, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5, EnvironmentId: 9}}},
-		{"allowed without an environment", "/projects/5", true, nil, http.StatusOK, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5}}},
-		{"denied", "/projects/5", true, domain.ErrForbidden, http.StatusForbidden, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5}}},
-		{"not a member", "/projects/5", true, domain.ErrNotFound, http.StatusNotFound, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5}}},
-		{"invalid project id", "/projects/x", true, nil, http.StatusBadRequest, nil},
-		{"invalid environment id", "/projects/5/environments/x", true, nil, http.StatusBadRequest, nil},
-		{"not signed in", "/projects/5", false, nil, http.StatusUnauthorized, nil},
+		{"allowed", "/projects/checkout/environments/9", true, nil, http.StatusOK, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectKey: "checkout", EnvironmentId: 9}}},
+		{"allowed without an environment", "/projects/checkout", true, nil, http.StatusOK, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectKey: "checkout"}}},
+		{"denied", "/projects/checkout", true, domain.ErrForbidden, http.StatusForbidden, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectKey: "checkout"}}},
+		{"not a member or unknown key", "/projects/checkout", true, domain.ErrNotFound, http.StatusNotFound, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectKey: "checkout"}}},
+		{"invalid environment id", "/projects/checkout/environments/x", true, nil, http.StatusBadRequest, nil},
+		{"not signed in", "/projects/checkout", false, nil, http.StatusUnauthorized, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			authorization := &stubAuthorization{err: tt.err}
+			authorization := &stubAuthorization{project: domain.Project{Id: 5, Key: "checkout"}, err: tt.err}
 			e := echo.New()
 			e.HTTPErrorHandler = handlers.ErrorHandler
 			if tt.user {
 				e.Use(signedIn)
 			}
 			guard := RequirePermission(authorization, domain.EnvironmentUpdate)
-			e.GET("/projects/:projectId", ok, guard)
-			e.GET("/projects/:projectId/environments/:environmentId", ok, guard)
+			e.GET("/projects/:projectKey", ok, guard)
+			e.GET("/projects/:projectKey/environments/:environmentId", ok, guard)
 
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tt.status, rec.Body.String())
+			}
+			if tt.status == http.StatusOK && rec.Body.String() != "checkout" {
+				t.Fatalf("handler saw project %q, want checkout", rec.Body.String())
 			}
 			if !slices.Equal(authorization.queries, tt.want) {
 				t.Fatalf("queries = %+v, want %+v", authorization.queries, tt.want)

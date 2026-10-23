@@ -39,6 +39,13 @@ func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+func inProject(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Set("project", domain.Project{Id: 5, Key: "checkout", Name: "Checkout"})
+		return next(c)
+	}
+}
+
 func jsonRequest(method string, path string, body string) *http.Request {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)

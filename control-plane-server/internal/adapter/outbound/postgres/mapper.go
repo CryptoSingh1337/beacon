@@ -247,6 +247,7 @@ func toInvitationEntity(d domain.Invitation) InvitationEntity {
 func toProjectDomain(e ProjectEntity) domain.Project {
 	return domain.Project{
 		Id:          e.Id,
+		Key:         e.Key,
 		Name:        e.Name,
 		Description: e.Description,
 		IsDeleted:   e.IsDeleted,
@@ -260,6 +261,7 @@ func toProjectDomain(e ProjectEntity) domain.Project {
 func toProjectEntity(d domain.Project) ProjectEntity {
 	return ProjectEntity{
 		Id:          d.Id,
+		Key:         d.Key,
 		Name:        d.Name,
 		Description: d.Description,
 		IsDeleted:   d.IsDeleted,

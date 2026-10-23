@@ -51,17 +51,17 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 
 func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	permissions := map[string]string{
-		"GET /projects/:projectId":                                domain.ProjectRead,
-		"PUT /projects/:projectId":                                domain.ProjectUpdate,
-		"DELETE /projects/:projectId":                             domain.ProjectDelete,
-		"GET /projects/:projectId/access":                         domain.ProjectRead,
-		"POST /projects/:projectId/environments":                  domain.EnvironmentCreate,
-		"GET /projects/:projectId/environments":                   domain.ProjectRead,
-		"PUT /projects/:projectId/environments/:environmentId":    domain.EnvironmentUpdate,
-		"DELETE /projects/:projectId/environments/:environmentId": domain.EnvironmentDelete,
-		"POST /projects/:projectId/invitations":                   domain.MemberInvite,
-		"GET /projects/:projectId/invitations":                    domain.MemberInvite,
-		"DELETE /projects/:projectId/invitations/:invitationId":   domain.MemberInvite,
+		"GET /projects/:projectKey":                                domain.ProjectRead,
+		"PUT /projects/:projectKey":                                domain.ProjectUpdate,
+		"DELETE /projects/:projectKey":                             domain.ProjectDelete,
+		"GET /projects/:projectKey/access":                         domain.ProjectRead,
+		"POST /projects/:projectKey/environments":                  domain.EnvironmentCreate,
+		"GET /projects/:projectKey/environments":                   domain.ProjectRead,
+		"PUT /projects/:projectKey/environments/:environmentId":    domain.EnvironmentUpdate,
+		"DELETE /projects/:projectKey/environments/:environmentId": domain.EnvironmentDelete,
+		"POST /projects/:projectKey/invitations":                   domain.MemberInvite,
+		"GET /projects/:projectKey/invitations":                    domain.MemberInvite,
+		"DELETE /projects/:projectKey/invitations/:invitationId":   domain.MemberInvite,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()
@@ -71,7 +71,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {
-		if !slices.Contains(route.Parameters, "projectId") {
+		if !slices.Contains(route.Parameters, "projectKey") {
 			continue
 		}
 		guarded++
@@ -82,7 +82,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 				t.Fatalf("no permission listed for %s", name)
 			}
 			authorization.queries = nil
-			req := httptest.NewRequest(route.Method, route.Reverse(5, 9), nil)
+			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9), nil)
 			req.Header.Set("X-API-Version", "1.0")
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)
@@ -90,7 +90,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
 			}
-			want := domain.AuthorizeQuery{UserId: 3, Permission: permission, ProjectId: 5}
+			want := domain.AuthorizeQuery{UserId: 3, Permission: permission, ProjectKey: "checkout"}
 			if slices.Contains(route.Parameters, "environmentId") {
 				want.EnvironmentId = 9
 			}
@@ -100,11 +100,11 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		})
 	}
 	if guarded != len(permissions) {
-		t.Fatalf("found %d routes with a projectId, want %d", guarded, len(permissions))
+		t.Fatalf("found %d routes with a projectKey, want %d", guarded, len(permissions))
 	}
 }
 
-func TestRegisterRoutes_ListsProjectAccessWithoutAProjectId(t *testing.T) {
+func TestRegisterRoutes_ListsProjectAccessWithoutAProjectKey(t *testing.T) {
 	authorization := &stubAuthorization{}
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler

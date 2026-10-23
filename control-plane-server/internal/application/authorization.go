@@ -15,7 +15,7 @@ func NewAuthorizationApplicationService(authorization *service.AuthorizationDoma
 	return &AuthorizationApplicationService{authorization: authorization}
 }
 
-func (s *AuthorizationApplicationService) Authorize(ctx context.Context, query domain.AuthorizeQuery) error {
+func (s *AuthorizationApplicationService) Authorize(ctx context.Context, query domain.AuthorizeQuery) (domain.Project, error) {
 	return s.authorization.Authorize(ctx, query)
 }
 

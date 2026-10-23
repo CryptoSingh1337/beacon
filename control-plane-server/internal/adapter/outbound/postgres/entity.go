@@ -111,6 +111,7 @@ type InvitationEntity struct {
 
 type ProjectEntity struct {
 	Id          uint64     `db:"id"`
+	Key         string     `db:"key"`
 	Name        string     `db:"name"`
 	Description *string    `db:"description"`
 	IsDeleted   bool       `db:"is_deleted"`

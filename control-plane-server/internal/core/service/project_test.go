@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
@@ -28,6 +29,15 @@ func (f *fakeProjects) FindById(_ context.Context, id uint64) (domain.Project, e
 		return domain.Project{}, domain.ErrNotFound
 	}
 	return project, nil
+}
+
+func (f *fakeProjects) FindByKey(_ context.Context, key string) (domain.Project, error) {
+	for _, project := range f.projects {
+		if project.Key == key && !project.IsDeleted {
+			return project, nil
+		}
+	}
+	return domain.Project{}, domain.ErrNotFound
 }
 
 func (f *fakeProjects) FindByMember(_ context.Context, _ uint64) ([]domain.Project, error) {
@@ -97,9 +107,17 @@ func TestCreateProject(t *testing.T) {
 	if project.Id == 0 || project.Name != "Checkout" || *project.Description != "Payments" || project.CreatedBy != 3 || !project.CreatedAt.Equal(now) {
 		t.Fatalf("project = %+v, want the trimmed name created by user 3", project)
 	}
+	if key, err := base64.RawURLEncoding.DecodeString(project.Key); err != nil || len(key) != 16 {
+		t.Fatalf("key = %q, want a 16-byte UUID as unpadded base64url", project.Key)
+	}
 	want := domain.UserSubjectRole{Id: 1, UserId: 3, RoleId: 7, SubjectId: project.Id, SubjectType: domain.PROJECT, CreatedBy: 3, CreatedAt: now}
 	if len(f.access.assigned) != 1 || f.access.assigned[0] != want {
 		t.Fatalf("assigned = %+v, want %+v", f.access.assigned, want)
+	}
+
+	other, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Billing"})
+	if err != nil || other.Key == project.Key {
+		t.Fatalf("second Create = %+v, %v, want a different key than %q", other, err, project.Key)
 	}
 }
 
