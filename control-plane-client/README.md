@@ -160,19 +160,19 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/), which shares ea
 
 - The composables in `app/composables/` are services. They own the URLs, call them with `useRequestFetch` so requests
   made while rendering on the server carry the session cookie, and hand out query options such as
-  `environmentsQuery(projectId)`, a key and the function that fetches it.
-- Pages and components call `useQuery(environmentsQuery(projectId))` themselves. Every component that asks for the same
+  `environmentsQuery(projectKey)`, a key and the function that fetches it.
+- Pages and components call `useQuery(environmentsQuery(projectKey))` themselves. Every component that asks for the same
   key shares one entry and one request.
 - Every write is a `useMutation` where the write starts. Its `onSuccess` shows the toast, awaits
   `useQueryCache().invalidateQueries({ key })` for the keys it changed, then closes the modal or navigates. Its
   `onError` shows the server's message. Buttons show `isLoading`.
 
-| Key                          | First loaded by                              | Holds                                                     |
-|------------------------------|----------------------------------------------|-----------------------------------------------------------|
-| `['projects']`               | `app/layouts/dashboard.vue`                  | The user's projects                                       |
-| `['projects', 'access']`     | `app/layouts/dashboard.vue`                  | Their role and permissions on each project                |
-| `['environments', :id]`      | `app/pages/projects/[projectId].vue`         | The project's environments                                |
-| `['invitations', :id]`       | `app/pages/projects/[projectId]/members.vue` | Pending invitations, fetched only with `member:invite`    |
+| Key                          | First loaded by                               | Holds                                                     |
+|------------------------------|-----------------------------------------------|-----------------------------------------------------------|
+| `['projects']`               | `app/layouts/dashboard.vue`                   | The user's projects                                       |
+| `['projects', 'access']`     | `app/layouts/dashboard.vue`                   | Their role and permissions on each project                |
+| `['environments', :key]`     | `app/pages/projects/[projectKey].vue`         | The project's environments                                |
+| `['invitations', :key]`      | `app/pages/projects/[projectKey]/members.vue` | Pending invitations, fetched only with `member:invite`    |
 
 The keys live in `app/utils/keys.ts`. Invalidating `['projects']` also refetches `['projects', 'access']`, because a
 key matches every key that starts with it.
@@ -194,7 +194,7 @@ key matches every key that starts with it.
   finishes, so a list loaded by the page would be missing from the server-rendered sidebar.
 - On client-side navigation from a page with another layout, such as `/login`, Nuxt runs the new page's setup before
   the dashboard layout's, so a page that reads the project list or access waits for them while they're pending.
-- `pages/projects/[projectId].vue` is the parent of the four project sections. It finds the project in the list
+- `pages/projects/[projectKey].vue` is the parent of the four project sections. It finds the project in the list
   (`404` if it isn't there, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb,
   and passes `project` to the section page. Section pages render only their content.
 - After creating a project or accepting an invitation, the app waits for `['projects']` to refetch and then opens the
@@ -213,18 +213,18 @@ key matches every key that starts with it.
 ## Invitations
 
 People with `member:invite`, which owners have, manage invitations on the project's Members page,
-`/projects/:projectId/members`:
+`/projects/:projectKey/members`:
 
-1. "Invite member" posts an email and a role to `/api/projects/:projectId/invitations`, which calls
-   `POST /projects/:projectId/invitations`. Beacon saves the invitation and emails a link to
+1. "Invite member" posts an email and a role to `/api/projects/:projectKey/invitations`, which calls
+   `POST /projects/:projectKey/invitations`. Beacon saves the invitation and emails a link to
    `/accept-invitation?token=...` that works for 7 days.
    - The role picker shows each role's description from `roleDetails` in `shared/utils/projects.ts`.
    - If the email can't be sent, Beacon still saves the invitation and the inviter sees an error toast.
-2. The page lists pending invitations through `GET /projects/:projectId/invitations`. Expired ones stay in the list,
+2. The page lists pending invitations through `GET /projects/:projectKey/invitations`. Expired ones stay in the list,
    marked "Expired", until they are revoked or resent.
 3. "Resend" opens the same form with the email filled in and the role editable. It posts the invitation again, which
    revokes the earlier one and emails a new link.
-4. "Revoke" asks for confirmation, then calls `DELETE /projects/:projectId/invitations/:invitationId`, and the emailed
+4. "Revoke" asks for confirmation, then calls `DELETE /projects/:projectKey/invitations/:invitationId`, and the emailed
    link stops working.
 
 Without `member:invite`, the page doesn't request invitations and says the user can't invite people. Everyone sees
@@ -261,7 +261,8 @@ The app shows only the actions the user can take. It gets their role and permiss
    whenever `['projects']` is invalidated (after creating, renaming or deleting a project, and after accepting an
    invitation) and when the window regains focus. A role changed by someone else shows up the next time the user comes
    back to the tab.
-3. Pages call `access.can(projectId, permission)` and `access.role(projectId)`:
+3. Pages call `access.can(project.id, permission)` and `access.role(project.id)`. Beacon answers with each project's
+   numeric `project_id`, so access is looked up by `project.id`, while URLs and API calls use `project.key`:
 
    | Action                                                  | Permission                                    |
    |---------------------------------------------------------|-----------------------------------------------|
@@ -319,7 +320,7 @@ look:
 
 | File                                  | Use                                                                                  |
 |---------------------------------------|--------------------------------------------------------------------------------------|
-| `app/components/CopyableKey.vue`      | A mono value with a copy button, for environment keys and project IDs                |
+| `app/components/CopyableKey.vue`      | A mono value with a copy button, for environment and project keys                    |
 | `app/components/BeaconPulse.vue`      | The beacon mark with radiating rings, for empty and waiting states                   |
 | `app/components/AppSearch.vue`        | The search palette                                                                   |
 | `app/components/ConfirmModal.vue`     | Confirmation for destructive actions. With `confirmText`, the user types a value first |
@@ -381,7 +382,7 @@ look:
 ### Adding a project section
 
 1. Add an entry to `projectSections` in `app/utils/navigation.ts` with a label, an icon, a path and its `g` shortcut.
-2. Add the page under `app/pages/projects/[projectId]/`. It receives `project` as a prop and starts with a
+2. Add the page under `app/pages/projects/[projectKey]/`. It receives `project` as a prop and starts with a
    `UPageHeader`.
 
 The sidebar, breadcrumb, search and shortcuts pick the section up from the array.

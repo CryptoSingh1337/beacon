@@ -20,7 +20,7 @@ const { mutate, error } = useMutation({
   onSuccess: async (project) => {
     notifySuccess(`You joined ${project.name}`)
     await queryCache.invalidateQueries({ key: projectsKey })
-    await navigateTo(`/projects/${project.id}`, { replace: true })
+    await navigateTo(`/projects/${project.key}`, { replace: true })
   }
 })
 

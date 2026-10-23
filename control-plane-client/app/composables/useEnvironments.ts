@@ -1,20 +1,20 @@
 export function useEnvironments() {
   const requestFetch = useRequestFetch()
 
-  function environmentsQuery(projectId: number) {
-    return { key: environmentsKey(projectId), query: () => requestFetch(`/api/projects/${projectId}/environments`) }
+  function environmentsQuery(projectKey: string) {
+    return { key: environmentsKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/environments`) }
   }
 
-  function createEnvironment(projectId: number, body: EnvironmentInput) {
-    return requestFetch(`/api/projects/${projectId}/environments`, { method: 'POST', body })
+  function createEnvironment(projectKey: string, body: EnvironmentInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments`, { method: 'POST', body })
   }
 
-  function updateEnvironment(projectId: number, environmentId: number, body: EnvironmentInput) {
-    return requestFetch(`/api/projects/${projectId}/environments/${environmentId}`, { method: 'PUT', body })
+  function updateEnvironment(projectKey: string, environmentId: number, body: EnvironmentInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}`, { method: 'PUT', body })
   }
 
-  function deleteEnvironment(projectId: number, environmentId: number) {
-    return requestFetch(`/api/projects/${projectId}/environments/${environmentId}`, { method: 'DELETE' })
+  function deleteEnvironment(projectKey: string, environmentId: number) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}`, { method: 'DELETE' })
   }
 
   return { environmentsQuery, createEnvironment, updateEnvironment, deleteEnvironment }

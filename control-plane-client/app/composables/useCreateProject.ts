@@ -6,7 +6,7 @@ export function useCreateProject() {
   return async function createProject() {
     const project = await projectModal.open()
     if (project) {
-      await navigateTo(`/projects/${project.id}`)
+      await navigateTo(`/projects/${project.key}`)
     }
   }
 }

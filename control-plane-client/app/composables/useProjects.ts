@@ -13,12 +13,12 @@ export function useProjects() {
     return requestFetch('/api/projects', { method: 'POST', body })
   }
 
-  function updateProject(id: number, body: ProjectInput) {
-    return requestFetch(`/api/projects/${id}`, { method: 'PUT', body })
+  function updateProject(projectKey: string, body: ProjectInput) {
+    return requestFetch(`/api/projects/${projectKey}`, { method: 'PUT', body })
   }
 
-  function deleteProject(id: number) {
-    return requestFetch(`/api/projects/${id}`, { method: 'DELETE' })
+  function deleteProject(projectKey: string) {
+    return requestFetch(`/api/projects/${projectKey}`, { method: 'DELETE' })
   }
 
   return { projectsQuery, projectAccessQuery, createProject, updateProject, deleteProject }

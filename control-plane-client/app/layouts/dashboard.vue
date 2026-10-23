@@ -21,10 +21,9 @@ function retry() {
 }
 
 const collapsed = ref(false)
-const projectId = computed(() => Number(route.params.projectId) || undefined)
-const project = computed(() => projects.value?.find(candidate => candidate.id === projectId.value))
+const project = computed(() => projects.value?.find(candidate => candidate.key === route.params.projectKey))
 const role = computed(() => project.value && access.role(project.value.id))
-const sections = computed(() => project.value ? projectSections(project.value.id) : [])
+const sections = computed(() => project.value ? projectSections(project.value.key) : [])
 
 const projectItems = computed<DropdownMenuItem[][]>(() => [
   [
@@ -32,7 +31,7 @@ const projectItems = computed<DropdownMenuItem[][]>(() => [
     ...(projects.value ?? []).map(candidate => ({
       label: candidate.name,
       avatar: projectAvatar(candidate),
-      to: project.value ? route.path.replace(/^\/projects\/\d+/, `/projects/${candidate.id}`) : `/projects/${candidate.id}`
+      to: project.value ? route.path.replace(/^\/projects\/[^/]+/, `/projects/${candidate.key}`) : `/projects/${candidate.key}`
     }))
   ],
   [

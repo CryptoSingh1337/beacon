@@ -2,7 +2,7 @@
 import type { FormSubmitEvent } from '@nuxt/ui'
 
 const props = defineProps<{
-  projectId: number
+  projectKey: string
   invitation?: Invitation
 }>()
 
@@ -23,14 +23,14 @@ const submitted = ref(false)
 const roleItems = roles.map(role => ({ value: role, ...roleDetails[role] }))
 
 const { mutate: send, isLoading } = useMutation({
-  mutation: (body: InvitationInput) => createInvitation(props.projectId, body),
+  mutation: (body: InvitationInput) => createInvitation(props.projectKey, body),
   onSuccess: async (invitation) => {
     if (invitation.email_sent) {
       notifySuccess(props.invitation ? 'Invitation resent' : 'Invitation sent')
     } else {
       notifyError('The invitation was saved but the email could not be sent. Resend it to try again.')
     }
-    await queryCache.invalidateQueries({ key: invitationsKey(props.projectId) })
+    await queryCache.invalidateQueries({ key: invitationsKey(props.projectKey) })
     emit('close')
   },
   onError: notifyFailure

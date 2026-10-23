@@ -9,6 +9,8 @@ const description = z.string()
   .optional()
   .transform(value => value || undefined)
 
+export const projectKeyPattern = /^[\w-]{22}$/
+
 export const projectSchema = z.object({
   name,
   description
@@ -47,6 +49,7 @@ export type Permission = 'project:read' | 'project:update' | 'project:delete'
 
 export interface Project {
   id: number
+  key: string
   name: string
   description: string | null
   created_at: string

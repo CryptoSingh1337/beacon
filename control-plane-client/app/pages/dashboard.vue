@@ -40,7 +40,7 @@ const { data: projects } = useQuery(projectsQuery())
             :key="project.id"
             :title="project.name"
             :description="project.description ?? 'No description'"
-            :to="`/projects/${project.id}`"
+            :to="`/projects/${project.key}`"
             variant="outline"
             :ui="{ description: 'mb-4 line-clamp-2', footer: 'flex w-full items-center justify-between gap-3 border-t border-default pt-3' }"
           >

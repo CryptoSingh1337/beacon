@@ -20,7 +20,7 @@ const confirmModal = overlay.create(LazyConfirmModal)
 const role = computed(() => access.role(project.id))
 const canInvite = access.can(project.id, 'member:invite')
 
-const { data: invitations, isPending, refresh } = useQuery({ ...invitationsQuery(project.id), enabled: canInvite })
+const { data: invitations, isPending, refresh } = useQuery({ ...invitationsQuery(project.key), enabled: canInvite })
 if (canInvite && isPending.value) {
   const { error } = await refresh()
   if (error) {
@@ -29,10 +29,10 @@ if (canInvite && isPending.value) {
 }
 
 const { mutate: revoke } = useMutation({
-  mutation: (invitation: Invitation) => revokeInvitation(project.id, invitation.id),
+  mutation: (invitation: Invitation) => revokeInvitation(project.key, invitation.id),
   onSuccess: () => {
     notifySuccess('Invitation revoked')
-    return queryCache.invalidateQueries({ key: invitationsKey(project.id) })
+    return queryCache.invalidateQueries({ key: invitationsKey(project.key) })
   },
   onError: notifyFailure
 })
@@ -57,7 +57,7 @@ function invitationActions(invitation: Invitation): DropdownMenuItem[] {
 }
 
 function openInvitationModal(invitation?: Invitation) {
-  invitationModal.open({ projectId: project.id, invitation })
+  invitationModal.open({ projectKey: project.key, invitation })
 }
 
 async function confirmRevokeInvitation(invitation: Invitation) {

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 definePageMeta({
   layout: 'dashboard',
-  validate: route => /^[1-9]\d*$/.test(String(route.params.projectId))
+  validate: route => projectKeyPattern.test(String(route.params.projectKey))
 })
 
 const route = useRoute()
-const projectId = Number(route.params.projectId)
+const projectKey = String(route.params.projectKey)
 
 const access = useProjectAccess()
 const { projectsQuery } = useProjects()
@@ -18,16 +18,16 @@ if (isPending.value || access.isPending.value) {
     throw createError({ status: error.status, statusText: 'Could not load your projects', fatal: true })
   }
 }
-const project = computed(() => projects.value?.find(candidate => candidate.id === projectId))
+const project = computed(() => projects.value?.find(candidate => candidate.key === projectKey))
 
 if (!project.value) {
   throw createError({ status: 404, statusText: 'Project not found', fatal: true })
 }
-if (!access.can(projectId, 'project:read')) {
+if (!access.can(project.value.id, 'project:read')) {
   throw createError({ status: 403, statusText: 'You don\'t have access to this project', fatal: true })
 }
 
-const environments = useQuery(environmentsQuery(projectId))
+const environments = useQuery(environmentsQuery(projectKey))
 if (environments.isPending.value) {
   const { error } = await environments.refresh()
   if (error) {
@@ -36,9 +36,9 @@ if (environments.isPending.value) {
 }
 
 const breadcrumb = computed(() => {
-  const section = projectSections(projectId).find(candidate => !candidate.exact && route.path.startsWith(candidate.to))
+  const section = projectSections(projectKey).find(candidate => !candidate.exact && route.path.startsWith(candidate.to))
   return [
-    { label: project.value?.name, to: `/projects/${projectId}` },
+    { label: project.value?.name, to: `/projects/${projectKey}` },
     ...(section ? [{ label: section.label }] : [])
   ]
 })

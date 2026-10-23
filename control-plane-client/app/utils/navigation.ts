@@ -3,8 +3,8 @@ export const appLinks = [
   { label: 'Account', icon: 'i-lucide-user', to: '/account', kbds: ['g', 'a'] }
 ]
 
-export function projectSections(projectId: number) {
-  const base = `/projects/${projectId}`
+export function projectSections(projectKey: string) {
+  const base = `/projects/${projectKey}`
   return [
     { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: base, exact: true, kbds: ['g', 'o'] },
     { label: 'Environments', icon: 'i-lucide-layers', to: `${base}/environments`, kbds: ['g', 'e'] },

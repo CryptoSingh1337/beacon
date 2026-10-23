@@ -10,13 +10,13 @@ useSeoMeta({ title: () => project.name })
 const access = useProjectAccess()
 const environmentModal = useOverlay().create(LazyEnvironmentModal)
 const { environmentsQuery } = useEnvironments()
-const { data: environments } = useQuery(environmentsQuery(project.id))
+const { data: environments } = useQuery(environmentsQuery(project.key))
 
 const role = computed(() => access.role(project.id))
 const canCreate = computed(() => access.can(project.id, 'environment:create'))
 
 function openEnvironmentModal() {
-  environmentModal.open({ projectId: project.id })
+  environmentModal.open({ projectKey: project.key })
 }
 </script>
 
@@ -82,7 +82,7 @@ function openEnvironmentModal() {
           Environments
         </h2>
         <ULink
-          :to="`/projects/${project.id}/environments`"
+          :to="`/projects/${project.key}/environments`"
           class="text-sm text-muted hover:text-highlighted"
         >
           View all

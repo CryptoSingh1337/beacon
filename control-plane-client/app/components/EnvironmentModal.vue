@@ -2,7 +2,7 @@
 import type { FormSubmitEvent } from '@nuxt/ui'
 
 const props = defineProps<{
-  projectId: number
+  projectKey: string
   environment?: Environment
 }>()
 
@@ -22,12 +22,12 @@ const submitted = ref(false)
 
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: EnvironmentInput) => {
-    const { projectId, environment } = props
-    return environment ? updateEnvironment(projectId, environment.id, body) : createEnvironment(projectId, body)
+    const { projectKey, environment } = props
+    return environment ? updateEnvironment(projectKey, environment.id, body) : createEnvironment(projectKey, body)
   },
   onSuccess: async () => {
     notifySuccess(props.environment ? 'Environment updated' : 'Environment created')
-    await queryCache.invalidateQueries({ key: environmentsKey(props.projectId) })
+    await queryCache.invalidateQueries({ key: environmentsKey(props.projectKey) })
     emit('close')
   },
   onError: notifyFailure

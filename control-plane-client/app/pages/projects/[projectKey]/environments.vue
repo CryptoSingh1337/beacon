@@ -15,13 +15,13 @@ const queryCache = useQueryCache()
 const overlay = useOverlay()
 const environmentModal = overlay.create(LazyEnvironmentModal)
 const confirmModal = overlay.create(LazyConfirmModal)
-const { data: environments } = useQuery(environmentsQuery(project.id))
+const { data: environments } = useQuery(environmentsQuery(project.key))
 
 const { mutate: removeEnvironment } = useMutation({
-  mutation: (environment: Environment) => deleteEnvironment(project.id, environment.id),
+  mutation: (environment: Environment) => deleteEnvironment(project.key, environment.id),
   onSuccess: () => {
     notifySuccess('Environment deleted')
-    return queryCache.invalidateQueries({ key: environmentsKey(project.id) })
+    return queryCache.invalidateQueries({ key: environmentsKey(project.key) })
   },
   onError: notifyFailure
 })
@@ -45,7 +45,7 @@ function environmentActions(environment: Environment): DropdownMenuItem[] {
 }
 
 function openEnvironmentModal(environment?: Environment) {
-  environmentModal.open({ projectId: project.id, environment })
+  environmentModal.open({ projectKey: project.key, environment })
 }
 
 async function confirmDeleteEnvironment(environment: Environment) {

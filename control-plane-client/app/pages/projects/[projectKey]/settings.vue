@@ -24,7 +24,7 @@ const state = reactive<Partial<ProjectInput>>({
 const submitted = ref(false)
 
 const { mutate: update, isLoading: updating } = useMutation({
-  mutation: (body: ProjectInput) => updateProject(project.id, body),
+  mutation: (body: ProjectInput) => updateProject(project.key, body),
   onSuccess: () => {
     notifySuccess('Project updated')
     return queryCache.invalidateQueries({ key: projectsKey })
@@ -33,7 +33,7 @@ const { mutate: update, isLoading: updating } = useMutation({
 })
 
 const { mutate: remove } = useMutation({
-  mutation: () => deleteProject(project.id),
+  mutation: () => deleteProject(project.key),
   onSuccess: async () => {
     notifySuccess('Project deleted')
     await navigateTo('/dashboard')
@@ -80,10 +80,10 @@ async function confirmDeleteProject() {
         @error="submitted = true"
       >
         <UFormField
-          label="Project ID"
+          label="Project key"
           orientation="horizontal"
         >
-          <CopyableKey :value="String(project.id)" />
+          <CopyableKey :value="project.key" />
         </UFormField>
 
         <UFormField

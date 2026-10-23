@@ -2,10 +2,10 @@ export const projectsKey = ['projects']
 
 export const projectAccessKey = ['projects', 'access']
 
-export function environmentsKey(projectId: number) {
-  return ['environments', projectId]
+export function environmentsKey(projectKey: string) {
+  return ['environments', projectKey]
 }
 
-export function invitationsKey(projectId: number) {
-  return ['invitations', projectId]
+export function invitationsKey(projectKey: string) {
+  return ['invitations', projectKey]
 }
