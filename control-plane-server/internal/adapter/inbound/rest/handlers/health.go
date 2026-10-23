@@ -7,5 +7,5 @@ import (
 )
 
 func Health(c *echo.Context) error {
-	return c.JSON(http.StatusOK, nil)
+	return c.JSON(http.StatusOK, "OK")
 }
