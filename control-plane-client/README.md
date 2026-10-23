@@ -98,7 +98,20 @@ instead:
   request, so the hook calls `GET /me` with the new token and doesn't refresh a second time.
 
 Errors from the Beacon server, such as `invalid email or password`, reach the user as toasts. Every write is a
-`useMutation` whose hooks show a toast through `useNotify`, on success and on error. See [Data](#data).
+`useMutation` whose hooks show a toast through `useNotify`, on success and on error. Identical error messages share
+one toast, which pulses instead of stacking. See [Data](#data).
+
+A tab can outlive its session, for example after "Sign out of all devices" elsewhere or a password change.
+`app/plugins/session.client.ts` watches every query and mutation for that:
+
+1. When one fails with `401` while the user is signed in, it reads the session again with `useUserSession().fetch()`.
+   A `401` that isn't about the session, such as an expired reset-password link opened while signed in, leaves the
+   user signed in.
+2. If the session has ended, the queries are cleared, the server's message shows as a toast, open modals close, and
+   the plugin reloads the current route. The auth middleware then sends the user to `/login` and back to the same page
+   after they log in.
+3. Only one check runs at a time, so several requests failing together, such as the refetches when the window regains
+   focus, lead to one toast and one redirect.
 
 Every call from `beaconFetch` to Beacon carries the browser's IP in `X-Forwarded-For`: the incoming header, if there is
 one, followed by the socket address. Beacon uses it to rate-limit sign-up, sign-in and forgot password per IP. It also
@@ -175,8 +188,8 @@ key matches every key that starts with it.
 - `colada.options.ts` sets `ssrCatchError`, so a query that fails while rendering on the server keeps the error in its
   state, as it does in the browser. The page decides what to show, such as the layout's "Couldn't load your projects".
   Without it, Pinia Colada rethrows the error and Nuxt replaces the page with the error page.
-- Signing out clears every query (`app/plugins/query-cache.client.ts`), so another user signing in on the same tab never
-  sees the last user's data.
+- Signing out, or a session ending in the background, clears every query (`app/plugins/session.client.ts`), so another
+  user signing in on the same tab never sees the last user's data.
 - The layout loads the project list because it renders the switcher. Vue renders the layout before the page's setup
   finishes, so a list loaded by the page would be missing from the server-rendered sidebar.
 - `pages/projects/[projectId].vue` is the parent of the four project sections. It finds the project in the list
@@ -309,7 +322,7 @@ look:
 | `app/components/AppSearch.vue`        | The search palette                                                                   |
 | `app/components/ConfirmModal.vue`     | Confirmation for destructive actions. With `confirmText`, the user types a value first |
 | `app/composables/useCreateProject.ts` | Opens "New project", then opens the new project                                      |
-| `app/composables/useNotify.ts`        | `notifySuccess`, `notifyError` and `notifyFailure`, the toasts mutations show        |
+| `app/composables/useNotify.ts`        | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share a toast      |
 | `app/utils/navigation.ts`             | `projectSections`                                                                    |
 | `app/utils/avatar.ts`                 | `projectAvatar`, the square initials tile for a project                              |
 | `app/utils/keys.ts`                   | The query keys                                                                       |

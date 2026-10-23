@@ -6,7 +6,7 @@ export function useNotify() {
   }
 
   function notifyError(message: string) {
-    toast.add({ title: message, color: 'error', icon: 'i-lucide-circle-alert' })
+    toast.add({ id: message, title: message, color: 'error', icon: 'i-lucide-circle-alert' })
   }
 
   function notifyFailure(error: unknown) {
