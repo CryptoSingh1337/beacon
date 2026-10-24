@@ -14,4 +14,8 @@ export function membersKey(projectKey: string) {
   return ['members', projectKey]
 }
 
+export function apiKeysKey(projectKey: string) {
+  return ['api-keys', projectKey]
+}
+
 export const permissionsKey = ['permissions']

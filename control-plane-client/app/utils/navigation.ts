@@ -9,6 +9,7 @@ export function projectSections(projectKey: string) {
     { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: base, exact: true, kbds: ['g', 'o'] },
     { label: 'Environments', icon: 'i-lucide-layers', to: `${base}/environments`, kbds: ['g', 'e'] },
     { label: 'Members', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
+    { label: 'API keys', icon: 'i-lucide-key-round', to: `${base}/api-keys`, kbds: ['g', 'k'] },
     { label: 'Settings', icon: 'i-lucide-settings', to: `${base}/settings`, kbds: ['g', 's'] }
   ]
 }

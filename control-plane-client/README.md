@@ -1,7 +1,8 @@
 # Control plane client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
-login and password reset, and a signed-in app for projects, environments, members, invitations and the user's account.
+login and password reset, and a signed-in app for projects, environments, members, invitations, API keys and the
+user's account.
 
 ## Quick start
 
@@ -119,20 +120,20 @@ Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with 
   section.
 - **Search** (`app/components/AppSearch.vue`) lists the current project's sections and environments, every project, a
   few actions and a theme switcher.
-- **Project sections** (Overview, Environments, Members, Settings) appear inside a project. They come from
+- **Project sections** (Overview, Environments, Members, API keys, Settings) appear inside a project. They come from
   `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
 - **Footer** has All projects, Account, the user menu with "Sign out", and the theme and collapse buttons.
 
 The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
 Below `lg` it becomes a slideover opened from the navbar.
 
-| Shortcut               | Does                                                      |
-|------------------------|-----------------------------------------------------------|
-| Ctrl K / ⌘K            | Open search                                               |
-| `[`                    | Collapse or expand the sidebar                            |
-| `g` `p`                | All projects                                              |
-| `g` `a`                | Account                                                   |
-| `g` `o`, `e`, `m`, `s` | The project's Overview, Environments, Members or Settings |
+| Shortcut                    | Does                                                                |
+|-----------------------------|---------------------------------------------------------------------|
+| Ctrl K / ⌘K                 | Open search                                                         |
+| `[`                         | Collapse or expand the sidebar                                      |
+| `g` `p`                     | All projects                                                        |
+| `g` `a`                     | Account                                                             |
+| `g` `o`, `e`, `m`, `k`, `s` | The project's Overview, Environments, Members, API keys or Settings |
 
 Shortcuts don't fire while typing in a field.
 
@@ -157,14 +158,15 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                      | Loaded by                                     | Holds                                                  |
-|--------------------------|-----------------------------------------------|--------------------------------------------------------|
-| `['projects']`           | `app/layouts/dashboard.vue`                   | The user's projects                                    |
-| `['projects', 'access']` | `app/layouts/dashboard.vue`                   | Their role and permissions on each project             |
-| `['environments', :key]` | `app/pages/projects/[projectKey].vue`         | The project's environments                             |
-| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue` | The project's members and their overrides              |
-| `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue` | Pending invitations, fetched only with `member:invite` |
-| `['permissions']`        | `app/components/MemberPermissionsModal.vue`   | Every permission, for editing overrides                |
+| Key                      | Loaded by                                       | Holds                                                    |
+|--------------------------|-------------------------------------------------|----------------------------------------------------------|
+| `['projects']`           | `app/layouts/dashboard.vue`                     | The user's projects                                      |
+| `['projects', 'access']` | `app/layouts/dashboard.vue`                     | Their role and permissions on each project               |
+| `['environments', :key]` | `app/pages/projects/[projectKey].vue`           | The project's environments                               |
+| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`   | The project's members and their overrides                |
+| `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue`   | Pending invitations, fetched only with `member:invite`   |
+| `['api-keys', :key]`     | `app/pages/projects/[projectKey]/api-keys.vue`  | The project's API keys, fetched only with `api_key:read` |
+| `['permissions']`        | `MemberPermissionsModal.vue`, `ApiKeyModal.vue` | Every permission, for overrides and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -214,9 +216,12 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Remove a member, or leave the project     | `member:remove`                               |
 | "New environment"                         | `environment:create`                          |
 | Edit and Delete on an environment         | `environment:update` and `environment:delete` |
+| See the API keys                          | `api_key:read`                                |
+| "New API key"                             | `api_key:create`                              |
+| Revoke an API key                         | `api_key:revoke`                              |
 
 - A missing permission removes the action, except in Settings, where the form stays visible but disabled with a note.
-  An environment table with no actions left hides its actions column.
+  A table with no actions left hides its actions column.
 - Access is refetched whenever `['projects']` is invalidated and on window focus, so a role changed by someone else
   shows up when the user returns to the tab.
 - It only hides controls; Beacon still decides every request. It holds project permissions only, so environment roles
@@ -263,6 +268,20 @@ the token, and on success shows "You joined {project}" and opens the project. Ot
 | `409`         | "You're already a member of this project"                                                            |
 | Anything else | The server's message, with "Try again"                                                               |
 
+## API keys
+
+`/projects/:projectKey/api-keys` lists the project's keys with their prefix, permissions, creator, last use and expiry,
+expired ones marked "Expired". Scopes and secrets follow the server's
+[API keys](../control-plane-server/README.md#api-keys) rules.
+
+- **New API key** (`app/components/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or none) and at
+  least one permission. It lists only the permissions the user has on the project.
+- After creating, the modal shows the secret once with a copy button. Only "Done" closes it, not Escape or a click
+  outside, so the secret isn't lost by accident.
+- **Revoke** asks for confirmation. Keys have no edit action.
+
+Without `api_key:read`, the page skips the API keys request and says the user can't see the keys.
+
 ## Design system
 
 The signed-in app uses the landing page's visual language: square panels with hairline borders, round accents, Geist
@@ -274,8 +293,8 @@ Every token is in `app/assets/css/main.css` and `app/app.config.ts`. There are n
 patterns are inline Tailwind.
 
 - **Fonts:** Space Grotesk for text; Geist Mono (`font-mono`) for keys, IDs, labels and metadata.
-- **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is slate, `success` is emerald (700 light, so small
-  text stays readable on white). Dark mode uses deeper slate surfaces.
+- **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is zinc, `success` is emerald (700 light, so small
+  text stays readable on white). Dark mode uses deeper zinc surfaces (`neutral-950` to `800`).
 - **Radius:** `--ui-radius` is `0`, so every `rounded-*` except `rounded-full` is square. People (avatars) are round;
   things (panels, tiles, buttons) are square.
 - **Text:** `text-highlighted` for titles and values, `text-muted` for anything that must be read, `text-dimmed` only
@@ -303,7 +322,7 @@ look:
 
 | File                                  | Use                                                                               |
 |---------------------------------------|-----------------------------------------------------------------------------------|
-| `app/components/CopyableKey.vue`      | Mono value with a copy button, for environment and project keys                   |
+| `app/components/CopyableKey.vue`      | Mono value with a copy button, for project, environment and API keys              |
 | `app/components/BeaconPulse.vue`      | The beacon mark with radiating rings, for empty and waiting states                |
 | `app/components/AppSearch.vue`        | The search palette                                                                |
 | `app/components/ConfirmModal.vue`     | Confirms destructive actions; with `confirmText`, the user types a value first    |

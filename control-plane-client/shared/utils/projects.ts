@@ -46,11 +46,19 @@ export const memberRoleSchema = z.object({
 
 const effect = z.enum(['ALLOW', 'DENY'])
 
+const permissionId = z.number().int().positive()
+
 export const overridesSchema = z.object({
   overrides: z.array(z.object({
-    permission_id: z.number().int().positive(),
+    permission_id: permissionId,
     effect
   })).min(1)
+})
+
+export const apiKeySchema = z.object({
+  name,
+  permission_ids: z.array(permissionId).min(1, 'Choose at least one permission'),
+  expires_at: z.iso.datetime().optional()
 })
 
 export type ProjectInput = z.output<typeof projectSchema>
@@ -58,11 +66,13 @@ export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
 export type MemberRoleInput = z.output<typeof memberRoleSchema>
 export type OverridesInput = z.output<typeof overridesSchema>
+export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type Role = z.output<typeof role>
 export type Effect = z.output<typeof effect>
 export type Permission = 'project:read' | 'project:update' | 'project:delete'
   | 'environment:create' | 'environment:update' | 'environment:delete'
   | 'member:invite' | 'member:update' | 'member:remove'
+  | 'api_key:read' | 'api_key:create' | 'api_key:revoke'
 
 export interface Project {
   id: number
@@ -123,4 +133,25 @@ export interface Member {
   role: Role
   overrides: PermissionOverride[]
   joined_at: string
+}
+
+export interface ApiKeyScope {
+  permission_id: number
+  permission: Permission
+}
+
+export interface ApiKey {
+  id: number
+  project_id: number
+  name: string
+  key_prefix: string
+  scopes: ApiKeyScope[]
+  created_by: string
+  last_used_at: string | null
+  expires_at: string | null
+  created_at: string
+}
+
+export interface CreatedApiKey extends ApiKey {
+  key: string
 }

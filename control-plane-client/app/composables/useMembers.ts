@@ -5,10 +5,6 @@ export function useMembers() {
     return { key: membersKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/members`) }
   }
 
-  function permissionsQuery() {
-    return { key: permissionsKey, query: () => requestFetch('/api/permissions') }
-  }
-
   function updateMemberRole(projectKey: string, userId: number, body: MemberRoleInput) {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}`, { method: 'PUT', body })
   }
@@ -25,5 +21,5 @@ export function useMembers() {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}/permissions`, { method: 'DELETE', query: { permission_ids: permissionIds } })
   }
 
-  return { membersQuery, permissionsQuery, updateMemberRole, removeMember, addMemberPermissions, removeMemberPermissions }
+  return { membersQuery, updateMemberRole, removeMember, addMemberPermissions, removeMemberPermissions }
 }

@@ -49,7 +49,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | Projects and environments          | Done                                                                               |
 | Authorization and members          | Done: project and environment roles, permission overrides, invitations, member API |
 | API keys                           | Create, list and revoke scoped keys; authenticating with a key is planned          |
-| Web client                         | Auth, account, projects, environments, members and invitations                     |
+| Web client                         | Auth, account, projects, environments, members, invitations and API keys           |
 | Flag and rule management API       | Planned                                                                            |
 | SSE update stream                  | Planned                                                                            |
 | Service SDK                        | Planned                                                                            |

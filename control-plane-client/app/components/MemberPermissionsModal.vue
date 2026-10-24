@@ -11,7 +11,8 @@ const emit = defineEmits<{
 }>()
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { permissionsQuery, addMemberPermissions, removeMemberPermissions } = useMembers()
+const { addMemberPermissions, removeMemberPermissions } = useMembers()
+const { permissionsQuery } = usePermissions()
 const queryCache = useQueryCache()
 const { data: permissions, error, refetch } = useQuery(permissionsQuery())
 
