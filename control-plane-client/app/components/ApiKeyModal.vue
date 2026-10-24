@@ -58,7 +58,10 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
           color="warning"
           variant="subtle"
         />
-        <CopyableKey :value="created.key" />
+        <CopyableKey
+          :value="created.key"
+          block
+        />
       </div>
 
       <UForm

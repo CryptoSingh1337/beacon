@@ -1,6 +1,7 @@
 <script setup lang="ts">
-const { value } = defineProps<{
+const { value, block = false } = defineProps<{
   value: string
+  block?: boolean
 }>()
 
 const copied = ref(false)
@@ -25,8 +26,9 @@ onBeforeUnmount(() => clearTimeout(timeout))
     :aria-label="`Copy ${value}`"
     color="neutral"
     variant="subtle"
-    size="xs"
-    class="font-mono"
+    :size="block ? 'lg' : 'xs'"
+    :block="block"
+    :class="['font-mono', { 'justify-between': block }]"
     :ui="{ trailingIcon: copied ? 'text-success' : 'text-dimmed' }"
     @click.prevent="copy"
   />

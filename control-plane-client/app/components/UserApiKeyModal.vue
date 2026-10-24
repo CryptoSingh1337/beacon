@@ -46,7 +46,10 @@ function onSubmit(event: FormSubmitEvent<UserApiKeyInput>) {
           color="warning"
           variant="subtle"
         />
-        <CopyableKey :value="created.key" />
+        <CopyableKey
+          :value="created.key"
+          block
+        />
         <p class="text-sm text-muted">
           API key authentication isn't available yet. This key can't authenticate requests.
         </p>
