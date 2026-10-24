@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 type SignUpCommand struct {
 	Name     string
 	Email    string
@@ -116,4 +118,18 @@ type RemoveMemberPermissionsCommand struct {
 	ProjectId     uint64
 	MemberId      uint64
 	PermissionIds []uint64
+}
+
+type CreateApiKeyCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	Name          string
+	PermissionIds []uint64
+	ExpiresAt     *time.Time
+}
+
+type RevokeApiKeyCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	ApiKeyId  uint64
 }

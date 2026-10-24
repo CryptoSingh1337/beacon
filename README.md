@@ -48,6 +48,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | Authentication                     | Done: email and password, Google, email verification, password reset               |
 | Projects and environments          | Done                                                                               |
 | Authorization and members          | Done: project and environment roles, permission overrides, invitations, member API |
+| API keys                           | Create, list and revoke scoped keys; authenticating with a key is planned          |
 | Web client                         | Auth, account, projects, environments, members and invitations                     |
 | Flag and rule management API       | Planned                                                                            |
 | SSE update stream                  | Planned                                                                            |

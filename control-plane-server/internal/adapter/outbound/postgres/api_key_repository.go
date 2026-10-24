@@ -1,0 +1,86 @@
+package postgres
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+const apiKeyColumns = `id, name, key_hash, key_prefix, project_id, last_used_at, expires_at, is_deleted, created_by,
+	updated_by, created_at, updated_at`
+
+const apiKeyScopeColumns = `id, api_key_id, permission_id, is_deleted, created_by, created_at`
+
+const scopedApiKeySelect = `
+	SELECT k.id, k.project_id, k.name, k.key_prefix, u.name AS created_by, k.last_used_at, k.expires_at, k.created_at,
+		(
+			SELECT COALESCE(json_agg(json_build_object('permission_id', p.id, 'permission', p.name) ORDER BY p.name), '[]')
+			FROM api_key_scopes s
+			JOIN permissions p ON p.id = s.permission_id AND NOT p.is_deleted
+			WHERE s.api_key_id = k.id AND NOT s.is_deleted
+		) AS scopes
+	FROM api_keys k
+	JOIN users u ON u.id = k.created_by
+	WHERE k.project_id = $1 AND NOT k.is_deleted`
+
+type ApiKeyRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewApiKeyRepository(pool *pgxpool.Pool) *ApiKeyRepository {
+	return &ApiKeyRepository{pool: pool}
+}
+
+func (r *ApiKeyRepository) Create(ctx context.Context, apiKey domain.ApiKey) (domain.ApiKey, error) {
+	e := toApiKeyEntity(apiKey)
+	return queryOne(ctx, r.pool, toApiKeyDomain, `
+		INSERT INTO api_keys (name, key_hash, key_prefix, project_id, expires_at, is_deleted, created_by, created_at,
+			updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		RETURNING `+apiKeyColumns,
+		e.Name, e.KeyHash, e.KeyPrefix, e.ProjectId, e.ExpiresAt, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *ApiKeyRepository) AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error) {
+	e := toApiKeyScopeEntity(scope)
+	return queryOne(ctx, r.pool, toApiKeyScopeDomain, `
+		INSERT INTO api_key_scopes (api_key_id, permission_id, is_deleted, created_by, created_at)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING `+apiKeyScopeColumns,
+		e.ApiKeyId, e.PermissionId, e.IsDeleted, e.CreatedBy, e.CreatedAt,
+	)
+}
+
+func (r *ApiKeyRepository) FindByProject(ctx context.Context, projectId uint64) ([]domain.ScopedApiKey, error) {
+	return queryAll(ctx, r.pool, toScopedApiKeyDomain, scopedApiKeySelect+`
+		ORDER BY k.id`,
+		projectId,
+	)
+}
+
+func (r *ApiKeyRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error) {
+	return queryOne(ctx, r.pool, toScopedApiKeyDomain, scopedApiKeySelect+`
+		AND k.id = $2`,
+		projectId, id,
+	)
+}
+
+func (r *ApiKeyRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error) {
+	return queryOne(ctx, r.pool, toApiKeyDomain, `
+		UPDATE api_keys SET is_deleted = TRUE, updated_by = $3
+		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		RETURNING `+apiKeyColumns,
+		id, projectId, deletedBy,
+	)
+}
+
+func (r *ApiKeyRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {
+	return exec(ctx, r.pool, `
+		UPDATE api_keys SET is_deleted = TRUE, updated_by = $2
+		WHERE project_id = $1 AND NOT is_deleted`,
+		projectId, deletedBy,
+	)
+}

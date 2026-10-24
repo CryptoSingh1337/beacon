@@ -20,11 +20,12 @@ type ProjectDomainService struct {
 	roles        port.RoleRepository
 	access       port.AccessRepository
 	invitations  port.InvitationRepository
+	apiKeys      port.ApiKeyRepository
 	now          func() time.Time
 }
 
-func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, roles port.RoleRepository, access port.AccessRepository, invitations port.InvitationRepository) *ProjectDomainService {
-	return &ProjectDomainService{projects: projects, environments: environments, roles: roles, access: access, invitations: invitations, now: time.Now}
+func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, roles port.RoleRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository) *ProjectDomainService {
+	return &ProjectDomainService{projects: projects, environments: environments, roles: roles, access: access, invitations: invitations, apiKeys: apiKeys, now: time.Now}
 }
 
 func (s *ProjectDomainService) Create(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
@@ -90,6 +91,9 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 		return err
 	}
 	if err := s.invitations.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
+		return err
+	}
+	if err := s.apiKeys.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
 		return err
 	}
 	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId)

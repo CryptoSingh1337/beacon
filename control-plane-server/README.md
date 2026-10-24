@@ -1,7 +1,7 @@
 # Control plane server
 
 The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per project,
-stores users, projects and environments in PostgreSQL, and evaluates rules with the
+stores users, projects, environments and API keys in PostgreSQL, and evaluates rules with the
 [evaluation engine](../evaluation-engine/README.md).
 
 ## Quick start
@@ -250,8 +250,8 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
 - An `:environmentId` must belong to `:projectKey`, or the route answers `404`.
-- Deletes are soft. Deleting a project also deletes its environments, pending invitations, and every role and override
-  on it and its environments. Deleting an environment deletes its roles and overrides and frees its key.
+- Deletes are soft. Deleting a project also deletes its environments, pending invitations, API keys, and every role and
+  override on it and its environments. Deleting an environment deletes its roles and overrides and frees its key.
 
 ### Invitations
 
@@ -320,6 +320,38 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
   `member:remove` can remove themselves, unless they are the last owner.
 - These routes manage project roles and overrides only. Environment roles and overrides are still changed with SQL.
 
+### API keys
+
+A project's API keys are for services. Each key is scoped to the project permissions it may use.
+
+| Route                                             | Body                                 | Permission       | Success                                             |
+|---------------------------------------------------|--------------------------------------|------------------|-----------------------------------------------------|
+| `POST /projects/:projectKey/api-keys`             | `{name, permission_ids, expires_at}` | `api_key:create` | `201` with the key and its secret `key`             |
+| `GET /projects/:projectKey/api-keys`              |                                      | `api_key:read`   | `200` with the keys, expired ones included, by `id` |
+| `DELETE /projects/:projectKey/api-keys/:apiKeyId` |                                      | `api_key:revoke` | `200` with no data                                  |
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"name": "checkout-service", "permission_ids": [1, 4], "expires_at": "2027-01-22T00:00:00Z"}'
+```
+
+| Status | When                                                                                                                                                                      |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` or `permission_ids` missing, `name` over 255 bytes, an unknown or repeated permission id, an `expires_at` not in the future, or a non-numeric key id |
+| `403`  | The user lacks the route's permission, or on create one of the permissions asked for (`permission denied: <permission>`)                                                  |
+| `404`  | The user has no role in the project, or the key doesn't exist, is revoked or belongs to another project                                                                   |
+
+- A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
+  `[{permission_id, permission}]`, sorted by permission name, and `created_by` is the creator's name.
+- `expires_at` is optional; a key without it never expires. Names needn't be unique.
+- The secret is `bcn_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`; the
+  server stores its SHA-256, and `key_prefix`, its first 8 characters, tells keys apart in lists.
+- Every scope must be a permission the creator has on the project, decided as for a request (see
+  [Authorization](#authorization)), so a key can't do more than its creator.
+- Scopes are fixed. To change them, revoke the key and create another. Revoking soft-deletes the key.
+- Nothing authenticates with a key: routes take only access tokens, and `last_used_at` stays `null`.
+
 ## Authorization
 
 Access is decided per request from the user's roles and overrides, the project (and environment, on environment
@@ -342,6 +374,9 @@ routes) and a permission name.
 | `member:invite`      | ✓       |          |          |
 | `member:update`      | ✓       |          |          |
 | `member:remove`      | ✓       |          |          |
+| `api_key:read`       | ✓       |          |          |
+| `api_key:create`     | ✓       |          |          |
+| `api_key:revoke`     | ✓       |          |          |
 
 A request is decided in this order:
 

@@ -16,5 +16,6 @@ func New(pool *pgxpool.Pool) port.Repositories {
 		PermissionRepository:   NewPermissionRepository(pool),
 		AccessRepository:       NewAccessRepository(pool),
 		InvitationRepository:   NewInvitationRepository(pool),
+		ApiKeyRepository:       NewApiKeyRepository(pool),
 	}
 }

@@ -45,3 +45,20 @@ type PermissionOverrideProjection struct {
 	Permission   string        `json:"permission"`
 	Effect       domain.Effect `json:"effect"`
 }
+
+type ScopedApiKeyProjection struct {
+	Id         uint64            `db:"id"`
+	ProjectId  uint64            `db:"project_id"`
+	Name       string            `db:"name"`
+	KeyPrefix  string            `db:"key_prefix"`
+	Scopes     []ScopeProjection `db:"scopes"`
+	CreatedBy  string            `db:"created_by"`
+	LastUsedAt *time.Time        `db:"last_used_at"`
+	ExpiresAt  *time.Time        `db:"expires_at"`
+	CreatedAt  time.Time         `db:"created_at"`
+}
+
+type ScopeProjection struct {
+	PermissionId uint64 `json:"permission_id"`
+	Permission   string `json:"permission"`
+}

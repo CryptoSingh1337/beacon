@@ -490,3 +490,21 @@ func toMemberDomain(p MemberProjection) domain.Member {
 		JoinedAt:  p.JoinedAt,
 	}
 }
+
+func toScopedApiKeyDomain(p ScopedApiKeyProjection) domain.ScopedApiKey {
+	scopes := make([]domain.Scope, 0, len(p.Scopes))
+	for _, s := range p.Scopes {
+		scopes = append(scopes, domain.Scope{PermissionId: s.PermissionId, Permission: s.Permission})
+	}
+	return domain.ScopedApiKey{
+		Id:         p.Id,
+		ProjectId:  p.ProjectId,
+		Name:       p.Name,
+		KeyPrefix:  p.KeyPrefix,
+		Scopes:     scopes,
+		CreatedBy:  p.CreatedBy,
+		LastUsedAt: p.LastUsedAt,
+		ExpiresAt:  p.ExpiresAt,
+		CreatedAt:  p.CreatedAt,
+	}
+}

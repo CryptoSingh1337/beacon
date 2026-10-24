@@ -14,6 +14,7 @@ type Services struct {
 	EnvironmentService   EnvironmentService
 	InvitationService    InvitationService
 	MemberService        MemberService
+	ApiKeyService        ApiKeyService
 }
 
 type EvaluatorService interface {
@@ -68,4 +69,10 @@ type MemberService interface {
 	RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error
 	AddMemberPermissions(ctx context.Context, command domain.AddMemberPermissionsCommand) (domain.Member, error)
 	RemoveMemberPermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error)
+}
+
+type ApiKeyService interface {
+	CreateApiKey(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error)
+	ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) ([]domain.ScopedApiKey, error)
+	RevokeApiKey(ctx context.Context, command domain.RevokeApiKeyCommand) error
 }

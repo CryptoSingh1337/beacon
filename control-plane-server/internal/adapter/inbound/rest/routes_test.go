@@ -67,6 +67,9 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"DELETE /projects/:projectKey/members/:userId":             domain.MemberRemove,
 		"POST /projects/:projectKey/members/:userId/permissions":   domain.MemberUpdate,
 		"DELETE /projects/:projectKey/members/:userId/permissions": domain.MemberUpdate,
+		"POST /projects/:projectKey/api-keys":                      domain.ApiKeyCreate,
+		"GET /projects/:projectKey/api-keys":                       domain.ApiKeyRead,
+		"DELETE /projects/:projectKey/api-keys/:apiKeyId":          domain.ApiKeyRevoke,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()

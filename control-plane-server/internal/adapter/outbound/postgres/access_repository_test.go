@@ -109,7 +109,7 @@ func TestPermissionRepository_FindAll(t *testing.T) {
 	for _, permission := range permissions {
 		names = append(names, permission.Name)
 	}
-	want := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove}
+	want := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke}
 	if !slices.Equal(names, want) {
 		t.Fatalf("FindAll names = %v, want %v in id order", names, want)
 	}
@@ -133,7 +133,7 @@ func TestAccessRepository(t *testing.T) {
 	addOverride(t, pool, user.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
 
 	access := NewAccessRepository(pool)
-	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove}
+	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke}
 	projectOnly := roleGrants(domain.PROJECT, domain.ViewerRole, domain.ProjectRead)
 	withEnvironment := slices.Concat(roleGrants(domain.ENVIRONMENT, domain.OwnerRole, owner...), projectOnly, []domain.Grant{
 		{SubjectType: domain.ENVIRONMENT, Permission: domain.EnvironmentDelete, Effect: domain.DENY, Override: true},

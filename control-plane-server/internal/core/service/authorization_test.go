@@ -13,7 +13,7 @@ import (
 var (
 	viewer = []string{domain.ProjectRead}
 	editor = []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate}
-	owner  = []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove}
+	owner  = []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke}
 )
 
 type fakeAccess struct {

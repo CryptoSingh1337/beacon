@@ -53,3 +53,7 @@ type ListInvitationsQuery struct {
 type ListMembersQuery struct {
 	ProjectId uint64
 }
+
+type ListApiKeysQuery struct {
+	ProjectId uint64
+}

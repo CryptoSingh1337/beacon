@@ -60,6 +60,9 @@ const (
 	MemberInvite      = "member:invite"
 	MemberUpdate      = "member:update"
 	MemberRemove      = "member:remove"
+	ApiKeyRead        = "api_key:read"
+	ApiKeyCreate      = "api_key:create"
+	ApiKeyRevoke      = "api_key:revoke"
 )
 
 type User struct {
@@ -303,4 +306,21 @@ type ApiKeyScope struct {
 	IsDeleted    bool
 	CreatedBy    uint64
 	CreatedAt    time.Time
+}
+
+type ScopedApiKey struct {
+	Id         uint64
+	ProjectId  uint64
+	Name       string
+	KeyPrefix  string
+	Scopes     []Scope
+	CreatedBy  string
+	LastUsedAt *time.Time
+	ExpiresAt  *time.Time
+	CreatedAt  time.Time
+}
+
+type Scope struct {
+	PermissionId uint64
+	Permission   string
 }

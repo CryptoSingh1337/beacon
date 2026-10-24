@@ -17,6 +17,7 @@ type Repositories struct {
 	PermissionRepository   PermissionRepository
 	AccessRepository       AccessRepository
 	InvitationRepository   InvitationRepository
+	ApiKeyRepository       ApiKeyRepository
 }
 
 type EvaluationEngine interface {
@@ -95,6 +96,15 @@ type InvitationRepository interface {
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
 	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) error
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type ApiKeyRepository interface {
+	Create(ctx context.Context, apiKey domain.ApiKey) (domain.ApiKey, error)
+	AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error)
+	FindByProject(ctx context.Context, projectId uint64) ([]domain.ScopedApiKey, error)
+	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error)
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 

@@ -16,6 +16,7 @@ type Services struct {
 	Environment   *EnvironmentDomainService
 	Invitation    *InvitationDomainService
 	Member        *MemberDomainService
+	ApiKey        *ApiKeyDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -37,6 +38,7 @@ func New(deps Dependencies) Services {
 			deps.Repositories.RoleRepository,
 			deps.Repositories.AccessRepository,
 			deps.Repositories.InvitationRepository,
+			deps.Repositories.ApiKeyRepository,
 		),
 		Environment: NewEnvironmentDomainService(
 			deps.Repositories.EnvironmentRepository,
@@ -52,6 +54,11 @@ func New(deps Dependencies) Services {
 		Member: NewMemberDomainService(
 			deps.Repositories.AccessRepository,
 			deps.Repositories.RoleRepository,
+			deps.Repositories.PermissionRepository,
+		),
+		ApiKey: NewApiKeyDomainService(
+			deps.Repositories.ApiKeyRepository,
+			deps.Repositories.AccessRepository,
 			deps.Repositories.PermissionRepository,
 		),
 	}

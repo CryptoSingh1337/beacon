@@ -68,6 +68,11 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.DELETE("/projects/:projectKey/members/:userId", v1(members.Remove), can(domain.MemberRemove))
 	e.POST("/projects/:projectKey/members/:userId/permissions", v1(members.AddPermissions), can(domain.MemberUpdate))
 	e.DELETE("/projects/:projectKey/members/:userId/permissions", v1(members.RemovePermissions), can(domain.MemberUpdate))
+
+	apiKeys := handlers.NewApiKeyHandler(services.ApiKeyService)
+	e.POST("/projects/:projectKey/api-keys", v1(apiKeys.Create), can(domain.ApiKeyCreate))
+	e.GET("/projects/:projectKey/api-keys", v1(apiKeys.List), can(domain.ApiKeyRead))
+	e.DELETE("/projects/:projectKey/api-keys/:apiKeyId", v1(apiKeys.Delete), can(domain.ApiKeyRevoke))
 }
 
 func versioned(header string, byVersion map[string]echo.HandlerFunc) echo.HandlerFunc {
