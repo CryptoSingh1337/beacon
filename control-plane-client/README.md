@@ -166,6 +166,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`   | The project's members and their overrides                |
 | `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue`   | Pending invitations, fetched only with `member:invite`   |
 | `['api-keys', :key]`     | `app/pages/projects/[projectKey]/api-keys.vue`  | The project's API keys, fetched only with `api_key:read` |
+| `['user-api-keys']`      | `app/components/UserApiKeys.vue` on `/account`  | The signed-in user's personal API keys                   |
 | `['permissions']`        | `MemberPermissionsModal.vue`, `ApiKeyModal.vue` | Every permission, for overrides and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
@@ -282,6 +283,20 @@ expired ones marked "Expired". Scopes and secrets follow the server's
 
 Without `api_key:read`, the page skips the API keys request and says the user can't see the keys.
 
+### Personal API keys
+
+The Account page has a **Personal API keys** section (`app/components/UserApiKeys.vue`), available to every signed-in
+user. It lists only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list
+request shows a retry action inside the section, leaving the rest of Account usable.
+
+- **New API key** (`app/components/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or none).
+  There is no permission picker: personal keys are intended to use the user's current permissions.
+- The secret is shown once with a copy button; only **Done** closes the secret display. It isn't stored in the query
+  cache or session.
+- **Revoke** asks for confirmation and removes the key from the list. Keys have no edit action.
+- The section and creation modal state that key authentication isn't available yet. These keys cannot be used for API
+  requests. See the server's [personal API keys](../control-plane-server/README.md#personal-api-keys) contract.
+
 ## Design system
 
 The signed-in app uses the landing page's visual language: square panels with hairline borders, round accents, Geist
@@ -331,6 +346,7 @@ look:
 | `app/utils/navigation.ts`             | `projectSections`                                                                 |
 | `app/utils/avatar.ts`                 | `projectAvatar`, the square initials tile for a project                           |
 | `app/utils/keys.ts`                   | Query keys                                                                        |
+| `app/utils/expiry.ts`                 | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `shared/utils/projects.ts`            | `roleDetails`, each role's label and description                                  |
 
 ### Recipes

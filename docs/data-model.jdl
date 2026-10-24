@@ -56,6 +56,20 @@ entity Project {
     updatedAt Instant
 }
 
+/** Personal keys have no stored scopes; future authentication uses the owner's current permissions. Authentication is not implemented yet. */
+entity UserApiKey {
+    id Long
+    userId Long required
+    name String required
+    keyHash String required unique
+    keyPrefix String required
+    lastUsedAt Instant
+    expiresAt Instant
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant
+}
+
 entity ApiKey {
     id Long
     name String required
@@ -245,6 +259,7 @@ enum RolloutStrategyType {
 relationship OneToMany {
     User{id} to UserIdentity{userId}
     User{id} to UserMetadata{userId}
+    User{id} to UserApiKey{userId}
     User{id} to UserSubjectRole{userId}
     User{id} to UserPermissionOverride{userId}
     Role{id} to RolePermission{roleId}

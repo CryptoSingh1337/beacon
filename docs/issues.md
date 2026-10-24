@@ -55,6 +55,19 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
+### ISS-008 · Project API key create response can be cached with its secret
+
+**Type:** Security · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
+
+- **Problem:** `POST /projects/:projectKey/api-keys` returns the one-time `key` without `Cache-Control: no-store`,
+  while `POST /me/api-keys` sets it per route in both the Go handler and the Nuxt proxy.
+- **Where:** `ApiKeyHandler.Create` in `internal/adapter/inbound/rest/handlers/api_key.go` and the client's
+  `server/api/projects/[projectKey]/api-keys/index.post.ts`.
+- **Impact:** A cache between the caller and Beacon could keep a project key's secret. Unlikely for a POST, but each
+  new secret-returning route has to remember the header in two places.
+- **Fix:** Set `no-store` once per layer: a `routeRules` header for `/api/**` in the client and one Go middleware, then
+  drop the per-route lines.
+
 ## Resolved
 
 | ID      | Title                                                                              | Resolution | Date       |

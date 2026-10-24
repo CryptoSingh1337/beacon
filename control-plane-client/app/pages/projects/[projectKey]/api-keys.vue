@@ -46,10 +46,6 @@ const columns = computed<TableColumn<ApiKey>[]>(() => [
   ...(canRevoke.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
-function isExpired(expiresAt: string) {
-  return new Date(expiresAt).getTime() < Date.now()
-}
-
 function apiKeyActions(apiKey: ApiKey): DropdownMenuItem[] {
   return [
     { label: 'Revoke', icon: 'i-lucide-ban', color: 'error', onSelect: () => confirmRevokeApiKey(apiKey) }

@@ -15,6 +15,7 @@ type Services struct {
 	InvitationService    InvitationService
 	MemberService        MemberService
 	ApiKeyService        ApiKeyService
+	UserApiKeyService    UserApiKeyService
 }
 
 type EvaluatorService interface {
@@ -75,4 +76,10 @@ type ApiKeyService interface {
 	CreateApiKey(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error)
 	ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) ([]domain.ScopedApiKey, error)
 	RevokeApiKey(ctx context.Context, command domain.RevokeApiKeyCommand) error
+}
+
+type UserApiKeyService interface {
+	CreateUserApiKey(ctx context.Context, command domain.CreateUserApiKeyCommand) (domain.UserApiKey, string, error)
+	ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) ([]domain.UserApiKey, error)
+	RevokeUserApiKey(ctx context.Context, command domain.RevokeUserApiKeyCommand) error
 }

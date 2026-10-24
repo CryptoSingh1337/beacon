@@ -35,6 +35,11 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/sign-out-all", v1(auth.SignOutAll))
 	e.GET("/me", v1(auth.CurrentUser))
 
+	userApiKeys := handlers.NewUserApiKeyHandler(services.UserApiKeyService)
+	e.POST("/me/api-keys", v1(userApiKeys.Create))
+	e.GET("/me/api-keys", v1(userApiKeys.List))
+	e.DELETE("/me/api-keys/:apiKeyId", v1(userApiKeys.Delete))
+
 	can := func(permission string) echo.MiddlewareFunc {
 		return RequirePermission(services.ProjectService, services.AuthorizationService, permission)
 	}

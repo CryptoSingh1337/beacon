@@ -78,10 +78,6 @@ function isYou(member: Member) {
   return member.user_id === user.value?.id
 }
 
-function isExpired(invitation: Invitation) {
-  return new Date(invitation.expires_at).getTime() < Date.now()
-}
-
 function memberActions(member: Member): DropdownMenuItem[] {
   return [
     ...(canUpdate.value
@@ -248,7 +244,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
 
         <template #expires_at-cell="{ row }">
           <UBadge
-            v-if="isExpired(row.original)"
+            v-if="isExpired(row.original.expires_at)"
             label="Expired"
             color="error"
           />

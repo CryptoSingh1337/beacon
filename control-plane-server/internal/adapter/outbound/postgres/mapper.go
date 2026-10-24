@@ -396,6 +396,36 @@ func toRolloutStrategyEntity(d domain.RolloutStrategy) RolloutStrategyEntity {
 	}
 }
 
+func toUserApiKeyDomain(e UserApiKeyEntity) domain.UserApiKey {
+	return domain.UserApiKey{
+		Id:         e.Id,
+		UserId:     e.UserId,
+		Name:       e.Name,
+		KeyHash:    e.KeyHash,
+		KeyPrefix:  e.KeyPrefix,
+		LastUsedAt: e.LastUsedAt,
+		ExpiresAt:  e.ExpiresAt,
+		IsDeleted:  e.IsDeleted,
+		CreatedAt:  e.CreatedAt,
+		UpdatedAt:  e.UpdatedAt,
+	}
+}
+
+func toUserApiKeyEntity(d domain.UserApiKey) UserApiKeyEntity {
+	return UserApiKeyEntity{
+		Id:         d.Id,
+		UserId:     d.UserId,
+		Name:       d.Name,
+		KeyHash:    d.KeyHash,
+		KeyPrefix:  d.KeyPrefix,
+		LastUsedAt: d.LastUsedAt,
+		ExpiresAt:  d.ExpiresAt,
+		IsDeleted:  d.IsDeleted,
+		CreatedAt:  d.CreatedAt,
+		UpdatedAt:  d.UpdatedAt,
+	}
+}
+
 func toApiKeyDomain(e ApiKeyEntity) domain.ApiKey {
 	return domain.ApiKey{
 		Id:         e.Id,

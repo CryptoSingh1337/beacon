@@ -18,6 +18,7 @@ type Repositories struct {
 	AccessRepository       AccessRepository
 	InvitationRepository   InvitationRepository
 	ApiKeyRepository       ApiKeyRepository
+	UserApiKeyRepository   UserApiKeyRepository
 }
 
 type EvaluationEngine interface {
@@ -106,6 +107,12 @@ type ApiKeyRepository interface {
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type UserApiKeyRepository interface {
+	Create(ctx context.Context, apiKey domain.UserApiKey) (domain.UserApiKey, error)
+	FindByUser(ctx context.Context, userId uint64) ([]domain.UserApiKey, error)
+	Delete(ctx context.Context, userId uint64, id uint64) (domain.UserApiKey, error)
 }
 
 type PasswordHasher interface {

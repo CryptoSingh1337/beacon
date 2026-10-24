@@ -27,6 +27,10 @@ export const apiKeyParamsSchema = z.object({
   apiKeyId: id
 })
 
+export const userApiKeyParamsSchema = z.object({
+  apiKeyId: id
+})
+
 export const permissionIdsQuerySchema = z.object({
   permission_ids: z.preprocess(value => [value].flat(), z.array(id).min(1))
 })

@@ -75,7 +75,7 @@ async function signOutEverywhere() {
       <div class="mx-auto flex w-full max-w-2xl flex-col gap-8">
         <UPageHeader
           title="Account"
-          description="Your profile, password and sessions."
+          description="Your profile, personal API keys, password and sessions."
         />
 
         <template v-if="user">
@@ -126,6 +126,8 @@ async function signOutEverywhere() {
               </div>
             </dl>
           </UPageCard>
+
+          <UserApiKeys />
 
           <UPageCard
             title="Password"

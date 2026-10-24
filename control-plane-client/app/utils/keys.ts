@@ -19,3 +19,5 @@ export function apiKeysKey(projectKey: string) {
 }
 
 export const permissionsKey = ['permissions']
+
+export const userApiKeysKey = ['user-api-keys']

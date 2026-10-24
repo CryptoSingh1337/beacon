@@ -175,6 +175,19 @@ type RolloutStrategyEntity struct {
 	UpdatedAt *time.Time                 `db:"updated_at"`
 }
 
+type UserApiKeyEntity struct {
+	Id         uint64     `db:"id"`
+	UserId     uint64     `db:"user_id"`
+	Name       string     `db:"name"`
+	KeyHash    string     `db:"key_hash"`
+	KeyPrefix  string     `db:"key_prefix"`
+	LastUsedAt *time.Time `db:"last_used_at"`
+	ExpiresAt  *time.Time `db:"expires_at"`
+	IsDeleted  bool       `db:"is_deleted"`
+	CreatedAt  time.Time  `db:"created_at"`
+	UpdatedAt  *time.Time `db:"updated_at"`
+}
+
 type ApiKeyEntity struct {
 	Id         uint64     `db:"id"`
 	Name       string     `db:"name"`

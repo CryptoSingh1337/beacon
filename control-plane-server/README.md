@@ -320,6 +320,33 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
   `member:remove` can remove themselves, unless they are the last owner.
 - These routes manage project roles and overrides only. Environment roles and overrides are still changed with SQL.
 
+### Personal API keys
+
+Personal API keys belong to a user, not a project. Every signed-in user can manage their own keys without a project
+permission. API key authentication is not implemented: these routes manage keys for future automation only.
+
+| Route                            | Body                 | Permission | Success                                               |
+|----------------------------------|----------------------|------------|-------------------------------------------------------|
+| `POST /me/api-keys`              | `{name, expires_at}` |            | `201` with the key and its secret `key`               |
+| `GET /me/api-keys`               |                      |            | `200` with the user's keys, expired ones included, by `id` |
+| `DELETE /me/api-keys/:apiKeyId`  |                      |            | `200` with no data                                    |
+
+| Status | When                                                                                                                   |
+|--------|------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a blank `name` or one over 255 bytes, an `expires_at` not in the future, or a non-numeric key id           |
+| `404`  | The key doesn't exist, is revoked or belongs to another user                                                            |
+
+- A key is `{id, name, key_prefix, last_used_at, expires_at, created_at}`. Names needn't be unique; whitespace is trimmed.
+- `expires_at` is optional; without it the key never expires.
+- The secret is `bcn_u_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`, with
+  `Cache-Control: no-store`. The server stores its SHA-256; `key_prefix` is its first 10 characters.
+- Ownership comes from the access token, never from a request field. Listing and revocation are restricted to that
+  user; revoking soft-deletes the key. Project owners cannot manage another user's personal keys.
+- Personal keys have no stored permission scopes. The intended authentication model uses the owner's current roles
+  and overrides per request, not a snapshot of the permissions at creation.
+- Neither personal nor project keys authenticate requests; routes still require access tokens. `last_used_at` stays
+  `null`. Password changes and signing out everywhere end sessions without revoking stored personal keys.
+
 ### API keys
 
 A project's API keys are for services. Each key is scoped to the project permissions it may use.

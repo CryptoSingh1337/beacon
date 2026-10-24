@@ -23,13 +23,6 @@ const submitted = ref(false)
 const expiresInDays = ref(90)
 const created = ref<CreatedApiKey>()
 
-const expiryItems = [
-  { label: '30 days', value: 30 },
-  { label: '90 days', value: 90 },
-  { label: '1 year', value: 365 },
-  { label: 'No expiry', value: 0 }
-]
-
 const grantablePermissions = computed(() => (permissions.value ?? []).filter(permission => access.can(props.project.id, permission.name)))
 
 const { mutate: create, isLoading } = useMutation({
@@ -42,15 +35,8 @@ const { mutate: create, isLoading } = useMutation({
   onError: notifyFailure
 })
 
-function expiresAt() {
-  if (!expiresInDays.value) {
-    return undefined
-  }
-  return new Date(Date.now() + expiresInDays.value * 24 * 60 * 60 * 1000).toISOString()
-}
-
 function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
-  create({ ...event.data, expires_at: expiresAt() })
+  create({ ...event.data, expires_at: expiresIn(expiresInDays.value) })
 }
 </script>
 

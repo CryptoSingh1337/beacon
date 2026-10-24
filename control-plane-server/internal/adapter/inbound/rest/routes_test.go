@@ -135,3 +135,30 @@ func TestRegisterRoutes_ListsWithoutAProjectKey(t *testing.T) {
 		})
 	}
 }
+
+func TestRegisterRoutes_UserApiKeysRequireUserAndVersion(t *testing.T) {
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/me/api-keys"},
+		{http.MethodGet, "/me/api-keys"},
+		{http.MethodDelete, "/me/api-keys/7"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			RegisterRoutes(e, port.Services{}, "X-API-Version")
+			for _, version := range []string{"", "1.0"} {
+				req := httptest.NewRequest(route.method, route.path, nil)
+				req.Header.Set("X-API-Version", version)
+				rec := httptest.NewRecorder()
+				e.ServeHTTP(rec, req)
+				want := http.StatusBadRequest
+				if version == "1.0" {
+					want = http.StatusUnauthorized
+				}
+				if rec.Code != want {
+					t.Fatalf("version %q = %d, %s; want %d", version, rec.Code, rec.Body.String(), want)
+				}
+			}
+		})
+	}
+}

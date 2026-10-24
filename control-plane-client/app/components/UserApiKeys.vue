@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
+import { LazyUserApiKeyModal, LazyConfirmModal } from '#components'
+
+const { notifySuccess, notifyFailure } = useNotify()
+const { userApiKeysQuery, revokeUserApiKey } = useUserApiKeys()
+const queryCache = useQueryCache()
+const overlay = useOverlay()
+const apiKeyModal = overlay.create(LazyUserApiKeyModal)
+const confirmModal = overlay.create(LazyConfirmModal)
+const { data: apiKeys, error, isPending, refetch } = useQuery(userApiKeysQuery())
+
+const { mutate: revoke } = useMutation({
+  mutation: (apiKey: UserApiKey) => revokeUserApiKey(apiKey.id),
+  onSuccess: () => {
+    notifySuccess('Personal API key revoked')
+    return queryCache.invalidateQueries({ key: userApiKeysKey })
+  },
+  onError: notifyFailure
+})
+
+function apiKeyActions(apiKey: UserApiKey): DropdownMenuItem[] {
+  return [{ label: 'Revoke', icon: 'i-lucide-ban', color: 'error', onSelect: () => confirmRevokeApiKey(apiKey) }]
+}
+
+async function confirmRevokeApiKey(apiKey: UserApiKey) {
+  const confirmed = await confirmModal.open({
+    title: `Revoke ${apiKey.name}?`,
+    description: 'This key will be permanently revoked. This can\'t be undone.',
+    confirmLabel: 'Revoke key'
+  })
+  if (confirmed) {
+    revoke(apiKey)
+  }
+}
+</script>
+
+<template>
+  <UPageCard
+    title="Personal API keys"
+    description="Keys for your own automation, with your current permissions once authentication is available."
+    variant="outline"
+  >
+    <UAlert
+      title="API key authentication is coming later"
+      description="You can create and revoke keys now, but they can't authenticate requests yet."
+      icon="i-lucide-info"
+      variant="subtle"
+    />
+
+    <UButton
+      label="New API key"
+      icon="i-lucide-plus"
+      class="self-start"
+      @click="apiKeyModal.open()"
+    />
+
+    <UAlert
+      v-if="error"
+      title="Couldn't load your personal API keys"
+      color="error"
+      variant="subtle"
+      :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refetch() }]"
+    />
+
+    <div
+      v-if="isPending"
+      class="flex flex-col gap-2"
+    >
+      <USkeleton
+        v-for="index in 3"
+        :key="index"
+        class="h-16"
+      />
+    </div>
+
+    <ul
+      v-else-if="apiKeys?.length"
+      class="divide-y divide-default border border-default"
+    >
+      <li
+        v-for="apiKey in apiKeys"
+        :key="apiKey.id"
+        class="flex items-start justify-between gap-4 p-4"
+      >
+        <div class="min-w-0 space-y-2">
+          <p class="break-words font-medium text-highlighted">
+            {{ apiKey.name }}
+          </p>
+          <p class="font-mono text-xs text-muted">
+            {{ apiKey.key_prefix }}…
+          </p>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+            <span>
+              Created <NuxtTime
+                :datetime="apiKey.created_at"
+                date-style="medium"
+              />
+            </span>
+            <span v-if="!apiKey.expires_at">Never expires</span>
+            <UBadge
+              v-else-if="isExpired(apiKey.expires_at)"
+              label="Expired"
+              color="error"
+            />
+            <span v-else>
+              Expires <NuxtTime
+                :datetime="apiKey.expires_at"
+                relative
+              />
+            </span>
+          </div>
+        </div>
+        <UDropdownMenu
+          :items="apiKeyActions(apiKey)"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            icon="i-lucide-ellipsis-vertical"
+            :aria-label="`Actions for ${apiKey.name}`"
+            color="neutral"
+            variant="ghost"
+          />
+        </UDropdownMenu>
+      </li>
+    </ul>
+
+    <UEmpty
+      v-else-if="!error"
+      icon="i-lucide-key-round"
+      title="No personal API keys yet"
+      description="Create a key for your future automation. Only you can manage your keys."
+    />
+  </UPageCard>
+</template>

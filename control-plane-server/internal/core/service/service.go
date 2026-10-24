@@ -17,6 +17,7 @@ type Services struct {
 	Invitation    *InvitationDomainService
 	Member        *MemberDomainService
 	ApiKey        *ApiKeyDomainService
+	UserApiKey    *UserApiKeyDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -61,5 +62,6 @@ func New(deps Dependencies) Services {
 			deps.Repositories.AccessRepository,
 			deps.Repositories.PermissionRepository,
 		),
+		UserApiKey: NewUserApiKeyDomainService(deps.Repositories.UserApiKeyRepository),
 	}
 }

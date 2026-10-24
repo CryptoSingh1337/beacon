@@ -133,3 +133,14 @@ type RevokeApiKeyCommand struct {
 	ProjectId uint64
 	ApiKeyId  uint64
 }
+
+type CreateUserApiKeyCommand struct {
+	UserId    uint64
+	Name      string
+	ExpiresAt *time.Time
+}
+
+type RevokeUserApiKeyCommand struct {
+	UserId   uint64
+	ApiKeyId uint64
+}

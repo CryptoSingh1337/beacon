@@ -284,6 +284,19 @@ type RolloutStrategy struct {
 	UpdatedAt *time.Time
 }
 
+type UserApiKey struct {
+	Id         uint64
+	UserId     uint64
+	Name       string
+	KeyHash    string
+	KeyPrefix  string
+	LastUsedAt *time.Time
+	ExpiresAt  *time.Time
+	IsDeleted  bool
+	CreatedAt  time.Time
+	UpdatedAt  *time.Time
+}
+
 type ApiKey struct {
 	Id         uint64
 	Name       string
