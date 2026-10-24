@@ -15,6 +15,12 @@ type ProjectAccessResponse struct {
 	Permissions []string `json:"permissions"`
 }
 
+type PermissionResponse struct {
+	Id          uint64 `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
 type AccessHandler struct {
 	authorization port.AuthorizationService
 }
@@ -58,6 +64,19 @@ func (h *AccessHandler) Get(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, Response{Data: newProjectAccessResponse(access)})
+}
+
+func (h *AccessHandler) ListPermissions(c *echo.Context) error {
+	permissions, err := h.authorization.ListPermissions(c.Request().Context())
+	if err != nil {
+		return err
+	}
+
+	responses := make([]PermissionResponse, 0, len(permissions))
+	for _, permission := range permissions {
+		responses = append(responses, PermissionResponse{Id: permission.Id, Name: permission.Name, Description: permission.Description})
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
 func newProjectAccessResponse(access domain.ProjectAccess) ProjectAccessResponse {

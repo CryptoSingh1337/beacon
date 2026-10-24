@@ -26,3 +26,7 @@ func (s *AuthorizationApplicationService) ListProjectAccess(ctx context.Context,
 func (s *AuthorizationApplicationService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
 	return s.authorization.GetProjectAccess(ctx, query)
 }
+
+func (s *AuthorizationApplicationService) ListPermissions(ctx context.Context) ([]domain.Permission, error) {
+	return s.authorization.ListPermissions(ctx)
+}

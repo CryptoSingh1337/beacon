@@ -62,6 +62,11 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"POST /projects/:projectKey/invitations":                   domain.MemberInvite,
 		"GET /projects/:projectKey/invitations":                    domain.MemberInvite,
 		"DELETE /projects/:projectKey/invitations/:invitationId":   domain.MemberInvite,
+		"GET /projects/:projectKey/members":                        domain.ProjectRead,
+		"PUT /projects/:projectKey/members/:userId":                domain.MemberUpdate,
+		"DELETE /projects/:projectKey/members/:userId":             domain.MemberRemove,
+		"POST /projects/:projectKey/members/:userId/permissions":   domain.MemberUpdate,
+		"DELETE /projects/:projectKey/members/:userId/permissions": domain.MemberUpdate,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()
@@ -104,22 +109,26 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	}
 }
 
-func TestRegisterRoutes_ListsProjectAccessWithoutAProjectKey(t *testing.T) {
-	authorization := &stubAuthorization{}
-	e := echo.New()
-	e.HTTPErrorHandler = handlers.ErrorHandler
-	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+func TestRegisterRoutes_ListsWithoutAProjectKey(t *testing.T) {
+	for _, path := range []string{"/projects/access", "/permissions"} {
+		t.Run(path, func(t *testing.T) {
+			authorization := &stubAuthorization{}
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(signedIn)
+			RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
 
-	req := httptest.NewRequest(http.MethodGet, "/projects/access", nil)
-	req.Header.Set("X-API-Version", "1.0")
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("X-API-Version", "1.0")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK || rec.Body.String() != "{\"data\":[]}\n" {
-		t.Fatalf("status = %d, body = %s, want 200 with an empty list", rec.Code, rec.Body.String())
-	}
-	if len(authorization.queries) != 0 {
-		t.Fatalf("queries = %+v, want no permission check", authorization.queries)
+			if rec.Code != http.StatusOK || rec.Body.String() != "{\"data\":[]}\n" {
+				t.Fatalf("status = %d, body = %s, want 200 with an empty list", rec.Code, rec.Body.String())
+			}
+			if len(authorization.queries) != 0 {
+				t.Fatalf("queries = %+v, want no permission check", authorization.queries)
+			}
+		})
 	}
 }

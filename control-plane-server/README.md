@@ -363,6 +363,49 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/invitations \
   once. A bad invitation answers `404` or `403`, never `401`, which clients treat as an expired session.
 - Revoking is a soft delete and only applies to pending invitations.
 
+### Members
+
+A project's members are the users with a role on it. Every route here needs an access token, and bodies are JSON.
+
+| Route                                                     | Body or query                            | Permission      | Success                                                              |
+|-----------------------------------------------------------|------------------------------------------|-----------------|----------------------------------------------------------------------|
+| `GET /permissions`                                        | None                                     | None            | `200` with every permission's `{id, name, description}`, by `id`     |
+| `GET /projects/:projectKey/members`                       | None                                     | `project:read`  | `200` with the project's members, in the order they joined           |
+| `PUT /projects/:projectKey/members/:userId`               | `{role}`                                 | `member:update` | `200` with the member                                                |
+| `DELETE /projects/:projectKey/members/:userId`            | None                                     | `member:remove` | `200` with no data                                                   |
+| `POST /projects/:projectKey/members/:userId/permissions`   | `{overrides: [{permission_id, effect}]}` | `member:update` | `200` with the member                                                |
+| `DELETE /projects/:projectKey/members/:userId/permissions` | `?permission_ids=3&permission_ids=5`     | `member:update` | `200` with the member                                                |
+
+A member is `{user_id, name, email, image, role, overrides, joined_at}`, and `:userId` is its `user_id`. `overrides`
+lists the member's project [overrides](#authorization) as `{permission_id, permission, effect}`, sorted by permission
+name, and is `[]` when there are none. `role` is `OWNER`, `EDITOR` or `VIEWER`, and `effect` is `ALLOW` or `DENY`.
+Overrides name permissions by the ids `GET /permissions` lists.
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permissions \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"overrides": [{"permission_id": 6, "effect": "DENY"}, {"permission_id": 4, "effect": "ALLOW"}]}'
+```
+
+| Status | When                                                                                                                                                                                                                      |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not valid JSON, `role`, `overrides` or `permission_ids` is missing, the role is unknown, an effect isn't `ALLOW` or `DENY`, a permission id is unknown or listed twice, or the user id in the path isn't a number |
+| `403`  | The user lacks the route's permission                                                                                                                                                                                     |
+| `404`  | The user has no role in the project, or the user in the path isn't a member of it                                                                                                                                         |
+| `409`  | The change would leave the project without an `OWNER`                                                                                                                                                                    |
+
+- A project always keeps at least one `OWNER`, so demoting or removing its last owner answers `409`. Both first lock
+  the project's owner rows (`AccessRepository.LockProjectOwners`, a `SELECT ... FOR UPDATE`) inside the transaction, so
+  two owners demoting each other at the same time can't both succeed.
+- Changing the role updates the member's project role in place, so `joined_at` stays the same.
+- Adding overrides upserts each one: a permission that already has an override on the project gets the new `effect`.
+  The request applies all of them or none.
+- Removing overrides soft-deletes the listed ones. Ids the member has no override for are ignored.
+- Removing a member soft-deletes their roles and overrides on the project and on its environments. A member with
+  `member:remove` can remove themselves, unless they are the last owner.
+- These routes manage project roles and overrides only. Environment roles and overrides are still changed with SQL.
+- Nothing stops a `DENY` on `member:update` for the last owner, which leaves nobody able to manage members short of SQL.
+
 ### Authorization
 
 Access is attribute-based. Each guarded request is decided from the user (their roles and overrides), the resource (the
@@ -383,6 +426,8 @@ project and, for environment routes, the environment) and the action (a permissi
 | `environment:update` | ✓       | ✓        |          |
 | `environment:delete` | ✓       |          |          |
 | `member:invite`      | ✓       |          |          |
+| `member:update`      | ✓       |          |          |
+| `member:remove`      | ✓       |          |          |
 
 A request is decided in this order:
 
@@ -393,8 +438,9 @@ A request is decided in this order:
 4. Otherwise the request answers `403` with `permission denied: <permission>`.
 
 Roles and overrides are read from the database on every request, so a change applies to the next request without
-signing in again. Members join through [invitations](#invitations); there are no routes yet to change or remove a
-member's role or to manage overrides, so those rows are changed with SQL. Two known gaps:
+signing in again. Members join through [invitations](#invitations), and the [member routes](#members) change their
+project role and overrides or remove them. Environment roles and overrides have no routes yet, so those rows are
+changed with SQL. Two known gaps:
 `GET /projects` lists every project the user has a role in, even one where a `DENY` on `project:read` stops them opening
 it, and an environment override on a project permission such as `project:read` has no effect.
 

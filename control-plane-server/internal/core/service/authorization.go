@@ -11,11 +11,12 @@ import (
 )
 
 type AuthorizationDomainService struct {
-	access port.AccessRepository
+	access      port.AccessRepository
+	permissions port.PermissionRepository
 }
 
-func NewAuthorizationDomainService(access port.AccessRepository) *AuthorizationDomainService {
-	return &AuthorizationDomainService{access: access}
+func NewAuthorizationDomainService(access port.AccessRepository, permissions port.PermissionRepository) *AuthorizationDomainService {
+	return &AuthorizationDomainService{access: access, permissions: permissions}
 }
 
 func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain.AuthorizeQuery) error {
@@ -51,6 +52,10 @@ func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query
 		return domain.ProjectAccess{}, domain.ErrNotFound
 	}
 	return access, nil
+}
+
+func (s *AuthorizationDomainService) ListPermissions(ctx context.Context) ([]domain.Permission, error) {
+	return s.permissions.FindAll(ctx)
 }
 
 func projectAccess(projectId uint64, grants []domain.Grant) (domain.ProjectAccess, bool) {

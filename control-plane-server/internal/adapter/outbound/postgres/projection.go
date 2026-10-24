@@ -29,3 +29,19 @@ type PendingInvitationProjection struct {
 	ExpiresAt time.Time `db:"expires_at"`
 	CreatedAt time.Time `db:"created_at"`
 }
+
+type MemberProjection struct {
+	UserId    uint64                         `db:"user_id"`
+	Name      string                         `db:"name"`
+	Email     string                         `db:"email"`
+	Image     string                         `db:"image"`
+	Role      string                         `db:"role"`
+	Overrides []PermissionOverrideProjection `db:"overrides"`
+	JoinedAt  time.Time                      `db:"joined_at"`
+}
+
+type PermissionOverrideProjection struct {
+	PermissionId uint64        `json:"permission_id"`
+	Permission   string        `json:"permission"`
+	Effect       domain.Effect `json:"effect"`
+}

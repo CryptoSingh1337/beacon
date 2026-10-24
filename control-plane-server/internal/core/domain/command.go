@@ -90,3 +90,30 @@ type AcceptInvitationCommand struct {
 	Email  string
 	Token  string
 }
+
+type UpdateMemberRoleCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	MemberId  uint64
+	Role      string
+}
+
+type RemoveMemberCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	MemberId  uint64
+}
+
+type AddMemberPermissionsCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	MemberId  uint64
+	Overrides []PermissionOverride
+}
+
+type RemoveMemberPermissionsCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	MemberId      uint64
+	PermissionIds []uint64
+}

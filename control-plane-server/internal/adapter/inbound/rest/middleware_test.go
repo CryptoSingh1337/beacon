@@ -31,6 +31,10 @@ func (s *stubAuthorization) GetProjectAccess(_ context.Context, _ domain.GetProj
 	return domain.ProjectAccess{}, s.err
 }
 
+func (s *stubAuthorization) ListPermissions(_ context.Context) ([]domain.Permission, error) {
+	return nil, s.err
+}
+
 type stubProjects struct {
 	err  error
 	keys []string

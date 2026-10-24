@@ -15,6 +15,7 @@ type Services struct {
 	Project       *ProjectDomainService
 	Environment   *EnvironmentDomainService
 	Invitation    *InvitationDomainService
+	Member        *MemberDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -26,7 +27,10 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserMetadataRepository,
 			deps.PasswordHasher,
 		),
-		Authorization: NewAuthorizationDomainService(deps.Repositories.AccessRepository),
+		Authorization: NewAuthorizationDomainService(
+			deps.Repositories.AccessRepository,
+			deps.Repositories.PermissionRepository,
+		),
 		Project: NewProjectDomainService(
 			deps.Repositories.ProjectRepository,
 			deps.Repositories.EnvironmentRepository,
@@ -44,6 +48,11 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserRepository,
 			deps.Repositories.RoleRepository,
 			deps.Repositories.AccessRepository,
+		),
+		Member: NewMemberDomainService(
+			deps.Repositories.AccessRepository,
+			deps.Repositories.RoleRepository,
+			deps.Repositories.PermissionRepository,
 		),
 	}
 }

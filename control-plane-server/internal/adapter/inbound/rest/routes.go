@@ -48,6 +48,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	access := handlers.NewAccessHandler(services.AuthorizationService)
 	e.GET("/projects/access", v1(access.List))
 	e.GET("/projects/:projectKey/access", v1(access.Get), can(domain.ProjectRead))
+	e.GET("/permissions", v1(access.ListPermissions))
 
 	environments := handlers.NewEnvironmentHandler(services.EnvironmentService)
 	e.POST("/projects/:projectKey/environments", v1(environments.Create), can(domain.EnvironmentCreate))
@@ -60,6 +61,13 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/projects/:projectKey/invitations", v1(invitations.List), can(domain.MemberInvite))
 	e.DELETE("/projects/:projectKey/invitations/:invitationId", v1(invitations.Delete), can(domain.MemberInvite))
 	e.POST("/accept-invitation", v1(invitations.Accept))
+
+	members := handlers.NewMemberHandler(services.MemberService)
+	e.GET("/projects/:projectKey/members", v1(members.List), can(domain.ProjectRead))
+	e.PUT("/projects/:projectKey/members/:userId", v1(members.UpdateRole), can(domain.MemberUpdate))
+	e.DELETE("/projects/:projectKey/members/:userId", v1(members.Remove), can(domain.MemberRemove))
+	e.POST("/projects/:projectKey/members/:userId/permissions", v1(members.AddPermissions), can(domain.MemberUpdate))
+	e.DELETE("/projects/:projectKey/members/:userId/permissions", v1(members.RemovePermissions), can(domain.MemberUpdate))
 }
 
 func versioned(header string, byVersion map[string]echo.HandlerFunc) echo.HandlerFunc {

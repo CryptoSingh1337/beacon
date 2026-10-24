@@ -474,3 +474,19 @@ func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvi
 		CreatedAt: p.CreatedAt,
 	}
 }
+
+func toMemberDomain(p MemberProjection) domain.Member {
+	overrides := make([]domain.PermissionOverride, 0, len(p.Overrides))
+	for _, o := range p.Overrides {
+		overrides = append(overrides, domain.PermissionOverride{PermissionId: o.PermissionId, Permission: o.Permission, Effect: o.Effect})
+	}
+	return domain.Member{
+		UserId:    p.UserId,
+		Name:      p.Name,
+		Email:     p.Email,
+		Image:     p.Image,
+		Role:      p.Role,
+		Overrides: overrides,
+		JoinedAt:  p.JoinedAt,
+	}
+}

@@ -14,6 +14,7 @@ type Repositories struct {
 	ProjectRepository      ProjectRepository
 	EnvironmentRepository  EnvironmentRepository
 	RoleRepository         RoleRepository
+	PermissionRepository   PermissionRepository
 	AccessRepository       AccessRepository
 	InvitationRepository   InvitationRepository
 }
@@ -67,11 +68,22 @@ type RoleRepository interface {
 	FindByName(ctx context.Context, name string) (domain.Role, error)
 }
 
+type PermissionRepository interface {
+	FindAll(ctx context.Context) ([]domain.Permission, error)
+}
+
 type AccessRepository interface {
 	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
 	FindProjectGrants(ctx context.Context, userId uint64) (map[uint64][]domain.Grant, error)
 	FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error)
 	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
+	UpdateRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
+	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.UserSubjectRole, error)
+	FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error)
+	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
+	SetOverride(ctx context.Context, override domain.UserPermissionOverride) (domain.UserPermissionOverride, error)
+	DeleteOverrides(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, permissionIds []uint64, deletedBy uint64) error
+	DeleteMemberAccess(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error
 	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error
 	DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64) error
 }

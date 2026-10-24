@@ -13,6 +13,7 @@ type Services struct {
 	ProjectService       ProjectService
 	EnvironmentService   EnvironmentService
 	InvitationService    InvitationService
+	MemberService        MemberService
 }
 
 type EvaluatorService interface {
@@ -36,6 +37,7 @@ type AuthorizationService interface {
 	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
 	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error)
 	GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error)
+	ListPermissions(ctx context.Context) ([]domain.Permission, error)
 }
 
 type ProjectService interface {
@@ -58,4 +60,12 @@ type InvitationService interface {
 	ListInvitations(ctx context.Context, query domain.ListInvitationsQuery) ([]domain.PendingInvitation, error)
 	RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error
 	AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error)
+}
+
+type MemberService interface {
+	ListMembers(ctx context.Context, query domain.ListMembersQuery) ([]domain.Member, error)
+	UpdateMemberRole(ctx context.Context, command domain.UpdateMemberRoleCommand) (domain.Member, error)
+	RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error
+	AddMemberPermissions(ctx context.Context, command domain.AddMemberPermissionsCommand) (domain.Member, error)
+	RemoveMemberPermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error)
 }

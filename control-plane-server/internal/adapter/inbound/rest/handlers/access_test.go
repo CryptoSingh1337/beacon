@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,12 +15,13 @@ import (
 )
 
 type stubAuthorization struct {
-	err      error
-	called   bool
-	access   domain.ProjectAccess
-	accesses []domain.ProjectAccess
-	query    domain.GetProjectAccessQuery
-	list     domain.ListProjectAccessQuery
+	err         error
+	called      bool
+	access      domain.ProjectAccess
+	accesses    []domain.ProjectAccess
+	permissions []domain.Permission
+	query       domain.GetProjectAccessQuery
+	list        domain.ListProjectAccessQuery
 }
 
 func (s *stubAuthorization) Authorize(_ context.Context, _ domain.AuthorizeQuery) error {
@@ -36,13 +38,42 @@ func (s *stubAuthorization) GetProjectAccess(_ context.Context, query domain.Get
 	return s.access, s.err
 }
 
+func (s *stubAuthorization) ListPermissions(_ context.Context) ([]domain.Permission, error) {
+	s.called = true
+	return s.permissions, s.err
+}
+
 func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path string) (int, string, result[T]) {
 	t.Helper()
 	h := NewAccessHandler(authorization)
 	e := echo.New()
 	e.GET("/projects/access", h.List, signedIn)
 	e.GET("/projects/:projectKey/access", h.Get, signedIn, inProject)
+	e.GET("/permissions", h.ListPermissions, signedIn)
 	return serve[T](t, e, jsonRequest(http.MethodGet, path, ""))
+}
+
+func TestListPermissions(t *testing.T) {
+	authorization := &stubAuthorization{permissions: []domain.Permission{
+		{Id: 1, Name: domain.ProjectRead, Description: "Read the project and its environments"},
+		{Id: 8, Name: domain.MemberUpdate, Description: "Change members' roles and permission overrides"},
+	}}
+	status, _, res := serveAccess[[]PermissionResponse](t, authorization, "/permissions")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	want := []PermissionResponse{
+		{Id: 1, Name: domain.ProjectRead, Description: "Read the project and its environments"},
+		{Id: 8, Name: domain.MemberUpdate, Description: "Change members' roles and permission overrides"},
+	}
+	if !slices.Equal(res.Data, want) {
+		t.Fatalf("data = %+v, want %+v", res.Data, want)
+	}
+
+	_, body, _ := serveAccess[any](t, &stubAuthorization{}, "/permissions")
+	if !strings.Contains(body, `"data":[]`) {
+		t.Fatalf("body = %s, want an empty data array", body)
+	}
 }
 
 func TestListProjectAccess(t *testing.T) {

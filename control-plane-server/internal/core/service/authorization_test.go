@@ -13,7 +13,7 @@ import (
 var (
 	viewer = []string{domain.ProjectRead}
 	editor = []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate}
-	owner  = []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite}
+	owner  = []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove}
 )
 
 type fakeAccess struct {
@@ -22,6 +22,9 @@ type fakeAccess struct {
 	projectGrantsUser   uint64
 	findArgs            [3]uint64
 	assigned            []domain.UserSubjectRole
+	overrides           []domain.UserPermissionOverride
+	lockedProjects      []uint64
+	deletedMembers      [][3]uint64
 	deletedProjects     []uint64
 	deletedEnvironments []uint64
 }
@@ -52,6 +55,75 @@ func (f *fakeAccess) AssignRole(ctx context.Context, role domain.UserSubjectRole
 	role.Id = uint64(len(f.assigned) + 1)
 	f.assigned = append(f.assigned, role)
 	return role, nil
+}
+
+func (f *fakeAccess) UpdateRole(_ context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
+	for i, stored := range f.assigned {
+		if stored.UserId == role.UserId && stored.SubjectType == role.SubjectType && stored.SubjectId == role.SubjectId {
+			f.assigned[i].RoleId, f.assigned[i].UpdatedBy = role.RoleId, role.UpdatedBy
+			return f.assigned[i], nil
+		}
+	}
+	return domain.UserSubjectRole{}, domain.ErrNotFound
+}
+
+func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]domain.UserSubjectRole, error) {
+	f.lockedProjects = append(f.lockedProjects, projectId)
+	ownerId := ownerRoles()[domain.OwnerRole].Id
+	var owners []domain.UserSubjectRole
+	for _, role := range f.assigned {
+		if role.SubjectType == domain.PROJECT && role.SubjectId == projectId && role.RoleId == ownerId {
+			owners = append(owners, role)
+		}
+	}
+	return owners, nil
+}
+
+func (f *fakeAccess) FindMembers(_ context.Context, projectId uint64) ([]domain.Member, error) {
+	var members []domain.Member
+	for _, role := range f.assigned {
+		if role.SubjectType == domain.PROJECT && role.SubjectId == projectId {
+			members = append(members, domain.Member{UserId: role.UserId})
+		}
+	}
+	return members, nil
+}
+
+func (f *fakeAccess) FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error) {
+	if _, err := f.FindRole(ctx, userId, domain.PROJECT, projectId); err != nil {
+		return domain.Member{}, err
+	}
+	return domain.Member{UserId: userId}, nil
+}
+
+func (f *fakeAccess) SetOverride(_ context.Context, override domain.UserPermissionOverride) (domain.UserPermissionOverride, error) {
+	for i, stored := range f.overrides {
+		if !stored.IsDeleted && stored.UserId == override.UserId && stored.SubjectType == override.SubjectType &&
+			stored.SubjectId == override.SubjectId && stored.PermissionId == override.PermissionId {
+			f.overrides[i].Effect, f.overrides[i].UpdatedBy = override.Effect, &override.CreatedBy
+			return f.overrides[i], nil
+		}
+	}
+	override.Id = uint64(len(f.overrides) + 1)
+	f.overrides = append(f.overrides, override)
+	return override, nil
+}
+
+func (f *fakeAccess) DeleteOverrides(_ context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, permissionIds []uint64, deletedBy uint64) error {
+	for i, stored := range f.overrides {
+		if stored.UserId == userId && stored.SubjectType == subjectType && stored.SubjectId == subjectId && slices.Contains(permissionIds, stored.PermissionId) {
+			f.overrides[i].IsDeleted, f.overrides[i].UpdatedBy = true, &deletedBy
+		}
+	}
+	return nil
+}
+
+func (f *fakeAccess) DeleteMemberAccess(_ context.Context, projectId uint64, userId uint64, deletedBy uint64) error {
+	f.deletedMembers = append(f.deletedMembers, [3]uint64{projectId, userId, deletedBy})
+	f.assigned = slices.DeleteFunc(f.assigned, func(role domain.UserSubjectRole) bool {
+		return role.UserId == userId && role.SubjectType == domain.PROJECT && role.SubjectId == projectId
+	})
+	return nil
 }
 
 func (f *fakeAccess) DeleteProjectAccess(_ context.Context, projectId uint64, _ uint64) error {
@@ -120,7 +192,7 @@ func TestDecide(t *testing.T) {
 
 func TestAuthorize(t *testing.T) {
 	access := &fakeAccess{grants: role(domain.PROJECT, viewer)}
-	authorization := NewAuthorizationDomainService(access)
+	authorization := NewAuthorizationDomainService(access, fakePermissions{})
 	query := domain.AuthorizeQuery{UserId: 1, Permission: domain.ProjectUpdate, ProjectId: 2, EnvironmentId: 3}
 
 	err := authorization.Authorize(context.Background(), query)
@@ -152,7 +224,7 @@ func TestGetProjectAccess(t *testing.T) {
 			access := &fakeAccess{grants: tt.grants}
 			query := domain.GetProjectAccessQuery{UserId: 1, ProjectId: 2}
 
-			got, err := NewAuthorizationDomainService(access).GetProjectAccess(context.Background(), query)
+			got, err := NewAuthorizationDomainService(access, fakePermissions{}).GetProjectAccess(context.Background(), query)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("GetProjectAccess error = %v, want %v", err, tt.wantErr)
 			}
@@ -173,7 +245,7 @@ func TestListProjectAccess(t *testing.T) {
 		9: override(domain.PROJECT, domain.ProjectRead, domain.ALLOW),
 	}}
 
-	got, err := NewAuthorizationDomainService(access).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	got, err := NewAuthorizationDomainService(access, fakePermissions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err != nil {
 		t.Fatalf("ListProjectAccess: %v", err)
 	}
@@ -188,7 +260,7 @@ func TestListProjectAccess(t *testing.T) {
 		t.Fatalf("FindProjectGrants user = %d, want 1", access.projectGrantsUser)
 	}
 
-	none, err := NewAuthorizationDomainService(&fakeAccess{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	none, err := NewAuthorizationDomainService(&fakeAccess{}, fakePermissions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err != nil || len(none) != 0 {
 		t.Fatalf("ListProjectAccess without grants = %#v, %v, want an empty list", none, err)
 	}

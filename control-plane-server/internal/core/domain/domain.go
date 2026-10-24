@@ -58,6 +58,8 @@ const (
 	EnvironmentUpdate = "environment:update"
 	EnvironmentDelete = "environment:delete"
 	MemberInvite      = "member:invite"
+	MemberUpdate      = "member:update"
+	MemberRemove      = "member:remove"
 )
 
 type User struct {
@@ -169,6 +171,22 @@ type ProjectAccess struct {
 	ProjectId   uint64
 	Role        string
 	Permissions []string
+}
+
+type Member struct {
+	UserId    uint64
+	Name      string
+	Email     string
+	Image     string
+	Role      string
+	Overrides []PermissionOverride
+	JoinedAt  time.Time
+}
+
+type PermissionOverride struct {
+	PermissionId uint64
+	Permission   string
+	Effect       Effect
 }
 
 type Invitation struct {
