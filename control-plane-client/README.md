@@ -242,8 +242,9 @@ permissions allow:
   saving again after a failure is safe. For an owner, the modal notes that owners ignore Deny.
 - **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`.
 - Role and permission changes also refetch `['projects', 'access']`, since the member may be the user.
-- A project keeps at least one owner, so demoting or removing the last one shows Beacon's `409` message as a toast. The
-  rules are in the server's [Members](../control-plane-server/README.md#members).
+- A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and demoting them
+  shows Beacon's `409` message as a toast. The rules are in the server's
+  [Members](../control-plane-server/README.md#members).
 
 ## Invitations
 

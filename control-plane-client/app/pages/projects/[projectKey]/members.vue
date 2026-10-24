@@ -74,8 +74,14 @@ const invitationColumns: TableColumn<Invitation>[] = [
   { id: 'actions', meta: { class: { td: 'text-end' } } }
 ]
 
+const ownerCount = computed(() => members.value?.filter(member => member.role === 'OWNER').length ?? 0)
+
 function isYou(member: Member) {
   return member.user_id === user.value?.id
+}
+
+function isLastOwner(member: Member) {
+  return member.role === 'OWNER' && ownerCount.value === 1
 }
 
 function memberActions(member: Member): DropdownMenuItem[] {
@@ -86,7 +92,7 @@ function memberActions(member: Member): DropdownMenuItem[] {
           { label: 'Edit permissions', icon: 'i-lucide-shield', onSelect: () => memberPermissionsModal.open({ projectKey: project.key, member }) }
         ]
       : []),
-    ...(canRemove.value
+    ...(canRemove.value && !isLastOwner(member)
       ? [{
           label: isYou(member) ? 'Leave project' : 'Remove',
           icon: isYou(member) ? 'i-lucide-log-out' : 'i-lucide-user-minus',
