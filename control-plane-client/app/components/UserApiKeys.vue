@@ -51,7 +51,7 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
     <UButton
       label="New API key"
       icon="i-lucide-plus"
-      class="self-start"
+      class="w-fit"
       @click="apiKeyModal.open()"
     />
 

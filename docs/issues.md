@@ -55,21 +55,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-011 · Buttons inside page cards stretch to full width on large screens
-
-**Type:** Bug · **Area:** client/account · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
-
-- **Problem:** At `lg` and up, `UPageCard` lays its body out as a grid, so `self-start` doesn't keep a button narrow;
-  it spans the card. Below `lg` the body is a flex column and the button sizes to its label.
-- **Repro:** At 1280px wide, open `/account?tab=sessions` or `/account?tab=api-keys`.
-- **Where:** "Sign out everywhere" in `app/pages/account.vue` and "New API key" in `app/components/UserApiKeys.vue`.
-- **Impact:** Cosmetic: a wide red bar for a destructive action, unlike buttons elsewhere in the app.
-- **Fix:** Use a class that works in both layouts, such as `justify-self-start` beside `self-start`, or `w-fit`.
-
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-011 | Buttons inside page cards stretch to full width on large screens                       | Fixed      | 2026-10-25 |
 | ISS-008 | Project API key create response can be cached with its secret                          | Fixed      | 2026-10-24 |
 | ISS-010 | Passwords under 72 characters but over 72 bytes pass the client and fail on the server | Fixed      | 2026-10-24 |
 | ISS-009 | Names under 255 characters but over 255 bytes pass the client and fail on the server   | Fixed      | 2026-10-24 |

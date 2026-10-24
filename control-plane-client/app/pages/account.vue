@@ -182,7 +182,7 @@ async function signOutEverywhere() {
                 icon="i-lucide-log-out"
                 color="error"
                 variant="subtle"
-                class="self-start"
+                class="w-fit"
                 @click="signOutEverywhere"
               />
             </UPageCard>
