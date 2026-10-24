@@ -67,7 +67,7 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 - The user isn't stored in the cookie. Every session read calls `GET /me` (`server/plugins/session.ts`), so the app
   always shows the current name, email and image.
 - Signing out only clears the cookie. Beacon's tokens are stateless and stay valid until they expire; "Sign out
-  everywhere" on `/account` ends them all.
+  everywhere" on `/account?tab=sessions` ends them all.
 
 ## Authentication
 
@@ -287,9 +287,9 @@ Without `api_key:read`, the page skips the API keys request and says the user ca
 
 ### Personal API keys
 
-The Account page has a **Personal API keys** section (`app/components/UserApiKeys.vue`), available to every signed-in
-user. It lists only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list
-request shows a retry action inside the section, leaving the rest of Account usable.
+The Account page's **API keys** tab (`app/components/UserApiKeys.vue`) is available to every signed-in user. It lists
+only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list request shows a
+retry action inside the tab, leaving the rest of Account usable.
 
 - **New API key** (`app/components/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or none).
   There is no permission picker: personal keys are intended to use the user's current permissions.
@@ -368,6 +368,10 @@ look:
   `UPageHeader`: title, one line of description, at most one primary action.
 - **Width:** a centered `max-w-5xl` column. Settings and Account use `max-w-2xl`, header included, so the title lines
   up with the forms.
+- **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no
+  action sits at the bottom of a long scroll. Account's tabs are `profile`, `api-keys`, `password` and `sessions`.
+  The tab lives in `?tab=`, set with `router.replace` so switching adds no history; an unknown value opens the first
+  tab. Hidden tabs unmount, so a section loads its data only when it's opened.
 - **Buttons:** primary actions solid primary; secondary ones (Cancel) neutral subtle; icon buttons and row menus
   neutral ghost; a destructive trigger error subtle, and its confirm button solid error.
 - **Modals:** the form sits in the body with an `id`; the footer holds Cancel and the submit button linked by
