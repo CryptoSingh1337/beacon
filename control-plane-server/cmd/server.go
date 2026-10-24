@@ -20,7 +20,7 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: []string{"http://localhost:3000"},
 	}))
-	e.Use(middleware.RequestID(), middleware.Secure())
+	e.Use(middleware.RequestID(), middleware.Secure(), rest.NoStoreMiddleware)
 	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
 	e.Use(rest.AuthMiddleware(services.AuthService, cfg.Api.WhitelistedPath))
 	rest.RegisterRoutes(e, services, cfg.Api.VersionHeader)

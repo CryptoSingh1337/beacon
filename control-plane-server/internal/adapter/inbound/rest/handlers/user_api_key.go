@@ -54,7 +54,6 @@ func (h *UserApiKeyHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.JSON(http.StatusCreated, Response{Data: CreatedUserApiKeyResponse{UserApiKeyResponse: newUserApiKeyResponse(apiKey), Key: key}})
 }
 

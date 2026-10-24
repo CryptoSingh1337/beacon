@@ -95,6 +95,7 @@ Conventions that hold for every route:
 - `401` means "your session is over" to clients. Other failures, such as a wrong current password or a bad invitation,
   answer `400`, `403` or `404` instead.
 - Emails are sent after the database work commits. A failed send is logged and the request still succeeds.
+- Every response has `Cache-Control: no-store`, so nothing, including a one-time API key secret, is cached.
 
 ### Evaluate
 
@@ -340,8 +341,8 @@ permission. API key authentication is not implemented: these routes manage keys 
 
 - A key is `{id, name, key_prefix, last_used_at, expires_at, created_at}`. Names needn't be unique; whitespace is trimmed.
 - `expires_at` is optional; without it the key never expires.
-- The secret is `bcn_u_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`, with
-  `Cache-Control: no-store`. The server stores its SHA-256; `key_prefix` is its first 10 characters.
+- The secret is `bcn_u_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`. The
+  server stores its SHA-256; `key_prefix` is its first 10 characters.
 - Ownership comes from the access token, never from a request field. Listing and revocation are restricted to that
   user; revoking soft-deletes the key. Project owners cannot manage another user's personal keys.
 - Personal keys have no stored permission scopes. The intended authentication model uses the owner's current roles

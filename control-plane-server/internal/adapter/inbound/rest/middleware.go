@@ -42,6 +42,13 @@ func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 	})
 }
 
+func NoStoreMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return next(c)
+	}
+}
+
 func RateLimitMiddleware(requestsPerMinute int) echo.MiddlewareFunc {
 	return middleware.RateLimiter(middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
 		Rate:  float64(requestsPerMinute) / 60,

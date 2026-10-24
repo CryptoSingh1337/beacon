@@ -68,6 +68,20 @@ func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+func TestNoStoreMiddleware(t *testing.T) {
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(NoStoreMiddleware)
+	e.GET("/ok", func(c *echo.Context) error { return c.JSON(http.StatusOK, handlers.Response{}) })
+	for _, path := range []string{"/ok", "/missing"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s Cache-Control = %q, want no-store", path, rec.Header().Get("Cache-Control"))
+		}
+	}
+}
+
 func TestRequirePermission(t *testing.T) {
 	ok := func(c *echo.Context) error {
 		project, err := handlers.ContextProject(c)

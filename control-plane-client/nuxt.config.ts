@@ -28,7 +28,8 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': { prerender: true }
+    '/': { prerender: true },
+    '/api/**': { headers: { 'cache-control': 'no-store' } }
   },
 
   compatibilityDate: 'latest',

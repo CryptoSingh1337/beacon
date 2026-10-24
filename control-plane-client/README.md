@@ -57,6 +57,8 @@ The browser only calls the Nuxt server (`server/api/`), and the Nuxt server call
   socket address), which Beacon uses for its per-IP rate limits. An unreachable Beacon becomes a `502`.
 - `beaconSessionFetch` adds the session's access token. On a `401` it refreshes the token pair and retries once. If the
   refresh is rejected it clears the session and answers `401`; if Beacon is unreachable the session is kept.
+- Every `/api/**` response is sent with `Cache-Control: no-store` (`routeRules` in `nuxt.config.ts`), so API key
+  secrets and other per-session data aren't cached.
 
 Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 

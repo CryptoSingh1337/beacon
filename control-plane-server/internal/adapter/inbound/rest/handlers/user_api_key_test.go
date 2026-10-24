@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -61,16 +60,6 @@ func TestCreateUserApiKey(t *testing.T) {
 		if strings.Contains(body, field) {
 			t.Fatalf("response exposed %s: %s", field, body)
 		}
-	}
-}
-
-func TestCreateUserApiKey_NoStore(t *testing.T) {
-	e := echo.New()
-	e.POST("/me/api-keys", NewUserApiKeyHandler(&stubUserApiKeys{}).Create, signedIn)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, jsonRequest(http.MethodPost, "/me/api-keys", `{"name":"ci"}`))
-	if rec.Code != http.StatusCreated || rec.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("create status = %d, cache control = %q", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 }
 
