@@ -40,6 +40,13 @@ To enable Google sign-in:
 3. Set the server's `api.oauth.google.client_id` to the same ID. The server rejects ID tokens issued for any other
    client.
 
+`script-src-attr` in `nuxt.config.ts` allows one inline handler by hash: the `onerror` that `NuxtImg` renders for
+`UAvatar`. If an `@nuxt/image` update changes it, recompute the hash:
+
+```sh
+printf "%s" "this.setAttribute('data-error', 1)" | openssl dgst -sha256 -binary | base64
+```
+
 ## How the app talks to Beacon
 
 The browser only calls the Nuxt server (`server/api/`), and the Nuxt server calls Beacon through

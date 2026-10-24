@@ -59,5 +59,13 @@ export default defineNuxtConfig({
 
   image: {
     domains: ['lh3.googleusercontent.com', 'api.dicebear.com']
+  },
+
+  security: {
+    headers: {
+      contentSecurityPolicy: {
+        'script-src-attr': ['\'unsafe-hashes\'', '\'sha256-bwK6T5wZVTANitXbrTsel7kl/PyCjCd/Dq5Qoz3imjM=\'']
+      }
+    }
   }
 })
