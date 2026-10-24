@@ -61,7 +61,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | `control-plane-server/` | Go HTTP API ([README](control-plane-server/README.md))                                         |
 | `control-plane-client/` | Nuxt web app ([README](control-plane-client/README.md))                                        |
 | `docs/data-model.jdl`   | The data model                                                                                 |
-| `.claude/skills/`       | Agent skills that test the stack end to end (`e2e`) or the server alone (`e2e-backend`)        |
+| `.claude/skills/`       | Agent skills: end-to-end tests (`e2e`, `e2e-backend`) and README upkeep (`readme-sync`)        |
 
 `evaluation-engine` and `control-plane-server` are separate Go modules. The root `go.work` links them, so a change in
 the engine is picked up by the server without publishing a version.
