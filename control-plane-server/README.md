@@ -128,9 +128,9 @@ curl -X POST localhost:8080/evaluate \
 | `POST /verify-email`    | `{token}`                          |       | `200` with the verified user                           |
 | `POST /forgot-password` | `{email}`                          |       | `200`, even if no account has that email               |
 | `POST /reset-password`  | `{token, password}`                |       | `200` with the user                                    |
-| `GET /me`               |                                    | ✓     | `200` with the signed-in user                          |
-| `POST /change-password` | `{current_password, new_password}` | ✓     | `200` with a new token pair                            |
-| `POST /sign-out-all`    |                                    | ✓     | `200` with no data                                     |
+| `GET /me`               |                                    | ✓    | `200` with the signed-in user                          |
+| `POST /change-password` | `{current_password, new_password}` | ✓    | `200` with a new token pair                            |
+| `POST /sign-out-all`    |                                    | ✓    | `200` with no data                                     |
 
 | Status | When                                                                                                                              |
 |--------|-----------------------------------------------------------------------------------------------------------------------------------|
@@ -303,12 +303,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
   -d '{"overrides": [{"permission_id": 6, "effect": "DENY"}, {"permission_id": 4, "effect": "ALLOW"}]}'
 ```
 
-| Status | When                                                                                                                                                                                   |
-|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Status | When                                                                                                                     |
+|--------|--------------------------------------------------------------------------------------------------------------------------|
 | `400`  | Invalid JSON, a missing field, an unknown role or effect, an unknown or repeated permission id, or a non-numeric user id |
-| `403`  | The user lacks the route's permission                                                                                                                                                  |
-| `404`  | The user has no role in the project, or the user in the path isn't a member                                                                                                            |
-| `409`  | The change would leave the project without an `OWNER`                                                                                                                                  |
+| `403`  | The user lacks the route's permission                                                                                    |
+| `404`  | The user has no role in the project, or the user in the path isn't a member                                              |
+| `409`  | The change would leave the project without an `OWNER`                                                                    |
 
 - A member is `{user_id, name, email, image, role, overrides, joined_at}`; `:userId` is its `user_id`. `overrides` is
   the member's project overrides as `{permission_id, permission, effect}`, sorted by permission name, `[]` if none.
@@ -328,11 +328,11 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
 Personal API keys belong to a user, not a project. Every signed-in user can manage their own keys without a project
 permission. API key authentication is not implemented: these routes manage keys for future automation only.
 
-| Route                            | Body                 | Permission | Success                                               |
-|----------------------------------|----------------------|------------|-------------------------------------------------------|
-| `POST /me/api-keys`              | `{name, expires_at}` |            | `201` with the key and its secret `key`               |
-| `GET /me/api-keys`               |                      |            | `200` with the user's keys, expired ones included, by `id` |
-| `DELETE /me/api-keys/:apiKeyId`  |                      |            | `200` with no data                                    |
+| Route                           | Body                 | Permission | Success                                                    |
+|---------------------------------|----------------------|------------|------------------------------------------------------------|
+| `POST /me/api-keys`             | `{name, expires_at}` |            | `201` with the key and its secret `key`                    |
+| `GET /me/api-keys`              |                      |            | `200` with the user's keys, expired ones included, by `id` |
+| `DELETE /me/api-keys/:apiKeyId` |                      |            | `200` with no data                                         |
 
 | Status | When                                                                                                                |
 |--------|---------------------------------------------------------------------------------------------------------------------|
@@ -395,18 +395,18 @@ routes) and a permission name.
 
 | Permission           | `OWNER` | `EDITOR` | `VIEWER` |
 |----------------------|---------|----------|----------|
-| `project:read`       | ✓       | ✓        | ✓        |
-| `project:update`     | ✓       |          |          |
-| `project:delete`     | ✓       |          |          |
-| `environment:create` | ✓       | ✓        |          |
-| `environment:update` | ✓       | ✓        |          |
-| `environment:delete` | ✓       |          |          |
-| `member:invite`      | ✓       |          |          |
-| `member:update`      | ✓       |          |          |
-| `member:remove`      | ✓       |          |          |
-| `api_key:read`       | ✓       |          |          |
-| `api_key:create`     | ✓       |          |          |
-| `api_key:revoke`     | ✓       |          |          |
+| `project:read`       | ✓      | ✓       | ✓       |
+| `project:update`     | ✓      |          |          |
+| `project:delete`     | ✓      |          |          |
+| `environment:create` | ✓      | ✓       |          |
+| `environment:update` | ✓      | ✓       |          |
+| `environment:delete` | ✓      |          |          |
+| `member:invite`      | ✓      |          |          |
+| `member:update`      | ✓      |          |          |
+| `member:remove`      | ✓      |          |          |
+| `api_key:read`       | ✓      |          |          |
+| `api_key:create`     | ✓      |          |          |
+| `api_key:revoke`     | ✓      |          |          |
 
 A request is decided in this order:
 
