@@ -84,6 +84,22 @@ function isLastOwner(member: Member) {
   return member.role === 'OWNER' && ownerCount.value === 1
 }
 
+const overridePreviewCount = 3
+const expandedOverrides = reactive(new Set<number>())
+
+function visibleOverrides(member: Member) {
+  const overrides = member.overrides.toSorted((a, b) => Number(b.effect === 'DENY') - Number(a.effect === 'DENY'))
+  return expandedOverrides.has(member.user_id) ? overrides : overrides.slice(0, overridePreviewCount)
+}
+
+function toggleOverrides(member: Member) {
+  if (expandedOverrides.has(member.user_id)) {
+    expandedOverrides.delete(member.user_id)
+  } else {
+    expandedOverrides.add(member.user_id)
+  }
+}
+
 function memberActions(member: Member): DropdownMenuItem[] {
   return [
     ...(canUpdate.value
@@ -169,11 +185,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
             :name="row.original.name"
             :description="row.original.email"
             :avatar="{ src: row.original.image, alt: row.original.name }"
-          />
-          <UBadge
-            v-if="isYou(row.original)"
-            label="You"
-            variant="outline"
+            :chip="isYou(row.original)"
           />
         </div>
       </template>
@@ -185,10 +197,10 @@ async function confirmRevokeInvitation(invitation: Invitation) {
       <template #overrides-cell="{ row }">
         <div
           v-if="row.original.overrides.length"
-          class="flex flex-wrap gap-1"
+          class="flex flex-wrap items-center gap-1"
         >
           <UBadge
-            v-for="override in row.original.overrides"
+            v-for="override in visibleOverrides(row.original)"
             :key="override.permission_id"
             :color="override.effect === 'ALLOW' ? 'success' : 'error'"
             :icon="override.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
@@ -197,6 +209,15 @@ async function confirmRevokeInvitation(invitation: Invitation) {
             <span class="sr-only">{{ override.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
             {{ override.permission }}
           </UBadge>
+          <UButton
+            v-if="row.original.overrides.length > overridePreviewCount"
+            :label="expandedOverrides.has(row.original.user_id) ? 'Show less' : `+${row.original.overrides.length - overridePreviewCount} more`"
+            :aria-expanded="expandedOverrides.has(row.original.user_id)"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            @click="toggleOverrides(row.original)"
+          />
         </div>
         <span
           v-else

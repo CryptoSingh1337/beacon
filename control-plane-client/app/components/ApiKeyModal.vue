@@ -106,15 +106,22 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
             :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refetch() }]"
           />
 
-          <UCheckboxGroup
+          <div
             v-else-if="permissions"
-            v-model="state.permission_ids"
-            :items="grantablePermissions"
-            label-key="name"
-            value-key="id"
-            variant="table"
-            :ui="{ label: 'font-mono' }"
-          />
+            class="flex flex-col gap-4"
+          >
+            <UCheckboxGroup
+              v-for="group in groupPermissions(grantablePermissions)"
+              :key="group.resource"
+              v-model="state.permission_ids"
+              :legend="group.label"
+              :items="group.permissions"
+              label-key="name"
+              value-key="id"
+              variant="table"
+              :ui="{ label: 'font-mono', legend: 'font-mono text-[11px] font-normal text-muted' }"
+            />
+          </div>
 
           <div
             v-else

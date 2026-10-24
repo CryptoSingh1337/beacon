@@ -232,14 +232,16 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 
 ## Members
 
-`/projects/:projectKey/members` lists the project's members, with "You" on the user's own row. Each row shows the role,
-the member's permission overrides (Allow in green, Deny in red) and when they joined. The ⋮ menu holds what the user's
-permissions allow:
+`/projects/:projectKey/members` lists the project's members, with a chip on the user's own avatar. Each row shows the
+role, the member's permission overrides (Allow in green, Deny in red) and when they joined. Overrides list Deny first
+and show three, with "+N more" to expand the row. The ⋮ menu holds what the user's permissions allow:
 
 - **Change role** picks a role from `roleDetails`.
-- **Edit permissions** sets each permission from `GET /permissions` to "Role default", "Allow" or "Deny". Saving posts
-  the changed Allow and Deny entries, then deletes the ones set back to "Role default". Both requests are idempotent, so
-  saving again after a failure is safe. For an owner, the modal notes that owners ignore Deny.
+- **Edit permissions** sets each permission from `GET /permissions` to Role, Allow or Deny with a segmented radio
+  group. Permissions are grouped by resource (`groupPermissions`), and a filter matches the group or name; Enter in
+  the filter doesn't submit. Saving posts the changed Allow and Deny entries, then deletes the ones set back to Role.
+  Both requests are idempotent, so saving again after a failure is safe. For an owner, the modal notes that owners
+  ignore Deny.
 - **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`.
 - Role and permission changes also refetch `['projects', 'access']`, since the member may be the user.
 - A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and demoting them
@@ -279,7 +281,7 @@ expired ones marked "Expired". Scopes and secrets follow the server's
 [API keys](../control-plane-server/README.md#api-keys) rules.
 
 - **New API key** (`app/components/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or none) and at
-  least one permission. It lists only the permissions the user has on the project.
+  least one permission. It lists only the permissions the user has on the project, grouped by resource.
 - After creating, the modal shows the secret once with a copy button. Only "Done" closes it, not Escape or a click
   outside, so the secret isn't lost by accident.
 - **Revoke** asks for confirmation. Keys have no edit action.
@@ -350,6 +352,7 @@ look:
 | `app/utils/avatar.ts`                 | `projectAvatar`, the square initials tile for a project                           |
 | `app/utils/keys.ts`                   | Query keys                                                                        |
 | `app/utils/expiry.ts`                 | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
+| `app/utils/permissions.ts`            | `groupPermissions`, sections by resource; labels in `permissionGroupLabels`       |
 | `shared/utils/projects.ts`            | `roleDetails`, each role's label and description                                  |
 
 ### Recipes
