@@ -1,10 +1,10 @@
 # Beacon
 
-Beacon is a feature flag platform written in Go. You define feature flags, attach rules that decide who each flag is
-on for, and change either one at any time. Services read flags through the Beacon SDK, and every change reaches them
-automatically over Server-Sent Events (SSE), with no redeploy or restart.
+Beacon is a feature flag platform written in Go. You define flags and the rules that decide who each flag is on for,
+and change them at any time. Services read flags through the Beacon SDK, and every change reaches them over
+Server-Sent Events (SSE), with no redeploy or restart.
 
-Rules are boolean expressions over the data a service passes in, for example:
+A rule is a boolean expression over the data a service passes in:
 
 ```
 Rider.city == "BANGALORE" and Rider.age > 20
@@ -21,15 +21,12 @@ Rider.city == "BANGALORE" and Rider.age > 20
                                                                                          in-process
 ```
 
-1. **Manage flags.** A user creates a feature flag and defines the rules that turn it on, such as enabling a feature
-   only for riders in one city.
-2. **Distribute changes.** When a flag or rule changes, the server pushes the update over an SSE stream to every
-   connected service.
-3. **Evaluate in the service.** The SDK keeps the latest flags and compiled rules in memory and evaluates them
-   locally against the service's own data. Checking a flag needs no network call, and a service keeps working with
-   its last known flags if it loses its connection to the server.
+1. **Manage flags.** A user creates a flag and the rules that turn it on, such as "only for riders in one city".
+2. **Distribute changes.** The server pushes every flag or rule change over SSE to each connected service.
+3. **Evaluate in the service.** The SDK keeps the latest flags and compiled rules in memory and evaluates them locally.
+   Checking a flag needs no network call, and a service keeps its last known flags if it loses the connection.
 
-The rule compiler and evaluator live in `evaluation-engine/`, so the server and the SDK evaluate rules the same way.
+The server and the SDK share one rule compiler and evaluator, `evaluation-engine/`, so they always agree.
 
 ## Rule language
 
@@ -40,35 +37,39 @@ Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 Rider.city in one of ["BANGALORE", "DELHI"] and Rider.tags in all of ["vip", "new"]
 ```
 
-Rules compare dotted paths into the data against numbers and strings, test membership with `in one of` and
-`in all of`, and combine conditions with `and`, `or` and `not(...)`. The full language is described in the
-[evaluation engine README](evaluation-engine/README.md#rule-language).
+Rules compare dotted paths against numbers and strings, test membership with `in one of` and `in all of`, and combine
+conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-engine/README.md#rule-language).
 
 ## Status
 
-| Component                          | State                                                   |
-|------------------------------------|---------------------------------------------------------|
-| Rule language, compiler, evaluator | Done (`evaluation-engine`)                              |
-| HTTP server                        | Done, with health check and `POST /evaluate`            |
-| Authentication                     | Done: email/password, Google, JWT refresh               |
-| Authorization                      | Done: project and environment roles                     |
-| Web client                         | Landing page, login and signup (`control-plane-client`) |
-| Flag and rule management API       | Planned                                                 |
-| SSE update stream                  | Planned                                                 |
-| Service SDK                        | Planned                                                 |
+| Component                          | State                                                                              |
+|------------------------------------|------------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                               |
+| Authentication                     | Done: email and password, Google, email verification, password reset               |
+| Projects and environments          | Done                                                                               |
+| Authorization and members          | Done: project and environment roles, permission overrides, invitations, member API |
+| Web client                         | Auth, account, projects, environments and invitations; no members list yet         |
+| Flag and rule management API       | Planned                                                                            |
+| SSE update stream                  | Planned                                                                            |
+| Service SDK                        | Planned                                                                            |
 
 ## Repository layout
 
-| Path                    | Description                                                                                           |
-|-------------------------|-------------------------------------------------------------------------------------------------------|
-| `evaluation-engine/`    | Rule grammar, generated parser, compiler and evaluator. See its [README](evaluation-engine/README.md) |
-| `control-plane-server/` | HTTP API. See its [README](control-plane-server/README.md)                                            |
-| `control-plane-client/` | Web app. See its [README](control-plane-client/README.md)                                             |
+| Path                    | What                                                                                           |
+|-------------------------|------------------------------------------------------------------------------------------------|
+| `evaluation-engine/`    | Rule grammar, generated parser, compiler and evaluator ([README](evaluation-engine/README.md)) |
+| `control-plane-server/` | Go HTTP API ([README](control-plane-server/README.md))                                         |
+| `control-plane-client/` | Nuxt web app ([README](control-plane-client/README.md))                                        |
+| `docs/data-model.jdl`   | The data model                                                                                 |
+| `.claude/skills/`       | Agent skills that test the stack end to end (`e2e`) or the server alone (`e2e-backend`)        |
 
-`evaluation-engine` and `control-plane-server` are separate Go modules. The `go.work` file at the root links them for local
-development, so changes in one module are picked up by the other without publishing a version.
+`evaluation-engine` and `control-plane-server` are separate Go modules. The root `go.work` links them, so a change in
+the engine is picked up by the server without publishing a version.
 
-## Getting started
+## Running locally
 
-To run Beacon locally, start the server and then the client, following the
-[control-plane-server](control-plane-server/README.md#getting-started) and [control-plane-client](control-plane-client/README.md#getting-started) READMEs.
+Start the server, then the client:
+
+1. [Server quick start](control-plane-server/README.md#quick-start): PostgreSQL in Docker, migrations, then the API on
+   `localhost:8080`.
+2. [Client quick start](control-plane-client/README.md#quick-start): `pnpm install && pnpm dev`, on `localhost:3000`.
