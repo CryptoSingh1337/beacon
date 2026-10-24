@@ -34,10 +34,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	role, err := s.roles.FindByName(ctx, command.Role)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.PendingInvitation{}, "", fmt.Errorf("%w: unknown role", domain.ErrInvalidInput)
-	}
+	role, err := findRoleByName(ctx, s.roles, command.Role)
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
@@ -118,6 +115,14 @@ func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId 
 		return nil
 	}
 	return err
+}
+
+func findRoleByName(ctx context.Context, roles port.RoleRepository, name string) (domain.Role, error) {
+	role, err := roles.FindByName(ctx, name)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Role{}, fmt.Errorf("%w: unknown role", domain.ErrInvalidInput)
+	}
+	return role, err
 }
 
 func hashToken(token string) string {

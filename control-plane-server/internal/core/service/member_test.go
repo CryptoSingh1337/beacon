@@ -64,8 +64,8 @@ func TestUpdateMemberRole(t *testing.T) {
 			if stored.RoleId != tt.wantRoleId || stored.UpdatedBy == nil || *stored.UpdatedBy != 3 {
 				t.Fatalf("stored = %+v, want role %d updated by user 3", stored, tt.wantRoleId)
 			}
-			if locked := len(f.access.lockedProjects) > 0; locked != tt.wantLocked {
-				t.Fatalf("locked owners = %v, want %v", locked, tt.wantLocked)
+			if f.access.locked != tt.wantLocked {
+				t.Fatalf("locked owners = %v, want %v", f.access.locked, tt.wantLocked)
 			}
 		})
 	}

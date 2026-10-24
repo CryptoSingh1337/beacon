@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -27,10 +26,7 @@ func (s *MemberDomainService) List(ctx context.Context, query domain.ListMembers
 }
 
 func (s *MemberDomainService) UpdateRole(ctx context.Context, command domain.UpdateMemberRoleCommand) (domain.Member, error) {
-	role, err := s.roles.FindByName(ctx, command.Role)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.Member{}, fmt.Errorf("%w: unknown role", domain.ErrInvalidInput)
-	}
+	role, err := findRoleByName(ctx, s.roles, command.Role)
 	if err != nil {
 		return domain.Member{}, err
 	}
@@ -88,9 +84,6 @@ func (s *MemberDomainService) AddPermissions(ctx context.Context, command domain
 }
 
 func (s *MemberDomainService) RemovePermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error) {
-	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
-		return domain.Member{}, err
-	}
 	err := s.access.DeleteOverrides(ctx, command.MemberId, domain.PROJECT, command.ProjectId, command.PermissionIds, command.UserId)
 	if err != nil {
 		return domain.Member{}, err

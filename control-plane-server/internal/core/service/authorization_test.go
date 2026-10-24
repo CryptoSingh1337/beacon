@@ -23,7 +23,7 @@ type fakeAccess struct {
 	findArgs            [3]uint64
 	assigned            []domain.UserSubjectRole
 	overrides           []domain.UserPermissionOverride
-	lockedProjects      []uint64
+	locked              bool
 	deletedMembers      [][3]uint64
 	deletedProjects     []uint64
 	deletedEnvironments []uint64
@@ -68,7 +68,7 @@ func (f *fakeAccess) UpdateRole(_ context.Context, role domain.UserSubjectRole) 
 }
 
 func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]domain.UserSubjectRole, error) {
-	f.lockedProjects = append(f.lockedProjects, projectId)
+	f.locked = true
 	ownerId := ownerRoles()[domain.OwnerRole].Id
 	var owners []domain.UserSubjectRole
 	for _, role := range f.assigned {
@@ -79,14 +79,8 @@ func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]d
 	return owners, nil
 }
 
-func (f *fakeAccess) FindMembers(_ context.Context, projectId uint64) ([]domain.Member, error) {
-	var members []domain.Member
-	for _, role := range f.assigned {
-		if role.SubjectType == domain.PROJECT && role.SubjectId == projectId {
-			members = append(members, domain.Member{UserId: role.UserId})
-		}
-	}
-	return members, nil
+func (f *fakeAccess) FindMembers(context.Context, uint64) ([]domain.Member, error) {
+	return nil, nil
 }
 
 func (f *fakeAccess) FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error) {
@@ -174,8 +168,12 @@ func TestDecide(t *testing.T) {
 		{"project owner in an environment without its own role", role(domain.PROJECT, owner), domain.EnvironmentDelete, nil},
 		{"editor who is a viewer in the environment", slices.Concat(role(domain.PROJECT, editor), role(domain.ENVIRONMENT, viewer)), domain.EnvironmentUpdate, domain.ErrForbidden},
 		{"viewer who is an owner in the environment", slices.Concat(role(domain.PROJECT, viewer), role(domain.ENVIRONMENT, owner)), domain.EnvironmentDelete, nil},
-		{"project deny beats an environment role", slices.Concat(role(domain.PROJECT, owner), role(domain.ENVIRONMENT, owner), override(domain.PROJECT, domain.EnvironmentDelete, domain.DENY)), domain.EnvironmentDelete, domain.ErrForbidden},
-		{"environment deny beats the project role", slices.Concat(role(domain.PROJECT, owner), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.DENY)), domain.EnvironmentUpdate, domain.ErrForbidden},
+		{"project deny beats an environment role", slices.Concat(role(domain.PROJECT, editor), role(domain.ENVIRONMENT, editor), override(domain.PROJECT, domain.EnvironmentUpdate, domain.DENY)), domain.EnvironmentUpdate, domain.ErrForbidden},
+		{"environment deny beats the project role", slices.Concat(role(domain.PROJECT, editor), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.DENY)), domain.EnvironmentUpdate, domain.ErrForbidden},
+		{"project owner ignores a deny", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, owner)), override(domain.PROJECT, domain.MemberUpdate, domain.DENY)), domain.MemberUpdate, nil},
+		{"environment owner ignores a deny", slices.Concat(role(domain.PROJECT, viewer), named(domain.OwnerRole, role(domain.ENVIRONMENT, owner)), override(domain.PROJECT, domain.EnvironmentDelete, domain.DENY)), domain.EnvironmentDelete, nil},
+		{"project owner who is an editor in the environment", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, owner)), role(domain.ENVIRONMENT, editor), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.DENY)), domain.EnvironmentUpdate, domain.ErrForbidden},
+		{"owner still needs the permission", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, viewer)), override(domain.PROJECT, domain.ProjectUpdate, domain.DENY)), domain.ProjectUpdate, domain.ErrForbidden},
 		{"deny beats allow", slices.Concat(role(domain.PROJECT, viewer), override(domain.PROJECT, domain.ProjectUpdate, domain.ALLOW), override(domain.ENVIRONMENT, domain.ProjectUpdate, domain.DENY)), domain.ProjectUpdate, domain.ErrForbidden},
 		{"allow grants what the role lacks", slices.Concat(role(domain.PROJECT, viewer), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.ALLOW)), domain.EnvironmentUpdate, nil},
 		{"deny of another permission", slices.Concat(role(domain.PROJECT, owner), override(domain.PROJECT, domain.ProjectDelete, domain.DENY)), domain.ProjectRead, nil},
@@ -215,6 +213,7 @@ func TestGetProjectAccess(t *testing.T) {
 		{"viewer", named(domain.ViewerRole, role(domain.PROJECT, viewer)), domain.ProjectAccess{ProjectId: 2, Role: domain.ViewerRole, Permissions: viewer}, nil},
 		{"role without permissions", named(domain.ViewerRole, role(domain.PROJECT, nil)), domain.ProjectAccess{ProjectId: 2, Role: domain.ViewerRole, Permissions: []string{}}, nil},
 		{"deny removes a permission", slices.Concat(named(domain.EditorRole, role(domain.PROJECT, editor)), override(domain.PROJECT, domain.EnvironmentCreate, domain.DENY)), domain.ProjectAccess{ProjectId: 2, Role: domain.EditorRole, Permissions: []string{domain.EnvironmentUpdate, domain.ProjectRead}}, nil},
+		{"deny leaves an owner's permissions", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, owner)), override(domain.PROJECT, domain.MemberUpdate, domain.DENY)), domain.ProjectAccess{ProjectId: 2, Role: domain.OwnerRole, Permissions: slices.Sorted(slices.Values(owner))}, nil},
 		{"allow adds a permission", slices.Concat(named(domain.ViewerRole, role(domain.PROJECT, viewer)), override(domain.PROJECT, domain.MemberInvite, domain.ALLOW)), domain.ProjectAccess{ProjectId: 2, Role: domain.ViewerRole, Permissions: []string{domain.MemberInvite, domain.ProjectRead}}, nil},
 		{"no grants", nil, domain.ProjectAccess{}, domain.ErrNotFound},
 		{"allow override without a role", override(domain.PROJECT, domain.ProjectRead, domain.ALLOW), domain.ProjectAccess{}, domain.ErrNotFound},

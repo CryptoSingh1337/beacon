@@ -89,15 +89,20 @@ func decide(grants []domain.Grant, permission string) error {
 	if environmentRole {
 		roleSubject = domain.ENVIRONMENT
 	}
-	var denied, allowed bool
+	var owner, denied, allowed bool
 	for _, grant := range grants {
+		owner = owner || !grant.Override && grant.SubjectType == roleSubject && grant.Role == domain.OwnerRole
 		if grant.Permission != permission {
 			continue
 		}
-		denied = denied || grant.Override && grant.Effect == domain.DENY
-		allowed = allowed || grant.Override || grant.SubjectType == roleSubject
+		if grant.Override {
+			denied = denied || grant.Effect == domain.DENY
+			allowed = allowed || grant.Effect == domain.ALLOW
+		} else {
+			allowed = allowed || grant.SubjectType == roleSubject
+		}
 	}
-	if denied || !allowed {
+	if denied && !owner || !allowed {
 		return fmt.Errorf("%w: %s", domain.ErrForbidden, permission)
 	}
 	return nil

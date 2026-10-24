@@ -148,7 +148,8 @@ entity Permission {
 
 /**
  * Unique (userId, permissionId, subjectType, subjectId) among non-deleted rows.
- * A DENY override always wins, at any subject level, over role grants and ALLOW overrides.
+ * A DENY override wins, at any subject level, over role grants and ALLOW overrides, unless the
+ * applicable role (the environment role if the user has one there, otherwise the project role) is OWNER.
  */
 entity UserPermissionOverride {
     id Long

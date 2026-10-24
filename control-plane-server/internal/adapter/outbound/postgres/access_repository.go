@@ -29,10 +29,11 @@ const memberSelect = `
 	JOIN roles r ON r.id = usr.role_id AND NOT r.is_deleted
 	WHERE usr.subject_type = $1 AND usr.subject_id = $2 AND NOT usr.is_deleted`
 
-const projectSubjects = `
-			SELECT $3::varchar, $4::bigint
-			UNION ALL
-			SELECT $5::varchar, id FROM environments WHERE project_id = $4 AND NOT is_deleted`
+const projectAccess = `(a.subject_type, a.subject_id) IN (
+				SELECT $2::varchar, $3::bigint
+				UNION ALL
+				SELECT $4::varchar, id FROM environments WHERE project_id = $3 AND NOT is_deleted
+			)`
 
 type AccessRepository struct {
 	pool *pgxpool.Pool
@@ -170,30 +171,25 @@ func (r *AccessRepository) DeleteOverrides(ctx context.Context, userId uint64, s
 }
 
 func (r *AccessRepository) DeleteMemberAccess(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error {
-	return r.deleteAccess(ctx, projectSubjects, deletedBy, userId, domain.PROJECT, projectId, domain.ENVIRONMENT)
+	return r.deleteAccess(ctx, projectAccess+` AND a.user_id = $5`, deletedBy, domain.PROJECT, projectId, domain.ENVIRONMENT, userId)
 }
 
 func (r *AccessRepository) DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error {
-	return r.deleteAccess(ctx, projectSubjects, deletedBy, 0, domain.PROJECT, projectId, domain.ENVIRONMENT)
+	return r.deleteAccess(ctx, projectAccess, deletedBy, domain.PROJECT, projectId, domain.ENVIRONMENT)
 }
 
 func (r *AccessRepository) DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64) error {
-	return r.deleteAccess(ctx, `SELECT $3::varchar, $4::bigint`, deletedBy, 0, domain.ENVIRONMENT, environmentId)
+	return r.deleteAccess(ctx, `a.subject_type = $2 AND a.subject_id = $3`, deletedBy, domain.ENVIRONMENT, environmentId)
 }
 
-func (r *AccessRepository) deleteAccess(ctx context.Context, subjects string, args ...any) error {
+func (r *AccessRepository) deleteAccess(ctx context.Context, where string, args ...any) error {
 	return exec(ctx, r.pool, `
-		WITH subjects (subject_type, subject_id) AS (`+subjects+`),
-		deleted_roles AS (
-			UPDATE user_subject_roles r SET is_deleted = TRUE, updated_by = $1
-			FROM subjects s
-			WHERE r.subject_type = s.subject_type AND r.subject_id = s.subject_id
-				AND ($2::bigint = 0 OR r.user_id = $2) AND NOT r.is_deleted
+		WITH deleted_roles AS (
+			UPDATE user_subject_roles a SET is_deleted = TRUE, updated_by = $1
+			WHERE NOT a.is_deleted AND `+where+`
 		)
-		UPDATE user_permission_overrides o SET is_deleted = TRUE, updated_by = $1
-		FROM subjects s
-		WHERE o.subject_type = s.subject_type AND o.subject_id = s.subject_id
-			AND ($2::bigint = 0 OR o.user_id = $2) AND NOT o.is_deleted`,
+		UPDATE user_permission_overrides a SET is_deleted = TRUE, updated_by = $1
+		WHERE NOT a.is_deleted AND `+where,
 		args...,
 	)
 }

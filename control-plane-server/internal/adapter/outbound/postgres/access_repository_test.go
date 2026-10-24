@@ -398,17 +398,13 @@ func TestEnvironmentRepository(t *testing.T) {
 	}
 }
 
-func newUsers(t *testing.T, pool *pgxpool.Pool, emails ...string) []domain.User {
+func createUser(t *testing.T, pool *pgxpool.Pool, email string) domain.User {
 	t.Helper()
-	users := make([]domain.User, 0, len(emails))
-	for _, email := range emails {
-		user, err := NewUserRepository(pool).Create(context.Background(), newUser(email))
-		if err != nil {
-			t.Fatalf("Create %s: %v", email, err)
-		}
-		users = append(users, user)
+	user, err := NewUserRepository(pool).Create(context.Background(), newUser(email))
+	if err != nil {
+		t.Fatalf("Create %s: %v", email, err)
 	}
-	return users
+	return user
 }
 
 func permissionId(t *testing.T, pool *pgxpool.Pool, name string) uint64 {
@@ -440,8 +436,7 @@ func sameMembers(got []domain.Member, want []domain.Member) bool {
 func TestAccessRepository_FindMembers(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	users := newUsers(t, pool, "alice@example.com", "bob@example.com", "carol@example.com")
-	alice, bob, carol := users[0], users[1], users[2]
+	alice, bob, carol := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com"), createUser(t, pool, "carol@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
 	search := newProject(t, pool, alice.Id, "Search")
@@ -481,8 +476,7 @@ func TestAccessRepository_FindMembers(t *testing.T) {
 func TestAccessRepository_UpdateRole(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	users := newUsers(t, pool, "alice@example.com", "bob@example.com")
-	alice, bob := users[0], users[1]
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	search := newProject(t, pool, alice.Id, "Search")
 	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
@@ -506,18 +500,6 @@ func TestAccessRepository_UpdateRole(t *testing.T) {
 		t.Fatalf("UpdateRole = %+v, want row %d with role %d updated by %d and the same created_at", updated, before.Id, owner.Id, alice.Id)
 	}
 
-	owners, err := access.LockProjectOwners(ctx, checkout.Id)
-	if err != nil {
-		t.Fatalf("LockProjectOwners: %v", err)
-	}
-	ownerIds := []uint64{}
-	for _, role := range owners {
-		ownerIds = append(ownerIds, role.UserId)
-	}
-	if slices.Sort(ownerIds); !slices.Equal(ownerIds, []uint64{alice.Id, bob.Id}) {
-		t.Fatalf("owners = %v, want %d and %d", ownerIds, alice.Id, bob.Id)
-	}
-
 	promote.SubjectId = search.Id
 	if _, err := access.UpdateRole(ctx, promote); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("UpdateRole on another project err = %v, want %v", err, domain.ErrNotFound)
@@ -527,8 +509,7 @@ func TestAccessRepository_UpdateRole(t *testing.T) {
 func TestAccessRepository_LockProjectOwners(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	users := newUsers(t, pool, "alice@example.com", "bob@example.com")
-	alice, bob := users[0], users[1]
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
 	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
@@ -586,8 +567,7 @@ func TestAccessRepository_LockProjectOwners(t *testing.T) {
 func TestAccessRepository_Overrides(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	users := newUsers(t, pool, "alice@example.com", "bob@example.com")
-	alice, bob := users[0], users[1]
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
 	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
@@ -642,8 +622,7 @@ func TestAccessRepository_Overrides(t *testing.T) {
 func TestAccessRepository_DeleteMemberAccess(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	users := newUsers(t, pool, "alice@example.com", "bob@example.com")
-	alice, bob := users[0], users[1]
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
 	search := newProject(t, pool, alice.Id, "Search")

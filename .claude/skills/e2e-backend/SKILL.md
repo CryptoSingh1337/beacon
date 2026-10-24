@@ -192,7 +192,7 @@ Apply each group to every route it concerns. Don't only cover the happy path.
 - The creator, who gets the creator's role, is allowed.
 - A non-member gets 404, so the existence of the resource stays hidden.
 - A member whose role lacks the permission gets 403.
-- An explicit DENY override beats the role, and an explicit ALLOW override grants the permission.
+- An explicit DENY override beats the role unless the applicable role is OWNER, and an explicit ALLOW override grants the permission.
 - Set project roles and overrides with the member routes. Environment roles and overrides have no API yet, so insert those rows in the throwaway database. Use the access tables from the access-control migration (role assignments per subject and per-permission overrides), referring to the seeded roles and permissions by name.
 - Guard both the parent resource and its children: a child id under the wrong parent must not leak data or allow changes.
 

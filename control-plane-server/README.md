@@ -404,7 +404,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
 - Removing a member soft-deletes their roles and overrides on the project and on its environments. A member with
   `member:remove` can remove themselves, unless they are the last owner.
 - These routes manage project roles and overrides only. Environment roles and overrides are still changed with SQL.
-- Nothing stops a `DENY` on `member:update` for the last owner, which leaves nobody able to manage members short of SQL.
+- Owners ignore `DENY` overrides (see [Authorization](#authorization)), so the last owner can always manage members. A
+  `DENY` stored for an owner is kept and applies once they are demoted.
 
 ### Authorization
 
@@ -432,7 +433,8 @@ project and, for environment routes, the environment) and the action (a permissi
 A request is decided in this order:
 
 1. No role on the project answers `404`, so non-members can't tell whether a project exists.
-2. A `DENY` override for the permission, on the project or the environment, answers `403`. A deny always wins.
+2. A `DENY` override for the permission, on the project or the environment, answers `403`. A deny wins over roles and
+   `ALLOW` overrides, except when the applicable role (see 3) is `OWNER`: owners ignore denies.
 3. The permission is allowed if the applicable role grants it (the environment role if the user has one there,
    otherwise the project role), or if an `ALLOW` override grants it on the project or the environment.
 4. Otherwise the request answers `403` with `permission denied: <permission>`.
