@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { email, requiredString } from './validation'
 
 const name = requiredString('Name')
-  .pipe(z.string().max(255, 'Name must be at most 255 characters'))
+  .refine(value => [...value].length <= 255, 'Name must be at most 255 characters')
 
 const description = z.string()
   .trim()

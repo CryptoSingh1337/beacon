@@ -4,8 +4,9 @@ import { email, requiredString } from './validation'
 const password = requiredString('Password')
   .pipe(
     z.string()
-      .min(8, 'Password must be at least 8 characters')
-      .max(72, 'Password must be at most 72 characters')
+      .refine(value => [...value].length >= 8, 'Password must be at least 8 characters')
+      .refine(value => [...value].length <= 20, 'Password must be at most 20 characters')
+      .refine(value => new TextEncoder().encode(value).length <= 72, 'Password must be at most 72 bytes')
   )
 
 export const signInSchema = z.object({

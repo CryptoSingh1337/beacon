@@ -70,7 +70,9 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 ## Resolved
 
-| ID      | Title                                                                              | Resolution | Date       |
-|---------|------------------------------------------------------------------------------------|------------|------------|
-| ISS-007 | Leaving the landing page right after it loads sends a signed-in user to `/login`   | Fixed      | 2026-10-24 |
-| ISS-005 | Client has no members list or member management                                    | Fixed      | 2026-10-24 |
+| ID      | Title                                                                                  | Resolution | Date       |
+|---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-010 | Passwords under 72 characters but over 72 bytes pass the client and fail on the server | Fixed      | 2026-10-24 |
+| ISS-009 | Names under 255 characters but over 255 bytes pass the client and fail on the server   | Fixed      | 2026-10-24 |
+| ISS-007 | Leaving the landing page right after it loads sends a signed-in user to `/login`       | Fixed      | 2026-10-24 |
+| ISS-005 | Client has no members list or member management                                        | Fixed      | 2026-10-24 |

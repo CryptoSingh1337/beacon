@@ -208,7 +208,9 @@ func TestRegister_Invalid(t *testing.T) {
 		{"invalid email", domain.SignUpCommand{Name: "A", Email: "not-an-email", Password: "password1"}},
 		{"email with display name", domain.SignUpCommand{Name: "A", Email: "A <a@example.com>", Password: "password1"}},
 		{"short password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: "short"}},
-		{"long password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: strings.Repeat("x", 73)}},
+		{"short multibyte password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: strings.Repeat("é", 7)}},
+		{"long password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: strings.Repeat("x", 21)}},
+		{"password over 72 bytes", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: strings.Repeat("🚀", 19)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -644,9 +646,12 @@ func TestSetPassword(t *testing.T) {
 		wantHash    string
 	}{
 		{"new password", 1, "new-password", nil, 2, "hashed:new-password"},
+		{"20 multibyte characters", 1, strings.Repeat("é", 20), nil, 2, "hashed:" + strings.Repeat("é", 20)},
+		{"72 bytes", 1, strings.Repeat("🚀", 18), nil, 2, "hashed:" + strings.Repeat("🚀", 18)},
+		{"over 72 bytes", 1, strings.Repeat("🚀", 19), domain.ErrInvalidInput, 1, "hashed:password1"},
 		{"stale version", 0, "new-password", domain.ErrInvalidToken, 1, "hashed:password1"},
 		{"too short", 1, "short", domain.ErrInvalidInput, 1, "hashed:password1"},
-		{"too long", 1, strings.Repeat("x", 73), domain.ErrInvalidInput, 1, "hashed:password1"},
+		{"too long", 1, strings.Repeat("x", 21), domain.ErrInvalidInput, 1, "hashed:password1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

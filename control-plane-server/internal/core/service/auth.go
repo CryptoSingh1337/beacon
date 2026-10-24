@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -17,7 +18,8 @@ import (
 
 const (
 	minPasswordLength  = 8
-	maxPasswordLength  = 72
+	maxPasswordLength  = 20
+	maxPasswordBytes   = 72
 	maxSignInAttempts  = 5
 	signInLockDuration = 15 * time.Minute
 )
@@ -306,11 +308,15 @@ func (s *AuthDomainService) checkAccess(user domain.User) error {
 }
 
 func validatePassword(password string) error {
-	if len(password) < minPasswordLength {
+	length := utf8.RuneCountInString(password)
+	if length < minPasswordLength {
 		return fmt.Errorf("%w: password must be at least %d characters", domain.ErrInvalidInput, minPasswordLength)
 	}
-	if len(password) > maxPasswordLength {
-		return fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordLength)
+	if length > maxPasswordLength {
+		return fmt.Errorf("%w: password must be at most %d characters", domain.ErrInvalidInput, maxPasswordLength)
+	}
+	if len(password) > maxPasswordBytes {
+		return fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordBytes)
 	}
 	return nil
 }

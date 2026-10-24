@@ -148,6 +148,15 @@ func TestCreateProject_Invalid(t *testing.T) {
 	}
 }
 
+func TestValidateName_CountsCharacters(t *testing.T) {
+	if name, err := validateName(strings.Repeat("é", 255)); err != nil || name != strings.Repeat("é", 255) {
+		t.Fatalf("255 two-byte characters = %v, want accepted", err)
+	}
+	if _, err := validateName(strings.Repeat("é", 256)); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("256 characters = %v, want %v", err, domain.ErrInvalidInput)
+	}
+}
+
 func TestUpdateProject(t *testing.T) {
 	f := newProjectFixture(ownerRoles())
 	created, _ := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Checkout"})

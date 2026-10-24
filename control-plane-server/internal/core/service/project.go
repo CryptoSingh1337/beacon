@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -109,8 +110,8 @@ func validateName(name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
 	}
-	if len(name) > maxNameLength {
-		return "", fmt.Errorf("%w: name must be at most %d bytes", domain.ErrInvalidInput, maxNameLength)
+	if utf8.RuneCountInString(name) > maxNameLength {
+		return "", fmt.Errorf("%w: name must be at most %d characters", domain.ErrInvalidInput, maxNameLength)
 	}
 	return name, nil
 }

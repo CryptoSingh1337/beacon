@@ -131,16 +131,18 @@ curl -X POST localhost:8080/evaluate \
 | `POST /change-password` | `{current_password, new_password}` | ✓     | `200` with a new token pair                            |
 | `POST /sign-out-all`    |                                    | ✓     | `200` with no data                                     |
 
-| Status | When                                                                                                        |
-|--------|-------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, an invalid email, a password outside 8–72 bytes, or a wrong current password |
-| `401`  | Wrong email or password, or an invalid or expired token                                                     |
-| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                 |
-| `404`  | Google sign-in for a deleted account                                                                        |
-| `409`  | The email is already registered                                                                             |
-| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                 |
+| Status | When                                                                                                                              |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field, an invalid email, a password outside 8–20 characters or over 72 bytes, or a wrong current password |
+| `401`  | Wrong email or password, or an invalid or expired token                                                                           |
+| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                       |
+| `404`  | Google sign-in for a deleted account                                                                                              |
+| `409`  | The email is already registered                                                                                                   |
+| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                       |
 
-Emails are stored lowercased and compared case-insensitively. Passwords are hashed with bcrypt.
+Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72 bytes,
+bcrypt's limit, which only 4-byte characters such as emoji can reach. They are hashed with bcrypt; sign-in still accepts
+longer passwords set earlier.
 
 #### Tokens and `version`
 
@@ -236,12 +238,12 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 | `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}` | `environment:update` | `200` with the environment                         |
 | `DELETE /projects/:projectKey/environments/:environmentId` |                       | `environment:delete` | `200` with no data                                 |
 
-| Status | When                                                                             |
-|--------|----------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` missing or over 255 bytes, or a non-numeric environment id  |
-| `403`  | The user is a member but lacks the permission                                    |
-| `404`  | The user has no role in the project, or the project or environment doesn't exist |
-| `409`  | The project already has an environment with that key                             |
+| Status | When                                                                                 |
+|--------|--------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, or a non-numeric environment id |
+| `403`  | The user is a member but lacks the permission                                        |
+| `404`  | The user has no role in the project, or the project or environment doesn't exist     |
+| `409`  | The project already has an environment with that key                                 |
 
 - A project is `{id, key, name, description, created_at, updated_at}`. `description` is optional.
 - A project `key` is a random UUID v4 encoded as unpadded base64url: 22 characters of `A-Z a-z 0-9 - _`. It is unique
@@ -331,10 +333,10 @@ permission. API key authentication is not implemented: these routes manage keys 
 | `GET /me/api-keys`               |                      |            | `200` with the user's keys, expired ones included, by `id` |
 | `DELETE /me/api-keys/:apiKeyId`  |                      |            | `200` with no data                                    |
 
-| Status | When                                                                                                                   |
-|--------|------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a blank `name` or one over 255 bytes, an `expires_at` not in the future, or a non-numeric key id           |
-| `404`  | The key doesn't exist, is revoked or belongs to another user                                                            |
+| Status | When                                                                                                                |
+|--------|---------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a blank `name` or one over 255 characters, an `expires_at` not in the future, or a non-numeric key id |
+| `404`  | The key doesn't exist, is revoked or belongs to another user                                                        |
 
 - A key is `{id, name, key_prefix, last_used_at, expires_at, created_at}`. Names needn't be unique; whitespace is trimmed.
 - `expires_at` is optional; without it the key never expires.
@@ -363,11 +365,11 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
   -d '{"name": "checkout-service", "permission_ids": [1, 4], "expires_at": "2027-01-22T00:00:00Z"}'
 ```
 
-| Status | When                                                                                                                                                                      |
-|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` or `permission_ids` missing, `name` over 255 bytes, an unknown or repeated permission id, an `expires_at` not in the future, or a non-numeric key id |
-| `403`  | The user lacks the route's permission, or on create one of the permissions asked for (`permission denied: <permission>`)                                                  |
-| `404`  | The user has no role in the project, or the key doesn't exist, is revoked or belongs to another project                                                                   |
+| Status | When                                                                                                                                                                           |
+|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` or `permission_ids` missing, `name` over 255 characters, an unknown or repeated permission id, an `expires_at` not in the future, or a non-numeric key id |
+| `403`  | The user lacks the route's permission, or on create one of the permissions asked for (`permission denied: <permission>`)                                                       |
+| `404`  | The user has no role in the project, or the key doesn't exist, is revoked or belongs to another project                                                                        |
 
 - A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
   `[{permission_id, permission}]`, sorted by permission name, and `created_by` is the creator's name.
