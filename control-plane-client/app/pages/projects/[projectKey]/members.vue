@@ -151,7 +151,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
     >
       <template #links>
         <UButton
-          v-if="canInvite"
+          v-if="canInvite && invitations?.length && invitations?.length > 0"
           label="Invite member"
           icon="i-lucide-user-plus"
           @click="openInvitationModal()"

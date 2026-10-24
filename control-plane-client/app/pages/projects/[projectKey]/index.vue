@@ -28,7 +28,7 @@ function openEnvironmentModal() {
     >
       <template #links>
         <UButton
-          v-if="canCreate"
+          v-if="canCreate && environments?.length && environments?.length > 0"
           label="New environment"
           icon="i-lucide-plus"
           @click="openEnvironmentModal"
@@ -117,7 +117,6 @@ function openEnvironmentModal() {
       title="Add your first environment"
       :description="canCreate ? 'Environments separate the stages you ship to, like development and production.' : 'This project has no environments yet. Someone who can create environments needs to add the first one.'"
       :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
-      class="flex-1"
     />
   </div>
 </template>

@@ -68,7 +68,7 @@ async function confirmDeleteEnvironment(environment: Environment) {
     >
       <template #links>
         <UButton
-          v-if="canCreate"
+          v-if="canCreate && environments?.length && environments?.length > 0"
           label="New environment"
           icon="i-lucide-plus"
           @click="openEnvironmentModal()"
@@ -126,7 +126,6 @@ async function confirmDeleteEnvironment(environment: Environment) {
       title="No environments yet"
       :description="canCreate ? 'Create one for each stage you ship to, like development and production.' : 'Someone who can create environments needs to add the first one.'"
       :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: () => openEnvironmentModal() }] : []"
-      class="flex-1"
     />
   </div>
 </template>

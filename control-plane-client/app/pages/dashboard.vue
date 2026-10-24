@@ -24,6 +24,7 @@ const { data: projects } = useQuery(projectsQuery())
         >
           <template #links>
             <UButton
+              v-if="projects?.length && projects?.length > 0"
               label="New project"
               icon="i-lucide-plus"
               @click="createProject()"
@@ -71,7 +72,6 @@ const { data: projects } = useQuery(projectsQuery())
           title="Create your first project"
           description="Projects hold your environments. Flags and API keys will live here too."
           :actions="[{ label: 'New project', icon: 'i-lucide-plus', onClick: () => createProject() }]"
-          class="flex-1"
         >
           <template #leading>
             <BeaconPulse />

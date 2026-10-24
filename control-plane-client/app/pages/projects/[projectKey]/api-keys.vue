@@ -76,7 +76,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
     >
       <template #links>
         <UButton
-          v-if="canCreate"
+          v-if="canCreate && apiKeys?.length && apiKeys?.length > 0"
           label="New API key"
           icon="i-lucide-plus"
           @click="openApiKeyModal"
@@ -172,7 +172,6 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       title="No API keys yet"
       :description="canCreate ? 'Create a key for each service, with only the permissions it needs.' : 'Someone who can create API keys needs to add the first one.'"
       :actions="canCreate ? [{ label: 'New API key', icon: 'i-lucide-plus', onClick: openApiKeyModal }] : []"
-      class="flex-1"
     />
 
     <UEmpty
@@ -180,7 +179,6 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       icon="i-lucide-lock"
       title="You can't see this project's API keys"
       description="Ask a project owner if you need access."
-      class="flex-1"
     />
   </div>
 </template>
