@@ -1,0 +1,32 @@
+# AGENTS.md
+
+Beacon is a feature flag platform: `evaluation-engine/` (Go rule engine), `control-plane-server/` (Go API) and
+`control-plane-client/` (Nuxt app). Read the README of the area you change. The data model is `docs/data-model.jdl`;
+known problems are in `docs/issues.md`.
+
+## Skills
+
+`skill-index` maps tasks to skills; load only the one you need. After a change, run `readme-sync`. Log problems outside
+the task with `issue-tracker`.
+
+## Code
+
+- Build only what the task needs. Prefer readable, explicit code over abstractions.
+- No code comments. Explanations go in the README or your reply.
+- Server (ports and adapters; see Architecture in its README):
+  - One plain `e.GET(path, v1(handler), can(permission))` line per route in `routes.go`. Each handler has its own
+    request type and binding; no registration or bind helpers.
+  - `XEntity` in `entity.go` maps a table; a query-shaped struct is an `XProjection` in `projection.go`.
+  - Counters change in SQL (`version = version + 1`) in a dedicated repository method, never `++` then `Update`.
+  - Send email after the transaction commits. On failure keep the record, log it and tell the caller.
+  - Check `docs/data-model.jdl` before a schema change. Per-user bookkeeping goes in `user_metadata`, not new `users`
+    columns. Public string IDs are a generated `key` column; BIGINT ids and foreign keys stay.
+  - Routes that act on permissions take lists of permission ids, not names.
+- Client: composables are services that return query options; pages call `useQuery` and `useMutation`. See Data in its
+  README.
+
+## Git
+
+- Commit only when asked, directly on `master`. Never push unless asked.
+- The message is one subject line of at most 72 characters naming the main change: no body, no co-author or AI
+  attribution trailers.

@@ -62,7 +62,8 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | `control-plane-client/` | Nuxt web app ([README](control-plane-client/README.md))                                        |
 | `docs/data-model.jdl`   | The data model                                                                                 |
 | `docs/issues.md`        | Known bugs, gaps, security problems and tech debt                                              |
-| `.claude/skills/`       | Agent skills: end-to-end tests (`e2e`, `e2e-backend`), `readme-sync` and `issue-tracker`       |
+| `.claude/skills/`       | Agent skills. Start at `skill-index`, which lists them and when to use each                    |
+| `AGENTS.md`             | Conventions for coding agents. `CLAUDE.md` imports it for Claude Code                          |
 
 `evaluation-engine` and `control-plane-server` are separate Go modules. The root `go.work` links them, so a change in
 the engine is picked up by the server without publishing a version.

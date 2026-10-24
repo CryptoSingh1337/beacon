@@ -69,6 +69,7 @@ If the tree is clean, use what the user names (a commit, a range or a branch), o
 | **Anywhere**                                                            |                                                             |
 | A feature lands, or a component's scope changes                         | Root README Status table                                    |
 | A new top-level directory or module                                     | Root README Repository layout                               |
+| A skill added, renamed or removed                                       | The tables in `.claude/skills/skill-index/SKILL.md`         |
 
 Read the sections you found before deciding anything.
 
