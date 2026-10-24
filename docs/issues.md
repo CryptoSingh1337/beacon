@@ -46,15 +46,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Where:** `internal/adapter/inbound/rest/routes.go`, `MemberDomainService` in `internal/core/service/member.go`.
 - **Impact:** Per-environment access, which the authorization model supports, can't be used from the app.
 
-### ISS-005 · Client has no members list or member management
-
-**Type:** Gap · **Area:** client/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-24
-
-- **Problem:** The Members page shows a "Coming soon" panel. The server's member routes (listing, role changes, removal
-  and permission overrides) have no client.
-- **Where:** `app/pages/projects/[projectKey]/members.vue`; no `server/api/projects/[projectKey]/members/` routes.
-- **Impact:** Owners can't see who is in a project, change a role or remove someone without calling the API directly.
-
 ### ISS-006 · Per-IP auth rate limit is per server instance
 
 **Type:** Gap · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
@@ -64,7 +55,21 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
+### ISS-007 · Leaving the landing page right after it loads sends a signed-in user to `/login`
+
+**Type:** Bug · **Area:** client/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
+
+- **Problem:** On the prerendered `/`, the session is read after hydration. A navigation to a protected page before
+  that read finishes is treated as signed out: the user lands on `/login` and stays there, though still signed in.
+- **Repro:** Signed in, open `/` and call `$router.push('/dashboard')` as soon as the app hydrates. It ends on `/login`
+  every time; after the session read finishes, the same push opens `/dashboard`.
+- **Where:** `app/middleware/auth.global.ts`, which reads `loggedIn` without waiting for the session read.
+- **Impact:** A signed-in visitor who clicks into the app quickly from the landing page, more likely on a slow
+  connection, sees the login form and is sent to the page they asked for only on their next navigation.
+- **Fix:** Have the guard wait for the pending session read before deciding.
+
 ## Resolved
 
-| ID | Title | Resolution | Date |
-|----|-------|------------|------|
+| ID      | Title                                             | Resolution | Date       |
+|---------|---------------------------------------------------|------------|------------|
+| ISS-005 | Client has no members list or member management   | Fixed      | 2026-10-24 |

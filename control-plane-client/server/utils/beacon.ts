@@ -14,10 +14,11 @@ interface BeaconError {
 interface BeaconFetchOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: Record<string, unknown>
+  query?: Record<string, unknown>
   accessToken?: string
 }
 
-export async function beaconFetch<T>(event: H3Event, path: string, { method = 'POST', body, accessToken }: BeaconFetchOptions = {}) {
+export async function beaconFetch<T>(event: H3Event, path: string, { method = 'POST', body, query, accessToken }: BeaconFetchOptions = {}) {
   const { beacon } = useRuntimeConfig()
 
   try {
@@ -25,6 +26,7 @@ export async function beaconFetch<T>(event: H3Event, path: string, { method = 'P
       baseURL: beacon.apiUrl,
       method,
       body,
+      query,
       headers: {
         'X-API-Version': beacon.apiVersion,
         'X-Forwarded-For': [getRequestHeader(event, 'x-forwarded-for'), getRequestIP(event)].filter(Boolean).join(', '),

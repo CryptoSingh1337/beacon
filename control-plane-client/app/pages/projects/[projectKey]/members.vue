@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
-import { LazyConfirmModal, LazyInvitationModal } from '#components'
+import { LazyConfirmModal, LazyInvitationModal, LazyMemberPermissionsModal, LazyMemberRoleModal } from '#components'
 
 const { project } = defineProps<{
   project: Project
@@ -9,24 +9,45 @@ const { project } = defineProps<{
 useSeoMeta({ title: () => `Members · ${project.name}` })
 
 const { notifySuccess, notifyFailure } = useNotify()
+const { membersQuery, removeMember } = useMembers()
 const { invitationsQuery, revokeInvitation } = useInvitations()
 const { user } = useUserSession()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
 const invitationModal = overlay.create(LazyInvitationModal)
+const memberRoleModal = overlay.create(LazyMemberRoleModal)
+const memberPermissionsModal = overlay.create(LazyMemberPermissionsModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 
-const role = computed(() => access.role(project.id))
-const canInvite = access.can(project.id, 'member:invite')
+const canInvite = computed(() => access.can(project.id, 'member:invite'))
+const canUpdate = computed(() => access.can(project.id, 'member:update'))
+const canRemove = computed(() => access.can(project.id, 'member:remove'))
 
-const { data: invitations, isPending, refresh } = useQuery({ ...invitationsQuery(project.key), enabled: canInvite })
-if (canInvite && isPending.value) {
-  const { error } = await refresh()
+const { data: members, isPending: membersPending, refresh: refreshMembers } = useQuery(membersQuery(project.key))
+const { data: invitations, isPending: invitationsPending, refresh: refreshInvitations } = useQuery({ ...invitationsQuery(project.key), enabled: canInvite })
+if (membersPending.value || (canInvite.value && invitationsPending.value)) {
+  const [membersState, invitationsState] = await Promise.all([refreshMembers(), canInvite.value ? refreshInvitations() : undefined])
+  const error = membersState.error ?? invitationsState?.error
   if (error) {
-    throw createError({ status: error.status, statusText: 'Could not load the invitations', fatal: true })
+    throw createError({ status: error.status, statusText: 'Could not load the members', fatal: true })
   }
 }
+
+const { mutate: remove } = useMutation({
+  mutation: (member: Member) => removeMember(project.key, member.user_id),
+  onSuccess: async (_, member) => {
+    if (isYou(member)) {
+      notifySuccess(`You left ${project.name}`)
+      await navigateTo('/dashboard')
+      await queryCache.invalidateQueries({ key: projectsKey })
+    } else {
+      notifySuccess('Member removed')
+      await queryCache.invalidateQueries({ key: membersKey(project.key) })
+    }
+  },
+  onError: notifyFailure
+})
 
 const { mutate: revoke } = useMutation({
   mutation: (invitation: Invitation) => revokeInvitation(project.key, invitation.id),
@@ -37,7 +58,15 @@ const { mutate: revoke } = useMutation({
   onError: notifyFailure
 })
 
-const columns: TableColumn<Invitation>[] = [
+const memberColumns = computed<TableColumn<Member>[]>(() => [
+  { accessorKey: 'name', header: 'Member', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'role', header: 'Role' },
+  { accessorKey: 'overrides', header: 'Overrides', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'joined_at', header: 'Joined', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  ...(canUpdate.value || canRemove.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+])
+
+const invitationColumns: TableColumn<Invitation>[] = [
   { accessorKey: 'email', header: 'Email' },
   { accessorKey: 'role', header: 'Role' },
   { accessorKey: 'invited_by', header: 'Invited by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
@@ -45,8 +74,31 @@ const columns: TableColumn<Invitation>[] = [
   { id: 'actions', meta: { class: { td: 'text-end' } } }
 ]
 
+function isYou(member: Member) {
+  return member.user_id === user.value?.id
+}
+
 function isExpired(invitation: Invitation) {
   return new Date(invitation.expires_at).getTime() < Date.now()
+}
+
+function memberActions(member: Member): DropdownMenuItem[] {
+  return [
+    ...(canUpdate.value
+      ? [
+          { label: 'Change role', icon: 'i-lucide-user-cog', onSelect: () => memberRoleModal.open({ projectKey: project.key, member }) },
+          { label: 'Edit permissions', icon: 'i-lucide-shield', onSelect: () => memberPermissionsModal.open({ projectKey: project.key, member }) }
+        ]
+      : []),
+    ...(canRemove.value
+      ? [{
+          label: isYou(member) ? 'Leave project' : 'Remove',
+          icon: isYou(member) ? 'i-lucide-log-out' : 'i-lucide-user-minus',
+          color: 'error' as const,
+          onSelect: () => confirmRemoveMember(member)
+        }]
+      : [])
+  ]
 }
 
 function invitationActions(invitation: Invitation): DropdownMenuItem[] {
@@ -58,6 +110,23 @@ function invitationActions(invitation: Invitation): DropdownMenuItem[] {
 
 function openInvitationModal(invitation?: Invitation) {
   invitationModal.open({ projectKey: project.key, invitation })
+}
+
+async function confirmRemoveMember(member: Member) {
+  const confirmed = await confirmModal.open(isYou(member)
+    ? {
+        title: `Leave ${project.name}?`,
+        description: 'You lose access right away. Someone has to invite you again.',
+        confirmLabel: 'Leave project'
+      }
+    : {
+        title: `Remove ${member.name}?`,
+        description: `They lose access to ${project.name} and its environments.`,
+        confirmLabel: 'Remove member'
+      })
+  if (confirmed) {
+    remove(member)
+  }
 }
 
 async function confirmRevokeInvitation(invitation: Invitation) {
@@ -88,29 +157,73 @@ async function confirmRevokeInvitation(invitation: Invitation) {
       </template>
     </UPageHeader>
 
-    <section class="border border-default">
-      <div class="border-b border-default bg-muted/40 px-4 py-2.5">
-        <h2 class="font-mono text-[11px] text-muted">
-          You
-        </h2>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
-        <UUser
-          v-if="user"
-          :name="user.name"
-          :description="user.email"
-          :avatar="{ src: user.image, alt: user.name }"
-        />
-        <div
-          v-if="role"
-          class="flex items-center gap-3"
-        >
-          <span class="text-sm text-muted max-sm:hidden">{{ roleDetails[role].description }}</span>
-          <UBadge :label="roleDetails[role].label" />
+    <UTable
+      :data="members"
+      :columns="memberColumns"
+    >
+      <template #name-cell="{ row }">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <UUser
+            :name="row.original.name"
+            :description="row.original.email"
+            :avatar="{ src: row.original.image, alt: row.original.name }"
+          />
+          <UBadge
+            v-if="isYou(row.original)"
+            label="You"
+            variant="outline"
+          />
         </div>
-      </div>
-    </section>
+      </template>
+
+      <template #role-cell="{ row }">
+        <UBadge :label="roleDetails[row.original.role].label" />
+      </template>
+
+      <template #overrides-cell="{ row }">
+        <div
+          v-if="row.original.overrides.length"
+          class="flex flex-wrap gap-1"
+        >
+          <UBadge
+            v-for="override in row.original.overrides"
+            :key="override.permission_id"
+            :color="override.effect === 'ALLOW' ? 'success' : 'error'"
+            :icon="override.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
+            class="font-mono"
+          >
+            <span class="sr-only">{{ override.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
+            {{ override.permission }}
+          </UBadge>
+        </div>
+        <span
+          v-else
+          class="text-muted"
+        >None</span>
+      </template>
+
+      <template #joined_at-cell="{ row }">
+        <NuxtTime
+          :datetime="row.original.joined_at"
+          date-style="medium"
+          class="text-muted"
+        />
+      </template>
+
+      <template #actions-cell="{ row }">
+        <UDropdownMenu
+          :items="memberActions(row.original)"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            icon="i-lucide-ellipsis-vertical"
+            :aria-label="`Actions for ${row.original.name}`"
+            color="neutral"
+            variant="ghost"
+          />
+        </UDropdownMenu>
+      </template>
+    </UTable>
 
     <section
       v-if="canInvite"
@@ -123,7 +236,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
       <UTable
         v-if="invitations?.length"
         :data="invitations"
-        :columns="columns"
+        :columns="invitationColumns"
       >
         <template #email-cell="{ row }">
           <span class="font-medium text-highlighted">{{ row.original.email }}</span>
@@ -177,18 +290,5 @@ async function confirmRevokeInvitation(invitation: Invitation) {
     >
       You don't have permission to invite people to this project.
     </p>
-
-    <div class="flex flex-col items-center gap-2 border border-dashed border-accented px-6 py-10 text-center">
-      <UBadge
-        label="Coming soon"
-        variant="outline"
-      />
-      <p class="mt-2 font-semibold text-highlighted">
-        Member list
-      </p>
-      <p class="max-w-md text-sm text-muted">
-        Beacon doesn't list a project's members yet. People who accept an invitation get their role right away.
-      </p>
-    </div>
   </div>
 </template>

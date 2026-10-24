@@ -1,7 +1,7 @@
 # Control plane client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
-login and password reset, and a signed-in app for projects, environments, invitations and the user's account.
+login and password reset, and a signed-in app for projects, environments, members, invitations and the user's account.
 
 ## Quick start
 
@@ -153,7 +153,9 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['projects']`           | `app/layouts/dashboard.vue`                   | The user's projects                                    |
 | `['projects', 'access']` | `app/layouts/dashboard.vue`                   | Their role and permissions on each project             |
 | `['environments', :key]` | `app/pages/projects/[projectKey].vue`         | The project's environments                             |
+| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue` | The project's members and their overrides              |
 | `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue` | Pending invitations, fetched only with `member:invite` |
+| `['permissions']`        | `app/components/MemberPermissionsModal.vue`   | Every permission, for editing overrides                |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -175,8 +177,8 @@ refetches the access.
   (`404` if missing, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb, and
   passes `project` to the section, which renders only its content.
 - **Order around project changes.** After creating a project or accepting an invitation, wait for `['projects']` to
-  refetch, then open the project. After deleting one, go to `/dashboard` first and invalidate after, so the project
-  page never renders without its project.
+  refetch, then open the project. After deleting or leaving one, go to `/dashboard` first and invalidate after, so the
+  project page never renders without its project.
 - **Signing out clears every query**, so the next user on the tab never sees the last user's data.
 
 ### Errors
@@ -195,10 +197,12 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 
 | Action                                    | Permission                                    |
 |-------------------------------------------|-----------------------------------------------|
-| Open a project                            | `project:read`                                |
+| Open a project and see its members        | `project:read`                                |
 | Edit the name and description in Settings | `project:update`                              |
 | The Settings danger zone                  | `project:delete`                              |
 | See and manage invitations                | `member:invite`                               |
+| Change role and Edit permissions          | `member:update`                               |
+| Remove a member, or leave the project     | `member:remove`                               |
 | "New environment"                         | `environment:create`                          |
 | Edit and Delete on an environment         | `environment:update` and `environment:delete` |
 
@@ -208,6 +212,21 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   shows up when the user returns to the tab.
 - It only hides controls; Beacon still decides every request. It holds project permissions only, so environment roles
   and overrides aren't reflected.
+
+## Members
+
+`/projects/:projectKey/members` lists the project's members, with "You" on the user's own row. Each row shows the role,
+the member's permission overrides (Allow in green, Deny in red) and when they joined. The ⋮ menu holds what the user's
+permissions allow:
+
+- **Change role** picks a role from `roleDetails`.
+- **Edit permissions** sets each permission from `GET /permissions` to "Role default", "Allow" or "Deny". Saving posts
+  the changed Allow and Deny entries, then deletes the ones set back to "Role default". Both requests are idempotent, so
+  saving again after a failure is safe. For an owner, the modal notes that owners ignore Deny.
+- **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`.
+- Role and permission changes also refetch `['projects', 'access']`, since the member may be the user.
+- A project keeps at least one owner, so demoting or removing the last one shows Beacon's `409` message as a toast. The
+  rules are in the server's [Members](../control-plane-server/README.md#members).
 
 ## Invitations
 
@@ -221,8 +240,7 @@ People with `member:invite` manage invitations on `/projects/:projectKey/members
   emails a new link.
 - **Revoke** asks for confirmation; the emailed link then stops working.
 
-Without `member:invite`, the page skips the invitations request and says the user can't invite people. The page doesn't
-list members yet; it shows the user's own role and a "Coming soon" panel.
+Without `member:invite`, the page skips the invitations request and says the user can't invite people.
 
 The invitee opens `/accept-invitation`, which needs a signed-in user. A signed-out invitee goes to `/login` and comes
 back through the `redirect` cookie; someone without an account signs up with the invited email first. The page posts

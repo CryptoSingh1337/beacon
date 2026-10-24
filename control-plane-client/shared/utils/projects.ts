@@ -40,12 +40,29 @@ export const acceptInvitationSchema = z.object({
   token: requiredString('Token')
 })
 
+export const memberRoleSchema = z.object({
+  role
+})
+
+const effect = z.enum(['ALLOW', 'DENY'])
+
+export const overridesSchema = z.object({
+  overrides: z.array(z.object({
+    permission_id: z.number().int().positive(),
+    effect
+  })).min(1)
+})
+
 export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
+export type MemberRoleInput = z.output<typeof memberRoleSchema>
+export type OverridesInput = z.output<typeof overridesSchema>
 export type Role = z.output<typeof role>
+export type Effect = z.output<typeof effect>
 export type Permission = 'project:read' | 'project:update' | 'project:delete'
-  | 'environment:create' | 'environment:update' | 'environment:delete' | 'member:invite'
+  | 'environment:create' | 'environment:update' | 'environment:delete'
+  | 'member:invite' | 'member:update' | 'member:remove'
 
 export interface Project {
   id: number
@@ -84,4 +101,26 @@ export interface ProjectAccess {
   project_id: number
   role: Role
   permissions: Permission[]
+}
+
+export interface PermissionInfo {
+  id: number
+  name: Permission
+  description: string
+}
+
+export interface PermissionOverride {
+  permission_id: number
+  permission: Permission
+  effect: Effect
+}
+
+export interface Member {
+  user_id: number
+  name: string
+  email: string
+  image: string
+  role: Role
+  overrides: PermissionOverride[]
+  joined_at: string
 }

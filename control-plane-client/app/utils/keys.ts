@@ -9,3 +9,9 @@ export function environmentsKey(projectKey: string) {
 export function invitationsKey(projectKey: string) {
   return ['invitations', projectKey]
 }
+
+export function membersKey(projectKey: string) {
+  return ['members', projectKey]
+}
+
+export const permissionsKey = ['permissions']

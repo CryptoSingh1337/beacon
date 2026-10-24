@@ -58,6 +58,7 @@ If the tree is clean, use what the user names (a commit, a range or a branch), o
 | `app/layouts/dashboard.vue`, `app/utils/navigation.ts`, `AppSearch.vue` | App shell, shortcuts, Adding a project section              |
 | `app/error.vue`, error handling in pages or layouts                     | Errors                                                      |
 | Permission checks in pages (`access.can`)                               | Project access table                                        |
+| `members.vue`, `MemberRoleModal.vue`, `MemberPermissionsModal.vue`      | Members                                                     |
 | `members.vue`, `accept-invitation.vue`, `InvitationModal.vue`           | Invitations                                                 |
 | `app/assets/css/main.css`, `app/app.config.ts`, shared components       | Design system                                               |
 | `.env.example`, `runtimeConfig` in `nuxt.config.ts`                     | Configuration                                               |

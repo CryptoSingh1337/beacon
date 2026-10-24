@@ -16,3 +16,12 @@ export const invitationParamsSchema = z.object({
   projectKey: key,
   invitationId: id
 })
+
+export const memberParamsSchema = z.object({
+  projectKey: key,
+  userId: id
+})
+
+export const permissionIdsQuerySchema = z.object({
+  permission_ids: z.preprocess(value => [value].flat(), z.array(id).min(1))
+})
