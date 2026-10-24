@@ -4,14 +4,18 @@ declare module '#app' {
   }
 }
 
-export default defineNuxtRouteMiddleware((to) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   if (to.meta.auth === false || !to.matched.length) {
     return
   }
 
-  const { loggedIn } = useUserSession()
+  const { loggedIn, ready, fetch: fetchSession } = useUserSession()
   const unauthenticatedOnly = typeof to.meta.auth === 'object' && to.meta.auth.unauthenticatedOnly
   const redirect = useCookie<string | null>('redirect', { maxAge: 60 * 60, sameSite: 'lax' })
+
+  if (!ready.value) {
+    await fetchSession()
+  }
 
   if (loggedIn.value && redirect.value) {
     const path = redirect.value

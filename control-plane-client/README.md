@@ -93,6 +93,8 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
   (login, sign-up, forgot password) sends a signed-in user to `/dashboard`.
 - A signed-out visitor goes to `/login`, and the page they asked for is kept in a `redirect` cookie for an hour. The
   first page opened after signing in, with a password or Google, goes there instead.
+- If the session hasn't been read yet, as on the prerendered `/` right after hydration, the guard reads it before
+  deciding, so a quick click into the app doesn't send a signed-in user to `/login`.
 
 ### Keeping the session current
 
