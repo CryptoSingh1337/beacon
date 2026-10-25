@@ -78,6 +78,7 @@ type projectFixture struct {
 	svc          *ProjectDomainService
 	projects     *fakeProjects
 	environments *fakeEnvironments
+	flags        *fakeFlags
 	access       *fakeAccess
 	invitations  *fakeInvitations
 	apiKeys      *fakeApiKeys
@@ -87,11 +88,12 @@ func newProjectFixture(roles fakeRoles) projectFixture {
 	f := projectFixture{
 		projects:     &fakeProjects{projects: map[uint64]domain.Project{}},
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
+		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
 		access:       &fakeAccess{},
 		invitations:  &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
 		apiKeys:      &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
 	}
-	f.svc = NewProjectDomainService(f.projects, f.environments, roles, f.access, f.invitations, f.apiKeys)
+	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, roles, f.access, f.invitations, f.apiKeys)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -189,6 +191,9 @@ func TestDeleteProject(t *testing.T) {
 	}
 	if len(f.apiKeys.deletedProjects) != 1 || f.apiKeys.deletedProjects[0] != project.Id {
 		t.Fatalf("deleted API keys of projects %v, want [%d]", f.apiKeys.deletedProjects, project.Id)
+	}
+	if len(f.flags.deletedProjects) != 1 || f.flags.deletedProjects[0] != project.Id {
+		t.Fatalf("deleted flags of projects %v, want [%d]", f.flags.deletedProjects, project.Id)
 	}
 
 	err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})

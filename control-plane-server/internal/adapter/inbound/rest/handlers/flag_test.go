@@ -1,0 +1,194 @@
+package handlers
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+type stubFlags struct {
+	err    error
+	called bool
+	flags  []domain.Flag
+	create domain.CreateFlagCommand
+	list   domain.ListFlagsQuery
+	get    domain.GetFlagQuery
+	update domain.UpdateFlagCommand
+	delete domain.DeleteFlagCommand
+}
+
+func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
+	s.called, s.create = true, command
+	return s.flag(9, command.EnvironmentId, command.Key, command.Value)
+}
+
+func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error) {
+	s.called, s.list = true, query
+	return s.flags, s.err
+}
+
+func (s *stubFlags) GetFlag(_ context.Context, query domain.GetFlagQuery) (domain.Flag, error) {
+	s.called, s.get = true, query
+	return s.flag(query.FlagId, query.EnvironmentId, "dark", "true")
+}
+
+func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
+	s.called, s.update = true, command
+	return s.flag(command.FlagId, command.EnvironmentId, "dark", command.Value)
+}
+
+func (s *stubFlags) DeleteFlag(_ context.Context, command domain.DeleteFlagCommand) error {
+	s.called, s.delete = true, command
+	return s.err
+}
+
+func (s *stubFlags) flag(id uint64, environmentId uint64, key string, value string) (domain.Flag, error) {
+	if s.err != nil {
+		return domain.Flag{}, s.err
+	}
+	at := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
+	return domain.Flag{Id: id, EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Value: value, StartsAt: at, Version: 1, CreatedBy: 1, CreatedAt: at}, nil
+}
+
+func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path string, body string) (int, string, result[T]) {
+	t.Helper()
+	h := NewFlagHandler(flags)
+	e := echo.New()
+	e.POST("/projects/:projectKey/environments/:environmentId/flags", h.Create, signedIn, inProject, inEnvironment)
+	e.GET("/projects/:projectKey/environments/:environmentId/flags", h.List, signedIn, inProject, inEnvironment)
+	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Get, signedIn, inProject, inEnvironment)
+	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Update, signedIn, inProject, inEnvironment)
+	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Delete, signedIn, inProject, inEnvironment)
+	return serve[T](t, e, jsonRequest(method, path, body))
+}
+
+func TestCreateFlag(t *testing.T) {
+	flags := &stubFlags{}
+	body := `{"key": "dark", "name": "Dark mode", "type": "JSON", "enabled": true, "expression": "Rider.age > 20", "value": {"theme": "dark"}, "ends_at": "2027-01-01T00:00:00Z"}`
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags", body)
+	if status != http.StatusCreated {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
+	}
+	got := flags.create
+	if got.UserId != 1 || got.EnvironmentId != 4 || got.Key != "dark" || got.Type != domain.JSON || !got.Enabled || *got.Expression != "Rider.age > 20" {
+		t.Fatalf("command = %+v", got)
+	}
+	if got.Value != `{"theme": "dark"}` || got.StartsAt != nil || !got.EndsAt.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("command = %+v, want the raw value, no start and the given end", got)
+	}
+	value, _ := res.Data["value"].(map[string]any)
+	if res.Data["id"] != float64(9) || res.Data["environment_id"] != float64(4) || res.Data["key"] != "dark" || value["theme"] != "dark" {
+		t.Fatalf("data = %v, want the flag with its value as JSON", res.Data)
+	}
+}
+
+func TestListFlags(t *testing.T) {
+	flags := &stubFlags{flags: []domain.Flag{{Id: 9, EnvironmentId: 4, Key: "dark", Type: domain.NUMBER, Value: "4.5"}}}
+	status, _, res := serveFlags[[]map[string]any](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.list != (domain.ListFlagsQuery{EnvironmentId: 4}) || len(res.Data) != 1 || res.Data[0]["key"] != "dark" || res.Data[0]["value"] != 4.5 {
+		t.Fatalf("query = %+v, data = %v", flags.list, res.Data)
+	}
+
+	_, body, _ := serveFlags[[]map[string]any](t, &stubFlags{}, http.MethodGet, "/projects/checkout/environments/4/flags", "")
+	if !strings.Contains(body, `"data":[]`) {
+		t.Fatalf("body = %s, want an empty data array", body)
+	}
+}
+
+func TestGetFlag(t *testing.T) {
+	flags := &stubFlags{}
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags/9", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.get != (domain.GetFlagQuery{EnvironmentId: 4, FlagId: 9}) || res.Data["id"] != float64(9) || res.Data["value"] != true {
+		t.Fatalf("query = %+v, data = %v", flags.get, res.Data)
+	}
+}
+
+func TestUpdateFlag(t *testing.T) {
+	flags := &stubFlags{}
+	body := `{"version": 3, "name": "Night mode", "description": "Darker", "enabled": true, "value": false, "starts_at": "2026-11-01T00:00:00Z"}`
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPut, "/projects/checkout/environments/4/flags/9", body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	got := flags.update
+	if got.UserId != 1 || got.EnvironmentId != 4 || got.FlagId != 9 || got.Version != 3 || got.Name != "Night mode" || *got.Description != "Darker" {
+		t.Fatalf("command = %+v", got)
+	}
+	if !got.Enabled || got.Value != "false" || !got.StartsAt.Equal(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)) || got.EndsAt != nil || got.Expression != nil {
+		t.Fatalf("command = %+v", got)
+	}
+	if res.Data["value"] != false {
+		t.Fatalf("data = %v", res.Data)
+	}
+}
+
+func TestDeleteFlag(t *testing.T) {
+	flags := &stubFlags{}
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodDelete, "/projects/checkout/environments/4/flags/9", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.delete != (domain.DeleteFlagCommand{UserId: 1, EnvironmentId: 4, FlagId: 9}) {
+		t.Fatalf("command = %+v", flags.delete)
+	}
+	if res.Data != nil || res.Error != nil {
+		t.Fatalf("response = %+v, want no data and no error", res)
+	}
+}
+
+func TestFlags_Error(t *testing.T) {
+	update := `{"version": 1, "name": "Dark", "value": true, "starts_at": "2026-11-01T00:00:00Z"}`
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		body       string
+		err        error
+		status     int
+		message    string
+		wantCalled bool
+	}{
+		{"create missing value", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN"}`, nil, http.StatusBadRequest, "key, name, type and value are required", false},
+		{"create missing key", http.MethodPost, "/projects/checkout/environments/4/flags", `{"name": "Dark", "type": "BOOLEAN", "value": true}`, nil, http.StatusBadRequest, "key, name, type and value are required", false},
+		{"create invalid body", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": 1}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"create key taken", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "value": true}`, domain.ErrFlagKeyTaken, http.StatusConflict, domain.ErrFlagKeyTaken.Error(), true},
+		{"create invalid rule", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "value": true}`, domain.ErrInvalidRule, http.StatusBadRequest, domain.ErrInvalidRule.Error(), true},
+		{"get non-numeric id", http.MethodGet, "/projects/checkout/environments/4/flags/dark", "", nil, http.StatusBadRequest, "invalid flagId", false},
+		{"get missing", http.MethodGet, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update missing version", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"name": "Dark", "value": true, "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "version, name, value and starts_at are required", false},
+		{"update missing starts_at", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "value": true}`, nil, http.StatusBadRequest, "version, name, value and starts_at are required", false},
+		{"update changed", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
+		{"update missing", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"delete missing", http.MethodDelete, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flags := &stubFlags{err: tt.err}
+			status, _, res := serveFlags[any](t, flags, tt.method, tt.path, tt.body)
+			if status != tt.status {
+				t.Fatalf("status = %d, want %d", status, tt.status)
+			}
+			if flags.called != tt.wantCalled {
+				t.Fatalf("service called = %v, want %v", flags.called, tt.wantCalled)
+			}
+			if res.Error == nil || res.Error.Message != tt.message {
+				t.Fatalf("error = %+v, want message %q", res.Error, tt.message)
+			}
+			if res.Data != nil {
+				t.Fatalf("data = %v, want null", res.Data)
+			}
+		})
+	}
+}

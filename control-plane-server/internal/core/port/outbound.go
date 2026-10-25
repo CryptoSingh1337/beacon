@@ -13,6 +13,7 @@ type Repositories struct {
 	UserMetadataRepository UserMetadataRepository
 	ProjectRepository      ProjectRepository
 	EnvironmentRepository  EnvironmentRepository
+	FlagRepository         FlagRepository
 	RoleRepository         RoleRepository
 	PermissionRepository   PermissionRepository
 	AccessRepository       AccessRepository
@@ -23,6 +24,7 @@ type Repositories struct {
 
 type EvaluationEngine interface {
 	Evaluate(ctx context.Context, rule string, data map[string]any) (bool, error)
+	Validate(ctx context.Context, rule string) error
 }
 
 type Transactor interface {
@@ -64,6 +66,16 @@ type EnvironmentRepository interface {
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type FlagRepository interface {
+	Create(ctx context.Context, flag domain.Flag) (domain.Flag, error)
+	FindByEnvironment(ctx context.Context, environmentId uint64) ([]domain.Flag, error)
+	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
+	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
+	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
+	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 

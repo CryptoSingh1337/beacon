@@ -59,6 +59,11 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"GET /projects/:projectKey/environments":                                               domain.ProjectRead,
 		"PUT /projects/:projectKey/environments/:environmentId":                                domain.EnvironmentUpdate,
 		"DELETE /projects/:projectKey/environments/:environmentId":                             domain.EnvironmentDelete,
+		"POST /projects/:projectKey/environments/:environmentId/flags":                         domain.FlagCreate,
+		"GET /projects/:projectKey/environments/:environmentId/flags":                          domain.EnvironmentRead,
+		"GET /projects/:projectKey/environments/:environmentId/flags/:flagId":                  domain.EnvironmentRead,
+		"PUT /projects/:projectKey/environments/:environmentId/flags/:flagId":                  domain.FlagUpdate,
+		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId":               domain.FlagDelete,
 		"POST /projects/:projectKey/invitations":                                               domain.MemberInvite,
 		"GET /projects/:projectKey/invitations":                                                domain.MemberInvite,
 		"DELETE /projects/:projectKey/invitations/:invitationId":                               domain.MemberInvite,
@@ -94,7 +99,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 				t.Fatalf("no permission listed for %s", name)
 			}
 			authorization.queries = nil
-			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9, 9), nil)
+			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9, 9, 9), nil)
 			req.Header.Set("X-API-Version", "1.0")
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)

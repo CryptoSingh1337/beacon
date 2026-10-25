@@ -25,3 +25,8 @@ func (engine *EvaluationEngine) Evaluate(expression string, data map[string]any)
 	}
 	return result, nil
 }
+
+func (engine *EvaluationEngine) Validate(expression string) error {
+	_, err := rules.Compile(expression)
+	return err
+}

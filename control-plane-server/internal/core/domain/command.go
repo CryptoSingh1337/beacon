@@ -74,6 +74,40 @@ type DeleteEnvironmentCommand struct {
 	EnvironmentId uint64
 }
 
+type CreateFlagCommand struct {
+	UserId        uint64
+	EnvironmentId uint64
+	Key           string
+	Name          string
+	Description   *string
+	Type          FlagType
+	Enabled       bool
+	Expression    *string
+	Value         string
+	StartsAt      *time.Time
+	EndsAt        *time.Time
+}
+
+type UpdateFlagCommand struct {
+	UserId        uint64
+	EnvironmentId uint64
+	FlagId        uint64
+	Version       uint64
+	Name          string
+	Description   *string
+	Enabled       bool
+	Expression    *string
+	Value         string
+	StartsAt      time.Time
+	EndsAt        *time.Time
+}
+
+type DeleteFlagCommand struct {
+	UserId        uint64
+	EnvironmentId uint64
+	FlagId        uint64
+}
+
 type InviteMemberCommand struct {
 	UserId    uint64
 	ProjectId uint64

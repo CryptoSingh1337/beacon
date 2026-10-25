@@ -27,3 +27,10 @@ func (e *Engine) Evaluate(_ context.Context, rule string, data map[string]any) (
 	}
 	return result, err
 }
+
+func (e *Engine) Validate(_ context.Context, rule string) error {
+	if err := e.engine.Validate(rule); err != nil {
+		return fmt.Errorf("%w: %w", domain.ErrInvalidRule, err)
+	}
+	return nil
+}

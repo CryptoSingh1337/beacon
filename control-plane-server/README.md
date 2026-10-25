@@ -1,7 +1,7 @@
 # Control plane server
 
 The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per project,
-stores users, projects, environments and API keys in PostgreSQL, and evaluates rules with the
+stores users, projects, environments, flags and API keys in PostgreSQL, and evaluates rules with the
 [evaluation engine](../evaluation-engine/README.md).
 
 ## Quick start
@@ -253,8 +253,50 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
 - An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any permission check.
-- Deletes are soft. Deleting a project also deletes its environments, pending invitations, API keys, and every role and
-  override on it and its environments. Deleting an environment deletes its roles and overrides and frees its key.
+- Deletes are soft. Deleting a project also deletes its environments, flags, pending invitations, API keys, and every
+  role and override on it and its environments. Deleting an environment deletes its flags, roles and overrides and
+  frees its key.
+
+### Flags
+
+A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
+
+| Route                                                                    | Body                                                                             | Permission         | Success                                     |
+|--------------------------------------------------------------------------|----------------------------------------------------------------------------------|--------------------|---------------------------------------------|
+| `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, expression, value, starts_at, ends_at}` | `flag:create`      | `201` with the flag                         |
+| `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                                  | `environment:read` | `200` with the environment's flags, by `id` |
+| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                                  | `environment:read` | `200` with the flag                         |
+| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, enabled, expression, value, starts_at, ends_at}`   | `flag:update`      | `200` with the flag                         |
+| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                                  | `flag:delete`      | `200` with no data                          |
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"key": "new-checkout", "name": "New checkout", "type": "BOOLEAN", "value": true, "expression": "Rider.age > 20"}'
+```
+
+| Status | When                                                                                                                                                                                                                                                                                                 |
+|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type`, `value` on create; `version`, `name`, `value`, `starts_at` on update), an invalid key, an unknown type, a value of another type, a rule with a syntax error, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id  |
+| `403`  | The user lacks the route's permission in the environment                                                                                                                                                                                                                                             |
+| `404`  | The user has no role in the project, or the environment or flag doesn't exist                                                                                                                                                                                                                        |
+| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                   |
+
+- A flag is `{id, environment_id, key, name, description, type, enabled, expression, value, starts_at, ends_at,
+  last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
+- `key` allows only `a-z 0-9 _ -`, is at most 64 characters and is unique within the environment. It and `type` are
+  set on create and never change.
+- `type` is `BOOLEAN`, `STRING`, `NUMBER` or `JSON`. `value` is a JSON value of that type: `true`, `"blue"`, `4.5`, or
+  an object or array for `JSON`. It is stored compacted and returned as JSON, not as a string.
+- `expression` is an optional [rule](../evaluation-engine/README.md#rule-language). Saving checks its syntax with the
+  engine's `Validate`, so a malformed rule answers `400 invalid rule: ...`. A blank one is stored as `null`.
+- `starts_at` defaults to the time of creation. `ends_at` is optional and must be after `starts_at`.
+- PUT replaces every field except `key` and `type`, so an omitted `description`, `expression` or `ends_at` becomes
+  `null` and an omitted `enabled` becomes `false`.
+- PUT must send the `version` it read. Each update adds 1 in the same conditional `UPDATE` (`FlagRepository.Update`),
+  so of two concurrent edits from one version, the second answers `409` instead of overwriting the first.
+- A `:flagId` must belong to `:environmentId`, or the route answers `404`.
+- Deletes are soft and free the key.
 
 ### Invitations
 
@@ -404,12 +446,13 @@ routes) and a permission name.
   counts only if the user also has a role on the project. Without one, the project role applies in the environment.
 - **Overrides** `ALLOW` or `DENY` one permission to one user on a project or an environment. A project override also
   applies in every environment of the project. An environment override may name only an environment permission.
-- **Scope.** `environment:update` and `environment:delete` are environment permissions (`environmentPermissions` in
-  `internal/core/domain/domain.go`); every other permission is a project permission. An environment permission is
-  decided in the environment the route names. A project permission is always decided on the project, even on a route
-  with `:environmentId`, so environment roles and overrides never affect it. `GET /permissions` gives each one's
-  `subject_type`, `PROJECT` or `ENVIRONMENT`. Permissions for things inside an environment, such as flags, belong in
-  that list.
+- **Scope.** `environment:read`, `flag:create`, `flag:update` and `flag:delete` are environment permissions
+  (`environmentPermissions` in `internal/core/domain/domain.go`); every other permission is a project permission,
+  `environment:update` and `environment:delete` included. So the project role governs the project and its
+  environments, and an environment role governs the flags in that environment. An environment permission is decided
+  in the environment the route names. A project permission is always decided on the project, even on a route with
+  `:environmentId`, so environment roles and overrides never affect it. `GET /permissions` gives each one's
+  `subject_type`, `PROJECT` or `ENVIRONMENT`. Permissions for things inside an environment belong in that list.
 
 | Permission           | `OWNER` | `EDITOR` | `VIEWER` |
 |----------------------|---------|----------|----------|
@@ -419,6 +462,10 @@ routes) and a permission name.
 | `environment:create` | ✓      | ✓       |          |
 | `environment:update` | ✓      | ✓       |          |
 | `environment:delete` | ✓      |          |          |
+| `environment:read`   | ✓      | ✓       | ✓       |
+| `flag:create`        | ✓      | ✓       |          |
+| `flag:update`        | ✓      | ✓       |          |
+| `flag:delete`        | ✓      |          |          |
 | `member:invite`      | ✓      |          |          |
 | `member:update`      | ✓      |          |          |
 | `member:remove`      | ✓      |          |          |
@@ -443,8 +490,9 @@ Roles and overrides are read on every request, so a change applies to the next r
 `GET /projects/:projectKey/access` tells clients what the user can do, so they can hide what they can't:
 
 ```json
-{"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:update", "project:read"],
-  "environments": [{"environment_id": 2, "role": "VIEWER", "permissions": []}]}}
+{"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:read",
+  "environment:update", "flag:create", "flag:update", "project:read"],
+  "environments": [{"environment_id": 2, "role": "VIEWER", "permissions": ["environment:read"]}]}}
 ```
 
 - `permissions` is sorted and lists every permission that the project role or a project override names and `decide`

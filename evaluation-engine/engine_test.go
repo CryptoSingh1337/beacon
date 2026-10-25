@@ -1,6 +1,9 @@
 package evaluation_engine
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestEvaluationEngine_Evaluate(t *testing.T) {
 
@@ -14,6 +17,16 @@ func TestEvaluationEngine_Evaluate(t *testing.T) {
 	_, err := engine.Evaluate("(Rider.age > 20 or Rider.age < 18) and Rider.active == \"true\"", data)
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+func TestEvaluationEngine_Validate(t *testing.T) {
+	engine := NewEngine()
+	if err := engine.Validate(`Rider.city == "Bangalore" and Rider.age > 20`); err != nil {
+		t.Fatalf("valid rule: %v", err)
+	}
+	if err := engine.Validate(`Rider.age >`); !errors.Is(err, ErrSyntax) {
+		t.Fatalf("malformed rule err = %v, want %v", err, ErrSyntax)
 	}
 }
 

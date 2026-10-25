@@ -39,7 +39,7 @@ var bob = domain.Member{
 	Overrides: []domain.PermissionOverride{{PermissionId: 6, Permission: domain.EnvironmentDelete, Effect: domain.DENY}},
 	Environments: []domain.MemberEnvironment{
 		{EnvironmentId: 4, Role: new(domain.ViewerRole), Overrides: []domain.PermissionOverride{}},
-		{EnvironmentId: 11, Overrides: []domain.PermissionOverride{{PermissionId: 5, Permission: domain.EnvironmentUpdate, Effect: domain.ALLOW}}},
+		{EnvironmentId: 11, Overrides: []domain.PermissionOverride{{PermissionId: 15, Permission: domain.FlagUpdate, Effect: domain.ALLOW}}},
 	},
 	JoinedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
 }
@@ -117,7 +117,7 @@ func checkBob(t *testing.T, data map[string]any) {
 		"environments": []any{
 			map[string]any{"environment_id": float64(4), "role": domain.ViewerRole, "overrides": []any{}},
 			map[string]any{"environment_id": float64(11), "role": nil, "overrides": []any{
-				map[string]any{"permission_id": float64(5), "permission": domain.EnvironmentUpdate, "effect": "ALLOW"},
+				map[string]any{"permission_id": float64(15), "permission": domain.FlagUpdate, "effect": "ALLOW"},
 			}},
 		},
 		"joined_at": "2026-10-20T00:00:00Z",

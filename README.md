@@ -50,7 +50,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | Authorization and members          | Done: project and environment roles, permission overrides, invitations, member API |
 | API keys                           | Project-scoped and personal key management; key authentication is planned         |
 | Web client                         | Auth, account, projects, environments, members, invitations and API keys           |
-| Flag and rule management API       | Planned                                                                            |
+| Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned   |
 | SSE update stream                  | Planned                                                                            |
 | Service SDK                        | Planned                                                                            |
 

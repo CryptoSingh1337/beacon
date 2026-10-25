@@ -12,6 +12,7 @@ type Services struct {
 	AuthorizationService AuthorizationService
 	ProjectService       ProjectService
 	EnvironmentService   EnvironmentService
+	FlagService          FlagService
 	InvitationService    InvitationService
 	MemberService        MemberService
 	ApiKeyService        ApiKeyService
@@ -56,6 +57,14 @@ type EnvironmentService interface {
 	GetEnvironment(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error)
 	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
 	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
+}
+
+type FlagService interface {
+	CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error)
+	ListFlags(ctx context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error)
+	GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error)
+	UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error)
+	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error
 }
 
 type InvitationService interface {

@@ -109,7 +109,7 @@ func TestPermissionRepository_FindAll(t *testing.T) {
 	for _, permission := range permissions {
 		names = append(names, permission.Name)
 	}
-	want := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke}
+	want := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke, domain.EnvironmentRead, domain.FlagCreate, domain.FlagUpdate, domain.FlagDelete}
 	if !slices.Equal(names, want) {
 		t.Fatalf("FindAll names = %v, want %v in id order", names, want)
 	}
@@ -130,13 +130,13 @@ func TestAccessRepository(t *testing.T) {
 	assignRole(t, pool, user.Id, domain.ViewerRole, domain.PROJECT, checkout.Id)
 	assignRole(t, pool, user.Id, domain.OwnerRole, domain.ENVIRONMENT, production.Id)
 	assignRole(t, pool, user.Id, domain.OwnerRole, domain.ENVIRONMENT, elsewhere.Id)
-	addOverride(t, pool, user.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
+	addOverride(t, pool, user.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
 
 	access := NewAccessRepository(pool)
-	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke}
-	projectOnly := roleGrants(domain.PROJECT, checkout.Id, domain.ViewerRole, domain.ProjectRead)
+	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke, domain.EnvironmentRead, domain.FlagCreate, domain.FlagUpdate, domain.FlagDelete}
+	projectOnly := roleGrants(domain.PROJECT, checkout.Id, domain.ViewerRole, domain.ProjectRead, domain.EnvironmentRead)
 	withEnvironment := slices.Concat(roleGrants(domain.ENVIRONMENT, production.Id, domain.OwnerRole, owner...), projectOnly, []domain.Grant{
-		{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.EnvironmentDelete, Effect: domain.DENY, Override: true},
+		{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.FlagDelete, Effect: domain.DENY, Override: true},
 	})
 
 	tests := []struct {
@@ -210,8 +210,8 @@ func TestAccessRepository_FindProjectGrants(t *testing.T) {
 	assignRole(t, pool, alice.Id, domain.EditorRole, domain.ENVIRONMENT, billingProduction.Id)
 	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.PROJECT, billing.Id)
 	addOverride(t, pool, alice.Id, domain.MemberInvite, domain.ALLOW, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, alice.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	addOverride(t, pool, alice.Id, domain.EnvironmentUpdate, domain.ALLOW, domain.ENVIRONMENT, staging.Id)
+	addOverride(t, pool, alice.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
+	addOverride(t, pool, alice.Id, domain.FlagUpdate, domain.ALLOW, domain.ENVIRONMENT, staging.Id)
 	if _, err := NewProjectRepository(pool).Delete(ctx, archived.Id, alice.Id); err != nil {
 		t.Fatalf("Delete archived: %v", err)
 	}
@@ -226,15 +226,15 @@ func TestAccessRepository_FindProjectGrants(t *testing.T) {
 	}
 	want := map[uint64][]domain.Grant{
 		checkout.Id: slices.Concat(
-			roleGrants(domain.PROJECT, checkout.Id, domain.ViewerRole, domain.ProjectRead),
-			roleGrants(domain.ENVIRONMENT, production.Id, domain.EditorRole, domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate),
+			roleGrants(domain.PROJECT, checkout.Id, domain.ViewerRole, domain.ProjectRead, domain.EnvironmentRead),
+			roleGrants(domain.ENVIRONMENT, production.Id, domain.EditorRole, domain.ProjectRead, domain.EnvironmentRead, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate),
 			[]domain.Grant{
 				{SubjectType: domain.PROJECT, SubjectId: checkout.Id, Permission: domain.MemberInvite, Effect: domain.ALLOW, Override: true},
-				{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.EnvironmentDelete, Effect: domain.DENY, Override: true},
-				{SubjectType: domain.ENVIRONMENT, SubjectId: staging.Id, Permission: domain.EnvironmentUpdate, Effect: domain.ALLOW, Override: true},
+				{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.FlagDelete, Effect: domain.DENY, Override: true},
+				{SubjectType: domain.ENVIRONMENT, SubjectId: staging.Id, Permission: domain.FlagUpdate, Effect: domain.ALLOW, Override: true},
 			},
 		),
-		search.Id: roleGrants(domain.PROJECT, search.Id, domain.EditorRole, domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentUpdate),
+		search.Id: roleGrants(domain.PROJECT, search.Id, domain.EditorRole, domain.ProjectRead, domain.EnvironmentRead, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("FindProjectGrants = %+v, want grants for projects %d and %d only", got, checkout.Id, search.Id)
@@ -481,8 +481,8 @@ func TestAccessRepository_FindMembers(t *testing.T) {
 	assignRole(t, pool, carol.Id, domain.ViewerRole, domain.PROJECT, search.Id)
 	addOverride(t, pool, bob.Id, domain.ProjectUpdate, domain.ALLOW, domain.PROJECT, checkout.Id)
 	addOverride(t, pool, bob.Id, domain.EnvironmentCreate, domain.DENY, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	addOverride(t, pool, bob.Id, domain.EnvironmentUpdate, domain.ALLOW, domain.ENVIRONMENT, staging.Id)
+	addOverride(t, pool, bob.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
+	addOverride(t, pool, bob.Id, domain.FlagUpdate, domain.ALLOW, domain.ENVIRONMENT, staging.Id)
 	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, retired.Id, alice.Id); err != nil {
 		t.Fatalf("Delete retired: %v", err)
 	}
@@ -502,10 +502,10 @@ func TestAccessRepository_FindMembers(t *testing.T) {
 			},
 			Environments: []domain.MemberEnvironment{
 				{EnvironmentId: production.Id, Role: new(domain.ViewerRole), Overrides: []domain.PermissionOverride{
-					{PermissionId: permissionId(t, pool, domain.EnvironmentDelete), Permission: domain.EnvironmentDelete, Effect: domain.DENY},
+					{PermissionId: permissionId(t, pool, domain.FlagDelete), Permission: domain.FlagDelete, Effect: domain.DENY},
 				}},
 				{EnvironmentId: staging.Id, Overrides: []domain.PermissionOverride{
-					{PermissionId: permissionId(t, pool, domain.EnvironmentUpdate), Permission: domain.EnvironmentUpdate, Effect: domain.ALLOW},
+					{PermissionId: permissionId(t, pool, domain.FlagUpdate), Permission: domain.FlagUpdate, Effect: domain.ALLOW},
 				}},
 			},
 		},
@@ -682,7 +682,7 @@ func TestAccessRepository_Overrides(t *testing.T) {
 	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
 	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
 	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
+	addOverride(t, pool, bob.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
 	access := NewAccessRepository(pool)
 	projectUpdate, memberInvite := permissionId(t, pool, domain.ProjectUpdate), permissionId(t, pool, domain.MemberInvite)
 
@@ -719,7 +719,7 @@ func TestAccessRepository_Overrides(t *testing.T) {
 		t.Fatalf("overrides after DeleteOverrides = %+v, %v, want %+v", member.Overrides, err, want)
 	}
 	grants, err := access.FindGrants(ctx, bob.Id, checkout.Id, production.Id)
-	environmentDeny := domain.Grant{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.EnvironmentDelete, Effect: domain.DENY, Override: true}
+	environmentDeny := domain.Grant{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.FlagDelete, Effect: domain.DENY, Override: true}
 	if err != nil || !slices.Contains(grants, environmentDeny) {
 		t.Fatalf("FindGrants = %+v, %v, want the environment override untouched", grants, err)
 	}
@@ -742,7 +742,7 @@ func TestAccessRepository_DeleteMemberAccess(t *testing.T) {
 	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
 	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.ENVIRONMENT, production.Id)
 	addOverride(t, pool, bob.Id, domain.ProjectUpdate, domain.ALLOW, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.EnvironmentDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
+	addOverride(t, pool, bob.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
 	assignRole(t, pool, bob.Id, domain.ViewerRole, domain.PROJECT, search.Id)
 	addOverride(t, pool, bob.Id, domain.ProjectUpdate, domain.ALLOW, domain.PROJECT, search.Id)
 	access := NewAccessRepository(pool)

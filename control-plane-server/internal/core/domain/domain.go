@@ -57,6 +57,7 @@ const (
 	ProjectRead       = "project:read"
 	ProjectUpdate     = "project:update"
 	ProjectDelete     = "project:delete"
+	EnvironmentRead   = "environment:read"
 	EnvironmentCreate = "environment:create"
 	EnvironmentUpdate = "environment:update"
 	EnvironmentDelete = "environment:delete"
@@ -66,9 +67,12 @@ const (
 	ApiKeyRead        = "api_key:read"
 	ApiKeyCreate      = "api_key:create"
 	ApiKeyRevoke      = "api_key:revoke"
+	FlagCreate        = "flag:create"
+	FlagUpdate        = "flag:update"
+	FlagDelete        = "flag:delete"
 )
 
-var environmentPermissions = []string{EnvironmentUpdate, EnvironmentDelete}
+var environmentPermissions = []string{EnvironmentRead, FlagCreate, FlagUpdate, FlagDelete}
 
 func PermissionSubjectType(permission string) SubjectType {
 	if slices.Contains(environmentPermissions, permission) {

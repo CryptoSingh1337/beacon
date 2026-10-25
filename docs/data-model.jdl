@@ -152,7 +152,7 @@ entity UserSubjectRole {
 }
 
 /**
- * environment:update and environment:delete are environment permissions, decided with the roles and overrides of the environment a request acts on.
+ * environment:read, flag:create, flag:update and flag:delete are environment permissions, decided with the roles and overrides of the environment a request acts on.
  * Every other permission is a project permission, decided on the project only, so environment roles and overrides never affect it.
  */
 entity Permission {
@@ -206,15 +206,18 @@ entity Flag {
     key String required maxlength(64) pattern(/^[a-z0-9_-]+$/)
     name String required
     description String
+    /** Set at creation and never changes. */
     type FlagType required
     enabled Boolean required
     expression TextBlob
+    /** Compact JSON of a value matching type: a boolean, a string, a number, or an object or array for JSON. */
     value TextBlob required
     environmentId Long required
     startsAt Instant required
     endsAt Instant
     /** Updated from batched SDK usage reports; does not bump version or updatedAt. */
     lastEvaluatedAt Instant
+    /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
     version Integer required
     isDeleted Boolean required
     createdBy Long required

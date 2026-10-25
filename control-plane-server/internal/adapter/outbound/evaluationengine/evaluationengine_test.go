@@ -74,3 +74,13 @@ func TestEvaluate_Error(t *testing.T) {
 		})
 	}
 }
+
+func TestValidate(t *testing.T) {
+	e := New(evalengine.NewEngine())
+	if err := e.Validate(context.Background(), `Rider.city == "Bangalore" and Rider.age > 20`); err != nil {
+		t.Fatalf("valid rule: %v", err)
+	}
+	if err := e.Validate(context.Background(), `Rider.age >`); !errors.Is(err, domain.ErrInvalidRule) {
+		t.Fatalf("malformed rule err = %v, want %v", err, domain.ErrInvalidRule)
+	}
+}

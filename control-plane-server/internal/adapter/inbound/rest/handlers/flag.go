@@ -1,0 +1,219 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+type CreateFlagRequest struct {
+	Key         string          `json:"key"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description"`
+	Type        string          `json:"type"`
+	Enabled     bool            `json:"enabled"`
+	Expression  *string         `json:"expression"`
+	Value       json.RawMessage `json:"value"`
+	StartsAt    *time.Time      `json:"starts_at"`
+	EndsAt      *time.Time      `json:"ends_at"`
+}
+
+type UpdateFlagRequest struct {
+	Version     uint64          `json:"version"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description"`
+	Enabled     bool            `json:"enabled"`
+	Expression  *string         `json:"expression"`
+	Value       json.RawMessage `json:"value"`
+	StartsAt    *time.Time      `json:"starts_at"`
+	EndsAt      *time.Time      `json:"ends_at"`
+}
+
+type FlagResponse struct {
+	Id              uint64          `json:"id"`
+	EnvironmentId   uint64          `json:"environment_id"`
+	Key             string          `json:"key"`
+	Name            string          `json:"name"`
+	Description     *string         `json:"description"`
+	Type            domain.FlagType `json:"type"`
+	Enabled         bool            `json:"enabled"`
+	Expression      *string         `json:"expression"`
+	Value           json.RawMessage `json:"value"`
+	StartsAt        time.Time       `json:"starts_at"`
+	EndsAt          *time.Time      `json:"ends_at"`
+	LastEvaluatedAt *time.Time      `json:"last_evaluated_at"`
+	Version         uint64          `json:"version"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       *time.Time      `json:"updated_at"`
+}
+
+type FlagHandler struct {
+	flags port.FlagService
+}
+
+func NewFlagHandler(flags port.FlagService) *FlagHandler {
+	return &FlagHandler{flags: flags}
+}
+
+func (h *FlagHandler) Create(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	var req CreateFlagRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Key == "" || req.Name == "" || req.Type == "" || len(req.Value) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "key, name, type and value are required")
+	}
+
+	command := domain.CreateFlagCommand{
+		UserId:        user.Id,
+		EnvironmentId: environment.Id,
+		Key:           req.Key,
+		Name:          req.Name,
+		Description:   req.Description,
+		Type:          domain.FlagType(req.Type),
+		Enabled:       req.Enabled,
+		Expression:    req.Expression,
+		Value:         string(req.Value),
+		StartsAt:      req.StartsAt,
+		EndsAt:        req.EndsAt,
+	}
+	flag, err := h.flags.CreateFlag(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusCreated, Response{Data: newFlagResponse(flag)})
+}
+
+func (h *FlagHandler) List(c *echo.Context) error {
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+
+	flags, err := h.flags.ListFlags(c.Request().Context(), domain.ListFlagsQuery{EnvironmentId: environment.Id})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]FlagResponse, 0, len(flags))
+	for _, flag := range flags {
+		responses = append(responses, newFlagResponse(flag))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
+}
+
+func (h *FlagHandler) Get(c *echo.Context) error {
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+
+	flag, err := h.flags.GetFlag(c.Request().Context(), domain.GetFlagQuery{EnvironmentId: environment.Id, FlagId: flagId})
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(flag)})
+}
+
+func (h *FlagHandler) Update(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+	var req UpdateFlagRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Version == 0 || req.Name == "" || len(req.Value) == 0 || req.StartsAt == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "version, name, value and starts_at are required")
+	}
+
+	command := domain.UpdateFlagCommand{
+		UserId:        user.Id,
+		EnvironmentId: environment.Id,
+		FlagId:        flagId,
+		Version:       req.Version,
+		Name:          req.Name,
+		Description:   req.Description,
+		Enabled:       req.Enabled,
+		Expression:    req.Expression,
+		Value:         string(req.Value),
+		StartsAt:      *req.StartsAt,
+		EndsAt:        req.EndsAt,
+	}
+	updated, err := h.flags.UpdateFlag(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
+}
+
+func (h *FlagHandler) Delete(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+
+	command := domain.DeleteFlagCommand{UserId: user.Id, EnvironmentId: environment.Id, FlagId: flagId}
+	if err := h.flags.DeleteFlag(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
+func newFlagResponse(flag domain.Flag) FlagResponse {
+	return FlagResponse{
+		Id:              flag.Id,
+		EnvironmentId:   flag.EnvironmentId,
+		Key:             flag.Key,
+		Name:            flag.Name,
+		Description:     flag.Description,
+		Type:            flag.Type,
+		Enabled:         flag.Enabled,
+		Expression:      flag.Expression,
+		Value:           json.RawMessage(flag.Value),
+		StartsAt:        flag.StartsAt,
+		EndsAt:          flag.EndsAt,
+		LastEvaluatedAt: flag.LastEvaluatedAt,
+		Version:         flag.Version,
+		CreatedAt:       flag.CreatedAt,
+		UpdatedAt:       flag.UpdatedAt,
+	}
+}

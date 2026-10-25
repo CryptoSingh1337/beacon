@@ -24,7 +24,7 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("connecting: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE users, user_identities, user_metadata, projects, environments,
+	if _, err := pool.Exec(ctx, `TRUNCATE users, user_identities, user_metadata, projects, environments, flags,
 		user_subject_roles, user_permission_overrides, invitations, api_keys, api_key_scopes, user_api_keys RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncating: %v", err)
 	}

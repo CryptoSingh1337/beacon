@@ -56,7 +56,7 @@ func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path str
 func TestListPermissions(t *testing.T) {
 	authorization := &stubAuthorization{permissions: []domain.Permission{
 		{Id: 1, Name: domain.ProjectRead, Description: "Read the project and its environments"},
-		{Id: 5, Name: domain.EnvironmentUpdate, Description: "Rename an environment or change its description"},
+		{Id: 15, Name: domain.FlagUpdate, Description: "Change a flag in an environment"},
 		{Id: 8, Name: domain.MemberUpdate, Description: "Change members' roles and permission overrides"},
 	}}
 	status, _, res := serveAccess[[]PermissionResponse](t, authorization, "/permissions")
@@ -65,7 +65,7 @@ func TestListPermissions(t *testing.T) {
 	}
 	want := []PermissionResponse{
 		{Id: 1, Name: domain.ProjectRead, Description: "Read the project and its environments", SubjectType: domain.PROJECT},
-		{Id: 5, Name: domain.EnvironmentUpdate, Description: "Rename an environment or change its description", SubjectType: domain.ENVIRONMENT},
+		{Id: 15, Name: domain.FlagUpdate, Description: "Change a flag in an environment", SubjectType: domain.ENVIRONMENT},
 		{Id: 8, Name: domain.MemberUpdate, Description: "Change members' roles and permission overrides", SubjectType: domain.PROJECT},
 	}
 	if !slices.Equal(res.Data, want) {

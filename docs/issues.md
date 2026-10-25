@@ -39,21 +39,21 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   it did on 2026-10-25 against a Docker Desktop Postgres. In production the lockout window shifts by the clock skew.
 - **Fix:** Use one clock for both the stamp and the reset check.
 
-### ISS-015 · Environment roles govern editing the environment instead of the flags in it
+### ISS-015 · Environments page hides Edit and Delete from users with an environment role there
 
-**Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
+**Type:** Bug · **Area:** client/access · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
 
-- **Problem:** Environment roles and overrides apply to `environment:update` and `environment:delete`. The intended
-  split is that the project role covers managing the project, environments included, and the environment role covers
-  creating, updating and deleting flags in that environment.
-- **Where:** `environmentPermissions` in `internal/core/domain/domain.go`; the `access.can(..., environment.id)` calls
-  in `control-plane-client/app/pages/projects/[projectKey]/environments.vue`; the server README's Authorization.
-- **Impact:** A project Editor made a Viewer on Production can't rename it, and once flags land, flag changes can't be
-  restricted per environment.
-- **Fix:** With the flag permissions, make them the environment permissions and move `environment:update` and
-  `environment:delete` to project scope. Soft-delete environment overrides on those two, and drop the environment id
-  from the environments page's checks.
-- **Notes:** Doing it before flag permissions exist would leave environment roles controlling nothing.
+- **Problem:** `environment:update` and `environment:delete` are project permissions, but the environments page checks
+  them with the environment id, against that environment's entry in `GET /projects/:projectKey/access`, which lists
+  only environment permissions.
+- **Repro:** Make a project Editor a Viewer in Production and open the environments page as them: Production has no
+  Edit, though `PUT /projects/:projectKey/environments/:environmentId` answers `200`.
+- **Where:** The `access.can(..., environment.id)` calls in
+  `control-plane-client/app/pages/projects/[projectKey]/environments.vue`; the client README's Project access table
+  and its `can` bullet.
+- **Impact:** Users with an environment role or override can't rename or delete that environment from the client.
+- **Fix:** Drop the environment id from those checks; pass it for `environment:read` and the `flag:*` permissions once
+  the client shows flags.
 
 ## Resolved
 

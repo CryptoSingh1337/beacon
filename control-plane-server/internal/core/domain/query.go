@@ -51,6 +51,15 @@ type GetEnvironmentQuery struct {
 	EnvironmentId uint64
 }
 
+type ListFlagsQuery struct {
+	EnvironmentId uint64
+}
+
+type GetFlagQuery struct {
+	EnvironmentId uint64
+	FlagId        uint64
+}
+
 type ListInvitationsQuery struct {
 	ProjectId uint64
 }

@@ -26,7 +26,7 @@ func newMemberFixture(assigned ...domain.UserSubjectRole) memberFixture {
 	roles := ownerRoles()
 	roles[domain.EditorRole] = domain.Role{Id: 8, Name: domain.EditorRole}
 	roles[domain.ViewerRole] = domain.Role{Id: 9, Name: domain.ViewerRole}
-	permissions := fakePermissions{{Id: 1, Name: domain.ProjectRead}, {Id: 6, Name: domain.EnvironmentDelete}}
+	permissions := fakePermissions{{Id: 1, Name: domain.ProjectRead}, {Id: 6, Name: domain.FlagDelete}}
 	f.svc = NewMemberDomainService(f.access, roles, permissions)
 	f.svc.now = func() time.Time { return now }
 	return f

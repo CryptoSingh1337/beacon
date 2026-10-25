@@ -18,6 +18,7 @@ const maxNameLength = 255
 type ProjectDomainService struct {
 	projects     port.ProjectRepository
 	environments port.EnvironmentRepository
+	flags        port.FlagRepository
 	roles        port.RoleRepository
 	access       port.AccessRepository
 	invitations  port.InvitationRepository
@@ -25,8 +26,8 @@ type ProjectDomainService struct {
 	now          func() time.Time
 }
 
-func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, roles port.RoleRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository) *ProjectDomainService {
-	return &ProjectDomainService{projects: projects, environments: environments, roles: roles, access: access, invitations: invitations, apiKeys: apiKeys, now: time.Now}
+func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, flags port.FlagRepository, roles port.RoleRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository) *ProjectDomainService {
+	return &ProjectDomainService{projects: projects, environments: environments, flags: flags, roles: roles, access: access, invitations: invitations, apiKeys: apiKeys, now: time.Now}
 }
 
 func (s *ProjectDomainService) Create(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
@@ -95,6 +96,9 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 		return err
 	}
 	if err := s.apiKeys.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
+		return err
+	}
+	if err := s.flags.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
 		return err
 	}
 	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId)

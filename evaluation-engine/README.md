@@ -33,13 +33,21 @@ if err != nil {
 `Evaluate` compiles the expression and then evaluates it against the data, so the expression is compiled again on
 every call.
 
+`Validate` only compiles the expression, to check a rule's syntax without data, such as when a rule is saved:
+
+```go
+err := engine.Validate(`Rider.age >`)
+// errors.Is(err, evalengine.ErrSyntax) == true
+```
+
 The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested
 objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
 `encoding/json` produces.
 
 ### Errors
 
-Every error from `Evaluate` wraps one of these sentinel errors, so check for them with `errors.Is`:
+Every error from `Evaluate` wraps one of these sentinel errors, so check for them with `errors.Is`. `Validate` returns
+only `ErrSyntax`.
 
 | Error                             | When                                                                                                                             |
 |-----------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
@@ -90,13 +98,13 @@ through the default `slog` logger. It never configures logging itself; the appli
 
 ### Layout
 
-| Path                     | Description                                                                 |
-|--------------------------|-----------------------------------------------------------------------------|
-| `engine.go`, `errors.go` | The public package: `NewEngine`, `EvaluationEngine.Evaluate` and the errors |
-| `internal/rules/`        | The rule compiler and evaluator                                             |
-| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                       |
-| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                     |
-| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                         |
+| Path                     | Description                                                                         |
+|--------------------------|-------------------------------------------------------------------------------------|
+| `engine.go`, `errors.go` | The public package: `NewEngine`, `EvaluationEngine.Evaluate`, `.Validate`, errors   |
+| `internal/rules/`        | The rule compiler and evaluator                                                     |
+| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                               |
+| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                             |
+| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                 |
 
 Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
 without affecting callers.
