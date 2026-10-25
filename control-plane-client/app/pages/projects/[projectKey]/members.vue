@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
-import { LazyConfirmModal, LazyInvitationModal, LazyMemberPermissionsModal, LazyMemberRoleModal } from '#components'
+import { LazyConfirmModal, LazyInvitationModal, LazyMemberPolicyModal, LazyMemberRoleModal } from '#components'
 
 const { project } = defineProps<{
   project: Project
@@ -9,7 +9,7 @@ const { project } = defineProps<{
 useSeoMeta({ title: () => `Members · ${project.name}` })
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { membersQuery, removeMember } = useMembers()
+const { membersQuery, removeMember, removeMemberPolicy } = useMembers()
 const { invitationsQuery, revokeInvitation } = useInvitations()
 const { environmentsQuery } = useEnvironments()
 const { user } = useUserSession()
@@ -18,12 +18,12 @@ const queryCache = useQueryCache()
 const overlay = useOverlay()
 const invitationModal = overlay.create(LazyInvitationModal)
 const memberRoleModal = overlay.create(LazyMemberRoleModal)
-const memberPermissionsModal = overlay.create(LazyMemberPermissionsModal)
+const memberPolicyModal = overlay.create(LazyMemberPolicyModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 
-const canInvite = computed(() => access.can(project.id, 'member:invite'))
-const canUpdate = computed(() => access.can(project.id, 'member:update'))
-const canRemove = computed(() => access.can(project.id, 'member:remove'))
+const isOwner = computed(() => access.owner(project.id))
+const canInvite = computed(() => access.can(project, 'member:invite'))
+const canRemove = computed(() => access.can(project, 'member:remove'))
 
 const { data: members, isPending: membersPending, refresh: refreshMembers } = useQuery(membersQuery(project.key))
 const { data: invitations, isPending: invitationsPending, refresh: refreshInvitations } = useQuery({ ...invitationsQuery(project.key), enabled: canInvite })
@@ -51,6 +51,18 @@ const { mutate: remove } = useMutation({
   onError: notifyFailure
 })
 
+const { mutate: removePolicy } = useMutation({
+  mutation: (member: Member) => removeMemberPolicy(project.key, member.user_id),
+  onSuccess: async () => {
+    notifySuccess('Inline policy removed')
+    await Promise.all([
+      queryCache.invalidateQueries({ key: membersKey(project.key) }),
+      queryCache.invalidateQueries({ key: projectAccessKey })
+    ])
+  },
+  onError: notifyFailure
+})
+
 const { mutate: revoke } = useMutation({
   mutation: (invitation: Invitation) => revokeInvitation(project.key, invitation.id),
   onSuccess: () => {
@@ -62,10 +74,10 @@ const { mutate: revoke } = useMutation({
 
 const memberColumns = computed<TableColumn<Member>[]>(() => [
   { accessorKey: 'name', header: 'Member', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'role', header: 'Role', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'overrides', header: 'Overrides', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'roles', header: 'Roles', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'policy', header: 'Inline policy', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
   { accessorKey: 'joined_at', header: 'Joined', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-  ...(canUpdate.value || canRemove.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+  ...(members.value?.some(member => memberActions(member).length) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
 const invitationColumns: TableColumn<Invitation>[] = [
@@ -76,62 +88,60 @@ const invitationColumns: TableColumn<Invitation>[] = [
   { id: 'actions', meta: { class: { td: 'text-end' } } }
 ]
 
-const ownerCount = computed(() => members.value?.filter(member => member.role === 'OWNER').length ?? 0)
+function isMemberOwner(member: Member) {
+  return member.roles.some(role => role.name === 'OWNER')
+}
+
+const ownerCount = computed(() => members.value?.filter(isMemberOwner).length ?? 0)
 
 function isYou(member: Member) {
   return member.user_id === user.value?.id
 }
 
 function isLastOwner(member: Member) {
-  return member.role === 'OWNER' && ownerCount.value === 1
+  return isMemberOwner(member) && ownerCount.value === 1
 }
 
-const overridePreviewCount = 3
-const expandedOverrides = reactive(new Set<number>())
-
-function environmentName(environmentId: number) {
-  return environments.value?.find(environment => environment.id === environmentId)?.name
+function canRemoveMember(member: Member) {
+  return canRemove.value && !isLastOwner(member) && (isYou(member) || isOwner.value || !isMemberOwner(member))
 }
 
-function memberEnvironmentRoles(member: Member) {
-  return member.environments.flatMap(environment => environment.role
-    ? [{ environmentId: environment.environment_id, label: `${environmentName(environment.environment_id)}: ${roleDetails[environment.role].label}` }]
-    : [])
+const statementPreviewCount = 3
+const expandedPolicies = reactive(new Set<number>())
+
+function policyStatements(member: Member) {
+  return (member.policy?.statements ?? [])
+    .map((statement, index) => ({
+      key: index,
+      label: `${statement.actions.join(', ')} · ${statement.resources.map(resource => resourceLabel(resource, environments.value ?? [])).join(', ')}`,
+      effect: statement.effect
+    }))
+    .toSorted((a, b) => Number(b.effect === 'DENY') - Number(a.effect === 'DENY'))
 }
 
-function memberOverrides(member: Member) {
-  return [
-    ...member.overrides.map(override => ({ key: `project-${override.permission_id}`, label: override.permission, effect: override.effect })),
-    ...member.environments.flatMap(environment => environment.overrides.map(override => ({
-      key: `${environment.environment_id}-${override.permission_id}`,
-      label: `${environmentName(environment.environment_id)} · ${override.permission}`,
-      effect: override.effect
-    })))
-  ].toSorted((a, b) => Number(b.effect === 'DENY') - Number(a.effect === 'DENY'))
+function visibleStatements(member: Member) {
+  const statements = policyStatements(member)
+  return expandedPolicies.has(member.user_id) ? statements : statements.slice(0, statementPreviewCount)
 }
 
-function visibleOverrides(member: Member) {
-  const overrides = memberOverrides(member)
-  return expandedOverrides.has(member.user_id) ? overrides : overrides.slice(0, overridePreviewCount)
-}
-
-function toggleOverrides(member: Member) {
-  if (expandedOverrides.has(member.user_id)) {
-    expandedOverrides.delete(member.user_id)
+function toggleStatements(member: Member) {
+  if (expandedPolicies.has(member.user_id)) {
+    expandedPolicies.delete(member.user_id)
   } else {
-    expandedOverrides.add(member.user_id)
+    expandedPolicies.add(member.user_id)
   }
 }
 
 function memberActions(member: Member): DropdownMenuItem[] {
   return [
-    ...(canUpdate.value
+    ...(isOwner.value
       ? [
-          { label: 'Change role', icon: 'i-lucide-user-cog', onSelect: () => memberRoleModal.open({ projectKey: project.key, member }) },
-          { label: 'Edit permissions', icon: 'i-lucide-shield', onSelect: () => memberPermissionsModal.open({ projectKey: project.key, member }) }
+          { label: 'Change roles', icon: 'i-lucide-user-cog', onSelect: () => memberRoleModal.open({ projectKey: project.key, member }) },
+          { label: member.policy ? 'Edit inline policy' : 'Add inline policy', icon: 'i-lucide-shield', onSelect: () => memberPolicyModal.open({ projectKey: project.key, member }) },
+          ...(member.policy ? [{ label: 'Remove inline policy', icon: 'i-lucide-shield-off', color: 'error' as const, onSelect: () => confirmRemovePolicy(member) }] : [])
         ]
       : []),
-    ...(canRemove.value && !isLastOwner(member)
+    ...(canRemoveMember(member)
       ? [{
           label: isYou(member) ? 'Leave project' : 'Remove',
           icon: isYou(member) ? 'i-lucide-log-out' : 'i-lucide-user-minus',
@@ -144,13 +154,24 @@ function memberActions(member: Member): DropdownMenuItem[] {
 
 function invitationActions(invitation: Invitation): DropdownMenuItem[] {
   return [
-    { label: 'Resend', icon: 'i-lucide-send', onSelect: () => openInvitationModal(invitation) },
+    ...(invitation.role !== 'OWNER' || isOwner.value ? [{ label: 'Resend', icon: 'i-lucide-send', onSelect: () => openInvitationModal(invitation) }] : []),
     { label: 'Revoke', icon: 'i-lucide-ban', color: 'error', onSelect: () => confirmRevokeInvitation(invitation) }
   ]
 }
 
 function openInvitationModal(invitation?: Invitation) {
-  invitationModal.open({ projectKey: project.key, invitation })
+  invitationModal.open({ project, invitation })
+}
+
+async function confirmRemovePolicy(member: Member) {
+  const confirmed = await confirmModal.open({
+    title: `Remove ${member.name}'s inline policy?`,
+    description: 'They keep only what their roles allow.',
+    confirmLabel: 'Remove inline policy'
+  })
+  if (confirmed) {
+    removePolicy(member)
+  }
 }
 
 async function confirmRemoveMember(member: Member) {
@@ -213,41 +234,39 @@ async function confirmRevokeInvitation(invitation: Invitation) {
         </div>
       </template>
 
-      <template #role-cell="{ row }">
+      <template #roles-cell="{ row }">
         <div class="flex flex-wrap items-center gap-1">
-          <UBadge :label="roleDetails[row.original.role].label" />
           <UBadge
-            v-for="environmentRole in memberEnvironmentRoles(row.original)"
-            :key="environmentRole.environmentId"
-            :label="environmentRole.label"
-            variant="outline"
+            v-for="role in row.original.roles"
+            :key="role.id"
+            :label="roleLabel(role.name)"
           />
         </div>
       </template>
 
-      <template #overrides-cell="{ row }">
+      <template #policy-cell="{ row }">
         <div
-          v-if="memberOverrides(row.original).length"
+          v-if="policyStatements(row.original).length"
           class="flex flex-wrap items-center gap-1"
         >
           <UBadge
-            v-for="override in visibleOverrides(row.original)"
-            :key="override.key"
-            :color="override.effect === 'ALLOW' ? 'success' : 'error'"
-            :icon="override.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
+            v-for="statement in visibleStatements(row.original)"
+            :key="statement.key"
+            :color="statement.effect === 'ALLOW' ? 'success' : 'error'"
+            :icon="statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
             class="font-mono"
           >
-            <span class="sr-only">{{ override.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
-            {{ override.label }}
+            <span class="sr-only">{{ statement.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
+            {{ statement.label }}
           </UBadge>
           <UButton
-            v-if="memberOverrides(row.original).length > overridePreviewCount"
-            :label="expandedOverrides.has(row.original.user_id) ? 'Show less' : `+${memberOverrides(row.original).length - overridePreviewCount} more`"
-            :aria-expanded="expandedOverrides.has(row.original.user_id)"
+            v-if="policyStatements(row.original).length > statementPreviewCount"
+            :label="expandedPolicies.has(row.original.user_id) ? 'Show less' : `+${policyStatements(row.original).length - statementPreviewCount} more`"
+            :aria-expanded="expandedPolicies.has(row.original.user_id)"
             color="neutral"
             variant="ghost"
             size="xs"
-            @click="toggleOverrides(row.original)"
+            @click="toggleStatements(row.original)"
           />
         </div>
         <span
@@ -266,6 +285,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
 
       <template #actions-cell="{ row }">
         <UDropdownMenu
+          v-if="memberActions(row.original).length"
           :items="memberActions(row.original)"
           :content="{ align: 'end' }"
         >
@@ -297,7 +317,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
         </template>
 
         <template #role-cell="{ row }">
-          <UBadge :label="roleDetails[row.original.role].label" />
+          <UBadge :label="roleLabel(row.original.role)" />
         </template>
 
         <template #expires_at-cell="{ row }">

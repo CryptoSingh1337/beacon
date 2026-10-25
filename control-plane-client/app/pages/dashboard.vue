@@ -54,8 +54,8 @@ const { data: projects } = useQuery(projectsQuery())
 
             <template #footer>
               <UBadge
-                v-if="access.role(project.id)"
-                :label="roleDetails[access.role(project.id)!].label"
+                v-if="access.roles(project.id)"
+                :label="access.roles(project.id)"
               />
               <span class="font-mono text-[11px] text-muted">
                 Created <NuxtTime

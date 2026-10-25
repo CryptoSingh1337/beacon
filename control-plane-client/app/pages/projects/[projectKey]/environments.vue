@@ -26,7 +26,7 @@ const { mutate: removeEnvironment } = useMutation({
   onError: notifyFailure
 })
 
-const canCreate = computed(() => access.can(project.id, 'environment:create'))
+const canCreate = computed(() => access.can(project, 'environment:create'))
 
 const columns = computed<TableColumn<Environment>[]>(() => [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
@@ -37,8 +37,8 @@ const columns = computed<TableColumn<Environment>[]>(() => [
 
 function environmentActions(environment: Environment): DropdownMenuItem[] {
   return [
-    ...(access.can(project.id, 'environment:update', environment.id) ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }] : []),
-    ...(access.can(project.id, 'environment:delete', environment.id) ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteEnvironment(environment) }] : [])
+    ...(access.can(project, 'environment:update', environment.key) ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }] : []),
+    ...(access.can(project, 'environment:delete', environment.key) ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteEnvironment(environment) }] : [])
   ]
 }
 

@@ -11,19 +11,30 @@ const emit = defineEmits<{
 
 const { notifySuccess, notifyFailure } = useNotify()
 const { createApiKey } = useApiKeys()
-const { permissionsQuery } = usePermissions()
+const { actionsQuery } = useActions()
+const { environmentsQuery } = useEnvironments()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
-const { data: permissions, error, refetch } = useQuery(permissionsQuery())
+const { data: actions, error, refetch } = useQuery(actionsQuery())
+const { data: environments } = useQuery(environmentsQuery(props.project.key))
 
 const state = reactive<Partial<ApiKeyInput>>({
-  permission_ids: []
+  action_ids: []
 })
 const submitted = ref(false)
 const expiresInDays = ref(90)
 const created = ref<CreatedApiKey>()
 
-const grantablePermissions = computed(() => (permissions.value ?? []).filter(permission => access.can(props.project.id, permission.name)))
+const environmentKeys = computed(() => ['*', ...(environments.value ?? []).map(environment => environment.key)])
+
+function canGrant(action: ActionInfo) {
+  if (action.resource_type === 'PROJECT') {
+    return access.can(props.project, action.name)
+  }
+  return environmentKeys.value.every(key => access.can(props.project, action.name, key))
+}
+
+const grantableActions = computed(() => (actions.value ?? []).filter(canGrant))
 
 const { mutate: create, isLoading } = useMutation({
   mutation: (body: ApiKeyInput) => createApiKey(props.project.key, body),
@@ -43,7 +54,7 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
 <template>
   <UModal
     :title="created ? 'Copy your API key' : 'New API key'"
-    :description="created ? 'Store it somewhere safe, like your service\'s secrets.' : 'Give it only the permissions your service needs. They can\'t be changed later.'"
+    :description="created ? 'Store it somewhere safe, like your service\'s secrets.' : 'Give it only the actions your service needs. They can\'t be changed later.'"
     :dismissible="!created"
     :close="!created"
   >
@@ -95,30 +106,30 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
         </UFormField>
 
         <UFormField
-          label="Permissions"
-          name="permission_ids"
-          help="Only permissions you have are listed."
+          label="Actions"
+          name="action_ids"
+          help="Only actions you're allowed are listed."
           required
           :eager-validation="submitted"
         >
           <UAlert
             v-if="error"
-            title="Couldn't load the permissions"
+            title="Couldn't load the actions"
             color="error"
             variant="subtle"
             :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refetch() }]"
           />
 
           <div
-            v-else-if="permissions"
+            v-else-if="actions"
             class="flex flex-col gap-4"
           >
             <UCheckboxGroup
-              v-for="group in groupPermissions(grantablePermissions)"
+              v-for="group in groupActions(grantableActions)"
               :key="group.resource"
-              v-model="state.permission_ids"
+              v-model="state.action_ids"
               :legend="group.label"
-              :items="group.permissions"
+              :items="group.actions"
               label-key="name"
               value-key="id"
               variant="table"
@@ -159,7 +170,7 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
           type="submit"
           form="api-key-form"
           label="Create API key"
-          :disabled="!permissions"
+          :disabled="!actions"
           :loading="isLoading"
         />
       </template>

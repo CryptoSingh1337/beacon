@@ -14,10 +14,18 @@ export function membersKey(projectKey: string) {
   return ['members', projectKey]
 }
 
+export function rolesKey(projectKey: string) {
+  return ['roles', projectKey]
+}
+
+export function policiesKey(projectKey: string) {
+  return ['policies', projectKey]
+}
+
 export function apiKeysKey(projectKey: string) {
   return ['api-keys', projectKey]
 }
 
-export const permissionsKey = ['permissions']
+export const actionsKey = ['actions']
 
 export const userApiKeysKey = ['user-api-keys']

@@ -2,7 +2,7 @@
 import type { FormSubmitEvent } from '@nuxt/ui'
 
 const props = defineProps<{
-  projectKey: string
+  project: Project
   invitation?: Invitation
 }>()
 
@@ -12,25 +12,34 @@ const emit = defineEmits<{
 
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createInvitation } = useInvitations()
+const { rolesQuery } = useRoles()
+const access = useProjectAccess()
 const queryCache = useQueryCache()
+const { data: roles, error, refetch } = useQuery(rolesQuery(props.project.key))
 
 const state = reactive<Partial<InvitationInput>>({
   email: props.invitation?.email,
-  role: props.invitation?.role ?? 'VIEWER'
+  role_id: props.invitation?.role_id
 })
 const submitted = ref(false)
 
-const roleItems = roles.map(role => ({ value: role, ...roleDetails[role] }))
+watch(roles, (roles) => {
+  state.role_id ??= roles?.find(role => role.name === 'VIEWER')?.id
+}, { immediate: true })
+
+const roleItems = computed(() => (roles.value ?? [])
+  .filter(role => role.name !== 'OWNER' || access.owner(props.project.id))
+  .map(role => ({ value: role.id, label: roleLabel(role.name), description: role.description ?? undefined })))
 
 const { mutate: send, isLoading } = useMutation({
-  mutation: (body: InvitationInput) => createInvitation(props.projectKey, body),
+  mutation: (body: InvitationInput) => createInvitation(props.project.key, body),
   onSuccess: async (invitation) => {
     if (invitation.email_sent) {
       notifySuccess(props.invitation ? 'Invitation resent' : 'Invitation sent')
     } else {
       notifyError('The invitation was saved but the email could not be sent. Resend it to try again.')
     }
-    await queryCache.invalidateQueries({ key: invitationsKey(props.projectKey) })
+    await queryCache.invalidateQueries({ key: invitationsKey(props.project.key) })
     emit('close')
   },
   onError: notifyFailure
@@ -72,14 +81,34 @@ function onSubmit(event: FormSubmitEvent<InvitationInput>) {
 
         <UFormField
           label="Role"
-          name="role"
+          name="role_id"
           required
         >
+          <UAlert
+            v-if="error"
+            title="Couldn't load the roles"
+            color="error"
+            variant="subtle"
+            :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refetch() }]"
+          />
+
           <URadioGroup
-            v-model="state.role"
+            v-else-if="roles"
+            v-model="state.role_id"
             :items="roleItems"
             variant="table"
           />
+
+          <div
+            v-else
+            class="flex flex-col gap-2"
+          >
+            <USkeleton
+              v-for="index in 3"
+              :key="index"
+              class="h-12"
+            />
+          </div>
         </UFormField>
       </UForm>
     </template>
@@ -96,6 +125,7 @@ function onSubmit(event: FormSubmitEvent<InvitationInput>) {
         type="submit"
         form="invitation-form"
         :label="invitation ? 'Resend invitation' : 'Send invitation'"
+        :disabled="!roles"
         :loading="isLoading"
       />
     </template>

@@ -30,15 +30,22 @@ export function useProjectAccess() {
 
   const projects = computed(() => Object.fromEntries((query.data.value ?? []).map(access => [access.project_id, access])))
 
-  function role(projectId: number) {
-    return projects.value[projectId]?.role
+  function roles(projectId: number) {
+    return (projects.value[projectId]?.roles ?? []).map(roleLabel).join(', ')
   }
 
-  function can(projectId: number, permission: Permission, environmentId?: number) {
-    const project = projects.value[projectId]
-    const environment = project?.environments.find(candidate => candidate.environment_id === environmentId)
-    return (environment ?? project)?.permissions.includes(permission) ?? false
+  function owner(projectId: number) {
+    return projects.value[projectId]?.owner ?? false
   }
 
-  return { ...query, role, can }
+  function can(project: Project, action: Action, environmentKey?: string) {
+    const access = projects.value[project.id]
+    if (!access) {
+      return false
+    }
+    const resource = environmentKey ? `project/${project.key}/environment/${environmentKey}` : `project/${project.key}`
+    return access.owner || allows(access.statements, action, resource)
+  }
+
+  return { ...query, roles, owner, can }
 }

@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { apiKeySchema } from './projects'
 
-export const userApiKeySchema = apiKeySchema.omit({ permission_ids: true })
+export const userApiKeySchema = apiKeySchema.omit({ action_ids: true })
 
 export type UserApiKeyInput = z.output<typeof userApiKeySchema>
 

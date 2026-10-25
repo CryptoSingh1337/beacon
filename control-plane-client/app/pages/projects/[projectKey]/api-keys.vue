@@ -16,9 +16,9 @@ const overlay = useOverlay()
 const apiKeyModal = overlay.create(LazyApiKeyModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 
-const canRead = computed(() => access.can(project.id, 'api_key:read'))
-const canCreate = computed(() => access.can(project.id, 'api_key:create'))
-const canRevoke = computed(() => access.can(project.id, 'api_key:revoke'))
+const canRead = computed(() => access.can(project, 'api_key:read'))
+const canCreate = computed(() => access.can(project, 'api_key:create'))
+const canRevoke = computed(() => access.can(project, 'api_key:revoke'))
 
 const { data: apiKeys, isPending, refresh } = useQuery({ ...apiKeysQuery(project.key), enabled: canRead })
 if (canRead.value && isPending.value) {
@@ -39,7 +39,7 @@ const { mutate: revoke } = useMutation({
 
 const columns = computed<TableColumn<ApiKey>[]>(() => [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'scopes', header: 'Permissions', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'scopes', header: 'Actions', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'last_used_at', header: 'Last used', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'expires_at', header: 'Expires' },
@@ -72,7 +72,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
   <div class="flex flex-1 flex-col gap-8">
     <UPageHeader
       title="API keys"
-      description="Keys for your services, each limited to the permissions it's given."
+      description="Keys for your services, each limited to the actions it's given."
     >
       <template #links>
         <UButton
@@ -102,8 +102,8 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
         <div class="flex flex-wrap gap-1">
           <UBadge
             v-for="scope in row.original.scopes"
-            :key="scope.permission_id"
-            :label="scope.permission"
+            :key="scope.action_id"
+            :label="scope.action"
             class="font-mono"
           />
         </div>
@@ -170,7 +170,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       v-else-if="canRead"
       icon="i-lucide-key-round"
       title="No API keys yet"
-      :description="canCreate ? 'Create a key for each service, with only the permissions it needs.' : 'Someone who can create API keys needs to add the first one.'"
+      :description="canCreate ? 'Create a key for each service, with only the actions it needs.' : 'Someone who can create API keys needs to add the first one.'"
       :actions="canCreate ? [{ label: 'New API key', icon: 'i-lucide-plus', onClick: openApiKeyModal }] : []"
     />
 

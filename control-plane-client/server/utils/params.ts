@@ -22,10 +22,14 @@ export const memberParamsSchema = z.object({
   userId: id
 })
 
-export const memberEnvironmentParamsSchema = z.object({
+export const roleParamsSchema = z.object({
   projectKey: key,
-  userId: id,
-  environmentId: id
+  roleId: id
+})
+
+export const policyParamsSchema = z.object({
+  projectKey: key,
+  policyId: id
 })
 
 export const apiKeyParamsSchema = z.object({
@@ -35,8 +39,4 @@ export const apiKeyParamsSchema = z.object({
 
 export const userApiKeyParamsSchema = z.object({
   apiKeyId: id
-})
-
-export const permissionIdsQuerySchema = z.object({
-  permission_ids: z.preprocess(value => [value].flat(), z.array(id).min(1))
 })

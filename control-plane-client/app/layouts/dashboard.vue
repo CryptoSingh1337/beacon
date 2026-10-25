@@ -22,7 +22,7 @@ function retry() {
 
 const collapsed = ref(false)
 const project = computed(() => projects.value?.find(candidate => candidate.key === route.params.projectKey))
-const role = computed(() => project.value && access.role(project.value.id))
+const roles = computed(() => project.value ? access.roles(project.value.id) : '')
 const sections = computed(() => project.value ? projectSections(project.value.key) : [])
 
 const projectItems = computed<DropdownMenuItem[][]>(() => [
@@ -114,9 +114,9 @@ defineShortcuts(computed(() => ({
             >
               <span class="block truncate text-highlighted">{{ project?.name ?? 'Select a project' }}</span>
               <span
-                v-if="role"
-                class="block font-mono text-[11px] font-normal text-muted"
-              >{{ roleDetails[role].label }}</span>
+                v-if="roles"
+                class="block truncate font-mono text-[11px] font-normal text-muted"
+              >{{ roles }}</span>
             </span>
           </UButton>
         </UDropdownMenu>

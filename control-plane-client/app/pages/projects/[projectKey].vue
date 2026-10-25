@@ -23,7 +23,7 @@ const project = computed(() => projects.value?.find(candidate => candidate.key =
 if (!project.value) {
   throw createError({ status: 404, statusText: 'Project not found', fatal: true })
 }
-if (!access.can(project.value.id, 'project:read')) {
+if (!access.can(project.value, 'project:read')) {
   throw createError({ status: 403, statusText: 'You don\'t have access to this project', fatal: true })
 }
 

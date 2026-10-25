@@ -14,8 +14,8 @@ const access = useProjectAccess()
 const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
 
-const canUpdate = computed(() => access.can(project.id, 'project:update'))
-const canDelete = computed(() => access.can(project.id, 'project:delete'))
+const canUpdate = computed(() => access.can(project, 'project:update'))
+const canDelete = computed(() => access.can(project, 'project:delete'))
 
 const state = reactive<Partial<ProjectInput>>({
   name: project.name,

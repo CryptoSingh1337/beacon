@@ -12,8 +12,8 @@ const environmentModal = useOverlay().create(LazyEnvironmentModal)
 const { environmentsQuery } = useEnvironments()
 const { data: environments } = useQuery(environmentsQuery(project.key))
 
-const role = computed(() => access.role(project.id))
-const canCreate = computed(() => access.can(project.id, 'environment:create'))
+const roles = computed(() => access.roles(project.id))
+const canCreate = computed(() => access.can(project, 'environment:create'))
 
 function openEnvironmentModal() {
   environmentModal.open({ projectKey: project.key })
@@ -48,16 +48,14 @@ function openEnvironmentModal() {
 
       <div class="bg-default p-5">
         <dt class="font-mono text-[11px] text-muted">
-          Your role
+          Your roles
         </dt>
-        <template v-if="role">
-          <dd class="mt-2 text-lg font-semibold text-highlighted">
-            {{ roleDetails[role].label }}
-          </dd>
-          <dd class="mt-1 text-sm text-muted">
-            {{ roleDetails[role].description }}
-          </dd>
-        </template>
+        <dd
+          v-if="roles"
+          class="mt-2 text-lg font-semibold text-highlighted"
+        >
+          {{ roles }}
+        </dd>
       </div>
 
       <div class="bg-default p-5">

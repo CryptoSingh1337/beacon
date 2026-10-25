@@ -9,7 +9,13 @@ const description = z.string()
   .optional()
   .transform(value => value || undefined)
 
+const id = z.number().int().positive()
+
 export const projectKeyPattern = /^[\w-]{22}$/
+
+const actionPattern = /^(\*|[a-z_*]+:[a-z_*]+)$/
+
+const resourcePattern = /^(\*|project\/[\w*-]+(\/environment\/[a-z0-9_*-]+)?)$/
 
 export const projectSchema = z.object({
   name,
@@ -21,67 +27,90 @@ export const environmentSchema = z.object({
   description
 })
 
-const role = z.enum(['OWNER', 'EDITOR', 'VIEWER'], { error: 'Choose a role' })
+const builtInRoleLabels: Record<string, string> = {
+  OWNER: 'Owner',
+  EDITOR: 'Editor',
+  VIEWER: 'Viewer'
+}
 
-export const roles = role.options
-
-export const roleDetails: Record<Role, { label: string, description: string }> = {
-  OWNER: { label: 'Owner', description: 'Full control of the project, including deleting it' },
-  EDITOR: { label: 'Editor', description: 'Creates and edits environments' },
-  VIEWER: { label: 'Viewer', description: 'Reads the project and its environments' }
+export function roleLabel(name: string) {
+  return builtInRoleLabels[name] ?? name
 }
 
 export const invitationSchema = z.object({
   email,
-  role
+  role_id: z.number({ error: 'Choose a role' }).int().positive()
 })
 
 export const acceptInvitationSchema = z.object({
   token: requiredString('Token')
 })
 
-export const memberRoleSchema = z.object({
-  role
+export const memberRolesSchema = z.object({
+  role_ids: z.array(id).min(1, 'Choose at least one role')
 })
 
-const environmentRole = z.enum(['EDITOR', 'VIEWER'], { error: 'Choose a role' })
-
-export const environmentRoles = environmentRole.options
-
-export const environmentRoleSchema = z.object({
-  role: environmentRole
+const statementSchema = z.object({
+  effect: z.enum(['ALLOW', 'DENY']),
+  actions: z.array(z.string())
+    .min(1, 'Choose at least one action')
+    .max(20, 'Choose at most 20 actions')
+    .refine(actions => actions.every(action => action.length <= 128 && actionPattern.test(action)), 'Use action names such as flag:create, or patterns such as flag:*'),
+  resources: z.array(z.string())
+    .min(1, 'Choose at least one resource')
+    .max(20, 'Choose at most 20 resources')
+    .refine(resources => resources.every(resource => resource.length <= 160 && resourcePattern.test(resource)), 'Use resources such as project/* or project/*/environment/production')
 })
 
-const effect = z.enum(['ALLOW', 'DENY'])
+const policyDocumentSchema = z.object({
+  schema: z.literal('v1'),
+  statements: z.array(statementSchema)
+    .min(1, 'Add at least one statement')
+    .max(20, 'Add at most 20 statements')
+})
 
-const permissionId = z.number().int().positive()
+export const memberPolicySchema = z.object({
+  document: policyDocumentSchema
+})
 
-export const overridesSchema = z.object({
-  overrides: z.array(z.object({
-    permission_id: permissionId,
-    effect
-  })).min(1)
+export const roleSchema = z.object({
+  name,
+  description,
+  policy_ids: z.array(id)
+})
+
+export const policySchema = z.object({
+  name,
+  description,
+  document: policyDocumentSchema
+})
+
+export const policyUpdateSchema = policySchema.extend({
+  version: id
 })
 
 export const apiKeySchema = z.object({
   name,
-  permission_ids: z.array(permissionId).min(1, 'Choose at least one permission'),
+  action_ids: z.array(id).min(1, 'Choose at least one action'),
   expires_at: z.iso.datetime().optional()
 })
 
 export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
-export type MemberRoleInput = z.output<typeof memberRoleSchema>
-export type EnvironmentRoleInput = z.output<typeof environmentRoleSchema>
-export type OverridesInput = z.output<typeof overridesSchema>
+export type MemberRolesInput = z.output<typeof memberRolesSchema>
+export type MemberPolicyInput = z.output<typeof memberPolicySchema>
+export type RoleInput = z.output<typeof roleSchema>
+export type PolicyInput = z.output<typeof policySchema>
+export type PolicyUpdateInput = z.output<typeof policyUpdateSchema>
 export type ApiKeyInput = z.output<typeof apiKeySchema>
-export type Role = z.output<typeof role>
-export type EnvironmentRole = z.output<typeof environmentRole>
-export type Effect = z.output<typeof effect>
-export type Permission = 'project:read' | 'project:update' | 'project:delete'
-  | 'environment:create' | 'environment:update' | 'environment:delete'
-  | 'member:invite' | 'member:update' | 'member:remove'
+export type Statement = z.output<typeof statementSchema>
+export type PolicyDocument = z.output<typeof policyDocumentSchema>
+export type Effect = Statement['effect']
+export type Action = 'project:read' | 'project:update' | 'project:delete'
+  | 'environment:create' | 'environment:read' | 'environment:update' | 'environment:delete'
+  | 'flag:create' | 'flag:update' | 'flag:delete'
+  | 'member:invite' | 'member:remove'
   | 'api_key:read' | 'api_key:create' | 'api_key:revoke'
 
 export interface Project {
@@ -107,7 +136,8 @@ export interface Invitation {
   id: number
   project_id: number
   email: string
-  role: Role
+  role_id: number
+  role: string
   invited_by: string
   expires_at: string
   created_at: string
@@ -119,28 +149,47 @@ export interface CreatedInvitation extends Invitation {
 
 export interface ProjectAccess {
   project_id: number
-  role: Role
-  permissions: Permission[]
-  environments: EnvironmentAccess[]
+  owner: boolean
+  roles: string[]
+  statements: Statement[]
 }
 
-export interface EnvironmentAccess {
-  environment_id: number
-  role: Role
-  permissions: Permission[]
-}
-
-export interface PermissionInfo {
+export interface ActionInfo {
   id: number
-  name: Permission
+  name: Action
   description: string
-  subject_type: 'PROJECT' | 'ENVIRONMENT'
+  resource_type: 'PROJECT' | 'ENVIRONMENT'
 }
 
-export interface PermissionOverride {
-  permission_id: number
-  permission: Permission
-  effect: Effect
+export interface RoleRef {
+  id: number
+  name: string
+}
+
+export interface PolicyRef {
+  id: number
+  name: string
+}
+
+export interface Role {
+  id: number
+  project_id: number | null
+  name: string
+  description: string | null
+  policies: PolicyRef[]
+  created_at: string
+  updated_at: string | null
+}
+
+export interface Policy {
+  id: number
+  project_id: number | null
+  name: string
+  description: string | null
+  document: PolicyDocument
+  version: number
+  created_at: string
+  updated_at: string | null
 }
 
 export interface Member {
@@ -148,21 +197,14 @@ export interface Member {
   name: string
   email: string
   image: string
-  role: Role
-  overrides: PermissionOverride[]
-  environments: MemberEnvironment[]
+  roles: RoleRef[]
+  policy: PolicyDocument | null
   joined_at: string
 }
 
-export interface MemberEnvironment {
-  environment_id: number
-  role: EnvironmentRole | null
-  overrides: PermissionOverride[]
-}
-
 export interface ApiKeyScope {
-  permission_id: number
-  permission: Permission
+  action_id: number
+  action: Action
 }
 
 export interface ApiKey {

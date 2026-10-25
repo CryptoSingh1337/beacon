@@ -1,0 +1,20 @@
+const actionGroupLabels: Record<string, string> = {
+  project: 'Project',
+  environment: 'Environments',
+  flag: 'Flags',
+  member: 'Members',
+  api_key: 'API keys'
+}
+
+export function groupActions(actions: ActionInfo[]) {
+  const groups = new Map<string, ActionInfo[]>()
+  for (const action of actions) {
+    const resource = action.name.split(':')[0]!
+    groups.set(resource, [...(groups.get(resource) ?? []), action])
+  }
+  return [...groups].map(([resource, actions]) => ({
+    resource,
+    label: actionGroupLabels[resource] ?? resource,
+    actions
+  }))
+}

@@ -1,8 +1,8 @@
 # Control plane client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
-login and password reset, and a signed-in app for projects, environments, members, invitations, API keys and the
-user's account.
+login and password reset, and a signed-in app for projects, environments, members, invitations, roles and policies,
+API keys and the user's account.
 
 ## Quick start
 
@@ -118,24 +118,24 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with a sidebar:
 
 - **Logo** links to `/dashboard`, the projects list.
-- **Project switcher** lists the user's projects with their role in the current one. Switching keeps the current
+- **Project switcher** lists the user's projects with their roles in the current one. Switching keeps the current
   section.
 - **Search** (`app/components/AppSearch.vue`) lists the current project's sections and environments, every project, a
   few actions and a theme switcher.
-- **Project sections** (Overview, Environments, Members, API keys, Settings) appear inside a project. They come from
-  `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
+- **Project sections** (Overview, Environments, Members, Access, API keys, Settings) appear inside a project. They
+  come from `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
 - **Footer** has All projects, Account, the user menu with "Sign out", and the theme and collapse buttons.
 
 The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
 Below `lg` it becomes a slideover opened from the navbar.
 
-| Shortcut                    | Does                                                                |
-|-----------------------------|---------------------------------------------------------------------|
-| Ctrl K / ⌘K                 | Open search                                                         |
-| `[`                         | Collapse or expand the sidebar                                      |
-| `g` `p`                     | All projects                                                        |
-| `g` `a`                     | Account                                                             |
-| `g` `o`, `e`, `m`, `k`, `s` | The project's Overview, Environments, Members, API keys or Settings |
+| Shortcut                         | Does                                                                        |
+|----------------------------------|-----------------------------------------------------------------------------|
+| Ctrl K / ⌘K                      | Open search                                                                 |
+| `[`                              | Collapse or expand the sidebar                                              |
+| `g` `p`                          | All projects                                                                |
+| `g` `a`                          | Account                                                                     |
+| `g` `o`, `e`, `m`, `r`, `k`, `s` | The project's Overview, Environments, Members, Access, API keys or Settings |
 
 Shortcuts don't fire while typing in a field.
 
@@ -160,16 +160,18 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                      | Loaded by                                       | Holds                                                    |
-|--------------------------|-------------------------------------------------|----------------------------------------------------------|
-| `['projects']`           | `app/layouts/dashboard.vue`                     | The user's projects                                      |
-| `['projects', 'access']` | `app/layouts/dashboard.vue`                     | Their role and permissions on each project               |
-| `['environments', :key]` | `app/pages/projects/[projectKey].vue`           | The project's environments                               |
-| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`   | The project's members, their overrides and environments  |
-| `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue`   | Pending invitations, fetched only with `member:invite`   |
-| `['api-keys', :key]`     | `app/pages/projects/[projectKey]/api-keys.vue`  | The project's API keys, fetched only with `api_key:read` |
-| `['user-api-keys']`      | `app/components/UserApiKeys.vue` on `/account`  | The signed-in user's personal API keys                   |
-| `['permissions']`        | `MemberPermissionsModal.vue`, `ApiKeyModal.vue` | Every permission, for overrides and API key scopes       |
+| Key                      | Loaded by                                                  | Holds                                                    |
+|--------------------------|------------------------------------------------------------|----------------------------------------------------------|
+| `['projects']`           | `app/layouts/dashboard.vue`                                | The user's projects                                      |
+| `['projects', 'access']` | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project   |
+| `['environments', :key]` | `app/pages/projects/[projectKey].vue`                      | The project's environments                               |
+| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`              | The project's members, their roles and inline policies   |
+| `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue`              | Pending invitations, fetched only with `member:invite`   |
+| `['roles', :key]`        | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                         |
+| `['policies', :key]`     | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                      |
+| `['api-keys', :key]`     | `app/pages/projects/[projectKey]/api-keys.vue`             | The project's API keys, fetched only with `api_key:read` |
+| `['user-api-keys']`      | `app/components/UserApiKeys.vue` on `/account`             | The signed-in user's personal API keys                   |
+| `['actions']`            | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes   |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -206,71 +208,74 @@ refetches the access.
 ## Project access
 
 The app shows only the actions the user can take. `useProjectAccess()` in `app/composables/useProjects.ts` reads
-`['projects', 'access']` (Beacon's `GET /projects/access`) and exposes `can(project.id, permission, environment.id?)`
-and `role(project.id)`. Access is keyed by the numeric `project.id`; URLs and API calls use `project.key`.
+`['projects', 'access']` (Beacon's `GET /projects/access`) and exposes:
 
-| Action                                    | Permission                                                        |
-|-------------------------------------------|-------------------------------------------------------------------|
-| Open a project and see its members        | `project:read`                                                    |
-| Edit the name and description in Settings | `project:update`                                                  |
-| The Settings danger zone                  | `project:delete`                                                  |
-| See and manage invitations                | `member:invite`                                                   |
-| Change role and Edit permissions          | `member:update`                                                   |
-| Remove a member, or leave the project     | `member:remove`                                                   |
-| "New environment"                         | `environment:create`                                              |
-| Edit and Delete on an environment         | `environment:update` and `environment:delete` in that environment |
-| See the API keys                          | `api_key:read`                                                    |
-| "New API key"                             | `api_key:create`                                                  |
-| Revoke an API key                         | `api_key:revoke`                                                  |
+- `can(project, action, environmentKey?)`: whether the user may take the action on the project, or on one of its
+  environments when `environmentKey` is given.
+- `owner(project.id)`: whether the user holds `OWNER`.
+- `roles(project.id)`: the user's role labels, joined with commas, such as "Editor, Release managers".
 
-- A missing permission removes the action, except in Settings, where the form stays visible but disabled with a note.
+| Action                                     | Needs                                                             |
+|--------------------------------------------|-------------------------------------------------------------------|
+| Open a project, see its members and access | `project:read`                                                    |
+| Edit the name and description in Settings  | `project:update`                                                  |
+| The Settings danger zone                   | `project:delete`                                                  |
+| See and manage invitations                 | `member:invite`                                                   |
+| Remove a member, or leave the project      | `member:remove`                                                   |
+| "New environment"                          | `environment:create`                                              |
+| Edit and Delete on an environment          | `environment:update` and `environment:delete` on that environment |
+| See the API keys                           | `api_key:read`                                                    |
+| "New API key"                              | `api_key:create`                                                  |
+| Revoke an API key                          | `api_key:revoke`                                                  |
+| Change a member's roles and inline policy  | An owner                                                          |
+| Create, edit and delete roles and policies | An owner                                                          |
+
+- `can` is true for an owner. Otherwise `allows` in `app/utils/policies.ts` evaluates the statements as the server
+  does: the resource is `project/<project.key>`, or `project/<project.key>/environment/<environmentKey>`, a statement
+  covers a resource or anything under it, `*` stays within one path segment, and a matching Deny beats every Allow.
+  The rules are in the server's [Authorization](../control-plane-server/README.md#authorization).
+- Pass the environment key for environment actions, such as `environment:update` and `environment:delete`.
+- Access is keyed by the numeric `project.id`; URLs, API calls and resources use `project.key`.
+- A missing action removes the control, except in Settings, where the form stays visible but disabled with a note.
   A table with no actions left hides its actions column, and a row with none has no ⋮ menu.
-- Access is refetched whenever `['projects']` is invalidated and on window focus, so a role changed by someone else
-  shows up when the user returns to the tab.
-- With an environment id, `can` reads that environment's entry in `environments`, which holds only environment
-  permissions, and falls back to the project's permissions when there is none. Pass it only for `environment:update`
-  and `environment:delete`. The scope rules are in the server's
-  [Authorization](../control-plane-server/README.md#authorization).
+- Access is refetched whenever `['projects']` is invalidated and on window focus, so a role or policy changed by
+  someone else shows up when the user returns to the tab.
 - It only hides controls; Beacon still decides every request.
 
 ## Members
 
-`/projects/:projectKey/members` lists the project's members, with a chip on the user's own avatar. Each row shows the
-role, the member's permission overrides (Allow in green, Deny in red) and when they joined:
+`/projects/:projectKey/members` lists the project's members, with a chip on the user's own avatar. Each row shows:
 
-- Environment roles follow the project role as outline badges, such as "Production: Viewer".
-- Overrides on an environment are prefixed with its name, such as "Production · environment:delete". Project and
-  environment overrides share one list, Deny first, showing three with "+N more" to expand the row.
+- The member's roles, as badges.
+- Their inline policy, one badge per statement, such as "flag:* · Production" (Allow in green, Deny in red). Deny
+  comes first, and three show with "+N more" to expand the row.
+- When they joined.
 
-The ⋮ menu holds what the user's permissions allow:
+The ⋮ menu holds what the user may do:
 
-- **Change role** picks a project role from `roleDetails`. When the project has environments, each one also gets
-  Project role, Editor or Viewer; an environment role replaces the project role there. Saving sends the project role
-  first, so a rejected owner change saves nothing, then sets or removes each changed environment role.
-- **Edit permissions** sets each permission from `GET /permissions` to Role, Allow or Deny with a segmented radio
-  group. Permissions are grouped by resource (`groupPermissions`), and a filter matches the group or name; Enter in
-  the filter doesn't submit. For an owner, the modal notes that owners ignore Deny.
-- A scope picker next to the filter switches between the project and each environment. An environment lists only the
-  permissions whose `subject_type` is `ENVIRONMENT` and notes that project overrides apply there too. Choices are kept
-  per scope until saved.
-- Saving posts the changed Allow and Deny entries of each scope, then deletes the ones set back to Role. Every request
-  is idempotent, so saving again after a failure is safe.
-- **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`.
-- Role and permission changes also refetch `['projects', 'access']`, since the member may be the user.
-- A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and demoting them
-  shows Beacon's `409` message as a toast. The rules are in the server's
+- **Change roles** (owners) checks any of the project's roles, built-in and custom, from `GET .../roles`. At least one
+  is required, and it saves only when the set changed.
+- **Add inline policy** or **Edit inline policy** (owners) edits the member's policy with the statement builder (see
+  [Access](#access)). The policy keeps at least one statement. For an owner, the modal notes that owners ignore Deny.
+- **Remove inline policy** (owners) asks for confirmation.
+- **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`. Only an
+  owner can remove another owner.
+- Role and policy changes also refetch `['projects', 'access']`, since the member may be the user.
+- A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and dropping their
+  `OWNER` shows Beacon's `409` message as a toast. The rules are in the server's
   [Members](../control-plane-server/README.md#members).
 
 ## Invitations
 
 People with `member:invite` manage invitations on `/projects/:projectKey/members`:
 
-- **Invite member** posts an email and role. Beacon emails a link to `/accept-invitation?token=...` that works for 7
-  days. If the email fails, the invitation is still saved and the inviter sees an error toast. The role picker shows
-  descriptions from `roleDetails` in `shared/utils/projects.ts`.
+- **Invite member** posts an email and a `role_id`. Beacon emails a link to `/accept-invitation?token=...` that works
+  for 7 days. If the email fails, the invitation is still saved and the inviter sees an error toast.
+- The role picker lists the project's roles with their descriptions and starts on Viewer. Owner is listed only for
+  owners, since only they can invite one.
 - **Pending invitations** are listed, expired ones marked "Expired" until revoked or resent.
 - **Resend** opens the same form with the email filled in and the role editable. It replaces the earlier invitation and
-  emails a new link.
+  emails a new link. Non-owners can't resend an Owner invitation.
 - **Revoke** asks for confirmation; the emailed link then stops working.
 
 Without `member:invite`, the page skips the invitations request and says the user can't invite people.
@@ -287,14 +292,51 @@ the token, and on success shows "You joined {project}" and opens the project. Ot
 | `409`         | "You're already a member of this project"                                                            |
 | Anything else | The server's message, with "Try again"                                                               |
 
+## Access
+
+`/projects/:projectKey/access` shows the project's roles and policies in two tabs, `roles` and `policies`. Both load
+with the page, unlike Account's tabs, because the Policies tab names the roles that hold each policy.
+
+- **Roles** lists each role with its description and policies.
+- **Policies** lists each policy with its description and the roles that hold it ("Used by").
+- Built-in roles and policies are marked "Built-in" and are read-only. They also mean neither list is ever empty, so
+  there's no empty state.
+- Owners get "New role" or "New policy", following the tab, and Edit and Delete on custom ones. Other policies have
+  View, which shows the statements read-only. Non-owners see that only owners can change roles and policies.
+- **Role form** (`RoleModal.vue`): name, description, and any of the project's policies.
+- **Policy form** (`PolicyModal.vue`): name, description and statements. Saving sends the `version` it read. If the
+  policy changed since, Beacon's `409` shows as a toast and the list refetches, so reopening edits the current version.
+- Deleting asks for confirmation. A role that a member or pending invitation uses can't be deleted, and Beacon's `409`
+  shows as a toast. Deleting a policy removes it from every role.
+- The rules are in the server's [Roles](../control-plane-server/README.md#roles) and
+  [Policies](../control-plane-server/README.md#policies).
+
+### Statement builder
+
+`app/components/PolicyStatementsField.vue` edits a document's statements, for policies and inline policies:
+
+- Each statement is a panel with an Allow or Deny toggle, an actions menu, a resources menu and a remove button. A
+  document keeps 1 to 20 statements.
+- Actions come from `GET /actions`, grouped by resource, with `*` first and `<group>:*`, such as `flag:*`, at the top
+  of each group.
+- Resources offer "Whole project" (`project/*`), "Every environment" (`project/*/environment/*`) and each environment.
+  Typing a pattern, such as `project/*/environment/prod-*`, offers to add it. Stored patterns outside the list still
+  show and can be removed.
+- Validation mirrors the server's action and resource patterns and limits. Beacon checks the rest, such as a project
+  action on an environment, and its `400` message shows as a toast. The format is in the server's
+  [Policy documents](../control-plane-server/README.md#policy-documents).
+- Forms copy the statements (`copyStatements`) before editing, so cancelling leaves the cached data untouched.
+- `disabled` shows the statements as badges, for View.
+
 ## API keys
 
-`/projects/:projectKey/api-keys` lists the project's keys with their prefix, permissions, creator, last use and expiry,
+`/projects/:projectKey/api-keys` lists the project's keys with their prefix, actions, creator, last use and expiry,
 expired ones marked "Expired". Scopes and secrets follow the server's
 [API keys](../control-plane-server/README.md#api-keys) rules.
 
 - **New API key** (`app/components/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or none) and at
-  least one permission. It lists only the permissions the user has on the project, grouped by resource.
+  least one action, grouped by resource. It lists only the actions the user may grant, checked as the server does:
+  a project action on the project, and an environment action on every environment, both `*` and each one.
 - After creating, the modal shows the secret once with a copy button. Only "Done" closes it, not Escape or a click
   outside, so the secret isn't lost by accident.
 - **Revoke** asks for confirmation. Keys have no edit action.
@@ -353,20 +395,22 @@ look:
 
 ### Shared pieces
 
-| File                                  | Use                                                                               |
-|---------------------------------------|-----------------------------------------------------------------------------------|
-| `app/components/CopyableKey.vue`      | Mono key with a copy button; `block` fills the width for one-time secrets         |
-| `app/components/BeaconPulse.vue`      | The beacon mark with radiating rings, for empty and waiting states                |
-| `app/components/AppSearch.vue`        | The search palette                                                                |
-| `app/components/ConfirmModal.vue`     | Confirms destructive actions; with `confirmText`, the user types a value first    |
-| `app/composables/useCreateProject.ts` | Opens "New project", then the new project                                         |
-| `app/composables/useNotify.ts`        | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
-| `app/utils/navigation.ts`             | `projectSections`                                                                 |
-| `app/utils/avatar.ts`                 | `projectAvatar`, the square initials tile for a project                           |
-| `app/utils/keys.ts`                   | Query keys                                                                        |
-| `app/utils/expiry.ts`                 | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
-| `app/utils/permissions.ts`            | `groupPermissions`, sections by resource; labels in `permissionGroupLabels`       |
-| `shared/utils/projects.ts`            | `roleDetails`, each role's label and description                                  |
+| File                                       | Use                                                                               |
+|--------------------------------------------|-----------------------------------------------------------------------------------|
+| `app/components/CopyableKey.vue`           | Mono key with a copy button; `block` fills the width for one-time secrets         |
+| `app/components/BeaconPulse.vue`           | The beacon mark with radiating rings, for empty and waiting states                |
+| `app/components/AppSearch.vue`             | The search palette                                                                |
+| `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
+| `app/composables/useCreateProject.ts`      | Opens "New project", then the new project                                         |
+| `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
+| `app/utils/navigation.ts`                  | `projectSections`                                                                 |
+| `app/utils/avatar.ts`                      | `projectAvatar`, the square initials tile for a project                           |
+| `app/utils/keys.ts`                        | Query keys                                                                        |
+| `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
+| `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
+| `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms      |
+| `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
+| `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |
 
 ### Recipes
 
@@ -386,9 +430,10 @@ look:
 - **Width:** a centered `max-w-5xl` column. Settings and Account use `max-w-2xl`, header included, so the title lines
   up with the forms.
 - **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no
-  action sits at the bottom of a long scroll. Account's tabs are `profile`, `api-keys`, `password` and `sessions`.
-  The tab lives in `?tab=`, set with `router.replace` so switching adds no history; an unknown value opens the first
-  tab. Hidden tabs unmount, so a section loads its data only when it's opened.
+  action sits at the bottom of a long scroll. Account's tabs are `profile`, `api-keys`, `password` and `sessions`;
+  Access's are `roles` and `policies`. The tab lives in `?tab=`, set with `router.replace` so switching adds no
+  history; an unknown value opens the first tab. Hidden tabs unmount, so a section loads its data only when it's
+  opened, unless the page needs it for another tab, as Access does.
 - **Buttons:** primary actions solid primary; secondary ones (Cancel) neutral subtle; icon buttons and row menus
   neutral ghost; a destructive trigger error subtle, and its confirm button solid error.
 - **Modals:** the form sits in the body with an `id`; the footer holds Cancel and the submit button linked by
@@ -404,7 +449,8 @@ look:
 ### Copy
 
 - Sentence case everywhere, with contractions.
-- Roles are shown in Title Case through `roleDetails` ("Owner"), never as raw values.
+- Built-in roles are shown in Title Case through `roleLabel` ("Owner"), never as raw values; custom roles keep their
+  name.
 - "New X" opens a form, "Create X" submits it, "Save changes" saves an edit.
 - Confirmation titles are questions naming the object ("Delete Staging?"); the confirm button repeats the verb
   ("Delete environment").

@@ -23,9 +23,9 @@ const history = [
 ]
 
 const members = [
-  { name: 'Asha Rao', role: 'Owner', override: null },
-  { name: 'Ravi Kumar', role: 'Editor', override: { label: 'Viewer in production', color: 'neutral' as const } },
-  { name: 'Sam Lee', role: 'Editor', override: { label: 'Deny: delete flags', color: 'error' as const } }
+  { name: 'Asha Rao', role: 'Owner', policy: null },
+  { name: 'Ravi Kumar', role: 'Viewer', policy: { label: 'Allow: flag:* in staging', color: 'success' as const } },
+  { name: 'Sam Lee', role: 'Editor', policy: { label: 'Deny: flag:update in production', color: 'error' as const } }
 ]
 
 const extras = [{
@@ -201,15 +201,15 @@ const extras = [{
 
       <LandingBentoCard
         icon="i-lucide-users"
-        title="Roles and permissions"
-        description="Give each person a role on a project and, where needed, a different one per environment. Deny a single permission and it beats every grant."
+        title="Roles and policies"
+        description="Give each person one or more roles, built in or your own. Policies allow or deny actions on the whole project or a single environment, and a deny beats every allow."
         class="lg:col-span-2"
       >
         <div class="w-full max-w-xl overflow-hidden rounded-lg border border-default bg-default shadow-sm">
           <div class="grid grid-cols-[1fr_auto] gap-4 border-b border-default px-3 py-2 font-mono text-[11px] text-dimmed sm:grid-cols-[1fr_5rem_1fr]">
             <span>member</span>
-            <span>project</span>
-            <span class="hidden sm:block">override</span>
+            <span>role</span>
+            <span class="hidden sm:block">policy</span>
           </div>
           <ul class="divide-y divide-default">
             <li
@@ -227,9 +227,9 @@ const extras = [{
               <span class="text-xs text-muted">{{ member.role }}</span>
               <span class="col-span-2 sm:col-span-1">
                 <UBadge
-                  v-if="member.override"
-                  :label="member.override.label"
-                  :color="member.override.color"
+                  v-if="member.policy"
+                  :label="member.policy.label"
+                  :color="member.policy.color"
                   variant="subtle"
                   size="sm"
                 />
@@ -246,7 +246,7 @@ const extras = [{
       <LandingBentoCard
         icon="i-lucide-key-round"
         title="Scoped API keys"
-        description="Services authenticate with per-project keys that carry only the permissions they need. Keys are stored hashed and can expire."
+        description="Services authenticate with per-project keys that carry only the actions they need. Keys are stored hashed and can expire."
       >
         <div class="w-full max-w-64 rounded-lg border border-default bg-default p-3 shadow-sm">
           <div class="flex items-center justify-between gap-2">
