@@ -39,18 +39,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   it did on 2026-10-25 against a Docker Desktop Postgres. In production the lockout window shifts by the clock skew.
 - **Fix:** Use one clock for both the stamp and the reset check.
 
-### ISS-016 · Rolling back the flags migration fails when an API key holds a flag scope
-
-**Type:** Bug · **Area:** server/migrations · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
-
-- **Problem:** `000010_flags.down.sql` deletes the `environment:read` and `flag:*` rows from `permissions`, but
-  `api_key_scopes.permission_id` references them with no `ON DELETE`, so the delete fails instead of rolling back.
-- **Repro:** Create a project API key with `environment:read` in its scopes, then run `go run ./cmd/migrate -down`.
-- **Where:** `migrations/000010_flags.down.sql`; the `api_key_scopes` foreign key from `000008_api_keys.up.sql`.
-- **Impact:** A full rollback of a database with such a key stops, leaving `schema_migrations` dirty at 9. Only
-  developers roll back.
-- **Fix:** Delete the `api_key_scopes` rows naming those permissions first, as the file already does for overrides.
-
 ### ISS-018 · Members without `member:remove` can't leave a project
 
 **Type:** Gap · **Area:** server/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-25
@@ -69,6 +57,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-016 | Rolling back the flags migration fails when an API key holds a flag scope              | Fixed      | 2026-10-26 |
 | ISS-017 | Client uses the member and access API the policy engine replaced                       | Fixed      | 2026-10-25 |
 | ISS-015 | Environments page hides Edit and Delete from users with an environment role there      | Fixed      | 2026-10-25 |
 | ISS-012 | Client can't manage environment access and ignores it when showing actions             | Fixed      | 2026-10-25 |
