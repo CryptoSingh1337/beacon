@@ -8,6 +8,7 @@ import (
 
 type GrantProjection struct {
 	SubjectType domain.SubjectType `db:"subject_type"`
+	SubjectId   uint64             `db:"subject_id"`
 	Role        string             `db:"role"`
 	Permission  string             `db:"permission"`
 	Effect      domain.Effect      `db:"effect"`
@@ -31,19 +32,26 @@ type PendingInvitationProjection struct {
 }
 
 type MemberProjection struct {
-	UserId    uint64                         `db:"user_id"`
-	Name      string                         `db:"name"`
-	Email     string                         `db:"email"`
-	Image     string                         `db:"image"`
-	Role      string                         `db:"role"`
-	Overrides []PermissionOverrideProjection `db:"overrides"`
-	JoinedAt  time.Time                      `db:"joined_at"`
+	UserId       uint64                         `db:"user_id"`
+	Name         string                         `db:"name"`
+	Email        string                         `db:"email"`
+	Image        string                         `db:"image"`
+	Role         string                         `db:"role"`
+	Overrides    []PermissionOverrideProjection `db:"overrides"`
+	Environments []MemberEnvironmentProjection  `db:"environments"`
+	JoinedAt     time.Time                      `db:"joined_at"`
 }
 
 type PermissionOverrideProjection struct {
 	PermissionId uint64        `json:"permission_id"`
 	Permission   string        `json:"permission"`
 	Effect       domain.Effect `json:"effect"`
+}
+
+type MemberEnvironmentProjection struct {
+	EnvironmentId uint64                         `json:"environment_id"`
+	Role          *string                        `json:"role"`
+	Overrides     []PermissionOverrideProjection `json:"overrides"`
 }
 
 type ScopedApiKeyProjection struct {

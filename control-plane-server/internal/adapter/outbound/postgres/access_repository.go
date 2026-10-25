@@ -23,7 +23,23 @@ const memberSelect = `
 			JOIN permissions p ON p.id = o.permission_id AND NOT p.is_deleted
 			WHERE o.user_id = usr.user_id AND o.subject_type = usr.subject_type AND o.subject_id = usr.subject_id
 				AND NOT o.is_deleted
-		) AS overrides
+		) AS overrides,
+		(
+			SELECT COALESCE(json_agg(json_build_object('environment_id', e.id, 'role', er.name,
+				'overrides', COALESCE(eo.overrides, '[]')) ORDER BY e.id), '[]')
+			FROM environments e
+			LEFT JOIN user_subject_roles eusr ON eusr.user_id = usr.user_id AND eusr.subject_type = $3
+				AND eusr.subject_id = e.id AND NOT eusr.is_deleted
+			LEFT JOIN roles er ON er.id = eusr.role_id AND NOT er.is_deleted
+			CROSS JOIN LATERAL (
+				SELECT json_agg(json_build_object('permission_id', p.id, 'permission', p.name, 'effect', o.effect)
+					ORDER BY p.name) AS overrides
+				FROM user_permission_overrides o
+				JOIN permissions p ON p.id = o.permission_id AND NOT p.is_deleted
+				WHERE o.user_id = usr.user_id AND o.subject_type = $3 AND o.subject_id = e.id AND NOT o.is_deleted
+			) eo
+			WHERE e.project_id = usr.subject_id AND NOT e.is_deleted AND (er.id IS NOT NULL OR eo.overrides IS NOT NULL)
+		) AS environments
 	FROM user_subject_roles usr
 	JOIN users u ON u.id = usr.user_id
 	JOIN roles r ON r.id = usr.role_id AND NOT r.is_deleted
@@ -50,7 +66,8 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 			UNION ALL
 			SELECT $4::varchar, id FROM environments WHERE id = $5 AND project_id = $3 AND NOT is_deleted
 		)
-		SELECT s.subject_type, r.name AS role, COALESCE(p.name, '') AS permission, $6::varchar AS effect, FALSE AS is_override
+		SELECT s.subject_type, s.subject_id, r.name AS role, COALESCE(p.name, '') AS permission, $6::varchar AS effect,
+			FALSE AS is_override
 		FROM subjects s
 		JOIN user_subject_roles usr ON usr.subject_type = s.subject_type AND usr.subject_id = s.subject_id
 			AND usr.user_id = $1 AND NOT usr.is_deleted
@@ -58,7 +75,7 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 		LEFT JOIN role_permissions rp ON rp.role_id = r.id AND NOT rp.is_deleted
 		LEFT JOIN permissions p ON p.id = rp.permission_id AND NOT p.is_deleted
 		UNION ALL
-		SELECT s.subject_type, '', p.name, o.effect, TRUE
+		SELECT s.subject_type, s.subject_id, '', p.name, o.effect, TRUE
 		FROM subjects s
 		JOIN user_permission_overrides o ON o.subject_type = s.subject_type AND o.subject_id = s.subject_id
 			AND o.user_id = $1 AND NOT o.is_deleted
@@ -67,22 +84,37 @@ func (r *AccessRepository) FindGrants(ctx context.Context, userId uint64, projec
 	)
 }
 
-func (r *AccessRepository) FindProjectGrants(ctx context.Context, userId uint64) (map[uint64][]domain.Grant, error) {
+func (r *AccessRepository) FindProjectGrants(ctx context.Context, userId uint64, projectId uint64) (map[uint64][]domain.Grant, error) {
 	rows, err := queryAll(ctx, r.pool, func(p ProjectGrantProjection) ProjectGrantProjection { return p }, `
-		SELECT usr.subject_id AS project_id, usr.subject_type, r.name AS role, COALESCE(p.name, '') AS permission,
-			$3::varchar AS effect, FALSE AS is_override
-		FROM user_subject_roles usr
-		JOIN projects pr ON pr.id = usr.subject_id AND NOT pr.is_deleted
+		WITH member_projects AS (
+			SELECT pr.id
+			FROM user_subject_roles usr
+			JOIN projects pr ON pr.id = usr.subject_id AND NOT pr.is_deleted
+			WHERE usr.user_id = $1 AND usr.subject_type = $2 AND NOT usr.is_deleted AND ($5::bigint = 0 OR pr.id = $5)
+		),
+		subjects (project_id, subject_type, subject_id) AS (
+			SELECT id, $2::varchar, id FROM member_projects
+			UNION ALL
+			SELECT e.project_id, $3::varchar, e.id
+			FROM environments e
+			JOIN member_projects mp ON mp.id = e.project_id
+			WHERE NOT e.is_deleted
+		)
+		SELECT s.project_id, s.subject_type, s.subject_id, r.name AS role, COALESCE(p.name, '') AS permission,
+			$4::varchar AS effect, FALSE AS is_override
+		FROM subjects s
+		JOIN user_subject_roles usr ON usr.subject_type = s.subject_type AND usr.subject_id = s.subject_id
+			AND usr.user_id = $1 AND NOT usr.is_deleted
 		JOIN roles r ON r.id = usr.role_id AND NOT r.is_deleted
 		LEFT JOIN role_permissions rp ON rp.role_id = r.id AND NOT rp.is_deleted
 		LEFT JOIN permissions p ON p.id = rp.permission_id AND NOT p.is_deleted
-		WHERE usr.user_id = $1 AND usr.subject_type = $2 AND NOT usr.is_deleted
 		UNION ALL
-		SELECT o.subject_id, o.subject_type, '', p.name, o.effect, TRUE
-		FROM user_permission_overrides o
-		JOIN permissions p ON p.id = o.permission_id AND NOT p.is_deleted
-		WHERE o.user_id = $1 AND o.subject_type = $2 AND NOT o.is_deleted`,
-		userId, domain.PROJECT, domain.ALLOW,
+		SELECT s.project_id, s.subject_type, s.subject_id, '', p.name, o.effect, TRUE
+		FROM subjects s
+		JOIN user_permission_overrides o ON o.subject_type = s.subject_type AND o.subject_id = s.subject_id
+			AND o.user_id = $1 AND NOT o.is_deleted
+		JOIN permissions p ON p.id = o.permission_id AND NOT p.is_deleted`,
+		userId, domain.PROJECT, domain.ENVIRONMENT, domain.ALLOW, projectId,
 	)
 	if err != nil {
 		return nil, err
@@ -124,6 +156,27 @@ func (r *AccessRepository) UpdateRole(ctx context.Context, role domain.UserSubje
 	)
 }
 
+func (r *AccessRepository) SetRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
+	e := toUserSubjectRoleEntity(role)
+	return queryOne(ctx, r.pool, toUserSubjectRoleDomain, `
+		INSERT INTO user_subject_roles (user_id, role_id, subject_id, subject_type, is_deleted, created_by,
+			created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (user_id, subject_type, subject_id) WHERE NOT is_deleted
+		DO UPDATE SET role_id = EXCLUDED.role_id, updated_by = EXCLUDED.created_by
+		RETURNING `+userSubjectRoleColumns,
+		e.UserId, e.RoleId, e.SubjectId, e.SubjectType, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *AccessRepository) DeleteRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, deletedBy uint64) error {
+	return exec(ctx, r.pool, `
+		UPDATE user_subject_roles SET is_deleted = TRUE, updated_by = $4
+		WHERE user_id = $1 AND subject_type = $2 AND subject_id = $3 AND NOT is_deleted`,
+		userId, subjectType, subjectId, deletedBy,
+	)
+}
+
 func (r *AccessRepository) LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.UserSubjectRole, error) {
 	return queryAll(ctx, r.pool, toUserSubjectRoleDomain, `
 		SELECT `+userSubjectRoleColumns+` FROM user_subject_roles
@@ -137,14 +190,14 @@ func (r *AccessRepository) LockProjectOwners(ctx context.Context, projectId uint
 func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error) {
 	return queryAll(ctx, r.pool, toMemberDomain, memberSelect+`
 		ORDER BY usr.id`,
-		domain.PROJECT, projectId,
+		domain.PROJECT, projectId, domain.ENVIRONMENT,
 	)
 }
 
 func (r *AccessRepository) FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error) {
 	return queryOne(ctx, r.pool, toMemberDomain, memberSelect+`
-		AND usr.user_id = $3`,
-		domain.PROJECT, projectId, userId,
+		AND usr.user_id = $4`,
+		domain.PROJECT, projectId, domain.ENVIRONMENT, userId,
 	)
 }
 

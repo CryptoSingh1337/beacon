@@ -16,14 +16,18 @@ import (
 )
 
 type stubMembers struct {
-	err               error
-	called            bool
-	members           []domain.Member
-	list              domain.ListMembersQuery
-	updateRole        domain.UpdateMemberRoleCommand
-	remove            domain.RemoveMemberCommand
-	addPermissions    domain.AddMemberPermissionsCommand
-	removePermissions domain.RemoveMemberPermissionsCommand
+	err                          error
+	called                       bool
+	members                      []domain.Member
+	list                         domain.ListMembersQuery
+	updateRole                   domain.UpdateMemberRoleCommand
+	remove                       domain.RemoveMemberCommand
+	addPermissions               domain.AddMemberPermissionsCommand
+	removePermissions            domain.RemoveMemberPermissionsCommand
+	setEnvironmentRole           domain.SetMemberEnvironmentRoleCommand
+	removeEnvironmentRole        domain.RemoveMemberEnvironmentRoleCommand
+	addEnvironmentPermissions    domain.AddMemberEnvironmentPermissionsCommand
+	removeEnvironmentPermissions domain.RemoveMemberEnvironmentPermissionsCommand
 }
 
 var bob = domain.Member{
@@ -33,7 +37,11 @@ var bob = domain.Member{
 	Image:     "https://example.com/bob.png",
 	Role:      domain.EditorRole,
 	Overrides: []domain.PermissionOverride{{PermissionId: 6, Permission: domain.EnvironmentDelete, Effect: domain.DENY}},
-	JoinedAt:  time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+	Environments: []domain.MemberEnvironment{
+		{EnvironmentId: 4, Role: new(domain.ViewerRole), Overrides: []domain.PermissionOverride{}},
+		{EnvironmentId: 11, Overrides: []domain.PermissionOverride{{PermissionId: 5, Permission: domain.EnvironmentUpdate, Effect: domain.ALLOW}}},
+	},
+	JoinedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
 }
 
 func (s *stubMembers) ListMembers(_ context.Context, query domain.ListMembersQuery) ([]domain.Member, error) {
@@ -61,6 +69,26 @@ func (s *stubMembers) RemoveMemberPermissions(_ context.Context, command domain.
 	return bob, s.err
 }
 
+func (s *stubMembers) SetMemberEnvironmentRole(_ context.Context, command domain.SetMemberEnvironmentRoleCommand) (domain.Member, error) {
+	s.called, s.setEnvironmentRole = true, command
+	return bob, s.err
+}
+
+func (s *stubMembers) RemoveMemberEnvironmentRole(_ context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error) {
+	s.called, s.removeEnvironmentRole = true, command
+	return bob, s.err
+}
+
+func (s *stubMembers) AddMemberEnvironmentPermissions(_ context.Context, command domain.AddMemberEnvironmentPermissionsCommand) (domain.Member, error) {
+	s.called, s.addEnvironmentPermissions = true, command
+	return bob, s.err
+}
+
+func (s *stubMembers) RemoveMemberEnvironmentPermissions(_ context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error) {
+	s.called, s.removeEnvironmentPermissions = true, command
+	return bob, s.err
+}
+
 func serveMembers[T any](t *testing.T, members *stubMembers, method string, path string, body string) (int, string, result[T]) {
 	t.Helper()
 	h := NewMemberHandler(members)
@@ -70,6 +98,10 @@ func serveMembers[T any](t *testing.T, members *stubMembers, method string, path
 	e.DELETE("/projects/:projectKey/members/:userId", h.Remove, signedIn, inProject)
 	e.POST("/projects/:projectKey/members/:userId/permissions", h.AddPermissions, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/members/:userId/permissions", h.RemovePermissions, signedIn, inProject)
+	e.PUT("/projects/:projectKey/members/:userId/environments/:environmentId", h.SetEnvironmentRole, signedIn, inProject)
+	e.DELETE("/projects/:projectKey/members/:userId/environments/:environmentId", h.RemoveEnvironmentRole, signedIn, inProject)
+	e.POST("/projects/:projectKey/members/:userId/environments/:environmentId/permissions", h.AddEnvironmentPermissions, signedIn, inProject)
+	e.DELETE("/projects/:projectKey/members/:userId/environments/:environmentId/permissions", h.RemoveEnvironmentPermissions, signedIn, inProject)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -82,6 +114,12 @@ func checkBob(t *testing.T, data map[string]any) {
 		"image":     "https://example.com/bob.png",
 		"role":      domain.EditorRole,
 		"overrides": []any{map[string]any{"permission_id": float64(6), "permission": domain.EnvironmentDelete, "effect": "DENY"}},
+		"environments": []any{
+			map[string]any{"environment_id": float64(4), "role": domain.ViewerRole, "overrides": []any{}},
+			map[string]any{"environment_id": float64(11), "role": nil, "overrides": []any{
+				map[string]any{"permission_id": float64(5), "permission": domain.EnvironmentUpdate, "effect": "ALLOW"},
+			}},
+		},
 		"joined_at": "2026-10-20T00:00:00Z",
 	}
 	if !reflect.DeepEqual(data, want) {
@@ -102,8 +140,8 @@ func TestListMembers(t *testing.T) {
 		t.Fatalf("data = %v, want two members", res.Data)
 	}
 	checkBob(t, res.Data[0])
-	if res.Data[1]["user_id"] != float64(3) || !reflect.DeepEqual(res.Data[1]["overrides"], []any{}) {
-		t.Fatalf("second member = %v, want user 3 with no overrides", res.Data[1])
+	if res.Data[1]["user_id"] != float64(3) || !reflect.DeepEqual(res.Data[1]["overrides"], []any{}) || !reflect.DeepEqual(res.Data[1]["environments"], []any{}) {
+		t.Fatalf("second member = %v, want user 3 with no overrides or environments", res.Data[1])
 	}
 
 	_, body, _ := serveMembers[any](t, &stubMembers{}, http.MethodGet, "/projects/checkout/members", "")
@@ -168,6 +206,60 @@ func TestRemoveMemberPermissions(t *testing.T) {
 	checkBob(t, res.Data)
 }
 
+func TestSetMemberEnvironmentRole(t *testing.T) {
+	members := &stubMembers{}
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": "VIEWER"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if members.setEnvironmentRole != (domain.SetMemberEnvironmentRoleCommand{UserId: 1, ProjectId: 5, MemberId: 9, EnvironmentId: 4, Role: "VIEWER"}) {
+		t.Fatalf("command = %+v", members.setEnvironmentRole)
+	}
+	checkBob(t, res.Data)
+}
+
+func TestRemoveMemberEnvironmentRole(t *testing.T) {
+	members := &stubMembers{}
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodDelete, "/projects/checkout/members/9/environments/4", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if members.removeEnvironmentRole != (domain.RemoveMemberEnvironmentRoleCommand{UserId: 1, ProjectId: 5, MemberId: 9, EnvironmentId: 4}) {
+		t.Fatalf("command = %+v", members.removeEnvironmentRole)
+	}
+	checkBob(t, res.Data)
+}
+
+func TestAddMemberEnvironmentPermissions(t *testing.T) {
+	members := &stubMembers{}
+	body := `{"overrides": [{"permission_id": 5, "effect": "ALLOW"}, {"permission_id": 6, "effect": "DENY"}]}`
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	want := domain.AddMemberEnvironmentPermissionsCommand{UserId: 1, ProjectId: 5, MemberId: 9, EnvironmentId: 4, Overrides: []domain.PermissionOverride{
+		{PermissionId: 5, Effect: domain.ALLOW},
+		{PermissionId: 6, Effect: domain.DENY},
+	}}
+	if !reflect.DeepEqual(members.addEnvironmentPermissions, want) {
+		t.Fatalf("command = %+v, want %+v", members.addEnvironmentPermissions, want)
+	}
+	checkBob(t, res.Data)
+}
+
+func TestRemoveMemberEnvironmentPermissions(t *testing.T) {
+	members := &stubMembers{}
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions?permission_ids=6&permission_ids=5", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	command := members.removeEnvironmentPermissions
+	if command.UserId != 1 || command.ProjectId != 5 || command.MemberId != 9 || command.EnvironmentId != 4 || !slices.Equal(command.PermissionIds, []uint64{6, 5}) {
+		t.Fatalf("command = %+v", command)
+	}
+	checkBob(t, res.Data)
+}
+
 func TestMembers_Error(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -193,6 +285,20 @@ func TestMembers_Error(t *testing.T) {
 		{"remove permissions missing ids", http.MethodDelete, "/projects/checkout/members/9/permissions", "", nil, http.StatusBadRequest, "permission_ids is required", false},
 		{"remove permissions invalid ids", http.MethodDelete, "/projects/checkout/members/9/permissions?permission_ids=abc", "", nil, http.StatusBadRequest, "invalid permission_ids", false},
 		{"remove permissions not a member", http.MethodDelete, "/projects/checkout/members/9/permissions?permission_ids=6", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"set environment role invalid environment id", http.MethodPut, "/projects/checkout/members/9/environments/abc", `{"role": "VIEWER"}`, nil, http.StatusBadRequest, "invalid environmentId", false},
+		{"set environment role invalid user id", http.MethodPut, "/projects/checkout/members/abc/environments/4", `{"role": "VIEWER"}`, nil, http.StatusBadRequest, "invalid userId", false},
+		{"set environment role malformed json", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": `, nil, http.StatusBadRequest, "invalid request body", false},
+		{"set environment role missing role", http.MethodPut, "/projects/checkout/members/9/environments/4", `{}`, nil, http.StatusBadRequest, "role is required", false},
+		{"set environment role invalid input", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": "OWNER"}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
+		{"set environment role unknown environment", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": "VIEWER"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"remove environment role invalid environment id", http.MethodDelete, "/projects/checkout/members/9/environments/0", "", nil, http.StatusBadRequest, "invalid environmentId", false},
+		{"remove environment role not a member", http.MethodDelete, "/projects/checkout/members/9/environments/4", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"add environment permissions malformed json", http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", `{"overrides": [`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"add environment permissions missing overrides", http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", `{"overrides": []}`, nil, http.StatusBadRequest, "overrides is required", false},
+		{"add environment permissions invalid input", http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", `{"overrides": [{"permission_id": 1, "effect": "ALLOW"}]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
+		{"remove environment permissions missing ids", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions", "", nil, http.StatusBadRequest, "permission_ids is required", false},
+		{"remove environment permissions invalid ids", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions?permission_ids=abc", "", nil, http.StatusBadRequest, "invalid permission_ids", false},
+		{"remove environment permissions unknown environment", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions?permission_ids=6", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -288,14 +288,18 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 
 A project's members are the users with a role on it.
 
-| Route                                                      | Body or query                            | Permission      | Success                                             |
-|------------------------------------------------------------|------------------------------------------|-----------------|-----------------------------------------------------|
-| `GET /permissions`                                         |                                          |                 | `200` with every `{id, name, description}`, by `id` |
-| `GET /projects/:projectKey/members`                        |                                          | `project:read`  | `200` with the members, in the order they joined    |
-| `PUT /projects/:projectKey/members/:userId`                | `{role}`                                 | `member:update` | `200` with the member                               |
-| `DELETE /projects/:projectKey/members/:userId`             |                                          | `member:remove` | `200` with no data                                  |
-| `POST /projects/:projectKey/members/:userId/permissions`   | `{overrides: [{permission_id, effect}]}` | `member:update` | `200` with the member                               |
-| `DELETE /projects/:projectKey/members/:userId/permissions` | `?permission_ids=3&permission_ids=5`     | `member:update` | `200` with the member                               |
+| Route                                                                                  | Body or query                            | Permission      | Success                                                           |
+|----------------------------------------------------------------------------------------|------------------------------------------|-----------------|-------------------------------------------------------------------|
+| `GET /permissions`                                                                     |                                          |                 | `200` with every `{id, name, description, subject_type}`, by `id` |
+| `GET /projects/:projectKey/members`                                                    |                                          | `project:read`  | `200` with the members, in the order they joined                  |
+| `PUT /projects/:projectKey/members/:userId`                                            | `{role}`                                 | `member:update` | `200` with the member                                             |
+| `DELETE /projects/:projectKey/members/:userId`                                         |                                          | `member:remove` | `200` with no data                                                |
+| `POST /projects/:projectKey/members/:userId/permissions`                               | `{overrides: [{permission_id, effect}]}` | `member:update` | `200` with the member                                             |
+| `DELETE /projects/:projectKey/members/:userId/permissions`                             | `?permission_ids=3&permission_ids=5`     | `member:update` | `200` with the member                                             |
+| `PUT /projects/:projectKey/members/:userId/environments/:environmentId`                | `{role}`                                 | `member:update` | `200` with the member                                             |
+| `DELETE /projects/:projectKey/members/:userId/environments/:environmentId`             |                                          | `member:update` | `200` with the member                                             |
+| `POST /projects/:projectKey/members/:userId/environments/:environmentId/permissions`   | `{overrides: [{permission_id, effect}]}` | `member:update` | `200` with the member                                             |
+| `DELETE /projects/:projectKey/members/:userId/environments/:environmentId/permissions` | `?permission_ids=3&permission_ids=5`     | `member:update` | `200` with the member                                             |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permissions \
@@ -303,16 +307,18 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
   -d '{"overrides": [{"permission_id": 6, "effect": "DENY"}, {"permission_id": 4, "effect": "ALLOW"}]}'
 ```
 
-| Status | When                                                                                                                     |
-|--------|--------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, an unknown role or effect, an unknown or repeated permission id, or a non-numeric user id |
-| `403`  | The user lacks the route's permission                                                                                    |
-| `404`  | The user has no role in the project, or the user in the path isn't a member                                              |
-| `409`  | The change would leave the project without an `OWNER`                                                                    |
+| Status | When                                                                                                                                                                                                                                          |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field, an unknown role or effect, an unknown or repeated permission id, an environment role other than `EDITOR` or `VIEWER`, a project permission in an environment override, or a non-numeric user or environment id |
+| `403`  | The user lacks the route's permission                                                                                                                                                                                                         |
+| `404`  | The user has no role in the project, the user in the path isn't a member, or the environment isn't one of the project's                                                                                                                       |
+| `409`  | The change would leave the project without an `OWNER`                                                                                                                                                                                         |
 
-- A member is `{user_id, name, email, image, role, overrides, joined_at}`; `:userId` is its `user_id`. `overrides` is
-  the member's project overrides as `{permission_id, permission, effect}`, sorted by permission name, `[]` if none.
-  Overrides name permissions by the ids from `GET /permissions`.
+- A member is `{user_id, name, email, image, role, overrides, environments, joined_at}`; `:userId` is its `user_id`.
+  `overrides` is the member's project overrides as `{permission_id, permission, effect}`, sorted by permission name,
+  `[]` if none. Overrides name permissions by the ids from `GET /permissions`.
+- `environments` lists, by `environment_id`, each of the project's environments where the member has a role or an
+  override, as `{environment_id, role, overrides}`. `role` is `null` when the member follows their project role there.
 - A project always keeps an `OWNER`. Demoting or removing one first locks the project's owner rows
   (`AccessRepository.LockProjectOwners`, `SELECT ... FOR UPDATE`), so two owners demoting each other can't both
   succeed.
@@ -321,7 +327,13 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permission
   no override for.
 - Removing a member soft-deletes their roles and overrides on the project and its environments. A member with
   `member:remove` can remove themselves, unless they are the last owner.
-- These routes manage project roles and overrides only. Environment roles and overrides are still changed with SQL.
+- The `/environments/:environmentId` routes set a member's role and overrides in one environment of the project. The
+  member needs a project role first. An environment role is `EDITOR` or `VIEWER` and replaces the project role there;
+  setting it again updates it in place. Removing it returns the member to their project role and keeps their overrides
+  in that environment. An environment override may name only an environment permission (see
+  [Authorization](#authorization)). Both removals ignore what isn't there.
+- `member:update` is a project permission, so an environment role never affects these routes. An owner who makes
+  themselves a Viewer on production can still remove that role.
 
 ### Personal API keys
 
@@ -388,10 +400,16 @@ Access is decided per request from the user's roles and overrides, the project (
 routes) and a permission name.
 
 - **Roles** are global and seeded by the migrations. A user has at most one role per project and one per environment.
-  An environment role replaces the project role inside that environment, and counts only if the user also has a role
-  on the project.
+  An environment role is `EDITOR` or `VIEWER`. It replaces the project role inside that environment, up or down, and
+  counts only if the user also has a role on the project. Without one, the project role applies in the environment.
 - **Overrides** `ALLOW` or `DENY` one permission to one user on a project or an environment. A project override also
-  applies in every environment of the project.
+  applies in every environment of the project. An environment override may name only an environment permission.
+- **Scope.** `environment:update` and `environment:delete` are environment permissions (`environmentPermissions` in
+  `internal/core/domain/domain.go`); every other permission is a project permission. An environment permission is
+  decided in the environment the route names. A project permission is always decided on the project, even on a route
+  with `:environmentId`, so environment roles and overrides never affect it. `GET /permissions` gives each one's
+  `subject_type`, `PROJECT` or `ENVIRONMENT`. Permissions for things inside an environment, such as flags, belong in
+  that list.
 
 | Permission           | `OWNER` | `EDITOR` | `VIEWER` |
 |----------------------|---------|----------|----------|
@@ -425,28 +443,32 @@ Roles and overrides are read on every request, so a change applies to the next r
 `GET /projects/:projectKey/access` tells clients what the user can do, so they can hide what they can't:
 
 ```json
-{"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:update", "project:read"]}}
+{"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:update", "project:read"],
+  "environments": [{"environment_id": 2, "role": "VIEWER", "permissions": []}]}}
 ```
 
-`permissions` is sorted and lists every permission that the role or an override names and `decide` allows on the
-project. `GET /projects/access` returns the same for every project the user has a role in, ordered by `project_id`, from
-one query (`AccessRepository.FindProjectGrants`). Both describe the project only; every request is still decided on its
-own.
+- `permissions` is sorted and lists every permission that the project role or a project override names and `decide`
+  allows on the project.
+- `environments` has an entry, by `environment_id`, for each environment where the user has a role or an override.
+  Its `role` is the environment role, or the project role if there is none. Its `permissions` are the environment
+  permissions `decide` allows there. An environment without an entry follows the project's `permissions`.
+- `GET /projects/access` returns the same for every project the user has a role in, ordered by `project_id`, from one
+  query (`AccessRepository.FindProjectGrants`), which `GET /projects/:projectKey/access` also uses for its one project.
+- Every request is still decided on its own.
 
 ### Known gaps
 
-- `GET /projects` and `GET /projects/access` include a project where a `DENY` on `project:read` stops the user opening
-  it. Its `permissions` lack `project:read`.
-- An environment override on a project permission, such as `project:read`, has no effect.
-- The access endpoints don't reflect environment roles or overrides.
+`GET /projects` and `GET /projects/access` include a project where a `DENY` on `project:read` stops the user opening
+it. Its `permissions` lack `project:read`.
 
 ### How a route is guarded
 
 - `decide` in `internal/core/service/authorization.go` makes the decision from the grants `AccessRepository.FindGrants`
-  loads in one query.
+  loads in one query. For a project permission it drops the environment's grants first.
 - `rest/routes.go` wraps the `RequirePermission` middleware as `can(permission)`. It reads `:projectKey` and, if
   present, `:environmentId`, looks the project up and puts it in the request context. Handlers read it with
-  `ContextProject` and work with its numeric id.
+  `ContextProject` and work with its numeric id. The middleware doesn't check that the environment belongs to the
+  project, so handlers and services must.
 - Every route with `:projectKey` must name its permission with `can(...)`. `TestRegisterRoutes_GuardsProjectRoutes`
   fails otherwise.
 

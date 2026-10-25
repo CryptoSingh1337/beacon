@@ -28,7 +28,7 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 }
 
 func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
-	grantsByProject, err := s.access.FindProjectGrants(ctx, query.UserId)
+	grantsByProject, err := s.access.FindProjectGrants(ctx, query.UserId, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -43,11 +43,11 @@ func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, quer
 }
 
 func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
-	grants, err := s.access.FindGrants(ctx, query.UserId, query.ProjectId, 0)
+	grantsByProject, err := s.access.FindProjectGrants(ctx, query.UserId, query.ProjectId)
 	if err != nil {
 		return domain.ProjectAccess{}, err
 	}
-	access, member := projectAccess(query.ProjectId, grants)
+	access, member := projectAccess(query.ProjectId, grantsByProject[query.ProjectId])
 	if !member {
 		return domain.ProjectAccess{}, domain.ErrNotFound
 	}
@@ -59,21 +59,61 @@ func (s *AuthorizationDomainService) ListPermissions(ctx context.Context) ([]dom
 }
 
 func projectAccess(projectId uint64, grants []domain.Grant) (domain.ProjectAccess, bool) {
-	access := domain.ProjectAccess{ProjectId: projectId, Permissions: []string{}}
+	var projectGrants []domain.Grant
+	environmentGrants := map[uint64][]domain.Grant{}
 	for _, grant := range grants {
-		if !grant.Override {
-			access.Role = grant.Role
-		}
-		if grant.Permission != "" && decide(grants, grant.Permission) == nil {
-			access.Permissions = append(access.Permissions, grant.Permission)
+		if grant.SubjectType == domain.PROJECT {
+			projectGrants = append(projectGrants, grant)
+		} else {
+			environmentGrants[grant.SubjectId] = append(environmentGrants[grant.SubjectId], grant)
 		}
 	}
-	slices.Sort(access.Permissions)
-	access.Permissions = slices.Compact(access.Permissions)
+
+	access := domain.ProjectAccess{
+		ProjectId:   projectId,
+		Role:        roleOf(projectGrants),
+		Permissions: allowedPermissions(projectGrants),
+	}
+	for _, environmentId := range slices.Sorted(maps.Keys(environmentGrants)) {
+		role := roleOf(environmentGrants[environmentId])
+		if role == "" {
+			role = access.Role
+		}
+		permissions := allowedPermissions(slices.Concat(projectGrants, environmentGrants[environmentId]))
+		permissions = slices.DeleteFunc(permissions, func(permission string) bool {
+			return domain.PermissionSubjectType(permission) != domain.ENVIRONMENT
+		})
+		access.Environments = append(access.Environments, domain.EnvironmentAccess{EnvironmentId: environmentId, Role: role, Permissions: permissions})
+	}
 	return access, access.Role != ""
 }
 
+func roleOf(grants []domain.Grant) string {
+	for _, grant := range grants {
+		if !grant.Override {
+			return grant.Role
+		}
+	}
+	return ""
+}
+
+func allowedPermissions(grants []domain.Grant) []string {
+	permissions := []string{}
+	for _, grant := range grants {
+		if grant.Permission != "" && decide(grants, grant.Permission) == nil {
+			permissions = append(permissions, grant.Permission)
+		}
+	}
+	slices.Sort(permissions)
+	return slices.Compact(permissions)
+}
+
 func decide(grants []domain.Grant, permission string) error {
+	if domain.PermissionSubjectType(permission) == domain.PROJECT {
+		grants = slices.DeleteFunc(slices.Clone(grants), func(grant domain.Grant) bool {
+			return grant.SubjectType == domain.ENVIRONMENT
+		})
+	}
 	var member, environmentRole bool
 	for _, grant := range grants {
 		if !grant.Override {

@@ -136,6 +136,7 @@ entity RolePermission {
  * Unique (userId, subjectType, subjectId) among non-deleted rows: one role per user per subject.
  * A project always keeps at least one OWNER: leaving, removal or a role change that would drop the last OWNER is rejected.
  * An ENVIRONMENT-level role replaces the user's PROJECT-level role for that environment and requires a PROJECT-level role.
+ * An ENVIRONMENT-level role is EDITOR or VIEWER.
  */
 entity UserSubjectRole {
     id Long
@@ -150,6 +151,10 @@ entity UserSubjectRole {
     updatedAt Instant
 }
 
+/**
+ * environment:update and environment:delete are environment permissions, decided with the roles and overrides of the environment a request acts on.
+ * Every other permission is a project permission, decided on the project only, so environment roles and overrides never affect it.
+ */
 entity Permission {
     id Long
     /** Unique among non-deleted permissions. */
@@ -164,6 +169,7 @@ entity Permission {
  * Unique (userId, permissionId, subjectType, subjectId) among non-deleted rows.
  * A DENY override wins, at any subject level, over role grants and ALLOW overrides, unless the
  * applicable role (the environment role if the user has one there, otherwise the project role) is OWNER.
+ * An ENVIRONMENT override names an environment permission.
  */
 entity UserPermissionOverride {
     id Long

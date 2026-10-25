@@ -51,25 +51,29 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 
 func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	permissions := map[string]string{
-		"GET /projects/:projectKey":                                domain.ProjectRead,
-		"PUT /projects/:projectKey":                                domain.ProjectUpdate,
-		"DELETE /projects/:projectKey":                             domain.ProjectDelete,
-		"GET /projects/:projectKey/access":                         domain.ProjectRead,
-		"POST /projects/:projectKey/environments":                  domain.EnvironmentCreate,
-		"GET /projects/:projectKey/environments":                   domain.ProjectRead,
-		"PUT /projects/:projectKey/environments/:environmentId":    domain.EnvironmentUpdate,
-		"DELETE /projects/:projectKey/environments/:environmentId": domain.EnvironmentDelete,
-		"POST /projects/:projectKey/invitations":                   domain.MemberInvite,
-		"GET /projects/:projectKey/invitations":                    domain.MemberInvite,
-		"DELETE /projects/:projectKey/invitations/:invitationId":   domain.MemberInvite,
-		"GET /projects/:projectKey/members":                        domain.ProjectRead,
-		"PUT /projects/:projectKey/members/:userId":                domain.MemberUpdate,
-		"DELETE /projects/:projectKey/members/:userId":             domain.MemberRemove,
-		"POST /projects/:projectKey/members/:userId/permissions":   domain.MemberUpdate,
-		"DELETE /projects/:projectKey/members/:userId/permissions": domain.MemberUpdate,
-		"POST /projects/:projectKey/api-keys":                      domain.ApiKeyCreate,
-		"GET /projects/:projectKey/api-keys":                       domain.ApiKeyRead,
-		"DELETE /projects/:projectKey/api-keys/:apiKeyId":          domain.ApiKeyRevoke,
+		"GET /projects/:projectKey":                                                            domain.ProjectRead,
+		"PUT /projects/:projectKey":                                                            domain.ProjectUpdate,
+		"DELETE /projects/:projectKey":                                                         domain.ProjectDelete,
+		"GET /projects/:projectKey/access":                                                     domain.ProjectRead,
+		"POST /projects/:projectKey/environments":                                              domain.EnvironmentCreate,
+		"GET /projects/:projectKey/environments":                                               domain.ProjectRead,
+		"PUT /projects/:projectKey/environments/:environmentId":                                domain.EnvironmentUpdate,
+		"DELETE /projects/:projectKey/environments/:environmentId":                             domain.EnvironmentDelete,
+		"POST /projects/:projectKey/invitations":                                               domain.MemberInvite,
+		"GET /projects/:projectKey/invitations":                                                domain.MemberInvite,
+		"DELETE /projects/:projectKey/invitations/:invitationId":                               domain.MemberInvite,
+		"GET /projects/:projectKey/members":                                                    domain.ProjectRead,
+		"PUT /projects/:projectKey/members/:userId":                                            domain.MemberUpdate,
+		"DELETE /projects/:projectKey/members/:userId":                                         domain.MemberRemove,
+		"POST /projects/:projectKey/members/:userId/permissions":                               domain.MemberUpdate,
+		"DELETE /projects/:projectKey/members/:userId/permissions":                             domain.MemberUpdate,
+		"PUT /projects/:projectKey/members/:userId/environments/:environmentId":                domain.MemberUpdate,
+		"DELETE /projects/:projectKey/members/:userId/environments/:environmentId":             domain.MemberUpdate,
+		"POST /projects/:projectKey/members/:userId/environments/:environmentId/permissions":   domain.MemberUpdate,
+		"DELETE /projects/:projectKey/members/:userId/environments/:environmentId/permissions": domain.MemberUpdate,
+		"POST /projects/:projectKey/api-keys":                                                  domain.ApiKeyCreate,
+		"GET /projects/:projectKey/api-keys":                                                   domain.ApiKeyRead,
+		"DELETE /projects/:projectKey/api-keys/:apiKeyId":                                      domain.ApiKeyRevoke,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()
@@ -90,7 +94,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 				t.Fatalf("no permission listed for %s", name)
 			}
 			authorization.queries = nil
-			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9), nil)
+			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9, 9), nil)
 			req.Header.Set("X-API-Version", "1.0")
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)

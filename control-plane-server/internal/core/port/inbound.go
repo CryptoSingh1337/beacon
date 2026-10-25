@@ -70,6 +70,10 @@ type MemberService interface {
 	RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error
 	AddMemberPermissions(ctx context.Context, command domain.AddMemberPermissionsCommand) (domain.Member, error)
 	RemoveMemberPermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error)
+	SetMemberEnvironmentRole(ctx context.Context, command domain.SetMemberEnvironmentRoleCommand) (domain.Member, error)
+	RemoveMemberEnvironmentRole(ctx context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error)
+	AddMemberEnvironmentPermissions(ctx context.Context, command domain.AddMemberEnvironmentPermissionsCommand) (domain.Member, error)
+	RemoveMemberEnvironmentPermissions(ctx context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error)
 }
 
 type ApiKeyService interface {

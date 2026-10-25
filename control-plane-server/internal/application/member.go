@@ -50,3 +50,25 @@ func (s *MemberApplicationService) AddMemberPermissions(ctx context.Context, com
 func (s *MemberApplicationService) RemoveMemberPermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error) {
 	return s.members.RemovePermissions(ctx, command)
 }
+
+func (s *MemberApplicationService) SetMemberEnvironmentRole(ctx context.Context, command domain.SetMemberEnvironmentRoleCommand) (domain.Member, error) {
+	return s.members.SetEnvironmentRole(ctx, command)
+}
+
+func (s *MemberApplicationService) RemoveMemberEnvironmentRole(ctx context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error) {
+	return s.members.RemoveEnvironmentRole(ctx, command)
+}
+
+func (s *MemberApplicationService) AddMemberEnvironmentPermissions(ctx context.Context, command domain.AddMemberEnvironmentPermissionsCommand) (domain.Member, error) {
+	var member domain.Member
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		member, err = s.members.AddEnvironmentPermissions(ctx, command)
+		return err
+	})
+	return member, err
+}
+
+func (s *MemberApplicationService) RemoveMemberEnvironmentPermissions(ctx context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error) {
+	return s.members.RemoveEnvironmentPermissions(ctx, command)
+}

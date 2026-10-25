@@ -120,6 +120,37 @@ type RemoveMemberPermissionsCommand struct {
 	PermissionIds []uint64
 }
 
+type SetMemberEnvironmentRoleCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	MemberId      uint64
+	EnvironmentId uint64
+	Role          string
+}
+
+type RemoveMemberEnvironmentRoleCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	MemberId      uint64
+	EnvironmentId uint64
+}
+
+type AddMemberEnvironmentPermissionsCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	MemberId      uint64
+	EnvironmentId uint64
+	Overrides     []PermissionOverride
+}
+
+type RemoveMemberEnvironmentPermissionsCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	MemberId      uint64
+	EnvironmentId uint64
+	PermissionIds []uint64
+}
+
 type CreateApiKeyCommand struct {
 	UserId        uint64
 	ProjectId     uint64

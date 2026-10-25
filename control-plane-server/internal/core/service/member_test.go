@@ -25,8 +25,13 @@ func newMemberFixture(assigned ...domain.UserSubjectRole) memberFixture {
 	f := memberFixture{access: &fakeAccess{assigned: assigned}}
 	roles := ownerRoles()
 	roles[domain.EditorRole] = domain.Role{Id: 8, Name: domain.EditorRole}
+	roles[domain.ViewerRole] = domain.Role{Id: 9, Name: domain.ViewerRole}
 	permissions := fakePermissions{{Id: 1, Name: domain.ProjectRead}, {Id: 6, Name: domain.EnvironmentDelete}}
-	f.svc = NewMemberDomainService(f.access, roles, permissions)
+	environments := &fakeEnvironments{environments: map[uint64]domain.Environment{
+		4:  {Id: 4, ProjectId: 5, Key: "production"},
+		11: {Id: 11, ProjectId: 6, Key: "production"},
+	}}
+	f.svc = NewMemberDomainService(f.access, roles, permissions, environments)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -35,8 +40,16 @@ func projectRole(userId uint64, roleId uint64) domain.UserSubjectRole {
 	return domain.UserSubjectRole{UserId: userId, RoleId: roleId, SubjectType: domain.PROJECT, SubjectId: 5}
 }
 
+func environmentRole(userId uint64, roleId uint64, environmentId uint64) domain.UserSubjectRole {
+	return domain.UserSubjectRole{UserId: userId, RoleId: roleId, SubjectType: domain.ENVIRONMENT, SubjectId: environmentId}
+}
+
 func projectOverride(userId uint64, permissionId uint64, effect domain.Effect) domain.UserPermissionOverride {
 	return domain.UserPermissionOverride{UserId: userId, PermissionId: permissionId, Effect: effect, SubjectType: domain.PROJECT, SubjectId: 5}
+}
+
+func environmentOverride(userId uint64, permissionId uint64, effect domain.Effect, environmentId uint64) domain.UserPermissionOverride {
+	return domain.UserPermissionOverride{UserId: userId, PermissionId: permissionId, Effect: effect, SubjectType: domain.ENVIRONMENT, SubjectId: environmentId}
 }
 
 func TestUpdateMemberRole(t *testing.T) {
@@ -220,5 +233,170 @@ func TestRemoveMemberPermissions(t *testing.T) {
 	_, err = newMemberFixture(projectRole(3, 7)).svc.RemovePermissions(context.Background(), command)
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("RemovePermissions for a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestSetMemberEnvironmentRole(t *testing.T) {
+	f := newMemberFixture(projectRole(3, 7), projectRole(9, 8))
+	set := func(role string) domain.UserSubjectRole {
+		t.Helper()
+		command := domain.SetMemberEnvironmentRoleCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: 4, Role: role}
+		member, err := f.svc.SetEnvironmentRole(context.Background(), command)
+		if err != nil {
+			t.Fatalf("SetEnvironmentRole %s: %v", role, err)
+		}
+		if member.UserId != 9 {
+			t.Fatalf("member = %+v, want user 9", member)
+		}
+		stored, err := f.access.FindRole(context.Background(), 9, domain.ENVIRONMENT, 4)
+		if err != nil {
+			t.Fatalf("FindRole: %v", err)
+		}
+		return stored
+	}
+
+	viewer := set(domain.ViewerRole)
+	if viewer.RoleId != 9 || viewer.CreatedBy != 3 || !viewer.CreatedAt.Equal(now) {
+		t.Fatalf("stored = %+v, want the viewer role created by user 3", viewer)
+	}
+	editor := set(domain.EditorRole)
+	if editor.Id != viewer.Id || editor.RoleId != 8 || editor.UpdatedBy == nil || *editor.UpdatedBy != 3 {
+		t.Fatalf("stored = %+v, want row %d changed to the editor role by user 3", editor, viewer.Id)
+	}
+	if project, _ := f.access.FindRole(context.Background(), 9, domain.PROJECT, 5); project.RoleId != 8 {
+		t.Fatalf("project role = %+v, want it untouched", project)
+	}
+}
+
+func TestSetMemberEnvironmentRole_Rejected(t *testing.T) {
+	tests := []struct {
+		name          string
+		assigned      []domain.UserSubjectRole
+		environmentId uint64
+		role          string
+		want          error
+	}{
+		{"owner", []domain.UserSubjectRole{projectRole(9, 8)}, 4, domain.OwnerRole, domain.ErrInvalidInput},
+		{"unknown role", []domain.UserSubjectRole{projectRole(9, 8)}, 4, "ADMIN", domain.ErrInvalidInput},
+		{"not a member", []domain.UserSubjectRole{projectRole(3, 7)}, 4, domain.ViewerRole, domain.ErrNotFound},
+		{"environment of another project", []domain.UserSubjectRole{projectRole(9, 8)}, 11, domain.ViewerRole, domain.ErrNotFound},
+		{"unknown environment", []domain.UserSubjectRole{projectRole(9, 8)}, 99, domain.ViewerRole, domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newMemberFixture(tt.assigned...)
+			before := slices.Clone(f.access.assigned)
+			command := domain.SetMemberEnvironmentRoleCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: tt.environmentId, Role: tt.role}
+			if _, err := f.svc.SetEnvironmentRole(context.Background(), command); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if !slices.Equal(f.access.assigned, before) {
+				t.Fatalf("assigned = %+v, want it unchanged", f.access.assigned)
+			}
+		})
+	}
+}
+
+func TestRemoveMemberEnvironmentRole(t *testing.T) {
+	f := newMemberFixture(projectRole(3, 7), projectRole(9, 8), environmentRole(9, 9, 4), environmentRole(9, 9, 11))
+
+	command := domain.RemoveMemberEnvironmentRoleCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: 4}
+	member, err := f.svc.RemoveEnvironmentRole(context.Background(), command)
+	if err != nil {
+		t.Fatalf("RemoveEnvironmentRole: %v", err)
+	}
+	if member.UserId != 9 {
+		t.Fatalf("member = %+v, want user 9", member)
+	}
+	want := []domain.UserSubjectRole{projectRole(3, 7), projectRole(9, 8), environmentRole(9, 9, 11)}
+	if !slices.Equal(f.access.assigned, want) {
+		t.Fatalf("assigned = %+v, want %+v", f.access.assigned, want)
+	}
+
+	command.EnvironmentId = 11
+	if _, err := f.svc.RemoveEnvironmentRole(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RemoveEnvironmentRole on another project's environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if !slices.Equal(f.access.assigned, want) {
+		t.Fatalf("assigned = %+v, want another project's environment role untouched", f.access.assigned)
+	}
+}
+
+func TestAddMemberEnvironmentPermissions(t *testing.T) {
+	f := newMemberFixture(projectRole(3, 7), projectRole(9, 8))
+
+	command := domain.AddMemberEnvironmentPermissionsCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: 4, Overrides: []domain.PermissionOverride{
+		{PermissionId: 6, Effect: domain.ALLOW},
+	}}
+	member, err := f.svc.AddEnvironmentPermissions(context.Background(), command)
+	if err != nil {
+		t.Fatalf("AddEnvironmentPermissions: %v", err)
+	}
+	if member.UserId != 9 {
+		t.Fatalf("member = %+v, want user 9", member)
+	}
+	want := environmentOverride(9, 6, domain.ALLOW, 4)
+	want.Id, want.CreatedBy, want.CreatedAt = 1, 3, now
+	if len(f.access.overrides) != 1 || f.access.overrides[0] != want {
+		t.Fatalf("overrides = %+v, want [%+v]", f.access.overrides, want)
+	}
+}
+
+func TestAddMemberEnvironmentPermissions_Rejected(t *testing.T) {
+	tests := []struct {
+		name          string
+		assigned      []domain.UserSubjectRole
+		environmentId uint64
+		overrides     []domain.PermissionOverride
+		want          error
+	}{
+		{"project permission", []domain.UserSubjectRole{projectRole(9, 8)}, 4, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}, {PermissionId: 1, Effect: domain.DENY}}, domain.ErrInvalidInput},
+		{"unknown permission", []domain.UserSubjectRole{projectRole(9, 8)}, 4, []domain.PermissionOverride{{PermissionId: 2, Effect: domain.ALLOW}}, domain.ErrInvalidInput},
+		{"not a member", []domain.UserSubjectRole{projectRole(3, 7)}, 4, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}}, domain.ErrNotFound},
+		{"environment of another project", []domain.UserSubjectRole{projectRole(9, 8)}, 11, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}}, domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newMemberFixture(tt.assigned...)
+			command := domain.AddMemberEnvironmentPermissionsCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: tt.environmentId, Overrides: tt.overrides}
+			if _, err := f.svc.AddEnvironmentPermissions(context.Background(), command); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if len(f.access.overrides) != 0 {
+				t.Fatalf("overrides = %+v, want none", f.access.overrides)
+			}
+		})
+	}
+}
+
+func TestRemoveMemberEnvironmentPermissions(t *testing.T) {
+	f := newMemberFixture(projectRole(3, 7), projectRole(9, 8))
+	f.access.overrides = []domain.UserPermissionOverride{
+		environmentOverride(9, 6, domain.DENY, 4),
+		projectOverride(9, 6, domain.DENY),
+		environmentOverride(9, 6, domain.DENY, 11),
+	}
+
+	command := domain.RemoveMemberEnvironmentPermissionsCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: 4, PermissionIds: []uint64{6}}
+	member, err := f.svc.RemoveEnvironmentPermissions(context.Background(), command)
+	if err != nil {
+		t.Fatalf("RemoveEnvironmentPermissions: %v", err)
+	}
+	if member.UserId != 9 {
+		t.Fatalf("member = %+v, want user 9", member)
+	}
+	if removed := f.access.overrides[0]; !removed.IsDeleted || *removed.UpdatedBy != 3 {
+		t.Fatalf("override = %+v, want it deleted by user 3", removed)
+	}
+	if f.access.overrides[1].IsDeleted || f.access.overrides[2].IsDeleted {
+		t.Fatalf("overrides = %+v, want only the environment 4 override deleted", f.access.overrides)
+	}
+
+	command.EnvironmentId = 11
+	if _, err := f.svc.RemoveEnvironmentPermissions(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RemoveEnvironmentPermissions on another project's environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if f.access.overrides[2].IsDeleted {
+		t.Fatalf("override = %+v, want another project's environment override untouched", f.access.overrides[2])
 	}
 }

@@ -10,15 +10,23 @@ import (
 )
 
 type ProjectAccessResponse struct {
-	ProjectId   uint64   `json:"project_id"`
-	Role        string   `json:"role"`
-	Permissions []string `json:"permissions"`
+	ProjectId    uint64                      `json:"project_id"`
+	Role         string                      `json:"role"`
+	Permissions  []string                    `json:"permissions"`
+	Environments []EnvironmentAccessResponse `json:"environments"`
+}
+
+type EnvironmentAccessResponse struct {
+	EnvironmentId uint64   `json:"environment_id"`
+	Role          string   `json:"role"`
+	Permissions   []string `json:"permissions"`
 }
 
 type PermissionResponse struct {
-	Id          uint64 `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Id          uint64             `json:"id"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	SubjectType domain.SubjectType `json:"subject_type"`
 }
 
 type AccessHandler struct {
@@ -74,11 +82,20 @@ func (h *AccessHandler) ListPermissions(c *echo.Context) error {
 
 	responses := make([]PermissionResponse, 0, len(permissions))
 	for _, permission := range permissions {
-		responses = append(responses, PermissionResponse{Id: permission.Id, Name: permission.Name, Description: permission.Description})
+		responses = append(responses, PermissionResponse{
+			Id:          permission.Id,
+			Name:        permission.Name,
+			Description: permission.Description,
+			SubjectType: domain.PermissionSubjectType(permission.Name),
+		})
 	}
 	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
 func newProjectAccessResponse(access domain.ProjectAccess) ProjectAccessResponse {
-	return ProjectAccessResponse{ProjectId: access.ProjectId, Role: access.Role, Permissions: access.Permissions}
+	environments := make([]EnvironmentAccessResponse, 0, len(access.Environments))
+	for _, environment := range access.Environments {
+		environments = append(environments, EnvironmentAccessResponse{EnvironmentId: environment.EnvironmentId, Role: environment.Role, Permissions: environment.Permissions})
+	}
+	return ProjectAccessResponse{ProjectId: access.ProjectId, Role: access.Role, Permissions: access.Permissions, Environments: environments}
 }

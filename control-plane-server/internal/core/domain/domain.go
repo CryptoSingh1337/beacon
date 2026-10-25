@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 type AuthProvider string
 
@@ -64,6 +67,15 @@ const (
 	ApiKeyCreate      = "api_key:create"
 	ApiKeyRevoke      = "api_key:revoke"
 )
+
+var environmentPermissions = []string{EnvironmentUpdate, EnvironmentDelete}
+
+func PermissionSubjectType(permission string) SubjectType {
+	if slices.Contains(environmentPermissions, permission) {
+		return ENVIRONMENT
+	}
+	return PROJECT
+}
 
 type User struct {
 	Id                uint64
@@ -164,6 +176,7 @@ type UserPermissionOverride struct {
 
 type Grant struct {
 	SubjectType SubjectType
+	SubjectId   uint64
 	Role        string
 	Permission  string
 	Effect      Effect
@@ -171,19 +184,33 @@ type Grant struct {
 }
 
 type ProjectAccess struct {
-	ProjectId   uint64
-	Role        string
-	Permissions []string
+	ProjectId    uint64
+	Role         string
+	Permissions  []string
+	Environments []EnvironmentAccess
+}
+
+type EnvironmentAccess struct {
+	EnvironmentId uint64
+	Role          string
+	Permissions   []string
 }
 
 type Member struct {
-	UserId    uint64
-	Name      string
-	Email     string
-	Image     string
-	Role      string
-	Overrides []PermissionOverride
-	JoinedAt  time.Time
+	UserId       uint64
+	Name         string
+	Email        string
+	Image        string
+	Role         string
+	Overrides    []PermissionOverride
+	Environments []MemberEnvironment
+	JoinedAt     time.Time
+}
+
+type MemberEnvironment struct {
+	EnvironmentId uint64
+	Role          *string
+	Overrides     []PermissionOverride
 }
 
 type PermissionOverride struct {

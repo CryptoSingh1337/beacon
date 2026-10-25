@@ -19,7 +19,7 @@ var (
 type fakeAccess struct {
 	grants              []domain.Grant
 	projectGrants       map[uint64][]domain.Grant
-	projectGrantsUser   uint64
+	projectGrantsArgs   [2]uint64
 	findArgs            [3]uint64
 	assigned            []domain.UserSubjectRole
 	overrides           []domain.UserPermissionOverride
@@ -34,8 +34,8 @@ func (f *fakeAccess) FindGrants(_ context.Context, userId uint64, projectId uint
 	return f.grants, nil
 }
 
-func (f *fakeAccess) FindProjectGrants(_ context.Context, userId uint64) (map[uint64][]domain.Grant, error) {
-	f.projectGrantsUser = userId
+func (f *fakeAccess) FindProjectGrants(_ context.Context, userId uint64, projectId uint64) (map[uint64][]domain.Grant, error) {
+	f.projectGrantsArgs = [2]uint64{userId, projectId}
 	return f.projectGrants, nil
 }
 
@@ -65,6 +65,21 @@ func (f *fakeAccess) UpdateRole(_ context.Context, role domain.UserSubjectRole) 
 		}
 	}
 	return domain.UserSubjectRole{}, domain.ErrNotFound
+}
+
+func (f *fakeAccess) SetRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error) {
+	if _, err := f.FindRole(ctx, role.UserId, role.SubjectType, role.SubjectId); err == nil {
+		role.UpdatedBy = &role.CreatedBy
+		return f.UpdateRole(ctx, role)
+	}
+	return f.AssignRole(ctx, role)
+}
+
+func (f *fakeAccess) DeleteRole(_ context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, _ uint64) error {
+	f.assigned = slices.DeleteFunc(f.assigned, func(role domain.UserSubjectRole) bool {
+		return role.UserId == userId && role.SubjectType == subjectType && role.SubjectId == subjectId
+	})
+	return nil
 }
 
 func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]domain.UserSubjectRole, error) {
@@ -152,6 +167,13 @@ func override(subject domain.SubjectType, permission string, effect domain.Effec
 	return []domain.Grant{{SubjectType: subject, Permission: permission, Effect: effect, Override: true}}
 }
 
+func on(environmentId uint64, grants []domain.Grant) []domain.Grant {
+	for i := range grants {
+		grants[i].SubjectId = environmentId
+	}
+	return grants
+}
+
 func TestDecide(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -174,7 +196,9 @@ func TestDecide(t *testing.T) {
 		{"environment owner ignores a deny", slices.Concat(role(domain.PROJECT, viewer), named(domain.OwnerRole, role(domain.ENVIRONMENT, owner)), override(domain.PROJECT, domain.EnvironmentDelete, domain.DENY)), domain.EnvironmentDelete, nil},
 		{"project owner who is an editor in the environment", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, owner)), role(domain.ENVIRONMENT, editor), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.DENY)), domain.EnvironmentUpdate, domain.ErrForbidden},
 		{"owner still needs the permission", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, viewer)), override(domain.PROJECT, domain.ProjectUpdate, domain.DENY)), domain.ProjectUpdate, domain.ErrForbidden},
-		{"deny beats allow", slices.Concat(role(domain.PROJECT, viewer), override(domain.PROJECT, domain.ProjectUpdate, domain.ALLOW), override(domain.ENVIRONMENT, domain.ProjectUpdate, domain.DENY)), domain.ProjectUpdate, domain.ErrForbidden},
+		{"deny beats allow", slices.Concat(role(domain.PROJECT, viewer), override(domain.PROJECT, domain.EnvironmentUpdate, domain.ALLOW), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.DENY)), domain.EnvironmentUpdate, domain.ErrForbidden},
+		{"environment role ignored for a project permission", slices.Concat(role(domain.PROJECT, viewer), named(domain.OwnerRole, role(domain.ENVIRONMENT, owner))), domain.MemberUpdate, domain.ErrForbidden},
+		{"environment deny ignored for a project permission", slices.Concat(role(domain.PROJECT, editor), override(domain.ENVIRONMENT, domain.EnvironmentCreate, domain.DENY)), domain.EnvironmentCreate, nil},
 		{"allow grants what the role lacks", slices.Concat(role(domain.PROJECT, viewer), override(domain.ENVIRONMENT, domain.EnvironmentUpdate, domain.ALLOW)), domain.EnvironmentUpdate, nil},
 		{"deny of another permission", slices.Concat(role(domain.PROJECT, owner), override(domain.PROJECT, domain.ProjectDelete, domain.DENY)), domain.ProjectRead, nil},
 	}
@@ -189,16 +213,27 @@ func TestDecide(t *testing.T) {
 }
 
 func TestAuthorize(t *testing.T) {
-	access := &fakeAccess{grants: role(domain.PROJECT, viewer)}
-	authorization := NewAuthorizationDomainService(access, fakePermissions{})
-	query := domain.AuthorizeQuery{UserId: 1, Permission: domain.ProjectUpdate, ProjectId: 2, EnvironmentId: 3}
-
-	err := authorization.Authorize(context.Background(), query)
-	if !errors.Is(err, domain.ErrForbidden) {
-		t.Fatalf("Authorize = %v, want %v", err, domain.ErrForbidden)
+	tests := []struct {
+		name       string
+		permission string
+		want       error
+	}{
+		{"project permission is decided on the project", domain.EnvironmentCreate, nil},
+		{"environment permission is decided in the environment", domain.EnvironmentUpdate, domain.ErrForbidden},
 	}
-	if access.findArgs != [3]uint64{1, 2, 3} {
-		t.Fatalf("FindGrants args = %v, want user 1, project 2, environment 3", access.findArgs)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			access := &fakeAccess{grants: slices.Concat(role(domain.PROJECT, editor), on(3, role(domain.ENVIRONMENT, viewer)))}
+			query := domain.AuthorizeQuery{UserId: 1, Permission: tt.permission, ProjectId: 2, EnvironmentId: 3}
+
+			err := NewAuthorizationDomainService(access, fakePermissions{}).Authorize(context.Background(), query)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("Authorize = %v, want %v", err, tt.want)
+			}
+			if access.findArgs != [3]uint64{1, 2, 3} {
+				t.Fatalf("FindGrants args = %v, want user 1, project 2, environment 3", access.findArgs)
+			}
+		})
 	}
 }
 
@@ -215,12 +250,27 @@ func TestGetProjectAccess(t *testing.T) {
 		{"deny removes a permission", slices.Concat(named(domain.EditorRole, role(domain.PROJECT, editor)), override(domain.PROJECT, domain.EnvironmentCreate, domain.DENY)), domain.ProjectAccess{ProjectId: 2, Role: domain.EditorRole, Permissions: []string{domain.EnvironmentUpdate, domain.ProjectRead}}, nil},
 		{"deny leaves an owner's permissions", slices.Concat(named(domain.OwnerRole, role(domain.PROJECT, owner)), override(domain.PROJECT, domain.MemberUpdate, domain.DENY)), domain.ProjectAccess{ProjectId: 2, Role: domain.OwnerRole, Permissions: slices.Sorted(slices.Values(owner))}, nil},
 		{"allow adds a permission", slices.Concat(named(domain.ViewerRole, role(domain.PROJECT, viewer)), override(domain.PROJECT, domain.MemberInvite, domain.ALLOW)), domain.ProjectAccess{ProjectId: 2, Role: domain.ViewerRole, Permissions: []string{domain.MemberInvite, domain.ProjectRead}}, nil},
+		{
+			"environment roles and overrides",
+			slices.Concat(
+				named(domain.EditorRole, role(domain.PROJECT, editor)),
+				on(4, named(domain.ViewerRole, role(domain.ENVIRONMENT, viewer))),
+				on(6, override(domain.ENVIRONMENT, domain.EnvironmentDelete, domain.ALLOW)),
+				on(6, override(domain.ENVIRONMENT, domain.ProjectUpdate, domain.ALLOW)),
+			),
+			domain.ProjectAccess{ProjectId: 2, Role: domain.EditorRole, Permissions: []string{domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.ProjectRead}, Environments: []domain.EnvironmentAccess{
+				{EnvironmentId: 4, Role: domain.ViewerRole, Permissions: []string{}},
+				{EnvironmentId: 6, Role: domain.EditorRole, Permissions: []string{domain.EnvironmentDelete, domain.EnvironmentUpdate}},
+			}},
+			nil,
+		},
 		{"no grants", nil, domain.ProjectAccess{}, domain.ErrNotFound},
 		{"allow override without a role", override(domain.PROJECT, domain.ProjectRead, domain.ALLOW), domain.ProjectAccess{}, domain.ErrNotFound},
+		{"environment role without a project role", on(4, named(domain.EditorRole, role(domain.ENVIRONMENT, editor))), domain.ProjectAccess{}, domain.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			access := &fakeAccess{grants: tt.grants}
+			access := &fakeAccess{projectGrants: map[uint64][]domain.Grant{2: tt.grants, 7: named(domain.OwnerRole, role(domain.PROJECT, owner))}}
 			query := domain.GetProjectAccessQuery{UserId: 1, ProjectId: 2}
 
 			got, err := NewAuthorizationDomainService(access, fakePermissions{}).GetProjectAccess(context.Background(), query)
@@ -230,8 +280,8 @@ func TestGetProjectAccess(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("GetProjectAccess = %+v, want %+v", got, tt.want)
 			}
-			if access.findArgs != [3]uint64{1, 2, 0} {
-				t.Fatalf("FindGrants args = %v, want user 1, project 2, no environment", access.findArgs)
+			if access.projectGrantsArgs != [2]uint64{1, 2} {
+				t.Fatalf("FindProjectGrants args = %v, want user 1, project 2", access.projectGrantsArgs)
 			}
 		})
 	}
@@ -255,8 +305,8 @@ func TestListProjectAccess(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ListProjectAccess = %+v, want %+v", got, want)
 	}
-	if access.projectGrantsUser != 1 {
-		t.Fatalf("FindProjectGrants user = %d, want 1", access.projectGrantsUser)
+	if access.projectGrantsArgs != [2]uint64{1, 0} {
+		t.Fatalf("FindProjectGrants args = %v, want user 1, every project", access.projectGrantsArgs)
 	}
 
 	none, err := NewAuthorizationDomainService(&fakeAccess{}, fakePermissions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})

@@ -27,8 +27,14 @@ func (f *fakeEnvironments) Create(_ context.Context, environment domain.Environm
 	return environment, nil
 }
 
-func (f *fakeEnvironments) FindByProject(_ context.Context, _ uint64) ([]domain.Environment, error) {
-	return nil, nil
+func (f *fakeEnvironments) FindByProject(_ context.Context, projectId uint64) ([]domain.Environment, error) {
+	var environments []domain.Environment
+	for _, stored := range f.environments {
+		if stored.ProjectId == projectId && !stored.IsDeleted {
+			environments = append(environments, stored)
+		}
+	}
+	return environments, nil
 }
 
 func (f *fakeEnvironments) find(projectId uint64, id uint64) (domain.Environment, error) {

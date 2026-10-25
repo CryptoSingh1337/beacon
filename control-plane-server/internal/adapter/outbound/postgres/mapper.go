@@ -485,6 +485,7 @@ func toApiKeyScopeEntity(d domain.ApiKeyScope) ApiKeyScopeEntity {
 func toGrantDomain(p GrantProjection) domain.Grant {
 	return domain.Grant{
 		SubjectType: p.SubjectType,
+		SubjectId:   p.SubjectId,
 		Role:        p.Role,
 		Permission:  p.Permission,
 		Effect:      p.Effect,
@@ -506,19 +507,28 @@ func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvi
 }
 
 func toMemberDomain(p MemberProjection) domain.Member {
-	overrides := make([]domain.PermissionOverride, 0, len(p.Overrides))
-	for _, o := range p.Overrides {
-		overrides = append(overrides, domain.PermissionOverride{PermissionId: o.PermissionId, Permission: o.Permission, Effect: o.Effect})
+	environments := make([]domain.MemberEnvironment, 0, len(p.Environments))
+	for _, e := range p.Environments {
+		environments = append(environments, domain.MemberEnvironment{EnvironmentId: e.EnvironmentId, Role: e.Role, Overrides: toPermissionOverridesDomain(e.Overrides)})
 	}
 	return domain.Member{
-		UserId:    p.UserId,
-		Name:      p.Name,
-		Email:     p.Email,
-		Image:     p.Image,
-		Role:      p.Role,
-		Overrides: overrides,
-		JoinedAt:  p.JoinedAt,
+		UserId:       p.UserId,
+		Name:         p.Name,
+		Email:        p.Email,
+		Image:        p.Image,
+		Role:         p.Role,
+		Overrides:    toPermissionOverridesDomain(p.Overrides),
+		Environments: environments,
+		JoinedAt:     p.JoinedAt,
 	}
+}
+
+func toPermissionOverridesDomain(p []PermissionOverrideProjection) []domain.PermissionOverride {
+	overrides := make([]domain.PermissionOverride, 0, len(p))
+	for _, o := range p {
+		overrides = append(overrides, domain.PermissionOverride{PermissionId: o.PermissionId, Permission: o.Permission, Effect: o.Effect})
+	}
+	return overrides
 }
 
 func toScopedApiKeyDomain(p ScopedApiKeyProjection) domain.ScopedApiKey {

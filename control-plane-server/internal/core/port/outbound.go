@@ -76,10 +76,12 @@ type PermissionRepository interface {
 
 type AccessRepository interface {
 	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
-	FindProjectGrants(ctx context.Context, userId uint64) (map[uint64][]domain.Grant, error)
+	FindProjectGrants(ctx context.Context, userId uint64, projectId uint64) (map[uint64][]domain.Grant, error)
 	FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error)
 	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
 	UpdateRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
+	SetRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
+	DeleteRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, deletedBy uint64) error
 	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.UserSubjectRole, error)
 	FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
