@@ -201,24 +201,24 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 		Documents: []domain.PolicyDocument{editorAccess, release, inline},
 	}
 
-	one, err := access.FindAccess(ctx, alice.Id, checkout.Id)
-	if err != nil || !reflect.DeepEqual(one, map[uint64]domain.Access{checkout.Id: wantCheckout}) {
-		t.Fatalf("FindAccess one project = %+v, %v, want %+v", one, err, wantCheckout)
+	one, err := access.FindProjectAccess(ctx, alice.Id, checkout.Id)
+	if err != nil || !reflect.DeepEqual(one, wantCheckout) {
+		t.Fatalf("FindProjectAccess = %+v, %v, want %+v", one, err, wantCheckout)
 	}
-	all, err := access.FindAccess(ctx, alice.Id, 0)
-	if err != nil || !reflect.DeepEqual(all, map[uint64]domain.Access{checkout.Id: wantCheckout, search.Id: wantSearch}) {
-		t.Fatalf("FindAccess all projects = %+v, %v, want checkout and search without the deleted project", all, err)
+	all, err := access.FindAccess(ctx, alice.Id)
+	if err != nil || !reflect.DeepEqual(all, []domain.Access{wantCheckout, wantSearch}) {
+		t.Fatalf("FindAccess = %+v, %v, want checkout and search without the deleted project", all, err)
 	}
-	if deleted, err := access.FindAccess(ctx, alice.Id, gone.Id); err != nil || len(deleted) != 0 {
-		t.Fatalf("FindAccess deleted project = %+v, %v, want none", deleted, err)
+	if deleted, err := access.FindProjectAccess(ctx, alice.Id, gone.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindProjectAccess deleted project = %+v, %v, want %v", deleted, err, domain.ErrNotFound)
 	}
 
-	bobs, err := access.FindAccess(ctx, bob.Id, search.Id)
-	if err != nil || bobs[search.Id].Owner || !slices.Equal(bobs[search.Id].Roles, []string{domain.OwnerRole}) {
-		t.Fatalf("FindAccess with a custom role named OWNER = %+v, %v, want a member who is not an owner", bobs, err)
+	bobs, err := access.FindProjectAccess(ctx, bob.Id, search.Id)
+	if err != nil || bobs.Owner || !slices.Equal(bobs.Roles, []string{domain.OwnerRole}) {
+		t.Fatalf("FindProjectAccess with a custom role named OWNER = %+v, %v, want a member who is not an owner", bobs, err)
 	}
-	if outsider, err := access.FindAccess(ctx, bob.Id, checkout.Id); err != nil || len(outsider) != 0 {
-		t.Fatalf("FindAccess of a non-member = %+v, %v, want none", outsider, err)
+	if outsider, err := access.FindProjectAccess(ctx, bob.Id, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindProjectAccess of a non-member = %+v, %v, want %v", outsider, err, domain.ErrNotFound)
 	}
 
 	if err := NewPolicyRepository(pool).Delete(ctx, search.Id, releasePolicy.Id, alice.Id); err != nil {
@@ -227,17 +227,17 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 	if err := NewRoleRepository(pool).Delete(ctx, releaseRole.Id, alice.Id); err != nil {
 		t.Fatalf("Delete role: %v", err)
 	}
-	afterDeletes, err := access.FindAccess(ctx, alice.Id, search.Id)
+	afterDeletes, err := access.FindProjectAccess(ctx, alice.Id, search.Id)
 	want := domain.Access{ProjectId: search.Id, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess, inline}}
-	if err != nil || !reflect.DeepEqual(afterDeletes[search.Id], want) {
-		t.Fatalf("FindAccess after deleting the custom role and policy = %+v, %v, want %+v", afterDeletes, err, want)
+	if err != nil || !reflect.DeepEqual(afterDeletes, want) {
+		t.Fatalf("FindProjectAccess after deleting the custom role and policy = %+v, %v, want %+v", afterDeletes, err, want)
 	}
 
 	if err := access.DeleteMember(ctx, search.Id, alice.Id, alice.Id); err != nil {
 		t.Fatalf("DeleteMember: %v", err)
 	}
-	if removed, err := access.FindAccess(ctx, alice.Id, search.Id); err != nil || len(removed) != 0 {
-		t.Fatalf("FindAccess after DeleteMember = %+v, %v, want none", removed, err)
+	if removed, err := access.FindProjectAccess(ctx, alice.Id, search.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindProjectAccess after DeleteMember = %+v, %v, want %v", removed, err, domain.ErrNotFound)
 	}
 }
 

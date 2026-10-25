@@ -23,6 +23,31 @@ const memberSelect = `
 	JOIN users u ON u.id = pm.user_id
 	WHERE pm.project_id = $1 AND NOT pm.is_deleted`
 
+const accessSelect = `
+	SELECT pm.project_id, pm.policy,
+		EXISTS (
+			SELECT 1 FROM member_roles mr
+			JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
+			WHERE mr.member_id = pm.id AND NOT mr.is_deleted AND r.project_id IS NULL AND r.name = $2
+		) AS owner,
+		(
+			SELECT COALESCE(json_agg(r.name ORDER BY r.id), '[]')
+			FROM member_roles mr
+			JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
+			WHERE mr.member_id = pm.id AND NOT mr.is_deleted
+		) AS roles,
+		(
+			SELECT COALESCE(jsonb_agg(p.document ORDER BY p.id), '[]')
+			FROM member_roles mr
+			JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
+			JOIN role_policies rp ON rp.role_id = r.id AND NOT rp.is_deleted
+			JOIN policies p ON p.id = rp.policy_id AND NOT p.is_deleted
+			WHERE mr.member_id = pm.id AND NOT mr.is_deleted
+		) AS documents
+	FROM project_members pm
+	JOIN projects pr ON pr.id = pm.project_id AND NOT pr.is_deleted
+	WHERE pm.user_id = $1 AND NOT pm.is_deleted`
+
 type AccessRepository struct {
 	pool *pgxpool.Pool
 }
@@ -31,42 +56,12 @@ func NewAccessRepository(pool *pgxpool.Pool) *AccessRepository {
 	return &AccessRepository{pool: pool}
 }
 
-func (r *AccessRepository) FindAccess(ctx context.Context, userId uint64, projectId uint64) (map[uint64]domain.Access, error) {
-	accesses, err := queryAll(ctx, r.pool, toAccessDomain, `
-		SELECT pm.project_id, pm.policy,
-			EXISTS (
-				SELECT 1 FROM member_roles mr
-				JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
-				WHERE mr.member_id = pm.id AND NOT mr.is_deleted AND r.project_id IS NULL AND r.name = $3
-			) AS owner,
-			(
-				SELECT COALESCE(json_agg(r.name ORDER BY r.id), '[]')
-				FROM member_roles mr
-				JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
-				WHERE mr.member_id = pm.id AND NOT mr.is_deleted
-			) AS roles,
-			(
-				SELECT COALESCE(jsonb_agg(p.document ORDER BY p.id), '[]')
-				FROM member_roles mr
-				JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
-				JOIN role_policies rp ON rp.role_id = r.id AND NOT rp.is_deleted
-				JOIN policies p ON p.id = rp.policy_id AND NOT p.is_deleted
-				WHERE mr.member_id = pm.id AND NOT mr.is_deleted
-			) AS documents
-		FROM project_members pm
-		JOIN projects pr ON pr.id = pm.project_id AND NOT pr.is_deleted
-		WHERE pm.user_id = $1 AND NOT pm.is_deleted AND ($2::bigint = 0 OR pm.project_id = $2)`,
-		userId, projectId, domain.OwnerRole,
-	)
-	if err != nil {
-		return nil, err
-	}
+func (r *AccessRepository) FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error) {
+	return queryAll(ctx, r.pool, toAccessDomain, accessSelect+` ORDER BY pm.project_id`, userId, domain.OwnerRole)
+}
 
-	accessByProject := map[uint64]domain.Access{}
-	for _, access := range accesses {
-		accessByProject[access.ProjectId] = access
-	}
-	return accessByProject, nil
+func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error) {
+	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pm.project_id = $3`, userId, domain.OwnerRole, projectId)
 }
 
 func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error) {

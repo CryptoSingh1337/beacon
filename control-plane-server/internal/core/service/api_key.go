@@ -81,26 +81,24 @@ func (s *ApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeA
 }
 
 func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.CreateApiKeyCommand) error {
+	if err := checkIds(command.ActionIds, "action"); err != nil {
+		return err
+	}
 	actions, err := s.actions.FindAll(ctx)
 	if err != nil {
 		return err
 	}
 	names := map[uint64]string{}
+	found := make([]uint64, 0, len(actions))
 	for _, action := range actions {
 		names[action.Id] = action.Name
+		found = append(found, action.Id)
 	}
-	seen := map[uint64]bool{}
-	for _, actionId := range command.ActionIds {
-		switch {
-		case names[actionId] == "":
-			return fmt.Errorf("%w: unknown action %d", domain.ErrInvalidInput, actionId)
-		case seen[actionId]:
-			return fmt.Errorf("%w: action %d is listed more than once", domain.ErrInvalidInput, actionId)
-		}
-		seen[actionId] = true
+	if err := checkFound(command.ActionIds, found, "action"); err != nil {
+		return err
 	}
 
-	access, err := findProjectAccess(ctx, s.access, command.UserId, command.ProjectId)
+	access, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
 	if err != nil {
 		return err
 	}

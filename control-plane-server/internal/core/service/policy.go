@@ -61,12 +61,9 @@ func (s *PolicyDomainService) Create(ctx context.Context, command domain.CreateP
 }
 
 func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error) {
-	stored, err := s.policies.FindById(ctx, command.ProjectId, command.PolicyId)
+	stored, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId)
 	if err != nil {
 		return domain.Policy{}, err
-	}
-	if stored.ProjectId == nil {
-		return domain.Policy{}, fmt.Errorf("%w: built-in policies are read-only", domain.ErrForbidden)
 	}
 	if stored.Version != command.Version {
 		return domain.Policy{}, domain.ErrPolicyChanged
@@ -97,14 +94,21 @@ func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdateP
 }
 
 func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeletePolicyCommand) error {
-	stored, err := s.policies.FindById(ctx, command.ProjectId, command.PolicyId)
-	if err != nil {
+	if _, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId); err != nil {
 		return err
 	}
-	if stored.ProjectId == nil {
-		return fmt.Errorf("%w: built-in policies are read-only", domain.ErrForbidden)
-	}
 	return s.policies.Delete(ctx, command.ProjectId, command.PolicyId, command.UserId)
+}
+
+func (s *PolicyDomainService) findCustomPolicy(ctx context.Context, projectId uint64, policyId uint64) (domain.Policy, error) {
+	policy, err := s.policies.FindById(ctx, projectId, policyId)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	if policy.ProjectId == nil {
+		return domain.Policy{}, fmt.Errorf("%w: built-in policies are read-only", domain.ErrForbidden)
+	}
+	return policy, nil
 }
 
 func (s *PolicyDomainService) checkNameFree(ctx context.Context, projectId uint64, policyId uint64, name string) error {
@@ -149,7 +153,7 @@ func validateStatement(statement domain.Statement, projectKey string) error {
 		if len(resource) > maxResourceLength || !resourcePattern.MatchString(resource) {
 			return fmt.Errorf("invalid resource %q", resource)
 		}
-		if projectKey != "" && resource != "*" && !matches(strings.Split(resource, "/")[1], projectKey) {
+		if resource != "*" && !matches(strings.Split(resource, "/")[1], projectKey) {
 			return fmt.Errorf("resource %q is outside the project", resource)
 		}
 	}
@@ -170,7 +174,7 @@ func appliesToAny(action string, resources []string) bool {
 			continue
 		}
 		for _, resource := range resources {
-			if resource == "*" || resourceType == domain.ENVIRONMENT || !strings.Contains(resource, "/environment/") {
+			if resourceType == domain.ENVIRONMENT || domain.ParentResource(resource) == "" {
 				return true
 			}
 		}
@@ -183,7 +187,7 @@ func decide(access domain.Access, action string, resource string) error {
 		return nil
 	}
 	denied := fmt.Errorf("%w: %s", domain.ErrForbidden, action)
-	if slices.Contains(domain.OwnerActions, action) {
+	if _, catalogued := domain.ActionResourceTypes[action]; !catalogued {
 		return denied
 	}
 	allowed := false

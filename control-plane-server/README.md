@@ -508,8 +508,8 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 1. Not a member of the project: `404`, so non-members can't tell whether it exists.
 2. The user holds the built-in `OWNER` role: allowed, whatever any `DENY` says, so the last owner can always manage
    the project.
-3. An owner-only action (`role:manage`, `policy:manage`, `member:manage`): `403`. No policy can grant one, not even
-   `*`.
+3. An action outside the catalog, such as the owner-only `role:manage`, `policy:manage` and `member:manage`: `403`. No
+   policy can grant one, not even `*`.
 4. A `DENY` statement matching the action and resource: `403`. It beats every `ALLOW`.
 5. Allowed if an `ALLOW` statement matches. Otherwise `403 permission denied: <action>`.
 
@@ -567,7 +567,8 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
   Clients evaluate them as in [Authorization](#authorization), with resources built from the project and environment
   keys.
 - `GET /projects/access` returns the same for every project the user is a member of, ordered by `project_id`, from one
-  query (`AccessRepository.FindAccess`), which `GET /projects/:projectKey/access` also uses for its one project.
+  query (`AccessRepository.FindAccess`). `GET /projects/:projectKey/access` runs the same query for its one project
+  (`AccessRepository.FindProjectAccess`).
 - Every request is still decided on its own.
 
 ### Known gaps
@@ -578,7 +579,7 @@ it.
 ### How a route is guarded
 
 - `decide` in `internal/core/service/policy.go` makes the decision from the owner flag and documents
-  `AccessRepository.FindAccess` loads in one query.
+  `AccessRepository.FindProjectAccess` loads in one query.
 - `rest/routes.go` wraps the `RequirePermission` middleware as `can(action)`. It looks the project up by `:projectKey`
   and, on a route with `:environmentId`, the environment within that project, answering `404` before authorizing if
   either is missing. It builds the resource from their keys, puts both in the request context, and handlers read them

@@ -95,8 +95,6 @@ var ActionResourceTypes = map[string]ResourceType{
 	FlagDelete:        ENVIRONMENT,
 }
 
-var OwnerActions = []string{RoleManage, PolicyManage, MemberManage}
-
 const PolicySchema = "v1"
 
 func ProjectResource(projectKey string) string {

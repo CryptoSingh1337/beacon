@@ -42,7 +42,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 		return domain.PendingInvitation{}, "", fmt.Errorf("%w: unknown role %d", domain.ErrInvalidInput, command.RoleId)
 	}
 	if isOwnerRole(roles[0]) {
-		access, err := findProjectAccess(ctx, s.access, command.UserId, command.ProjectId)
+		access, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
 		if err != nil {
 			return domain.PendingInvitation{}, "", err
 		}

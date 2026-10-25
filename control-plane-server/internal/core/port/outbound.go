@@ -110,7 +110,8 @@ type RoleRepository interface {
 }
 
 type AccessRepository interface {
-	FindAccess(ctx context.Context, userId uint64, projectId uint64) (map[uint64]domain.Access, error)
+	FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error)
+	FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error)
 	FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
 	FindProjectMember(ctx context.Context, projectId uint64, userId uint64) (domain.ProjectMember, error)

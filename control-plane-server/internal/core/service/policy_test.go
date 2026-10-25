@@ -192,12 +192,6 @@ func TestValidatePolicyDocument(t *testing.T) {
 	}
 }
 
-func TestValidatePolicyDocument_BuiltInSkipsTheProjectKey(t *testing.T) {
-	if err := validatePolicyDocument(document(statement(domain.ALLOW, domain.ProjectRead, "project/k6")), ""); err != nil {
-		t.Fatalf("validatePolicyDocument without a project key = %v, want valid", err)
-	}
-}
-
 func TestValidatePolicyDocument_SeededBuiltIns(t *testing.T) {
 	migration, err := os.ReadFile("../../../migrations/000011_policies.up.sql")
 	if err != nil {
@@ -224,7 +218,7 @@ func TestValidatePolicyDocument_SeededBuiltIns(t *testing.T) {
 		for _, s := range parsed.Statements {
 			parsedDocument.Statements = append(parsedDocument.Statements, domain.Statement{Effect: s.Effect, Actions: s.Actions, Resources: s.Resources})
 		}
-		if err := validatePolicyDocument(parsedDocument, ""); err != nil {
+		if err := validatePolicyDocument(parsedDocument, "k5"); err != nil {
 			t.Fatalf("seeded document %s: %v", match[1], err)
 		}
 		documents = append(documents, parsedDocument)

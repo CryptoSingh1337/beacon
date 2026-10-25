@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -39,15 +40,22 @@ func (f *fakeAccess) addMember(projectId uint64, userId uint64, roleIds ...uint6
 	return member
 }
 
-func (f *fakeAccess) FindAccess(_ context.Context, userId uint64, projectId uint64) (map[uint64]domain.Access, error) {
-	f.accessArgs = [2]uint64{userId, projectId}
-	accessByProject := map[uint64]domain.Access{}
-	for id, access := range f.accesses {
-		if projectId == 0 || id == projectId {
-			accessByProject[id] = access
-		}
+func (f *fakeAccess) FindAccess(_ context.Context, userId uint64) ([]domain.Access, error) {
+	f.accessArgs = [2]uint64{userId, 0}
+	accesses := []domain.Access{}
+	for _, projectId := range slices.Sorted(maps.Keys(f.accesses)) {
+		accesses = append(accesses, f.accesses[projectId])
 	}
-	return accessByProject, nil
+	return accesses, nil
+}
+
+func (f *fakeAccess) FindProjectAccess(_ context.Context, userId uint64, projectId uint64) (domain.Access, error) {
+	f.accessArgs = [2]uint64{userId, projectId}
+	access, member := f.accesses[projectId]
+	if !member {
+		return domain.Access{}, domain.ErrNotFound
+	}
+	return access, nil
 }
 
 func (f *fakeAccess) FindMembers(context.Context, uint64) ([]domain.Member, error) {
@@ -197,11 +205,6 @@ func TestListProjectAccess(t *testing.T) {
 	}
 	if access.accessArgs != [2]uint64{1, 0} {
 		t.Fatalf("FindAccess args = %v, want user 1, every project", access.accessArgs)
-	}
-
-	none, err := NewAuthorizationDomainService(&fakeAccess{}, fakeActions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
-	if err != nil || none == nil || len(none) != 0 {
-		t.Fatalf("ListProjectAccess without memberships = %#v, %v, want an empty list", none, err)
 	}
 }
 

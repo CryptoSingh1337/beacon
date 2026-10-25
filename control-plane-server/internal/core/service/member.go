@@ -47,8 +47,12 @@ func (s *MemberDomainService) SetRoles(ctx context.Context, command domain.SetMe
 		return domain.Member{}, err
 	}
 	if !slices.ContainsFunc(roles, isOwnerRole) {
-		if err := s.keepAnOwner(ctx, command.ProjectId, command.MemberId); err != nil {
+		owners, err := s.access.LockProjectOwners(ctx, command.ProjectId)
+		if err != nil {
 			return domain.Member{}, err
+		}
+		if isLastOwner(owners, command.MemberId) {
+			return domain.Member{}, domain.ErrLastOwner
 		}
 	}
 	if err := s.access.SetMemberRoles(ctx, member.Id, command.RoleIds, command.UserId, s.now()); err != nil {
@@ -85,26 +89,17 @@ func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveM
 	isOwner := func(userId uint64) bool {
 		return slices.ContainsFunc(owners, func(owner domain.ProjectMember) bool { return owner.UserId == userId })
 	}
-	if isOwner(command.MemberId) {
-		if command.UserId != command.MemberId && !isOwner(command.UserId) {
-			return fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
-		}
-		if len(owners) == 1 {
-			return domain.ErrLastOwner
-		}
+	if isOwner(command.MemberId) && command.UserId != command.MemberId && !isOwner(command.UserId) {
+		return fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
+	}
+	if isLastOwner(owners, command.MemberId) {
+		return domain.ErrLastOwner
 	}
 	return s.access.DeleteMember(ctx, command.ProjectId, command.MemberId, command.UserId)
 }
 
-func (s *MemberDomainService) keepAnOwner(ctx context.Context, projectId uint64, memberId uint64) error {
-	owners, err := s.access.LockProjectOwners(ctx, projectId)
-	if err != nil {
-		return err
-	}
-	if len(owners) == 1 && owners[0].UserId == memberId {
-		return domain.ErrLastOwner
-	}
-	return nil
+func isLastOwner(owners []domain.ProjectMember, memberId uint64) bool {
+	return len(owners) == 1 && owners[0].UserId == memberId
 }
 
 func isOwnerRole(role domain.Role) bool {
