@@ -80,7 +80,7 @@ func (r *FlagRepository) DeleteByEnvironment(ctx context.Context, environmentId 
 func (r *FlagRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {
 	return exec(ctx, r.pool, `
 		UPDATE flags SET is_deleted = TRUE, updated_by = $2
-		WHERE environment_id IN (SELECT id FROM environments WHERE project_id = $1) AND NOT is_deleted`,
+		WHERE environment_id IN (SELECT id FROM environments WHERE project_id = $1 AND NOT is_deleted) AND NOT is_deleted`,
 		projectId, deletedBy,
 	)
 }

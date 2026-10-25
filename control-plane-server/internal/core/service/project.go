@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,7 +14,12 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-const maxNameLength = 255
+const (
+	maxNameLength = 255
+	maxKeyLength  = 64
+)
+
+var keyPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
 type ProjectDomainService struct {
 	projects     port.ProjectRepository

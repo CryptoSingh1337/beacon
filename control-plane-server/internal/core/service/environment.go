@@ -3,17 +3,12 @@ package service
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
-
-const maxEnvironmentKeyLength = 64
-
-var environmentKeyPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
 type EnvironmentDomainService struct {
 	environments port.EnvironmentRepository
@@ -32,8 +27,8 @@ func (s *EnvironmentDomainService) Create(ctx context.Context, command domain.Cr
 		return domain.Environment{}, err
 	}
 	key := strings.Join(strings.Fields(strings.ToLower(name)), "_")
-	if len(key) > maxEnvironmentKeyLength || !environmentKeyPattern.MatchString(key) {
-		return domain.Environment{}, fmt.Errorf("%w: name must use only letters, digits, spaces, _ and - and give a key of at most %d characters", domain.ErrInvalidInput, maxEnvironmentKeyLength)
+	if len(key) > maxKeyLength || !keyPattern.MatchString(key) {
+		return domain.Environment{}, fmt.Errorf("%w: name must use only letters, digits, spaces, _ and - and give a key of at most %d characters", domain.ErrInvalidInput, maxKeyLength)
 	}
 	return s.environments.Create(ctx, domain.Environment{
 		ProjectId:   command.ProjectId,

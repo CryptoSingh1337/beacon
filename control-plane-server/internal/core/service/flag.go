@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -15,12 +14,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-const maxFlagKeyLength = 64
-
-var (
-	flagKeyPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
-	flagTypes      = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
-)
+var flagTypes = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
 
 type FlagDomainService struct {
 	flags  port.FlagRepository
@@ -33,8 +27,8 @@ func NewFlagDomainService(flags port.FlagRepository, engine port.EvaluationEngin
 }
 
 func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
-	if len(command.Key) > maxFlagKeyLength || !flagKeyPattern.MatchString(command.Key) {
-		return domain.Flag{}, fmt.Errorf("%w: key must use only a-z, 0-9, _ and - and be at most %d characters", domain.ErrInvalidInput, maxFlagKeyLength)
+	if len(command.Key) > maxKeyLength || !keyPattern.MatchString(command.Key) {
+		return domain.Flag{}, fmt.Errorf("%w: key must use only a-z, 0-9, _ and - and be at most %d characters", domain.ErrInvalidInput, maxKeyLength)
 	}
 	if !slices.Contains(flagTypes, command.Type) {
 		return domain.Flag{}, fmt.Errorf("%w: type must be BOOLEAN, STRING, NUMBER or JSON", domain.ErrInvalidInput)
@@ -120,12 +114,13 @@ func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag) (dom
 		return domain.Flag{}, err
 	}
 	var expression *string
-	if flag.Expression != nil && strings.TrimSpace(*flag.Expression) != "" {
-		trimmed := strings.TrimSpace(*flag.Expression)
-		if err := s.engine.Validate(ctx, trimmed); err != nil {
-			return domain.Flag{}, err
+	if flag.Expression != nil {
+		if trimmed := strings.TrimSpace(*flag.Expression); trimmed != "" {
+			if err := s.engine.Validate(ctx, trimmed); err != nil {
+				return domain.Flag{}, err
+			}
+			expression = &trimmed
 		}
-		expression = &trimmed
 	}
 	if flag.EndsAt != nil && !flag.EndsAt.After(flag.StartsAt) {
 		return domain.Flag{}, fmt.Errorf("%w: ends_at must be after starts_at", domain.ErrInvalidInput)

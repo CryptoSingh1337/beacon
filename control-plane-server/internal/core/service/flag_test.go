@@ -180,26 +180,10 @@ func TestCreateFlag_Invalid(t *testing.T) {
 		{"number as a string", createFlagCommand("dark", domain.NUMBER, `"4"`), domain.ErrInvalidInput},
 		{"string as a number", createFlagCommand("dark", domain.STRING, "4"), domain.ErrInvalidInput},
 		{"json as a string", createFlagCommand("dark", domain.JSON, `"{}"`), domain.ErrInvalidInput},
-		{"blank name", func() domain.CreateFlagCommand {
-			c := createFlagCommand("dark", domain.BOOLEAN, "true")
-			c.Name = " "
-			return c
-		}(), domain.ErrInvalidInput},
-		{"malformed expression", func() domain.CreateFlagCommand {
-			c := createFlagCommand("dark", domain.BOOLEAN, "true")
-			c.Expression = new("Rider.age >")
-			return c
-		}(), domain.ErrInvalidRule},
-		{"ends before it starts", func() domain.CreateFlagCommand {
-			c := createFlagCommand("dark", domain.BOOLEAN, "true")
-			c.EndsAt = &before
-			return c
-		}(), domain.ErrInvalidInput},
-		{"ends when it starts", func() domain.CreateFlagCommand {
-			c := createFlagCommand("dark", domain.BOOLEAN, "true")
-			c.EndsAt = &now
-			return c
-		}(), domain.ErrInvalidInput},
+		{"blank name", domain.CreateFlagCommand{Key: "dark", Name: " ", Type: domain.BOOLEAN, Value: "true"}, domain.ErrInvalidInput},
+		{"malformed expression", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", Expression: new("Rider.age >")}, domain.ErrInvalidRule},
+		{"ends before it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", EndsAt: &before}, domain.ErrInvalidInput},
+		{"ends when it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", EndsAt: &now}, domain.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
