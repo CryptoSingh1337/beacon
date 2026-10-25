@@ -50,10 +50,20 @@ func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, 
 	if err != nil || stored.Version != flag.Version {
 		return domain.Flag{}, domain.ErrNotFound
 	}
-	stored.Name, stored.Description, stored.Enabled, stored.Expression = flag.Name, flag.Description, flag.Enabled, flag.Expression
+	stored.Name, stored.Description, stored.Expression = flag.Name, flag.Description, flag.Expression
 	stored.Value, stored.StartsAt, stored.EndsAt, stored.UpdatedBy = flag.Value, flag.StartsAt, flag.EndsAt, flag.UpdatedBy
 	stored.Version++
 	f.flags[stored.Id] = stored
+	return stored, nil
+}
+
+func (f *fakeFlags) Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error) {
+	stored, err := f.FindById(ctx, environmentId, id)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	stored.Enabled, stored.UpdatedBy = enabled, &updatedBy
+	f.flags[id] = stored
 	return stored, nil
 }
 
@@ -220,7 +230,7 @@ func TestCreateFlag_KeyTaken(t *testing.T) {
 }
 
 func updateFlagCommand(flagId uint64, version uint64, value string) domain.UpdateFlagCommand {
-	return domain.UpdateFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: flagId, Version: version, Name: "Night mode", Enabled: true, Value: value, StartsAt: now}
+	return domain.UpdateFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: flagId, Version: version, Name: "Night mode", Value: value, StartsAt: now}
 }
 
 func TestUpdateFlag(t *testing.T) {
@@ -233,7 +243,7 @@ func TestUpdateFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Night mode" || !updated.Enabled || updated.Value != "[1]" || *updated.Expression != "Rider.age > 20" || *updated.UpdatedBy != 6 {
+	if updated.Name != "Night mode" || updated.Value != "[1]" || *updated.Expression != "Rider.age > 20" || *updated.UpdatedBy != 6 {
 		t.Fatalf("updated = %+v, want the new fields", updated)
 	}
 	if updated.Key != "dark" || updated.Type != domain.JSON || updated.Version != 2 {
@@ -283,6 +293,22 @@ func TestUpdateFlag_Rejected(t *testing.T) {
 				t.Fatalf("stored = %+v, want it unchanged", stored)
 			}
 		})
+	}
+}
+
+func TestToggleFlag(t *testing.T) {
+	f := newFlagFixture()
+	created, _ := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+
+	toggled, err := f.svc.Toggle(context.Background(), domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id, Enabled: true})
+	if err != nil {
+		t.Fatalf("Toggle: %v", err)
+	}
+	if !toggled.Enabled || toggled.Version != 1 || *toggled.UpdatedBy != 6 {
+		t.Fatalf("toggled = %+v, want enabled by user 6 at version 1", toggled)
+	}
+	if _, err := f.svc.Toggle(context.Background(), domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 5, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Toggle in another environment err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
 

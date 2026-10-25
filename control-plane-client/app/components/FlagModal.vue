@@ -21,7 +21,6 @@ const state = reactive({
   type: props.flag?.type ?? 'BOOLEAN',
   name: props.flag?.name,
   description: props.flag?.description ?? undefined,
-  enabled: props.flag?.enabled ?? false,
   expression: props.flag?.expression ?? undefined,
   value: props.flag ? flagValueText(props.flag.type, props.flag.value) : defaultFlagValues.BOOLEAN,
   starts_at: props.flag?.starts_at,
@@ -233,11 +232,6 @@ function onSubmit(event: FormSubmitEvent<FlagInput>) {
             />
           </UFormField>
         </div>
-
-        <USwitch
-          v-model="state.enabled"
-          label="Enabled"
-        />
       </UForm>
     </template>
 

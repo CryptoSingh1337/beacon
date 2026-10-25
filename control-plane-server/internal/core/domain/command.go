@@ -95,11 +95,17 @@ type UpdateFlagCommand struct {
 	Version       uint64
 	Name          string
 	Description   *string
-	Enabled       bool
 	Expression    *string
 	Value         string
 	StartsAt      time.Time
 	EndsAt        *time.Time
+}
+
+type ToggleFlagCommand struct {
+	UserId        uint64
+	EnvironmentId uint64
+	FlagId        uint64
+	Enabled       bool
 }
 
 type DeleteFlagCommand struct {

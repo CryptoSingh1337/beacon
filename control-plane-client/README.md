@@ -255,16 +255,18 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 
 - The table shows each flag's name, key, type and an Enabled switch, with "Starts", "Ends" or "Ended" and a date under
   the switch when a schedule applies. Values and rules can be long, so they show only in the form.
-- **The switch** saves straight away: it sends the flag's fields with `enabled` flipped and the `version` it read.
+- **The switch** saves straight away: it sends only `enabled` (`toggleFlag` in `useFlags`), which doesn't change the
+  flag's `version`.
 - **Clicking a row** opens the flag in `FlagModal.vue`, read-only without `flag:update`. Delete is in the ⋮ menu and
   asks for confirmation.
-- **New flag** fills the key from the name until the key is edited. The key and type can't change later.
+- **New flag** fills the key from the name until the key is edited. The key and type can't change later. The flag
+  starts disabled, and the form has no Enabled switch; turn it on from the table.
 - The value input follows the type: `true` or `false`, text, a number, or a JSON object or array, checked before
   sending. A blank rule means everyone; its syntax, a taken key and Beacon's other checks show as toasts.
 - Starts and Ends use the browser's time zone. A blank start means now, and a date left untouched is sent back as
   Beacon returned it.
-- Saving and the switch send the `version` they read. If the flag changed since, Beacon's `409` shows as a toast and
-  the list refetches.
+- Saving sends the `version` it read. If the flag changed since, Beacon's `409` shows as a toast and the list
+  refetches.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
 - The flag routes skip nuxt-security's XSS validator (`routeRules` in `nuxt.config.ts`), which rejects the `<` and `>`

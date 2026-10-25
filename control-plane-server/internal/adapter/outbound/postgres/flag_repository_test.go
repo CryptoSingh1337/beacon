@@ -55,16 +55,30 @@ func TestFlagRepository(t *testing.T) {
 		t.Fatalf("FindById through another environment err = %v, want %v", err, domain.ErrNotFound)
 	}
 
+	toggled, err := flags.Toggle(ctx, production.Id, dark.Id, true, user.Id)
+	if err != nil {
+		t.Fatalf("Toggle: %v", err)
+	}
+	if !toggled.Enabled || toggled.Version != 1 || *toggled.UpdatedBy != user.Id || toggled.UpdatedAt == nil {
+		t.Fatalf("toggled = %+v, want enabled by the user at version 1", toggled)
+	}
+	if _, err := flags.Toggle(ctx, staging.Id, dark.Id, false, user.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Toggle through another environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+
 	endsAt := startsAt.Add(time.Hour)
 	change := dark
-	change.Name, change.Enabled, change.Expression, change.Value, change.EndsAt, change.UpdatedBy = "Night mode", true, new("Rider.age > 20"), "false", &endsAt, &user.Id
+	change.Name, change.Expression, change.Value, change.EndsAt, change.UpdatedBy = "Night mode", new("Rider.age > 20"), "false", &endsAt, &user.Id
 	change.Key, change.Type = "ignored", domain.STRING
 	updated, err := flags.Update(ctx, change)
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Night mode" || !updated.Enabled || *updated.Expression != "Rider.age > 20" || updated.Value != "false" || !updated.EndsAt.Equal(endsAt) {
+	if updated.Name != "Night mode" || *updated.Expression != "Rider.age > 20" || updated.Value != "false" || !updated.EndsAt.Equal(endsAt) {
 		t.Fatalf("updated = %+v, want the new fields", updated)
+	}
+	if !updated.Enabled {
+		t.Fatalf("updated = %+v, want it to stay enabled", updated)
 	}
 	if updated.Key != "dark" || updated.Type != domain.BOOLEAN || updated.Version != 2 || updated.UpdatedAt == nil {
 		t.Fatalf("updated = %+v, want the original key and type at version 2", updated)
@@ -89,6 +103,9 @@ func TestFlagRepository(t *testing.T) {
 	}
 	if _, err := flags.Update(ctx, updated); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update after Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := flags.Toggle(ctx, production.Id, dark.Id, false, user.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Toggle after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	create(production.Id, "dark")
 

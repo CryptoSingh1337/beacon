@@ -27,11 +27,14 @@ type UpdateFlagRequest struct {
 	Version     uint64          `json:"version"`
 	Name        string          `json:"name"`
 	Description *string         `json:"description"`
-	Enabled     bool            `json:"enabled"`
 	Expression  *string         `json:"expression"`
 	Value       json.RawMessage `json:"value"`
 	StartsAt    *time.Time      `json:"starts_at"`
 	EndsAt      *time.Time      `json:"ends_at"`
+}
+
+type ToggleFlagRequest struct {
+	Enabled *bool `json:"enabled"`
 }
 
 type FlagResponse struct {
@@ -162,7 +165,6 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 		Version:       req.Version,
 		Name:          req.Name,
 		Description:   req.Description,
-		Enabled:       req.Enabled,
 		Expression:    req.Expression,
 		Value:         string(req.Value),
 		StartsAt:      *req.StartsAt,
@@ -173,6 +175,39 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 		return err
 	}
 
+	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
+}
+
+func (h *FlagHandler) Toggle(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+	var req ToggleFlagRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Enabled == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "enabled is required")
+	}
+	command := domain.ToggleFlagCommand{
+		UserId:        user.Id,
+		EnvironmentId: environment.Id,
+		FlagId:        flagId,
+		Enabled:       *req.Enabled,
+	}
+	updated, err := h.flags.ToggleFlag(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
 }
 

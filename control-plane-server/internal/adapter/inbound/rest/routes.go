@@ -66,6 +66,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/projects/:projectKey/environments/:environmentId/flags", v1(flags.List), can(domain.EnvironmentRead))
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Get), can(domain.EnvironmentRead))
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Update), can(domain.FlagUpdate))
+	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Toggle), can(domain.FlagUpdate))
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Delete), can(domain.FlagDelete))
 
 	invitations := handlers.NewInvitationHandler(services.InvitationService)

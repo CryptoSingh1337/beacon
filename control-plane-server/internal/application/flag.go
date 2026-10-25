@@ -31,6 +31,10 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 	return s.flags.Update(ctx, command)
 }
 
+func (s *FlagApplicationService) ToggleFlag(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
+	return s.flags.Toggle(ctx, command)
+}
+
 func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error {
 	return s.flags.Delete(ctx, command)
 }

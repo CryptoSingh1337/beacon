@@ -51,12 +51,21 @@ func (r *FlagRepository) FindById(ctx context.Context, environmentId uint64, id 
 func (r *FlagRepository) Update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	e := toFlagEntity(flag)
 	return queryOne(ctx, r.pool, toFlagDomain, `
-		UPDATE flags SET name = $4, description = $5, enabled = $6, expression = $7, value = $8, starts_at = $9,
-			ends_at = $10, updated_by = $11, version = version + 1
+		UPDATE flags SET name = $4, description = $5, expression = $6, value = $7, starts_at = $8,
+			ends_at = $9, updated_by = $10, version = version + 1
 		WHERE id = $1 AND environment_id = $2 AND version = $3 AND NOT is_deleted
 		RETURNING `+flagColumns,
-		e.Id, e.EnvironmentId, e.Version, e.Name, e.Description, e.Enabled, e.Expression, e.Value, e.StartsAt,
+		e.Id, e.EnvironmentId, e.Version, e.Name, e.Description, e.Expression, e.Value, e.StartsAt,
 		e.EndsAt, e.UpdatedBy,
+	)
+}
+
+func (r *FlagRepository) Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error) {
+	return queryOne(ctx, r.pool, toFlagDomain, `
+		UPDATE flags SET enabled = $3, updated_by = $4
+		WHERE id = $1 AND environment_id = $2 AND NOT is_deleted
+		RETURNING `+flagColumns,
+		id, environmentId, enabled, updatedBy,
 	)
 }
 

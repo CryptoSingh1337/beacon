@@ -223,6 +223,7 @@ entity Flag {
     description String
     /** Set at creation and never changes. */
     type FlagType required
+    /** Changed on its own, not by an update; does not bump version. */
     enabled Boolean required
     expression TextBlob
     /** Compact JSON of a value matching type: a boolean, a string, a number, or an object or array for JSON. */

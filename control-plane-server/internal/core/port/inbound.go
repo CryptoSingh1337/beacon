@@ -66,6 +66,7 @@ type FlagService interface {
 	ListFlags(ctx context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error)
 	GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error)
 	UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error)
+	ToggleFlag(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error)
 	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error
 }
 

@@ -81,7 +81,6 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 		Name:          command.Name,
 		Description:   command.Description,
 		Type:          stored.Type,
-		Enabled:       command.Enabled,
 		Expression:    command.Expression,
 		Value:         command.Value,
 		StartsAt:      command.StartsAt,
@@ -97,6 +96,10 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 		return domain.Flag{}, domain.ErrFlagChanged
 	}
 	return updated, err
+}
+
+func (s *FlagDomainService) Toggle(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
+	return s.flags.Toggle(ctx, command.EnvironmentId, command.FlagId, command.Enabled, command.UserId)
 }
 
 func (s *FlagDomainService) Delete(ctx context.Context, command domain.DeleteFlagCommand) error {

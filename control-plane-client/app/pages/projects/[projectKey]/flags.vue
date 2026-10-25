@@ -12,7 +12,7 @@ const route = useRoute()
 const router = useRouter()
 const { notifySuccess, notifyFailure } = useNotify()
 const { environmentsQuery } = useEnvironments()
-const { flagsQuery, updateFlag, deleteFlag } = useFlags()
+const { flagsQuery, toggleFlag, deleteFlag } = useFlags()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
@@ -54,15 +54,8 @@ if (canRead.value && isPending.value) {
 }
 
 const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation({
-  mutation: (flag: Flag) => updateFlag(project.key, flag.environment_id, flag.id, {
-    name: flag.name,
-    description: flag.description ?? undefined,
-    enabled: !flag.enabled,
-    expression: flag.expression ?? undefined,
-    value: flag.value,
-    starts_at: flag.starts_at,
-    ends_at: flag.ends_at ?? undefined,
-    version: flag.version
+  mutation: (flag: Flag) => toggleFlag(project.key, flag.environment_id, flag.id, {
+    enabled: !flag.enabled
   }),
   onSuccess: (updated) => {
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')

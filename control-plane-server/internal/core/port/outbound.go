@@ -75,6 +75,7 @@ type FlagRepository interface {
 	FindByEnvironment(ctx context.Context, environmentId uint64) ([]domain.Flag, error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
+	Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error)
 	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error

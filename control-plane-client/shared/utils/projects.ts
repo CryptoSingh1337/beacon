@@ -106,7 +106,6 @@ export const flagSchema = z.object({
   type: z.enum(['BOOLEAN', 'STRING', 'NUMBER', 'JSON']),
   name,
   description,
-  enabled: z.boolean(),
   expression: description,
   value: z.json(),
   starts_at: instant.optional(),
@@ -116,6 +115,8 @@ export const flagSchema = z.object({
 export const flagUpdateSchema = flagSchema
   .omit({ key: true, type: true })
   .extend({ starts_at: instant, version: id })
+
+export const flagToggleSchema = z.object({ enabled: z.boolean() })
 
 function isJsonObject(text: string) {
   try {
@@ -158,6 +159,7 @@ export type PolicyUpdateInput = z.output<typeof policyUpdateSchema>
 export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type FlagInput = z.output<typeof flagSchema>
 export type FlagUpdateInput = z.output<typeof flagUpdateSchema>
+export type FlagToggleInput = z.output<typeof flagToggleSchema>
 export type FlagType = FlagInput['type']
 export type FlagValue = FlagInput['value']
 export type Statement = z.output<typeof statementSchema>

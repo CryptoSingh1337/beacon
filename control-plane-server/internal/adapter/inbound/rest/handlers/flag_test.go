@@ -20,6 +20,7 @@ type stubFlags struct {
 	list   domain.ListFlagsQuery
 	get    domain.GetFlagQuery
 	update domain.UpdateFlagCommand
+	toggle domain.ToggleFlagCommand
 	delete domain.DeleteFlagCommand
 }
 
@@ -43,6 +44,13 @@ func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagComma
 	return s.flag(command.FlagId, command.EnvironmentId, "dark", command.Value)
 }
 
+func (s *stubFlags) ToggleFlag(_ context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
+	s.called, s.toggle = true, command
+	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", "true")
+	flag.Enabled = command.Enabled
+	return flag, err
+}
+
 func (s *stubFlags) DeleteFlag(_ context.Context, command domain.DeleteFlagCommand) error {
 	s.called, s.delete = true, command
 	return s.err
@@ -64,6 +72,7 @@ func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path strin
 	e.GET("/projects/:projectKey/environments/:environmentId/flags", h.List, signedIn, inProject, inEnvironment)
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Get, signedIn, inProject, inEnvironment)
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Update, signedIn, inProject, inEnvironment)
+	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Toggle, signedIn, inProject, inEnvironment)
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Delete, signedIn, inProject, inEnvironment)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
@@ -117,7 +126,7 @@ func TestGetFlag(t *testing.T) {
 
 func TestUpdateFlag(t *testing.T) {
 	flags := &stubFlags{}
-	body := `{"version": 3, "name": "Night mode", "description": "Darker", "enabled": true, "value": false, "starts_at": "2026-11-01T00:00:00Z"}`
+	body := `{"version": 3, "name": "Night mode", "description": "Darker", "value": false, "starts_at": "2026-11-01T00:00:00Z"}`
 	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPut, "/projects/checkout/environments/4/flags/9", body)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
@@ -126,11 +135,25 @@ func TestUpdateFlag(t *testing.T) {
 	if got.UserId != 1 || got.EnvironmentId != 4 || got.FlagId != 9 || got.Version != 3 || got.Name != "Night mode" || *got.Description != "Darker" {
 		t.Fatalf("command = %+v", got)
 	}
-	if !got.Enabled || got.Value != "false" || !got.StartsAt.Equal(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)) || got.EndsAt != nil || got.Expression != nil {
+	if got.Value != "false" || !got.StartsAt.Equal(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)) || got.EndsAt != nil || got.Expression != nil {
 		t.Fatalf("command = %+v", got)
 	}
 	if res.Data["value"] != false {
 		t.Fatalf("data = %v", res.Data)
+	}
+}
+
+func TestToggleFlag(t *testing.T) {
+	flags := &stubFlags{}
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.toggle != (domain.ToggleFlagCommand{UserId: 1, EnvironmentId: 4, FlagId: 9, Enabled: true}) {
+		t.Fatalf("command = %+v", flags.toggle)
+	}
+	if res.Data["id"] != float64(9) || res.Data["enabled"] != true {
+		t.Fatalf("data = %v, want the enabled flag", res.Data)
 	}
 }
 
@@ -171,6 +194,9 @@ func TestFlags_Error(t *testing.T) {
 		{"update missing starts_at", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "value": true}`, nil, http.StatusBadRequest, "version, name, value and starts_at are required", false},
 		{"update changed", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
 		{"update missing", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"toggle missing enabled", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{}`, nil, http.StatusBadRequest, "enabled is required", false},
+		{"toggle invalid body", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": "yes"}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"toggle missing", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"delete missing", http.MethodDelete, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {

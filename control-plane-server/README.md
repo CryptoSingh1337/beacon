@@ -266,7 +266,8 @@ A flag lives in one environment. Flag routes take the environment's numeric id, 
 | `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, expression, value, starts_at, ends_at}` | `flag:create`      | `201` with the flag                         |
 | `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                                  | `environment:read` | `200` with the environment's flags, by `id` |
 | `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                                  | `environment:read` | `200` with the flag                         |
-| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, enabled, expression, value, starts_at, ends_at}`   | `flag:update`      | `200` with the flag                         |
+| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, expression, value, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                         |
+| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`  | `{enabled}`                                                                      | `flag:update`      | `200` with the flag                         |
 | `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                                  | `flag:delete`      | `200` with no data                          |
 
 ```sh
@@ -275,12 +276,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   -d '{"key": "new-checkout", "name": "New checkout", "type": "BOOLEAN", "value": true, "expression": "Rider.age > 20"}'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field (`key`, `name`, `type`, `value` on create; `version`, `name`, `value`, `starts_at` on update), an invalid key, an unknown type, a value of another type, a rule with a syntax error, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
-| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                        |
-| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                    |
-| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                  |
+| Status | When                                                                                                                                                                                                                                                                                                                    |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type`, `value` on create; `version`, `name`, `value`, `starts_at` on update; `enabled` on PATCH), an invalid key, an unknown type, a value of another type, a rule with a syntax error, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                            |
+| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                                        |
+| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                                      |
 
 - A flag is `{id, environment_id, key, name, description, type, enabled, expression, value, starts_at, ends_at,
   last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
@@ -291,10 +292,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - `expression` is an optional [rule](../evaluation-engine/README.md#rule-language). Saving checks its syntax with the
   engine's `Validate`, so a malformed rule answers `400 invalid rule: ...`. A blank one is stored as `null`.
 - `starts_at` defaults to the time of creation. `ends_at` is optional and must be after `starts_at`.
-- PUT replaces every field except `key` and `type`, so an omitted `description`, `expression` or `ends_at` becomes
-  `null` and an omitted `enabled` becomes `false`.
-- PUT must send the `version` it read. Each update adds 1 in the same conditional `UPDATE` (`FlagRepository.Update`),
-  so of two concurrent edits from one version, the second answers `409` instead of overwriting the first.
+- PUT replaces every field except `key`, `type` and `enabled`, so an omitted `description`, `expression` or `ends_at`
+  becomes `null`.
+- PUT must send the `version` it read. Each PUT adds 1 in the same conditional `UPDATE` (`FlagRepository.Update`), so
+  of two concurrent edits from one version, the second answers `409` instead of overwriting the first.
+- PATCH turns the flag on or off without changing `version` (`FlagRepository.Toggle`), so it never makes an open edit
+  answer `409`, and a PUT never undoes it.
 - A `:flagId` must belong to `:environmentId`, or the route answers `404`.
 - Deletes are soft and free the key.
 

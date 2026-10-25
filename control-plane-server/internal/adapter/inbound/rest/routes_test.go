@@ -63,6 +63,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"GET /projects/:projectKey/environments/:environmentId/flags":            domain.EnvironmentRead,
 		"GET /projects/:projectKey/environments/:environmentId/flags/:flagId":    domain.EnvironmentRead,
 		"PUT /projects/:projectKey/environments/:environmentId/flags/:flagId":    domain.FlagUpdate,
+		"PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId":  domain.FlagUpdate,
 		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId": domain.FlagDelete,
 		"POST /projects/:projectKey/invitations":                                 domain.MemberInvite,
 		"GET /projects/:projectKey/invitations":                                  domain.MemberInvite,
