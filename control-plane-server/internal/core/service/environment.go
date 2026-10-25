@@ -48,6 +48,10 @@ func (s *EnvironmentDomainService) List(ctx context.Context, query domain.ListEn
 	return s.environments.FindByProject(ctx, query.ProjectId)
 }
 
+func (s *EnvironmentDomainService) Get(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error) {
+	return s.environments.FindById(ctx, query.ProjectId, query.EnvironmentId)
+}
+
 func (s *EnvironmentDomainService) Update(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
 	name, err := validateName(command.Name)
 	if err != nil {

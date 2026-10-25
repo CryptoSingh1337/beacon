@@ -79,7 +79,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{ProjectService: &stubProjects{}, AuthorizationService: authorization}, "X-API-Version")
+	RegisterRoutes(e, port.Services{ProjectService: &stubProjects{}, EnvironmentService: &stubEnvironments{}, AuthorizationService: authorization}, "X-API-Version")
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {

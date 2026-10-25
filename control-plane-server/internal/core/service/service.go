@@ -56,7 +56,6 @@ func New(deps Dependencies) Services {
 			deps.Repositories.AccessRepository,
 			deps.Repositories.RoleRepository,
 			deps.Repositories.PermissionRepository,
-			deps.Repositories.EnvironmentRepository,
 		),
 		ApiKey: NewApiKeyDomainService(
 			deps.Repositories.ApiKeyRepository,

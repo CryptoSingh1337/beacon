@@ -37,6 +37,14 @@ func (r *EnvironmentRepository) FindByProject(ctx context.Context, projectId uin
 	)
 }
 
+func (r *EnvironmentRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error) {
+	return queryOne(ctx, r.pool, toEnvironmentDomain, `
+		SELECT `+environmentColumns+` FROM environments
+		WHERE id = $1 AND project_id = $2 AND NOT is_deleted`,
+		id, projectId,
+	)
+}
+
 func (r *EnvironmentRepository) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
 	e := toEnvironmentEntity(environment)
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `

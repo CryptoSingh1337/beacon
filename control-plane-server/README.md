@@ -252,7 +252,7 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
   `id`; responses keep `id` and `project_id` for clients to use internally.
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
-- An `:environmentId` must belong to `:projectKey`, or the route answers `404`.
+- An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any permission check.
 - Deletes are soft. Deleting a project also deletes its environments, pending invitations, API keys, and every role and
   override on it and its environments. Deleting an environment deletes its roles and overrides and frees its key.
 
@@ -465,10 +465,10 @@ it. Its `permissions` lack `project:read`.
 
 - `decide` in `internal/core/service/authorization.go` makes the decision from the grants `AccessRepository.FindGrants`
   loads in one query. For a project permission it drops the environment's grants first.
-- `rest/routes.go` wraps the `RequirePermission` middleware as `can(permission)`. It reads `:projectKey` and, if
-  present, `:environmentId`, looks the project up and puts it in the request context. Handlers read it with
-  `ContextProject` and work with its numeric id. The middleware doesn't check that the environment belongs to the
-  project, so handlers and services must.
+- `rest/routes.go` wraps the `RequirePermission` middleware as `can(permission)`. It looks the project up by
+  `:projectKey` and puts it in the request context. Handlers read it with `ContextProject` and work with its numeric
+  id. On a route with `:environmentId`, it answers `404` before authorizing unless the environment belongs to the
+  project (`EnvironmentService.GetEnvironment`), so handlers and services can trust both ids.
 - Every route with `:projectKey` must name its permission with `can(...)`. `TestRegisterRoutes_GuardsProjectRoutes`
   fails otherwise.
 

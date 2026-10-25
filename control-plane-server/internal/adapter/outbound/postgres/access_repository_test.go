@@ -387,6 +387,13 @@ func TestEnvironmentRepository(t *testing.T) {
 		t.Fatalf("FindByProject = %+v, %v, want production and staging", found, err)
 	}
 
+	if got, err := environments.FindById(ctx, checkout.Id, production.Id); err != nil || got.Key != "production" {
+		t.Fatalf("FindById = %+v, %v, want production", got, err)
+	}
+	if _, err := environments.FindById(ctx, search.Id, production.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById through another project err = %v, want %v", err, domain.ErrNotFound)
+	}
+
 	moved := production
 	moved.ProjectId, moved.Name, moved.UpdatedBy = search.Id, "Live", &user.Id
 	if _, err := environments.Update(ctx, moved); !errors.Is(err, domain.ErrNotFound) {
@@ -403,6 +410,9 @@ func TestEnvironmentRepository(t *testing.T) {
 
 	if _, err := environments.Delete(ctx, checkout.Id, production.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
+	}
+	if _, err := environments.FindById(ctx, checkout.Id, production.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if _, err := environments.Create(ctx, duplicate); err != nil {
 		t.Fatalf("Create after Delete: %v, want the key free again", err)

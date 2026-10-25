@@ -11,15 +11,14 @@ import (
 )
 
 type MemberDomainService struct {
-	access       port.AccessRepository
-	roles        port.RoleRepository
-	permissions  port.PermissionRepository
-	environments port.EnvironmentRepository
-	now          func() time.Time
+	access      port.AccessRepository
+	roles       port.RoleRepository
+	permissions port.PermissionRepository
+	now         func() time.Time
 }
 
-func NewMemberDomainService(access port.AccessRepository, roles port.RoleRepository, permissions port.PermissionRepository, environments port.EnvironmentRepository) *MemberDomainService {
-	return &MemberDomainService{access: access, roles: roles, permissions: permissions, environments: environments, now: time.Now}
+func NewMemberDomainService(access port.AccessRepository, roles port.RoleRepository, permissions port.PermissionRepository) *MemberDomainService {
+	return &MemberDomainService{access: access, roles: roles, permissions: permissions, now: time.Now}
 }
 
 func (s *MemberDomainService) List(ctx context.Context, query domain.ListMembersQuery) ([]domain.Member, error) {
@@ -88,7 +87,7 @@ func (s *MemberDomainService) SetEnvironmentRole(ctx context.Context, command do
 	if err != nil {
 		return domain.Member{}, err
 	}
-	if err := s.checkEnvironmentMember(ctx, command.ProjectId, command.EnvironmentId, command.MemberId); err != nil {
+	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
 		return domain.Member{}, err
 	}
 	_, err = s.access.SetRole(ctx, domain.UserSubjectRole{
@@ -106,7 +105,7 @@ func (s *MemberDomainService) SetEnvironmentRole(ctx context.Context, command do
 }
 
 func (s *MemberDomainService) RemoveEnvironmentRole(ctx context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error) {
-	if err := s.checkEnvironmentMember(ctx, command.ProjectId, command.EnvironmentId, command.MemberId); err != nil {
+	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
 		return domain.Member{}, err
 	}
 	if err := s.access.DeleteRole(ctx, command.MemberId, domain.ENVIRONMENT, command.EnvironmentId, command.UserId); err != nil {
@@ -119,7 +118,7 @@ func (s *MemberDomainService) AddEnvironmentPermissions(ctx context.Context, com
 	if err := s.checkOverrides(ctx, command.Overrides, domain.ENVIRONMENT); err != nil {
 		return domain.Member{}, err
 	}
-	if err := s.checkEnvironmentMember(ctx, command.ProjectId, command.EnvironmentId, command.MemberId); err != nil {
+	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
 		return domain.Member{}, err
 	}
 	if err := s.setOverrides(ctx, command.UserId, command.MemberId, domain.ENVIRONMENT, command.EnvironmentId, command.Overrides); err != nil {
@@ -129,7 +128,7 @@ func (s *MemberDomainService) AddEnvironmentPermissions(ctx context.Context, com
 }
 
 func (s *MemberDomainService) RemoveEnvironmentPermissions(ctx context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error) {
-	if err := s.checkEnvironmentMember(ctx, command.ProjectId, command.EnvironmentId, command.MemberId); err != nil {
+	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
 		return domain.Member{}, err
 	}
 	err := s.access.DeleteOverrides(ctx, command.MemberId, domain.ENVIRONMENT, command.EnvironmentId, command.PermissionIds, command.UserId)
@@ -146,20 +145,6 @@ func (s *MemberDomainService) keepAnOwner(ctx context.Context, projectId uint64,
 	}
 	if len(owners) == 1 && owners[0].UserId == memberId {
 		return domain.ErrLastOwner
-	}
-	return nil
-}
-
-func (s *MemberDomainService) checkEnvironmentMember(ctx context.Context, projectId uint64, environmentId uint64, memberId uint64) error {
-	if _, err := s.access.FindRole(ctx, memberId, domain.PROJECT, projectId); err != nil {
-		return err
-	}
-	environments, err := s.environments.FindByProject(ctx, projectId)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(environments, func(e domain.Environment) bool { return e.Id == environmentId }) {
-		return domain.ErrNotFound
 	}
 	return nil
 }

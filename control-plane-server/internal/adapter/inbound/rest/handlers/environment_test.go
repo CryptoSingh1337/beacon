@@ -32,6 +32,10 @@ func (s *stubEnvironments) ListEnvironments(_ context.Context, query domain.List
 	return s.environments, s.err
 }
 
+func (s *stubEnvironments) GetEnvironment(_ context.Context, _ domain.GetEnvironmentQuery) (domain.Environment, error) {
+	return domain.Environment{}, s.err
+}
+
 func (s *stubEnvironments) UpdateEnvironment(_ context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
 	s.called, s.update = true, command
 	return s.environment(command.EnvironmentId, command.ProjectId, command.Name)

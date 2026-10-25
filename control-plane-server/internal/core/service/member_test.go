@@ -27,11 +27,7 @@ func newMemberFixture(assigned ...domain.UserSubjectRole) memberFixture {
 	roles[domain.EditorRole] = domain.Role{Id: 8, Name: domain.EditorRole}
 	roles[domain.ViewerRole] = domain.Role{Id: 9, Name: domain.ViewerRole}
 	permissions := fakePermissions{{Id: 1, Name: domain.ProjectRead}, {Id: 6, Name: domain.EnvironmentDelete}}
-	environments := &fakeEnvironments{environments: map[uint64]domain.Environment{
-		4:  {Id: 4, ProjectId: 5, Key: "production"},
-		11: {Id: 11, ProjectId: 6, Key: "production"},
-	}}
-	f.svc = NewMemberDomainService(f.access, roles, permissions, environments)
+	f.svc = NewMemberDomainService(f.access, roles, permissions)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -270,23 +266,20 @@ func TestSetMemberEnvironmentRole(t *testing.T) {
 
 func TestSetMemberEnvironmentRole_Rejected(t *testing.T) {
 	tests := []struct {
-		name          string
-		assigned      []domain.UserSubjectRole
-		environmentId uint64
-		role          string
-		want          error
+		name     string
+		assigned []domain.UserSubjectRole
+		role     string
+		want     error
 	}{
-		{"owner", []domain.UserSubjectRole{projectRole(9, 8)}, 4, domain.OwnerRole, domain.ErrInvalidInput},
-		{"unknown role", []domain.UserSubjectRole{projectRole(9, 8)}, 4, "ADMIN", domain.ErrInvalidInput},
-		{"not a member", []domain.UserSubjectRole{projectRole(3, 7)}, 4, domain.ViewerRole, domain.ErrNotFound},
-		{"environment of another project", []domain.UserSubjectRole{projectRole(9, 8)}, 11, domain.ViewerRole, domain.ErrNotFound},
-		{"unknown environment", []domain.UserSubjectRole{projectRole(9, 8)}, 99, domain.ViewerRole, domain.ErrNotFound},
+		{"owner", []domain.UserSubjectRole{projectRole(9, 8)}, domain.OwnerRole, domain.ErrInvalidInput},
+		{"unknown role", []domain.UserSubjectRole{projectRole(9, 8)}, "ADMIN", domain.ErrInvalidInput},
+		{"not a member", []domain.UserSubjectRole{projectRole(3, 7)}, domain.ViewerRole, domain.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.assigned...)
 			before := slices.Clone(f.access.assigned)
-			command := domain.SetMemberEnvironmentRoleCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: tt.environmentId, Role: tt.role}
+			command := domain.SetMemberEnvironmentRoleCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: 4, Role: tt.role}
 			if _, err := f.svc.SetEnvironmentRole(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -312,14 +305,6 @@ func TestRemoveMemberEnvironmentRole(t *testing.T) {
 	if !slices.Equal(f.access.assigned, want) {
 		t.Fatalf("assigned = %+v, want %+v", f.access.assigned, want)
 	}
-
-	command.EnvironmentId = 11
-	if _, err := f.svc.RemoveEnvironmentRole(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("RemoveEnvironmentRole on another project's environment err = %v, want %v", err, domain.ErrNotFound)
-	}
-	if !slices.Equal(f.access.assigned, want) {
-		t.Fatalf("assigned = %+v, want another project's environment role untouched", f.access.assigned)
-	}
 }
 
 func TestAddMemberEnvironmentPermissions(t *testing.T) {
@@ -344,21 +329,19 @@ func TestAddMemberEnvironmentPermissions(t *testing.T) {
 
 func TestAddMemberEnvironmentPermissions_Rejected(t *testing.T) {
 	tests := []struct {
-		name          string
-		assigned      []domain.UserSubjectRole
-		environmentId uint64
-		overrides     []domain.PermissionOverride
-		want          error
+		name      string
+		assigned  []domain.UserSubjectRole
+		overrides []domain.PermissionOverride
+		want      error
 	}{
-		{"project permission", []domain.UserSubjectRole{projectRole(9, 8)}, 4, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}, {PermissionId: 1, Effect: domain.DENY}}, domain.ErrInvalidInput},
-		{"unknown permission", []domain.UserSubjectRole{projectRole(9, 8)}, 4, []domain.PermissionOverride{{PermissionId: 2, Effect: domain.ALLOW}}, domain.ErrInvalidInput},
-		{"not a member", []domain.UserSubjectRole{projectRole(3, 7)}, 4, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}}, domain.ErrNotFound},
-		{"environment of another project", []domain.UserSubjectRole{projectRole(9, 8)}, 11, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}}, domain.ErrNotFound},
+		{"project permission", []domain.UserSubjectRole{projectRole(9, 8)}, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}, {PermissionId: 1, Effect: domain.DENY}}, domain.ErrInvalidInput},
+		{"unknown permission", []domain.UserSubjectRole{projectRole(9, 8)}, []domain.PermissionOverride{{PermissionId: 2, Effect: domain.ALLOW}}, domain.ErrInvalidInput},
+		{"not a member", []domain.UserSubjectRole{projectRole(3, 7)}, []domain.PermissionOverride{{PermissionId: 6, Effect: domain.ALLOW}}, domain.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.assigned...)
-			command := domain.AddMemberEnvironmentPermissionsCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: tt.environmentId, Overrides: tt.overrides}
+			command := domain.AddMemberEnvironmentPermissionsCommand{UserId: 3, ProjectId: 5, MemberId: 9, EnvironmentId: 4, Overrides: tt.overrides}
 			if _, err := f.svc.AddEnvironmentPermissions(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -390,13 +373,5 @@ func TestRemoveMemberEnvironmentPermissions(t *testing.T) {
 	}
 	if f.access.overrides[1].IsDeleted || f.access.overrides[2].IsDeleted {
 		t.Fatalf("overrides = %+v, want only the environment 4 override deleted", f.access.overrides)
-	}
-
-	command.EnvironmentId = 11
-	if _, err := f.svc.RemoveEnvironmentPermissions(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("RemoveEnvironmentPermissions on another project's environment err = %v, want %v", err, domain.ErrNotFound)
-	}
-	if f.access.overrides[2].IsDeleted {
-		t.Fatalf("override = %+v, want another project's environment override untouched", f.access.overrides[2])
 	}
 }

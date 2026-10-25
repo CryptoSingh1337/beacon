@@ -46,6 +46,11 @@ type ListEnvironmentsQuery struct {
 	ProjectId uint64
 }
 
+type GetEnvironmentQuery struct {
+	ProjectId     uint64
+	EnvironmentId uint64
+}
+
 type ListInvitationsQuery struct {
 	ProjectId uint64
 }

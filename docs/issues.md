@@ -39,23 +39,24 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** A per-environment `can`, an Environments section in "Change role", and an environment scope in "Edit
   permissions".
 
-### ISS-013 · Each environment route must check the environment belongs to the project itself
+### ISS-014 · Failed sign-in counter compares database time with app time
 
-**Type:** Debt · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
+**Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
 
-- **Problem:** `RequirePermission` reads `:environmentId` but doesn't check it belongs to `:projectKey`. `FindGrants`
-  then drops another project's environment and decides on the caller's project role.
-- **Where:** `RequirePermission` in `internal/adapter/inbound/rest/middleware.go`; today's checks are
-  `checkEnvironmentMember` in `internal/core/service/member.go` and the `project_id` filter in the environment SQL.
-- **Impact:** None today, but a new environment route, such as for flags, that forgets the check and keys its data by
-  `environment_id` alone can act on another project's environment.
-- **Fix:** Look the environment up by project in the middleware and answer `404` before authorizing; drop the
-  per-route checks.
+- **Problem:** `Increment` inserts with the app's `now`, but the `update_user_metadata_updated_at` trigger stamps
+  `updated_at` with the database's `now()` on each update, and the reset check compares that with the app's
+  `resetBefore`.
+- **Where:** `UserMetadataRepository.Increment` in `internal/adapter/outbound/postgres/user_metadata_repository.go`,
+  called by `internal/core/service/auth.go`; `TestUserMetadataRepository` in `postgres_test.go`.
+- **Impact:** `TestUserMetadataRepository` fails when the database clock runs about 2 seconds ahead of the host's, as
+  it did on 2026-10-25 against a Docker Desktop Postgres. In production the lockout window shifts by the clock skew.
+- **Fix:** Use one clock for both the stamp and the reset check.
 
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-013 | Each environment route must check the environment belongs to the project itself        | Fixed      | 2026-10-25 |
 | ISS-004 | No API for environment roles and overrides                                             | Fixed      | 2026-10-25 |
 | ISS-003 | Access endpoints ignore environment roles and overrides                                | Fixed      | 2026-10-25 |
 | ISS-002 | Environment overrides on project permissions have no effect                            | Fixed      | 2026-10-25 |

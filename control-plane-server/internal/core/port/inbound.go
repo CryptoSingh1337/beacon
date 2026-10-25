@@ -53,6 +53,7 @@ type ProjectService interface {
 type EnvironmentService interface {
 	CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error)
 	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error)
+	GetEnvironment(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error)
 	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
 	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
 }
