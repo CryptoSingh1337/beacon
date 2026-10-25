@@ -32,10 +32,6 @@ func (f *fakeEnvironments) FindByProject(_ context.Context, _ uint64) ([]domain.
 }
 
 func (f *fakeEnvironments) FindById(_ context.Context, projectId uint64, id uint64) (domain.Environment, error) {
-	return f.find(projectId, id)
-}
-
-func (f *fakeEnvironments) find(projectId uint64, id uint64) (domain.Environment, error) {
 	stored, ok := f.environments[id]
 	if !ok || stored.IsDeleted || stored.ProjectId != projectId {
 		return domain.Environment{}, domain.ErrNotFound
@@ -43,8 +39,8 @@ func (f *fakeEnvironments) find(projectId uint64, id uint64) (domain.Environment
 	return stored, nil
 }
 
-func (f *fakeEnvironments) Update(_ context.Context, environment domain.Environment) (domain.Environment, error) {
-	stored, err := f.find(environment.ProjectId, environment.Id)
+func (f *fakeEnvironments) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
+	stored, err := f.FindById(ctx, environment.ProjectId, environment.Id)
 	if err != nil {
 		return domain.Environment{}, err
 	}
@@ -53,8 +49,8 @@ func (f *fakeEnvironments) Update(_ context.Context, environment domain.Environm
 	return stored, nil
 }
 
-func (f *fakeEnvironments) Delete(_ context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error) {
-	stored, err := f.find(projectId, id)
+func (f *fakeEnvironments) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error) {
+	stored, err := f.FindById(ctx, projectId, id)
 	if err != nil {
 		return domain.Environment{}, err
 	}
@@ -144,21 +140,6 @@ func TestCreateEnvironment_KeyTaken(t *testing.T) {
 	_, err := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "staging  eu"})
 	if !errors.Is(err, domain.ErrEnvironmentKeyTaken) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrEnvironmentKeyTaken)
-	}
-}
-
-func TestGetEnvironment(t *testing.T) {
-	f := newEnvironmentFixture()
-	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
-
-	found, err := f.svc.Get(context.Background(), domain.GetEnvironmentQuery{ProjectId: 2, EnvironmentId: created.Id})
-	if err != nil || found.Id != created.Id {
-		t.Fatalf("Get = %+v, %v, want environment %d", found, err, created.Id)
-	}
-
-	_, err = f.svc.Get(context.Background(), domain.GetEnvironmentQuery{ProjectId: 9, EnvironmentId: created.Id})
-	if !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("Get in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
 

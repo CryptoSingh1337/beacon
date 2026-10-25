@@ -98,10 +98,10 @@ func serveMembers[T any](t *testing.T, members *stubMembers, method string, path
 	e.DELETE("/projects/:projectKey/members/:userId", h.Remove, signedIn, inProject)
 	e.POST("/projects/:projectKey/members/:userId/permissions", h.AddPermissions, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/members/:userId/permissions", h.RemovePermissions, signedIn, inProject)
-	e.PUT("/projects/:projectKey/members/:userId/environments/:environmentId", h.SetEnvironmentRole, signedIn, inProject)
-	e.DELETE("/projects/:projectKey/members/:userId/environments/:environmentId", h.RemoveEnvironmentRole, signedIn, inProject)
-	e.POST("/projects/:projectKey/members/:userId/environments/:environmentId/permissions", h.AddEnvironmentPermissions, signedIn, inProject)
-	e.DELETE("/projects/:projectKey/members/:userId/environments/:environmentId/permissions", h.RemoveEnvironmentPermissions, signedIn, inProject)
+	e.PUT("/projects/:projectKey/members/:userId/environments/:environmentId", h.SetEnvironmentRole, signedIn, inProject, inEnvironment)
+	e.DELETE("/projects/:projectKey/members/:userId/environments/:environmentId", h.RemoveEnvironmentRole, signedIn, inProject, inEnvironment)
+	e.POST("/projects/:projectKey/members/:userId/environments/:environmentId/permissions", h.AddEnvironmentPermissions, signedIn, inProject, inEnvironment)
+	e.DELETE("/projects/:projectKey/members/:userId/environments/:environmentId/permissions", h.RemoveEnvironmentPermissions, signedIn, inProject, inEnvironment)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -285,20 +285,18 @@ func TestMembers_Error(t *testing.T) {
 		{"remove permissions missing ids", http.MethodDelete, "/projects/checkout/members/9/permissions", "", nil, http.StatusBadRequest, "permission_ids is required", false},
 		{"remove permissions invalid ids", http.MethodDelete, "/projects/checkout/members/9/permissions?permission_ids=abc", "", nil, http.StatusBadRequest, "invalid permission_ids", false},
 		{"remove permissions not a member", http.MethodDelete, "/projects/checkout/members/9/permissions?permission_ids=6", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"set environment role invalid environment id", http.MethodPut, "/projects/checkout/members/9/environments/abc", `{"role": "VIEWER"}`, nil, http.StatusBadRequest, "invalid environmentId", false},
 		{"set environment role invalid user id", http.MethodPut, "/projects/checkout/members/abc/environments/4", `{"role": "VIEWER"}`, nil, http.StatusBadRequest, "invalid userId", false},
 		{"set environment role malformed json", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": `, nil, http.StatusBadRequest, "invalid request body", false},
 		{"set environment role missing role", http.MethodPut, "/projects/checkout/members/9/environments/4", `{}`, nil, http.StatusBadRequest, "role is required", false},
 		{"set environment role invalid input", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": "OWNER"}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
-		{"set environment role unknown environment", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": "VIEWER"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"remove environment role invalid environment id", http.MethodDelete, "/projects/checkout/members/9/environments/0", "", nil, http.StatusBadRequest, "invalid environmentId", false},
+		{"set environment role not a member", http.MethodPut, "/projects/checkout/members/9/environments/4", `{"role": "VIEWER"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"remove environment role not a member", http.MethodDelete, "/projects/checkout/members/9/environments/4", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"add environment permissions malformed json", http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", `{"overrides": [`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"add environment permissions missing overrides", http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", `{"overrides": []}`, nil, http.StatusBadRequest, "overrides is required", false},
 		{"add environment permissions invalid input", http.MethodPost, "/projects/checkout/members/9/environments/4/permissions", `{"overrides": [{"permission_id": 1, "effect": "ALLOW"}]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"remove environment permissions missing ids", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions", "", nil, http.StatusBadRequest, "permission_ids is required", false},
 		{"remove environment permissions invalid ids", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions?permission_ids=abc", "", nil, http.StatusBadRequest, "invalid permission_ids", false},
-		{"remove environment permissions unknown environment", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions?permission_ids=6", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"remove environment permissions not a member", http.MethodDelete, "/projects/checkout/members/9/environments/4/permissions?permission_ids=6", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

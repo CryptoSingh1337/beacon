@@ -60,8 +60,8 @@ func serveEnvironments[T any](t *testing.T, environments *stubEnvironments, meth
 	e := echo.New()
 	e.POST("/projects/:projectKey/environments", h.Create, signedIn, inProject)
 	e.GET("/projects/:projectKey/environments", h.List, signedIn, inProject)
-	e.PUT("/projects/:projectKey/environments/:environmentId", h.Update, signedIn, inProject)
-	e.DELETE("/projects/:projectKey/environments/:environmentId", h.Delete, signedIn, inProject)
+	e.PUT("/projects/:projectKey/environments/:environmentId", h.Update, signedIn, inProject, inEnvironment)
+	e.DELETE("/projects/:projectKey/environments/:environmentId", h.Delete, signedIn, inProject, inEnvironment)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -98,23 +98,23 @@ func TestListEnvironments(t *testing.T) {
 
 func TestUpdateEnvironment(t *testing.T) {
 	environments := &stubEnvironments{}
-	status, _, res := serveEnvironments[map[string]any](t, environments, http.MethodPut, "/projects/checkout/environments/9", `{"name": "Live", "description": "Customers"}`)
+	status, _, res := serveEnvironments[map[string]any](t, environments, http.MethodPut, "/projects/checkout/environments/4", `{"name": "Live", "description": "Customers"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
 	got := environments.update
-	if got.UserId != 1 || got.ProjectId != 5 || got.EnvironmentId != 9 || got.Name != "Live" || *got.Description != "Customers" {
+	if got.UserId != 1 || got.ProjectId != 5 || got.EnvironmentId != 4 || got.Name != "Live" || *got.Description != "Customers" {
 		t.Fatalf("command = %+v", got)
 	}
 }
 
 func TestDeleteEnvironment(t *testing.T) {
 	environments := &stubEnvironments{}
-	status, _, res := serveEnvironments[map[string]any](t, environments, http.MethodDelete, "/projects/checkout/environments/9", "")
+	status, _, res := serveEnvironments[map[string]any](t, environments, http.MethodDelete, "/projects/checkout/environments/4", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if environments.delete != (domain.DeleteEnvironmentCommand{UserId: 1, ProjectId: 5, EnvironmentId: 9}) {
+	if environments.delete != (domain.DeleteEnvironmentCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4}) {
 		t.Fatalf("command = %+v", environments.delete)
 	}
 	if res.Data != nil || res.Error != nil {
@@ -135,9 +135,8 @@ func TestEnvironments_Error(t *testing.T) {
 	}{
 		{"create missing name", http.MethodPost, "/projects/checkout/environments", `{}`, nil, http.StatusBadRequest, "name is required", false},
 		{"create key taken", http.MethodPost, "/projects/checkout/environments", `{"name": "Production"}`, domain.ErrEnvironmentKeyTaken, http.StatusConflict, domain.ErrEnvironmentKeyTaken.Error(), true},
-		{"update invalid environment id", http.MethodPut, "/projects/checkout/environments/x", `{"name": "Live"}`, nil, http.StatusBadRequest, "invalid environmentId", false},
-		{"update missing", http.MethodPut, "/projects/checkout/environments/9", `{"name": "Live"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"delete missing", http.MethodDelete, "/projects/checkout/environments/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update missing", http.MethodPut, "/projects/checkout/environments/4", `{"name": "Live"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"delete missing", http.MethodDelete, "/projects/checkout/environments/4", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

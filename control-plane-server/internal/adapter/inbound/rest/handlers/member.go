@@ -213,7 +213,7 @@ func (h *MemberHandler) SetEnvironmentRole(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	environmentId, err := IdParam(c, "environmentId")
+	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
@@ -225,7 +225,7 @@ func (h *MemberHandler) SetEnvironmentRole(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "role is required")
 	}
 
-	command := domain.SetMemberEnvironmentRoleCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environmentId, Role: req.Role}
+	command := domain.SetMemberEnvironmentRoleCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environment.Id, Role: req.Role}
 	member, err := h.members.SetMemberEnvironmentRole(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -247,12 +247,12 @@ func (h *MemberHandler) RemoveEnvironmentRole(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	environmentId, err := IdParam(c, "environmentId")
+	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
 
-	command := domain.RemoveMemberEnvironmentRoleCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environmentId}
+	command := domain.RemoveMemberEnvironmentRoleCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environment.Id}
 	member, err := h.members.RemoveMemberEnvironmentRole(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -274,7 +274,7 @@ func (h *MemberHandler) AddEnvironmentPermissions(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	environmentId, err := IdParam(c, "environmentId")
+	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ func (h *MemberHandler) AddEnvironmentPermissions(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "overrides is required")
 	}
 
-	command := domain.AddMemberEnvironmentPermissionsCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environmentId, Overrides: newPermissionOverrides(req.Overrides)}
+	command := domain.AddMemberEnvironmentPermissionsCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environment.Id, Overrides: newPermissionOverrides(req.Overrides)}
 	member, err := h.members.AddMemberEnvironmentPermissions(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -308,7 +308,7 @@ func (h *MemberHandler) RemoveEnvironmentPermissions(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	environmentId, err := IdParam(c, "environmentId")
+	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
@@ -320,7 +320,7 @@ func (h *MemberHandler) RemoveEnvironmentPermissions(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "permission_ids is required")
 	}
 
-	command := domain.RemoveMemberEnvironmentPermissionsCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environmentId, PermissionIds: req.PermissionIds}
+	command := domain.RemoveMemberEnvironmentPermissionsCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, EnvironmentId: environment.Id, PermissionIds: req.PermissionIds}
 	member, err := h.members.RemoveMemberEnvironmentPermissions(c.Request().Context(), command)
 	if err != nil {
 		return err

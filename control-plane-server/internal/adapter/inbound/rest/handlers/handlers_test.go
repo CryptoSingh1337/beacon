@@ -46,6 +46,13 @@ func inProject(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+func inEnvironment(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Set("environment", domain.Environment{Id: 4, ProjectId: 5, Key: "production", Name: "Production"})
+		return next(c)
+	}
+}
+
 func jsonRequest(method string, path string, body string) *http.Request {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)

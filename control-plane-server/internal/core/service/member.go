@@ -105,9 +105,6 @@ func (s *MemberDomainService) SetEnvironmentRole(ctx context.Context, command do
 }
 
 func (s *MemberDomainService) RemoveEnvironmentRole(ctx context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error) {
-	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
-		return domain.Member{}, err
-	}
 	if err := s.access.DeleteRole(ctx, command.MemberId, domain.ENVIRONMENT, command.EnvironmentId, command.UserId); err != nil {
 		return domain.Member{}, err
 	}
@@ -128,9 +125,6 @@ func (s *MemberDomainService) AddEnvironmentPermissions(ctx context.Context, com
 }
 
 func (s *MemberDomainService) RemoveEnvironmentPermissions(ctx context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error) {
-	if _, err := s.access.FindRole(ctx, command.MemberId, domain.PROJECT, command.ProjectId); err != nil {
-		return domain.Member{}, err
-	}
 	err := s.access.DeleteOverrides(ctx, command.MemberId, domain.ENVIRONMENT, command.EnvironmentId, command.PermissionIds, command.UserId)
 	if err != nil {
 		return domain.Member{}, err

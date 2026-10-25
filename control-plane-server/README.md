@@ -466,9 +466,9 @@ it. Its `permissions` lack `project:read`.
 - `decide` in `internal/core/service/authorization.go` makes the decision from the grants `AccessRepository.FindGrants`
   loads in one query. For a project permission it drops the environment's grants first.
 - `rest/routes.go` wraps the `RequirePermission` middleware as `can(permission)`. It looks the project up by
-  `:projectKey` and puts it in the request context. Handlers read it with `ContextProject` and work with its numeric
-  id. On a route with `:environmentId`, it answers `404` before authorizing unless the environment belongs to the
-  project (`EnvironmentService.GetEnvironment`), so handlers and services can trust both ids.
+  `:projectKey` and, on a route with `:environmentId`, the environment within that project, answering `404` before
+  authorizing if either is missing. It puts both in the request context; handlers read them with `ContextProject` and
+  `ContextEnvironment` and work with their numeric ids.
 - Every route with `:projectKey` must name its permission with `can(...)`. `TestRegisterRoutes_GuardsProjectRoutes`
   fails otherwise.
 

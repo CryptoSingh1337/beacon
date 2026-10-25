@@ -93,9 +93,11 @@ func RequirePermission(projects port.ProjectService, environments port.Environme
 			}
 			if environmentId != 0 {
 				query := domain.GetEnvironmentQuery{ProjectId: project.Id, EnvironmentId: environmentId}
-				if _, err := environments.GetEnvironment(c.Request().Context(), query); err != nil {
+				environment, err := environments.GetEnvironment(c.Request().Context(), query)
+				if err != nil {
 					return err
 				}
+				c.Set("environment", environment)
 			}
 
 			query := domain.AuthorizeQuery{UserId: user.Id, Permission: permission, ProjectId: project.Id, EnvironmentId: environmentId}

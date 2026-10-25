@@ -86,7 +86,7 @@ func (h *EnvironmentHandler) Update(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	environmentId, err := IdParam(c, "environmentId")
+	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
@@ -101,16 +101,16 @@ func (h *EnvironmentHandler) Update(c *echo.Context) error {
 	command := domain.UpdateEnvironmentCommand{
 		UserId:        user.Id,
 		ProjectId:     project.Id,
-		EnvironmentId: environmentId,
+		EnvironmentId: environment.Id,
 		Name:          req.Name,
 		Description:   req.Description,
 	}
-	environment, err := h.environments.UpdateEnvironment(c.Request().Context(), command)
+	updated, err := h.environments.UpdateEnvironment(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}
 
-	return c.JSON(http.StatusOK, Response{Data: newEnvironmentResponse(environment)})
+	return c.JSON(http.StatusOK, Response{Data: newEnvironmentResponse(updated)})
 }
 
 func (h *EnvironmentHandler) Delete(c *echo.Context) error {
@@ -122,17 +122,25 @@ func (h *EnvironmentHandler) Delete(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	environmentId, err := IdParam(c, "environmentId")
+	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
 
-	command := domain.DeleteEnvironmentCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environmentId}
+	command := domain.DeleteEnvironmentCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id}
 	if err := h.environments.DeleteEnvironment(c.Request().Context(), command); err != nil {
 		return err
 	}
 
 	return c.JSON(http.StatusOK, Response{})
+}
+
+func ContextEnvironment(c *echo.Context) (domain.Environment, error) {
+	environment, ok := c.Get("environment").(domain.Environment)
+	if !ok {
+		return domain.Environment{}, domain.ErrNotFound
+	}
+	return environment, nil
 }
 
 func newEnvironmentResponse(environment domain.Environment) EnvironmentResponse {
