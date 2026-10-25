@@ -165,7 +165,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['projects']`           | `app/layouts/dashboard.vue`                     | The user's projects                                      |
 | `['projects', 'access']` | `app/layouts/dashboard.vue`                     | Their role and permissions on each project               |
 | `['environments', :key]` | `app/pages/projects/[projectKey].vue`           | The project's environments                               |
-| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`   | The project's members and their overrides                |
+| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`   | The project's members, their overrides and environments  |
 | `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue`   | Pending invitations, fetched only with `member:invite`   |
 | `['api-keys', :key]`     | `app/pages/projects/[projectKey]/api-keys.vue`  | The project's API keys, fetched only with `api_key:read` |
 | `['user-api-keys']`      | `app/components/UserApiKeys.vue` on `/account`  | The signed-in user's personal API keys                   |
@@ -206,42 +206,55 @@ refetches the access.
 ## Project access
 
 The app shows only the actions the user can take. `useProjectAccess()` in `app/composables/useProjects.ts` reads
-`['projects', 'access']` (Beacon's `GET /projects/access`) and exposes `can(project.id, permission)` and
-`role(project.id)`. Access is keyed by the numeric `project.id`; URLs and API calls use `project.key`.
+`['projects', 'access']` (Beacon's `GET /projects/access`) and exposes `can(project.id, permission, environment.id?)`
+and `role(project.id)`. Access is keyed by the numeric `project.id`; URLs and API calls use `project.key`.
 
-| Action                                    | Permission                                    |
-|-------------------------------------------|-----------------------------------------------|
-| Open a project and see its members        | `project:read`                                |
-| Edit the name and description in Settings | `project:update`                              |
-| The Settings danger zone                  | `project:delete`                              |
-| See and manage invitations                | `member:invite`                               |
-| Change role and Edit permissions          | `member:update`                               |
-| Remove a member, or leave the project     | `member:remove`                               |
-| "New environment"                         | `environment:create`                          |
-| Edit and Delete on an environment         | `environment:update` and `environment:delete` |
-| See the API keys                          | `api_key:read`                                |
-| "New API key"                             | `api_key:create`                              |
-| Revoke an API key                         | `api_key:revoke`                              |
+| Action                                    | Permission                                                        |
+|-------------------------------------------|-------------------------------------------------------------------|
+| Open a project and see its members        | `project:read`                                                    |
+| Edit the name and description in Settings | `project:update`                                                  |
+| The Settings danger zone                  | `project:delete`                                                  |
+| See and manage invitations                | `member:invite`                                                   |
+| Change role and Edit permissions          | `member:update`                                                   |
+| Remove a member, or leave the project     | `member:remove`                                                   |
+| "New environment"                         | `environment:create`                                              |
+| Edit and Delete on an environment         | `environment:update` and `environment:delete` in that environment |
+| See the API keys                          | `api_key:read`                                                    |
+| "New API key"                             | `api_key:create`                                                  |
+| Revoke an API key                         | `api_key:revoke`                                                  |
 
 - A missing permission removes the action, except in Settings, where the form stays visible but disabled with a note.
-  A table with no actions left hides its actions column.
+  A table with no actions left hides its actions column, and a row with none has no ⋮ menu.
 - Access is refetched whenever `['projects']` is invalidated and on window focus, so a role changed by someone else
   shows up when the user returns to the tab.
-- It only hides controls; Beacon still decides every request. It holds project permissions only, so environment roles
-  and overrides aren't reflected.
+- With an environment id, `can` reads that environment's entry in `environments`, which holds only environment
+  permissions, and falls back to the project's permissions when there is none. Pass it only for `environment:update`
+  and `environment:delete`. The scope rules are in the server's
+  [Authorization](../control-plane-server/README.md#authorization).
+- It only hides controls; Beacon still decides every request.
 
 ## Members
 
 `/projects/:projectKey/members` lists the project's members, with a chip on the user's own avatar. Each row shows the
-role, the member's permission overrides (Allow in green, Deny in red) and when they joined. Overrides list Deny first
-and show three, with "+N more" to expand the row. The ⋮ menu holds what the user's permissions allow:
+role, the member's permission overrides (Allow in green, Deny in red) and when they joined:
 
-- **Change role** picks a role from `roleDetails`.
+- Environment roles follow the project role as outline badges, such as "Production: Viewer".
+- Overrides on an environment are prefixed with its name, such as "Production · environment:delete". Project and
+  environment overrides share one list, Deny first, showing three with "+N more" to expand the row.
+
+The ⋮ menu holds what the user's permissions allow:
+
+- **Change role** picks a project role from `roleDetails`. When the project has environments, each one also gets
+  Project role, Editor or Viewer; an environment role replaces the project role there. Saving sends the project role
+  first, so a rejected owner change saves nothing, then sets or removes each changed environment role.
 - **Edit permissions** sets each permission from `GET /permissions` to Role, Allow or Deny with a segmented radio
   group. Permissions are grouped by resource (`groupPermissions`), and a filter matches the group or name; Enter in
-  the filter doesn't submit. Saving posts the changed Allow and Deny entries, then deletes the ones set back to Role.
-  Both requests are idempotent, so saving again after a failure is safe. For an owner, the modal notes that owners
-  ignore Deny.
+  the filter doesn't submit. For an owner, the modal notes that owners ignore Deny.
+- A scope picker next to the filter switches between the project and each environment. An environment lists only the
+  permissions whose `subject_type` is `ENVIRONMENT` and notes that project overrides apply there too. Choices are kept
+  per scope until saved.
+- Saving posts the changed Allow and Deny entries of each scope, then deletes the ones set back to Role. Every request
+  is idempotent, so saving again after a failure is safe.
 - **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`.
 - Role and permission changes also refetch `['projects', 'access']`, since the member may be the user.
 - A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and demoting them

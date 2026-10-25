@@ -21,5 +21,31 @@ export function useMembers() {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}/permissions`, { method: 'DELETE', query: { permission_ids: permissionIds } })
   }
 
-  return { membersQuery, updateMemberRole, removeMember, addMemberPermissions, removeMemberPermissions }
+  function setMemberEnvironmentRole(projectKey: string, userId: number, environmentId: number, body: EnvironmentRoleInput) {
+    return requestFetch(`/api/projects/${projectKey}/members/${userId}/environments/${environmentId}`, { method: 'PUT', body })
+  }
+
+  function removeMemberEnvironmentRole(projectKey: string, userId: number, environmentId: number) {
+    return requestFetch(`/api/projects/${projectKey}/members/${userId}/environments/${environmentId}`, { method: 'DELETE' })
+  }
+
+  function addMemberEnvironmentPermissions(projectKey: string, userId: number, environmentId: number, body: OverridesInput) {
+    return requestFetch(`/api/projects/${projectKey}/members/${userId}/environments/${environmentId}/permissions`, { method: 'POST', body })
+  }
+
+  function removeMemberEnvironmentPermissions(projectKey: string, userId: number, environmentId: number, permissionIds: number[]) {
+    return requestFetch(`/api/projects/${projectKey}/members/${userId}/environments/${environmentId}/permissions`, { method: 'DELETE', query: { permission_ids: permissionIds } })
+  }
+
+  return {
+    membersQuery,
+    updateMemberRole,
+    removeMember,
+    addMemberPermissions,
+    removeMemberPermissions,
+    setMemberEnvironmentRole,
+    removeMemberEnvironmentRole,
+    addMemberEnvironmentPermissions,
+    removeMemberEnvironmentPermissions
+  }
 }

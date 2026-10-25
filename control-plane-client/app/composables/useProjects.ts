@@ -34,8 +34,10 @@ export function useProjectAccess() {
     return projects.value[projectId]?.role
   }
 
-  function can(projectId: number, permission: Permission) {
-    return projects.value[projectId]?.permissions.includes(permission) ?? false
+  function can(projectId: number, permission: Permission, environmentId?: number) {
+    const project = projects.value[projectId]
+    const environment = project?.environments.find(candidate => candidate.environment_id === environmentId)
+    return (environment ?? project)?.permissions.includes(permission) ?? false
   }
 
   return { ...query, role, can }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 type Choice = Effect | 'ROLE'
+type Scope = number | 'PROJECT'
 
 const props = defineProps<{
   projectKey: string
@@ -11,22 +12,40 @@ const emit = defineEmits<{
 }>()
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { addMemberPermissions, removeMemberPermissions } = useMembers()
+const { addMemberPermissions, removeMemberPermissions, addMemberEnvironmentPermissions, removeMemberEnvironmentPermissions } = useMembers()
 const { permissionsQuery } = usePermissions()
+const { environmentsQuery } = useEnvironments()
 const queryCache = useQueryCache()
 const { data: permissions, error, refetch } = useQuery(permissionsQuery())
+const { data: environments } = useQuery(environmentsQuery(props.projectKey))
 
 const choiceItems: { label: string, value: Choice }[] = [
   { label: 'Role', value: 'ROLE' },
   { label: 'Allow', value: 'ALLOW' },
   { label: 'Deny', value: 'DENY' }
 ]
-const choices = reactive(new Map<number, Choice>())
+const choices = reactive(new Map<Scope, Map<number, Choice>>())
 const filter = ref('')
+const scope = ref<Scope>('PROJECT')
+
+const scopeItems = computed<{ label: string, value: Scope }[]>(() => [
+  { label: 'Project', value: 'PROJECT' },
+  ...(environments.value ?? []).map(environment => ({ label: environment.name, value: environment.id }))
+])
+
+const scopeEnvironment = computed(() => environments.value?.find(environment => environment.id === scope.value))
+
+const scopeRole = computed(() => props.member.environments.find(environment => environment.environment_id === scope.value)?.role ?? props.member.role)
+
+const description = computed(() => {
+  const where = scopeEnvironment.value ? ` in ${scopeEnvironment.value.name}` : ''
+  return `Each permission follows ${props.member.name}'s ${roleDetails[scopeRole.value].label} role${where} unless you allow or deny it.`
+})
 
 const groups = computed(() => {
   const query = filter.value.trim().toLowerCase()
-  return groupPermissions(permissions.value ?? [])
+  const scoped = (permissions.value ?? []).filter(permission => scope.value === 'PROJECT' || permission.subject_type === 'ENVIRONMENT')
+  return groupPermissions(scoped)
     .map(group => ({
       ...group,
       permissions: group.permissions.filter(permission => [group.label, permission.name].join(' ').toLowerCase().includes(query))
@@ -34,28 +53,52 @@ const groups = computed(() => {
     .filter(group => group.permissions.length)
 })
 
-function savedChoice(permissionId: number): Choice {
-  return props.member.overrides.find(override => override.permission_id === permissionId)?.effect ?? 'ROLE'
+function savedOverrides(scope: Scope) {
+  if (scope === 'PROJECT') {
+    return props.member.overrides
+  }
+  return props.member.environments.find(environment => environment.environment_id === scope)?.overrides ?? []
+}
+
+function savedChoice(scope: Scope, permissionId: number): Choice {
+  return savedOverrides(scope).find(override => override.permission_id === permissionId)?.effect ?? 'ROLE'
 }
 
 function choice(permissionId: number) {
-  return choices.get(permissionId) ?? savedChoice(permissionId)
+  return choices.get(scope.value)?.get(permissionId) ?? savedChoice(scope.value, permissionId)
+}
+
+function setChoice(permissionId: number, choice: Choice) {
+  if (!choices.has(scope.value)) {
+    choices.set(scope.value, new Map())
+  }
+  choices.get(scope.value)!.set(permissionId, choice)
 }
 
 function choiceColor(choice: Choice) {
   return choice === 'ALLOW' ? 'success' : choice === 'DENY' ? 'error' : 'neutral'
 }
 
+async function saveScope(scope: Scope, changed: [number, Choice][]) {
+  const { projectKey, member } = props
+  const overrides = changed.flatMap(([permissionId, choice]) => choice === 'ROLE' ? [] : [{ permission_id: permissionId, effect: choice }])
+  const removed = changed.filter(([, choice]) => choice === 'ROLE').map(([permissionId]) => permissionId)
+  if (overrides.length) {
+    await (scope === 'PROJECT'
+      ? addMemberPermissions(projectKey, member.user_id, { overrides })
+      : addMemberEnvironmentPermissions(projectKey, member.user_id, scope, { overrides }))
+  }
+  if (removed.length) {
+    await (scope === 'PROJECT'
+      ? removeMemberPermissions(projectKey, member.user_id, removed)
+      : removeMemberEnvironmentPermissions(projectKey, member.user_id, scope, removed))
+  }
+}
+
 const { mutate: save, isLoading } = useMutation({
-  mutation: async (changed: [number, Choice][]) => {
-    const { projectKey, member } = props
-    const overrides = changed.flatMap(([permissionId, choice]) => choice === 'ROLE' ? [] : [{ permission_id: permissionId, effect: choice }])
-    const removed = changed.filter(([, choice]) => choice === 'ROLE').map(([permissionId]) => permissionId)
-    if (overrides.length) {
-      await addMemberPermissions(projectKey, member.user_id, { overrides })
-    }
-    if (removed.length) {
-      await removeMemberPermissions(projectKey, member.user_id, removed)
+  mutation: async (changed: Map<Scope, [number, Choice][]>) => {
+    for (const [scope, scopeChanged] of changed) {
+      await saveScope(scope, scopeChanged)
     }
   },
   onSuccess: async () => {
@@ -70,8 +113,14 @@ const { mutate: save, isLoading } = useMutation({
 })
 
 function onSubmit() {
-  const changed = [...choices].filter(([permissionId, choice]) => choice !== savedChoice(permissionId))
-  if (changed.length) {
+  const changed = new Map<Scope, [number, Choice][]>()
+  for (const [scope, scopeChoices] of choices) {
+    const scopeChanged = [...scopeChoices].filter(([permissionId, choice]) => choice !== savedChoice(scope, permissionId))
+    if (scopeChanged.length) {
+      changed.set(scope, scopeChanged)
+    }
+  }
+  if (changed.size) {
     save(changed)
   } else {
     emit('close')
@@ -82,7 +131,7 @@ function onSubmit() {
 <template>
   <UModal
     title="Edit permissions"
-    :description="`Each permission follows ${member.name}'s ${roleDetails[member.role].label} role unless you allow or deny it.`"
+    :description="description"
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
@@ -92,7 +141,7 @@ function onSubmit() {
         @submit.prevent="onSubmit"
       >
         <p
-          v-if="member.role === 'OWNER'"
+          v-if="scopeRole === 'OWNER'"
           class="flex items-center gap-1.5 text-sm text-muted"
         >
           <UIcon
@@ -100,6 +149,17 @@ function onSubmit() {
             class="size-4 shrink-0"
           />
           Owners ignore Deny. It applies once {{ member.name }} is no longer an owner.
+        </p>
+
+        <p
+          v-if="scopeEnvironment"
+          class="flex items-center gap-1.5 text-sm text-muted"
+        >
+          <UIcon
+            name="i-lucide-info"
+            class="size-4 shrink-0"
+          />
+          Allow and Deny set on the project also apply here.
         </p>
 
         <UAlert
@@ -111,14 +171,24 @@ function onSubmit() {
         />
 
         <template v-else>
-          <UInput
-            v-model="filter"
-            icon="i-lucide-search"
-            placeholder="Filter permissions"
-            aria-label="Filter permissions"
-            class="w-full"
-            @keydown.enter.prevent
-          />
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <USelect
+              v-if="environments?.length"
+              v-model="scope"
+              :items="scopeItems"
+              icon="i-lucide-layers"
+              aria-label="Where the overrides apply"
+              class="sm:w-48"
+            />
+            <UInput
+              v-model="filter"
+              icon="i-lucide-search"
+              placeholder="Filter permissions"
+              aria-label="Filter permissions"
+              class="w-full"
+              @keydown.enter.prevent
+            />
+          </div>
 
           <template v-if="permissions">
             <section
@@ -155,7 +225,7 @@ function onSubmit() {
                     size="xs"
                     :ui="{ item: 'px-3 py-1.5' }"
                     class="shrink-0"
-                    @update:model-value="choices.set(permission.id, $event)"
+                    @update:model-value="setChoice(permission.id, $event)"
                   />
                 </li>
               </ul>

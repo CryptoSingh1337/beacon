@@ -22,6 +22,12 @@ export const memberParamsSchema = z.object({
   userId: id
 })
 
+export const memberEnvironmentParamsSchema = z.object({
+  projectKey: key,
+  userId: id,
+  environmentId: id
+})
+
 export const apiKeyParamsSchema = z.object({
   projectKey: key,
   apiKeyId: id

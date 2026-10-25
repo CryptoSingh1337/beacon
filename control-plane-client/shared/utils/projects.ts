@@ -44,6 +44,14 @@ export const memberRoleSchema = z.object({
   role
 })
 
+const environmentRole = z.enum(['EDITOR', 'VIEWER'], { error: 'Choose a role' })
+
+export const environmentRoles = environmentRole.options
+
+export const environmentRoleSchema = z.object({
+  role: environmentRole
+})
+
 const effect = z.enum(['ALLOW', 'DENY'])
 
 const permissionId = z.number().int().positive()
@@ -65,9 +73,11 @@ export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
 export type MemberRoleInput = z.output<typeof memberRoleSchema>
+export type EnvironmentRoleInput = z.output<typeof environmentRoleSchema>
 export type OverridesInput = z.output<typeof overridesSchema>
 export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type Role = z.output<typeof role>
+export type EnvironmentRole = z.output<typeof environmentRole>
 export type Effect = z.output<typeof effect>
 export type Permission = 'project:read' | 'project:update' | 'project:delete'
   | 'environment:create' | 'environment:update' | 'environment:delete'
@@ -111,12 +121,20 @@ export interface ProjectAccess {
   project_id: number
   role: Role
   permissions: Permission[]
+  environments: EnvironmentAccess[]
+}
+
+export interface EnvironmentAccess {
+  environment_id: number
+  role: Role
+  permissions: Permission[]
 }
 
 export interface PermissionInfo {
   id: number
   name: Permission
   description: string
+  subject_type: 'PROJECT' | 'ENVIRONMENT'
 }
 
 export interface PermissionOverride {
@@ -132,7 +150,14 @@ export interface Member {
   image: string
   role: Role
   overrides: PermissionOverride[]
+  environments: MemberEnvironment[]
   joined_at: string
+}
+
+export interface MemberEnvironment {
+  environment_id: number
+  role: EnvironmentRole | null
+  overrides: PermissionOverride[]
 }
 
 export interface ApiKeyScope {

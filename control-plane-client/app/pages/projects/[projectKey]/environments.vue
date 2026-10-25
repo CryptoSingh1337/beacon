@@ -27,20 +27,18 @@ const { mutate: removeEnvironment } = useMutation({
 })
 
 const canCreate = computed(() => access.can(project.id, 'environment:create'))
-const canUpdate = computed(() => access.can(project.id, 'environment:update'))
-const canDelete = computed(() => access.can(project.id, 'environment:delete'))
 
 const columns = computed<TableColumn<Environment>[]>(() => [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
   { accessorKey: 'key', header: 'Key' },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-  ...(canUpdate.value || canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+  ...(environments.value?.some(environment => environmentActions(environment).length) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
 function environmentActions(environment: Environment): DropdownMenuItem[] {
   return [
-    ...(canUpdate.value ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }] : []),
-    ...(canDelete.value ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteEnvironment(environment) }] : [])
+    ...(access.can(project.id, 'environment:update', environment.id) ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }] : []),
+    ...(access.can(project.id, 'environment:delete', environment.id) ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteEnvironment(environment) }] : [])
   ]
 }
 
@@ -107,6 +105,7 @@ async function confirmDeleteEnvironment(environment: Environment) {
 
       <template #actions-cell="{ row }">
         <UDropdownMenu
+          v-if="environmentActions(row.original).length"
           :items="environmentActions(row.original)"
           :content="{ align: 'end' }"
         >

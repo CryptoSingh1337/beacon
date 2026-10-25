@@ -11,6 +11,7 @@ useSeoMeta({ title: () => `Members · ${project.name}` })
 const { notifySuccess, notifyFailure } = useNotify()
 const { membersQuery, removeMember } = useMembers()
 const { invitationsQuery, revokeInvitation } = useInvitations()
+const { environmentsQuery } = useEnvironments()
 const { user } = useUserSession()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
@@ -26,6 +27,7 @@ const canRemove = computed(() => access.can(project.id, 'member:remove'))
 
 const { data: members, isPending: membersPending, refresh: refreshMembers } = useQuery(membersQuery(project.key))
 const { data: invitations, isPending: invitationsPending, refresh: refreshInvitations } = useQuery({ ...invitationsQuery(project.key), enabled: canInvite })
+const { data: environments } = useQuery(environmentsQuery(project.key))
 if (membersPending.value || (canInvite.value && invitationsPending.value)) {
   const [membersState, invitationsState] = await Promise.all([refreshMembers(), canInvite.value ? refreshInvitations() : undefined])
   const error = membersState.error ?? invitationsState?.error
@@ -60,7 +62,7 @@ const { mutate: revoke } = useMutation({
 
 const memberColumns = computed<TableColumn<Member>[]>(() => [
   { accessorKey: 'name', header: 'Member', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'role', header: 'Role' },
+  { accessorKey: 'role', header: 'Role', meta: { class: { td: 'whitespace-normal' } } },
   { accessorKey: 'overrides', header: 'Overrides', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
   { accessorKey: 'joined_at', header: 'Joined', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(canUpdate.value || canRemove.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
@@ -87,8 +89,29 @@ function isLastOwner(member: Member) {
 const overridePreviewCount = 3
 const expandedOverrides = reactive(new Set<number>())
 
+function environmentName(environmentId: number) {
+  return environments.value?.find(environment => environment.id === environmentId)?.name
+}
+
+function memberEnvironmentRoles(member: Member) {
+  return member.environments.flatMap(environment => environment.role
+    ? [{ environmentId: environment.environment_id, label: `${environmentName(environment.environment_id)}: ${roleDetails[environment.role].label}` }]
+    : [])
+}
+
+function memberOverrides(member: Member) {
+  return [
+    ...member.overrides.map(override => ({ key: `project-${override.permission_id}`, label: override.permission, effect: override.effect })),
+    ...member.environments.flatMap(environment => environment.overrides.map(override => ({
+      key: `${environment.environment_id}-${override.permission_id}`,
+      label: `${environmentName(environment.environment_id)} · ${override.permission}`,
+      effect: override.effect
+    })))
+  ].toSorted((a, b) => Number(b.effect === 'DENY') - Number(a.effect === 'DENY'))
+}
+
 function visibleOverrides(member: Member) {
-  const overrides = member.overrides.toSorted((a, b) => Number(b.effect === 'DENY') - Number(a.effect === 'DENY'))
+  const overrides = memberOverrides(member)
   return expandedOverrides.has(member.user_id) ? overrides : overrides.slice(0, overridePreviewCount)
 }
 
@@ -191,27 +214,35 @@ async function confirmRevokeInvitation(invitation: Invitation) {
       </template>
 
       <template #role-cell="{ row }">
-        <UBadge :label="roleDetails[row.original.role].label" />
+        <div class="flex flex-wrap items-center gap-1">
+          <UBadge :label="roleDetails[row.original.role].label" />
+          <UBadge
+            v-for="environmentRole in memberEnvironmentRoles(row.original)"
+            :key="environmentRole.environmentId"
+            :label="environmentRole.label"
+            variant="outline"
+          />
+        </div>
       </template>
 
       <template #overrides-cell="{ row }">
         <div
-          v-if="row.original.overrides.length"
+          v-if="memberOverrides(row.original).length"
           class="flex flex-wrap items-center gap-1"
         >
           <UBadge
             v-for="override in visibleOverrides(row.original)"
-            :key="override.permission_id"
+            :key="override.key"
             :color="override.effect === 'ALLOW' ? 'success' : 'error'"
             :icon="override.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
             class="font-mono"
           >
             <span class="sr-only">{{ override.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
-            {{ override.permission }}
+            {{ override.label }}
           </UBadge>
           <UButton
-            v-if="row.original.overrides.length > overridePreviewCount"
-            :label="expandedOverrides.has(row.original.user_id) ? 'Show less' : `+${row.original.overrides.length - overridePreviewCount} more`"
+            v-if="memberOverrides(row.original).length > overridePreviewCount"
+            :label="expandedOverrides.has(row.original.user_id) ? 'Show less' : `+${memberOverrides(row.original).length - overridePreviewCount} more`"
             :aria-expanded="expandedOverrides.has(row.original.user_id)"
             color="neutral"
             variant="ghost"

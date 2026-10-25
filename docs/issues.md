@@ -26,19 +26,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-012 · Client can't manage environment access and ignores it when showing actions
-
-**Type:** Gap · **Area:** client/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-25
-
-- **Problem:** The client has no UI for environment roles and overrides, and decides environment actions from project
-  permissions only, ignoring the `environments` that the access endpoints and member list now return.
-- **Where:** `useProjectAccess` in `app/composables/useProjects.ts`, `pages/projects/[projectKey]/environments.vue`,
-  `members.vue`, `MemberRoleModal.vue` and `MemberPermissionsModal.vue`.
-- **Impact:** Owners must use the API to restrict someone on production, and a member who is a Viewer there still sees
-  Edit and Delete, which the server answers with `403`.
-- **Fix:** A per-environment `can`, an Environments section in "Change role", and an environment scope in "Edit
-  permissions".
-
 ### ISS-014 · Failed sign-in counter compares database time with app time
 
 **Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
@@ -56,6 +43,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-012 | Client can't manage environment access and ignores it when showing actions             | Fixed      | 2026-10-25 |
 | ISS-013 | Each environment route must check the environment belongs to the project itself        | Fixed      | 2026-10-25 |
 | ISS-004 | No API for environment roles and overrides                                             | Fixed      | 2026-10-25 |
 | ISS-003 | Access endpoints ignore environment roles and overrides                                | Fixed      | 2026-10-25 |
