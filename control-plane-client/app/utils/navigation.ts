@@ -7,6 +7,7 @@ export function projectSections(projectKey: string) {
   const base = `/projects/${projectKey}`
   return [
     { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: base, exact: true, kbds: ['g', 'o'] },
+    { label: 'Flags', icon: 'i-lucide-flag', to: `${base}/flags`, kbds: ['g', 'f'] },
     { label: 'Environments', icon: 'i-lucide-layers', to: `${base}/environments`, kbds: ['g', 'e'] },
     { label: 'Members', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
     { label: 'Access', icon: 'i-lucide-shield-check', to: `${base}/access`, kbds: ['g', 'r'] },

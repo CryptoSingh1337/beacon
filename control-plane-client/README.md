@@ -1,8 +1,8 @@
 # Control plane client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
-login and password reset, and a signed-in app for projects, environments, members, invitations, roles and policies,
-API keys and the user's account.
+login and password reset, and a signed-in app for projects, flags, environments, members, invitations, roles and
+policies, API keys and the user's account.
 
 ## Quick start
 
@@ -122,20 +122,20 @@ Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with 
   section.
 - **Search** (`app/components/AppSearch.vue`) lists the current project's sections and environments, every project, a
   few actions and a theme switcher.
-- **Project sections** (Overview, Environments, Members, Access, API keys, Settings) appear inside a project. They
-  come from `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
+- **Project sections** (Overview, Flags, Environments, Members, Access, API keys, Settings) appear inside a project.
+  They come from `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
 - **Footer** has All projects, Account, the user menu with "Sign out", and the theme and collapse buttons.
 
 The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
 Below `lg` it becomes a slideover opened from the navbar.
 
-| Shortcut                         | Does                                                                        |
-|----------------------------------|-----------------------------------------------------------------------------|
-| Ctrl K / ⌘K                      | Open search                                                                 |
-| `[`                              | Collapse or expand the sidebar                                              |
-| `g` `p`                          | All projects                                                                |
-| `g` `a`                          | Account                                                                     |
-| `g` `o`, `e`, `m`, `r`, `k`, `s` | The project's Overview, Environments, Members, Access, API keys or Settings |
+| Shortcut                              | Does                                                                               |
+|---------------------------------------|------------------------------------------------------------------------------------|
+| Ctrl K / ⌘K                           | Open search                                                                        |
+| `[`                                   | Collapse or expand the sidebar                                                     |
+| `g` `p`                               | All projects                                                                       |
+| `g` `a`                               | Account                                                                            |
+| `g` `o`, `f`, `e`, `m`, `r`, `k`, `s` | The project's Overview, Flags, Environments, Members, Access, API keys or Settings |
 
 Shortcuts don't fire while typing in a field.
 
@@ -160,18 +160,19 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                      | Loaded by                                                  | Holds                                                    |
-|--------------------------|------------------------------------------------------------|----------------------------------------------------------|
-| `['projects']`           | `app/layouts/dashboard.vue`                                | The user's projects                                      |
-| `['projects', 'access']` | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project   |
-| `['environments', :key]` | `app/pages/projects/[projectKey].vue`                      | The project's environments                               |
-| `['members', :key]`      | `app/pages/projects/[projectKey]/members.vue`              | The project's members, their roles and inline policies   |
-| `['invitations', :key]`  | `app/pages/projects/[projectKey]/members.vue`              | Pending invitations, fetched only with `member:invite`   |
-| `['roles', :key]`        | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                         |
-| `['policies', :key]`     | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                      |
-| `['api-keys', :key]`     | `app/pages/projects/[projectKey]/api-keys.vue`             | The project's API keys, fetched only with `api_key:read` |
-| `['user-api-keys']`      | `app/components/UserApiKeys.vue` on `/account`             | The signed-in user's personal API keys                   |
-| `['actions']`            | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes   |
+| Key                               | Loaded by                                                  | Holds                                                        |
+|-----------------------------------|------------------------------------------------------------|--------------------------------------------------------------|
+| `['projects']`                    | `app/layouts/dashboard.vue`                                | The user's projects                                          |
+| `['projects', 'access']`          | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project       |
+| `['environments', :key]`          | `app/pages/projects/[projectKey].vue`                      | The project's environments                                   |
+| `['flags', :key, :environmentId]` | `app/pages/projects/[projectKey]/flags.vue`                | An environment's flags, fetched only with `environment:read` |
+| `['members', :key]`               | `app/pages/projects/[projectKey]/members.vue`              | The project's members, their roles and inline policies       |
+| `['invitations', :key]`           | `app/pages/projects/[projectKey]/members.vue`              | Pending invitations, fetched only with `member:invite`       |
+| `['roles', :key]`                 | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                             |
+| `['policies', :key]`              | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                          |
+| `['api-keys', :key]`              | `app/pages/projects/[projectKey]/api-keys.vue`             | The project's API keys, fetched only with `api_key:read`     |
+| `['user-api-keys']`               | `app/components/UserApiKeys.vue` on `/account`             | The signed-in user's personal API keys                       |
+| `['actions']`                     | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -224,6 +225,10 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Remove a member, or leave the project      | `member:remove`                                                   |
 | "New environment"                          | `environment:create`                                              |
 | Edit and Delete on an environment          | `environment:update` and `environment:delete` on that environment |
+| See an environment's flags                 | `environment:read` on that environment                            |
+| "New flag"                                 | `flag:create` on that environment                                 |
+| Edit a flag, or flip its Enabled switch    | `flag:update` on that environment                                 |
+| Delete a flag                              | `flag:delete` on that environment                                 |
 | See the API keys                           | `api_key:read`                                                    |
 | "New API key"                              | `api_key:create`                                                  |
 | Revoke an API key                          | `api_key:revoke`                                                  |
@@ -234,13 +239,37 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   does: the resource is `project/<project.key>`, or `project/<project.key>/environment/<environmentKey>`, a statement
   covers a resource or anything under it, `*` stays within one path segment, and a matching Deny beats every Allow.
   The rules are in the server's [Authorization](../control-plane-server/README.md#authorization).
-- Pass the environment key for environment actions, such as `environment:update` and `environment:delete`.
+- Pass the environment key for environment actions: `environment:read`, `environment:update`, `environment:delete`
+  and `flag:*`.
 - Access is keyed by the numeric `project.id`; URLs, API calls and resources use `project.key`.
 - A missing action removes the control, except in Settings, where the form stays visible but disabled with a note.
   A table with no actions left hides its actions column, and a row with none has no ⋮ menu.
 - Access is refetched whenever `['projects']` is invalidated and on window focus, so a role or policy changed by
   someone else shows up when the user returns to the tab.
 - It only hides controls; Beacon still decides every request.
+
+## Flags
+
+`/projects/:projectKey/flags` lists one environment's flags. The environment picker keeps its choice in
+`?environment=`, set with `router.replace`; without one, the page opens the first environment the user can read.
+
+- The table shows each flag's name, key, type and an Enabled switch, with "Starts", "Ends" or "Ended" and a date under
+  the switch when a schedule applies. Values and rules can be long, so they show only in the form.
+- **The switch** saves straight away: it sends the flag's fields with `enabled` flipped and the `version` it read.
+- **Clicking a row** opens the flag in `FlagModal.vue`, read-only without `flag:update`. Delete is in the ⋮ menu and
+  asks for confirmation.
+- **New flag** fills the key from the name until the key is edited. The key and type can't change later.
+- The value input follows the type: `true` or `false`, text, a number, or a JSON object or array, checked before
+  sending. A blank rule means everyone; its syntax, a taken key and Beacon's other checks show as toasts.
+- Starts and Ends use the browser's time zone. A blank start means now, and a date left untouched is sent back as
+  Beacon returned it.
+- Saving and the switch send the `version` they read. If the flag changed since, Beacon's `409` shows as a toast and
+  the list refetches.
+- Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
+  flags. A project without environments asks for one first.
+- The flag routes skip nuxt-security's XSS validator (`routeRules` in `nuxt.config.ts`), which rejects the `<` and `>`
+  that rules and values may hold.
+- The rules are in the server's [Flags](../control-plane-server/README.md#flags).
 
 ## Members
 
@@ -409,6 +438,7 @@ look:
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
 | `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms      |
+| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value, key and date helpers for forms   |
 | `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
 | `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |
 

@@ -57,6 +57,7 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
     :description="created ? 'Store it somewhere safe, like your service\'s secrets.' : 'Give it only the actions your service needs. They can\'t be changed later.'"
     :dismissible="!created"
     :close="!created"
+    :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
       <div

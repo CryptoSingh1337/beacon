@@ -42,17 +42,17 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 
 ## Status
 
-| Component                          | State                                                                             |
-|------------------------------------|-----------------------------------------------------------------------------------|
-| Rule language, compiler, evaluator | Done                                                                              |
-| Authentication                     | Done: email and password, Google, email verification, password reset              |
-| Projects and environments          | Done                                                                              |
-| Authorization and members          | Done: policies, custom roles, inline member policies, invitations, member API     |
-| API keys                           | Project-scoped and personal key management; key authentication is planned         |
-| Web client                         | Auth, account, projects, environments, members and access, invitations, API keys  |
-| Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned  |
-| SSE update stream                  | Planned                                                                           |
-| Service SDK                        | Planned                                                                           |
+| Component                          | State                                                                                   |
+|------------------------------------|-----------------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                                    |
+| Authentication                     | Done: email and password, Google, email verification, password reset                    |
+| Projects and environments          | Done                                                                                    |
+| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API          |
+| API keys                           | Project-scoped and personal key management; key authentication is planned               |
+| Web client                         | Auth, account, projects, flags, environments, members, invitations, access and API keys |
+| Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned        |
+| SSE update stream                  | Planned                                                                                 |
+| Service SDK                        | Planned                                                                                 |
 
 ## Repository layout
 

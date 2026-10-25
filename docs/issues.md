@@ -53,6 +53,34 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Let members remove themselves without `member:remove`, keeping the last-owner check.
 - **Notes:** This predates the policy engine: the built-in `EDITOR` and `VIEWER` roles never had `member:remove`.
 
+### ISS-019 · Client POST routes reject any value containing `<` or `>`
+
+**Type:** Bug · **Area:** client/security · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-26
+
+- **Problem:** nuxt-security's default `xssValidator` answers a bare `400 Bad Request` to any POST body value that
+  holds `<` or `>`, before the Nuxt route runs, so the request never reaches Beacon. PUT isn't checked.
+- **Repro:** Create a project from "New project" with the description `Orders > 100 go to review`: the toast says
+  "Bad Request". Saving the same description in Settings, a PUT, works.
+- **Where:** The `security` defaults in `control-plane-client/nuxt.config.ts`, which cover every `server/api/**` POST
+  route except the flag routes, which opt out in `routeRules`.
+- **Impact:** A password, name or description with `<` or `>` can't be used to sign up, sign in, reset or change a
+  password, or create a project, environment, role, policy, invitation or API key, and the error doesn't say why.
+- **Fix:** Turn off `xssValidator` for `/api/**`: Vue escapes rendered text, and the validator blocks legitimate input.
+
+### ISS-020 · Edit modals keep a stale version after a `409`, so saving again fails
+
+**Type:** Bug · **Area:** client/data · **Severity:** Low · **Status:** Open · **Found:** 2026-10-26
+
+- **Problem:** After a `409`, `onError` refetches the list, but the open modal still sends the `version` from the props
+  it was opened with, so every later save answers `409` too.
+- **Repro:** Open the same flag in two tabs and save it in the first. Save it in the second: the toast reports the
+  conflict. Save again: the same `409`.
+- **Where:** The `save` mutation in `control-plane-client/app/components/FlagModal.vue`, and the same pattern in
+  `PolicyModal.vue`.
+- **Impact:** Anyone editing a flag or policy someone else just changed can't save it from the open modal. Closing
+  and reopening it works, but drops their unsaved edits.
+- **Fix:** On a `409`, say the item changed and close the modal, so reopening it loads the current version.
+
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |

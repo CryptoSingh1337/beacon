@@ -29,7 +29,8 @@ export default defineNuxtConfig({
 
   routeRules: {
     '/': { prerender: true },
-    '/api/**': { headers: { 'cache-control': 'no-store' } }
+    '/api/**': { headers: { 'cache-control': 'no-store' } },
+    '/api/projects/*/environments/*/flags/**': { security: { xssValidator: false } }
   },
 
   compatibilityDate: 'latest',

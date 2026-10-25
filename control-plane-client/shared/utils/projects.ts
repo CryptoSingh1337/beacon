@@ -95,6 +95,58 @@ export const apiKeySchema = z.object({
   expires_at: z.iso.datetime().optional()
 })
 
+const flagKey = requiredString('Key')
+  .max(64, 'Key must be at most 64 characters')
+  .regex(/^[a-z0-9_-]+$/, 'Use only a-z, 0-9, _ and -')
+
+const instant = z.iso.datetime({ offset: true })
+
+export const flagSchema = z.object({
+  key: flagKey,
+  type: z.enum(['BOOLEAN', 'STRING', 'NUMBER', 'JSON']),
+  name,
+  description,
+  enabled: z.boolean(),
+  expression: description,
+  value: z.json(),
+  starts_at: instant.optional(),
+  ends_at: instant.optional()
+})
+
+export const flagUpdateSchema = flagSchema
+  .omit({ key: true, type: true })
+  .extend({ starts_at: instant, version: id })
+
+function isJsonObject(text: string) {
+  try {
+    const value = JSON.parse(text)
+    return typeof value === 'object' && value !== null
+  } catch {
+    return false
+  }
+}
+
+const flagValueSchemas = {
+  BOOLEAN: z.enum(['true', 'false']).transform(value => value === 'true'),
+  STRING: z.string(),
+  NUMBER: z.string()
+    .trim()
+    .refine(value => value !== '' && Number.isFinite(Number(value)), 'Enter a number')
+    .transform(Number),
+  JSON: z.string()
+    .refine(isJsonObject, 'Enter a JSON object or array')
+    .transform(value => JSON.parse(value))
+}
+
+export function flagFormSchema(type: FlagType) {
+  return flagSchema
+    .extend({ value: flagValueSchemas[type] })
+    .refine(flag => !flag.ends_at || Date.parse(flag.ends_at) > (flag.starts_at ? Date.parse(flag.starts_at) : Date.now()), {
+      message: 'Must be after the start',
+      path: ['ends_at']
+    })
+}
+
 export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
@@ -104,6 +156,10 @@ export type RoleInput = z.output<typeof roleSchema>
 export type PolicyInput = z.output<typeof policySchema>
 export type PolicyUpdateInput = z.output<typeof policyUpdateSchema>
 export type ApiKeyInput = z.output<typeof apiKeySchema>
+export type FlagInput = z.output<typeof flagSchema>
+export type FlagUpdateInput = z.output<typeof flagUpdateSchema>
+export type FlagType = FlagInput['type']
+export type FlagValue = FlagInput['value']
 export type Statement = z.output<typeof statementSchema>
 export type PolicyDocument = z.output<typeof policyDocumentSchema>
 export type Effect = Statement['effect']
@@ -128,6 +184,24 @@ export interface Environment {
   key: string
   name: string
   description: string | null
+  created_at: string
+  updated_at: string | null
+}
+
+export interface Flag {
+  id: number
+  environment_id: number
+  key: string
+  name: string
+  description: string | null
+  type: FlagType
+  enabled: boolean
+  expression: string | null
+  value: FlagValue
+  starts_at: string
+  ends_at: string | null
+  last_evaluated_at: string | null
+  version: number
   created_at: string
   updated_at: string | null
 }

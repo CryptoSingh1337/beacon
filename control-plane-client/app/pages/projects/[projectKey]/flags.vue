@@ -1,0 +1,244 @@
+<script setup lang="ts">
+import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
+import { LazyConfirmModal, LazyEnvironmentModal, LazyFlagModal } from '#components'
+
+const { project } = defineProps<{
+  project: Project
+}>()
+
+useSeoMeta({ title: () => `Flags · ${project.name}` })
+
+const route = useRoute()
+const router = useRouter()
+const { notifySuccess, notifyFailure } = useNotify()
+const { environmentsQuery } = useEnvironments()
+const { flagsQuery, updateFlag, deleteFlag } = useFlags()
+const access = useProjectAccess()
+const queryCache = useQueryCache()
+const overlay = useOverlay()
+const flagModal = overlay.create(LazyFlagModal)
+const environmentModal = overlay.create(LazyEnvironmentModal)
+const confirmModal = overlay.create(LazyConfirmModal)
+const { data: environments } = useQuery(environmentsQuery(project.key))
+
+const environment = computed(() => environments.value?.find(candidate => candidate.key === route.query.environment)
+  ?? environments.value?.find(candidate => access.can(project, 'environment:read', candidate.key))
+  ?? environments.value?.[0])
+
+const environmentKey = computed({
+  get: () => environment.value?.key,
+  set: (key?: string) => router.replace({ query: { environment: key } })
+})
+
+const environmentItems = computed(() => (environments.value ?? []).map(candidate => ({ label: candidate.name, value: candidate.key })))
+
+function allowed(action: Action) {
+  return !!environment.value && access.can(project, action, environment.value.key)
+}
+
+const canRead = computed(() => allowed('environment:read'))
+const canCreate = computed(() => allowed('flag:create'))
+const canUpdate = computed(() => allowed('flag:update'))
+const canDelete = computed(() => allowed('flag:delete'))
+const canCreateEnvironment = computed(() => access.can(project, 'environment:create'))
+
+const { data: flags, error, isPending, refresh, refetch } = useQuery(() => ({
+  ...flagsQuery(project.key, environment.value?.id ?? 0),
+  enabled: canRead.value
+}))
+if (canRead.value && isPending.value) {
+  await refresh()
+  if (error.value) {
+    throw createError({ status: error.value.status, statusText: 'Could not load the flags', fatal: true })
+  }
+}
+
+const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation({
+  mutation: (flag: Flag) => updateFlag(project.key, flag.environment_id, flag.id, {
+    name: flag.name,
+    description: flag.description ?? undefined,
+    enabled: !flag.enabled,
+    expression: flag.expression ?? undefined,
+    value: flag.value,
+    starts_at: flag.starts_at,
+    ends_at: flag.ends_at ?? undefined,
+    version: flag.version
+  }),
+  onSuccess: (updated) => {
+    notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
+    return queryCache.invalidateQueries({ key: flagsKey(project.key, updated.environment_id) })
+  },
+  onError: (error, flag) => {
+    notifyFailure(error)
+    return queryCache.invalidateQueries({ key: flagsKey(project.key, flag.environment_id) })
+  }
+})
+
+const { mutate: removeFlag } = useMutation({
+  mutation: (flag: Flag) => deleteFlag(project.key, flag.environment_id, flag.id),
+  onSuccess: (_, flag) => {
+    notifySuccess('Flag deleted')
+    return queryCache.invalidateQueries({ key: flagsKey(project.key, flag.environment_id) })
+  },
+  onError: notifyFailure
+})
+
+const columns = computed<TableColumn<Flag>[]>(() => [
+  { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'key', header: 'Key' },
+  { accessorKey: 'type', header: 'Type', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'enabled', header: 'Enabled' },
+  ...(canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+])
+
+function flagActions(flag: Flag): DropdownMenuItem[] {
+  return [
+    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteFlag(flag) }
+  ]
+}
+
+function openFlagModal(flag?: Flag) {
+  if (environment.value) {
+    flagModal.open({ projectKey: project.key, environment: environment.value, flag, readonly: !!flag && !canUpdate.value })
+  }
+}
+
+function openEnvironmentModal() {
+  environmentModal.open({ projectKey: project.key })
+}
+
+async function confirmDeleteFlag(flag: Flag) {
+  const confirmed = await confirmModal.open({
+    title: `Delete ${flag.name}?`,
+    description: `It's removed from ${environment.value?.name}. This can't be undone.`,
+    confirmLabel: 'Delete flag'
+  })
+  if (confirmed) {
+    removeFlag(flag)
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-1 flex-col gap-8">
+    <UPageHeader
+      title="Flags"
+      description="Turn features on and off in each environment, for everyone or only for those a rule matches."
+    >
+      <template #links>
+        <UButton
+          v-if="canCreate && flags?.length"
+          label="New flag"
+          icon="i-lucide-plus"
+          @click="openFlagModal()"
+        />
+      </template>
+    </UPageHeader>
+
+    <UEmpty
+      v-if="!environment"
+      icon="i-lucide-layers"
+      title="Add an environment first"
+      :description="canCreateEnvironment ? 'Flags live in an environment, like development or production.' : 'Flags live in an environment. Someone who can create environments needs to add the first one.'"
+      :actions="canCreateEnvironment ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
+    />
+
+    <div
+      v-else
+      class="flex flex-col gap-4"
+    >
+      <USelect
+        v-model="environmentKey"
+        :items="environmentItems"
+        icon="i-lucide-layers"
+        aria-label="Environment"
+        class="w-full sm:w-64"
+      />
+
+      <UEmpty
+        v-if="!canRead"
+        icon="i-lucide-lock"
+        :title="`You can't see the flags in ${environment.name}`"
+        description="Ask a project owner if you need access."
+      />
+
+      <UEmpty
+        v-else-if="error && !flags"
+        icon="i-lucide-circle-alert"
+        title="Couldn't load the flags"
+        :description="error.data?.message ?? error.message"
+        :actions="[{ label: 'Try again', icon: 'i-lucide-refresh-cw', onClick: () => refetch() }]"
+      />
+
+      <UTable
+        v-else-if="isPending || flags?.length"
+        :data="flags ?? []"
+        :columns="columns"
+        :loading="isPending"
+        @select="(_, row) => openFlagModal(row.original)"
+      >
+        <template #loading>
+          Loading flags…
+        </template>
+
+        <template #name-cell="{ row }">
+          <p class="font-medium text-highlighted">
+            {{ row.original.name }}
+          </p>
+          <p
+            v-if="row.original.description"
+            class="line-clamp-2 max-w-sm text-muted"
+          >
+            {{ row.original.description }}
+          </p>
+        </template>
+
+        <template #key-cell="{ row }">
+          <CopyableKey :value="row.original.key" />
+        </template>
+
+        <template #type-cell="{ row }">
+          <UBadge
+            :label="flagTypeLabel(row.original.type)"
+            variant="outline"
+          />
+        </template>
+
+        <template #enabled-cell="{ row }">
+          <div class="flex flex-col items-start gap-1">
+            <USwitch
+              :model-value="row.original.enabled"
+              :disabled="!canUpdate"
+              :loading="toggling && toggled?.id === row.original.id"
+              :aria-label="`Enable ${row.original.name}`"
+              @update:model-value="toggle(row.original)"
+            />
+            <FlagSchedule :flag="row.original" />
+          </div>
+        </template>
+
+        <template #actions-cell="{ row }">
+          <UDropdownMenu
+            :items="flagActions(row.original)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis-vertical"
+              :aria-label="`Actions for ${row.original.name}`"
+              color="neutral"
+              variant="ghost"
+            />
+          </UDropdownMenu>
+        </template>
+      </UTable>
+
+      <UEmpty
+        v-else
+        icon="i-lucide-flag"
+        :title="`No flags in ${environment.name} yet`"
+        :description="canCreate ? 'Create a flag to turn a feature on or off without a deploy.' : 'Someone who can create flags here needs to add the first one.'"
+        :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', onClick: () => openFlagModal() }] : []"
+      />
+    </div>
+  </div>
+</template>

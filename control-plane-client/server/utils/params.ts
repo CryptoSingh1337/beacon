@@ -12,6 +12,12 @@ export const environmentParamsSchema = z.object({
   environmentId: id
 })
 
+export const flagParamsSchema = z.object({
+  projectKey: key,
+  environmentId: id,
+  flagId: id
+})
+
 export const invitationParamsSchema = z.object({
   projectKey: key,
   invitationId: id
