@@ -2,6 +2,7 @@
 const { value, block = false } = defineProps<{
   value: string
   block?: boolean
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | undefined
 }>()
 
 const copied = ref(false)
@@ -26,7 +27,7 @@ onBeforeUnmount(() => clearTimeout(timeout))
     :aria-label="`Copy ${value}`"
     color="neutral"
     variant="subtle"
-    :size="block ? 'lg' : 'xs'"
+    :size="size ? size : (block ? 'lg' : 'xs')"
     :block="block"
     :class="['font-mono', { 'justify-between': block }]"
     :ui="{ trailingIcon: copied ? 'text-success' : 'text-dimmed' }"

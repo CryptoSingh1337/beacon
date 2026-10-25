@@ -105,6 +105,8 @@ function onSubmit(event: FormSubmitEvent<FlagInput>) {
             <CopyableKey
               v-if="flag"
               :value="flag.key"
+              size="md"
+              block
             />
             <UInput
               v-else

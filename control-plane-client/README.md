@@ -426,7 +426,7 @@ look:
 
 | File                                       | Use                                                                               |
 |--------------------------------------------|-----------------------------------------------------------------------------------|
-| `app/components/CopyableKey.vue`           | Mono key with a copy button; `block` fills the width for one-time secrets         |
+| `app/components/CopyableKey.vue`           | Mono key with a copy button; `block` fills the width, `size` sets the button size |
 | `app/components/BeaconPulse.vue`           | The beacon mark with radiating rings, for empty and waiting states                |
 | `app/components/AppSearch.vue`             | The search palette                                                                |
 | `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
