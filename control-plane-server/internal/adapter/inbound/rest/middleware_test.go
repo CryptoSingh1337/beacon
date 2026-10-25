@@ -23,15 +23,15 @@ func (s *stubAuthorization) Authorize(_ context.Context, query domain.AuthorizeQ
 	return s.err
 }
 
-func (s *stubAuthorization) ListProjectAccess(_ context.Context, _ domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
+func (s *stubAuthorization) ListProjectAccess(_ context.Context, _ domain.ListProjectAccessQuery) ([]domain.Access, error) {
 	return nil, s.err
 }
 
-func (s *stubAuthorization) GetProjectAccess(_ context.Context, _ domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
-	return domain.ProjectAccess{}, s.err
+func (s *stubAuthorization) GetProjectAccess(_ context.Context, _ domain.GetProjectAccessQuery) (domain.Access, error) {
+	return domain.Access{}, s.err
 }
 
-func (s *stubAuthorization) ListPermissions(_ context.Context) ([]domain.Permission, error) {
+func (s *stubAuthorization) ListActions(_ context.Context) ([]domain.Action, error) {
 	return nil, s.err
 }
 
@@ -131,12 +131,13 @@ func TestRequirePermission(t *testing.T) {
 		keys       []string
 		want       []domain.AuthorizeQuery
 	}{
-		{"allowed", "/projects/checkout/environments/9", true, nil, nil, http.StatusOK, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5, EnvironmentId: 9}}},
-		{"allowed without an environment", "/projects/checkout", true, nil, nil, http.StatusOK, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5}}},
+		{"allowed", "/projects/checkout/environments/9", true, nil, nil, http.StatusOK, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, ProjectId: 5, Action: domain.EnvironmentUpdate, Resource: "project/checkout/environment/production"}}},
+		{"allowed without an environment", "/projects/checkout", true, nil, nil, http.StatusOK, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, ProjectId: 5, Action: domain.EnvironmentUpdate, Resource: "project/checkout"}}},
 		{"unknown key", "/projects/missing", true, domain.ErrNotFound, nil, http.StatusNotFound, []string{"missing"}, nil},
 		{"environment of another project", "/projects/checkout/environments/11", true, nil, nil, http.StatusNotFound, []string{"checkout"}, nil},
-		{"denied", "/projects/checkout", true, nil, domain.ErrForbidden, http.StatusForbidden, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5}}},
-		{"not a member", "/projects/checkout", true, nil, domain.ErrNotFound, http.StatusNotFound, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, Permission: domain.EnvironmentUpdate, ProjectId: 5}}},
+		{"denied", "/projects/checkout", true, nil, domain.ErrForbidden, http.StatusForbidden, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, ProjectId: 5, Action: domain.EnvironmentUpdate, Resource: "project/checkout"}}},
+		{"denied in an environment", "/projects/checkout/environments/9", true, nil, domain.ErrForbidden, http.StatusForbidden, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, ProjectId: 5, Action: domain.EnvironmentUpdate, Resource: "project/checkout/environment/production"}}},
+		{"not a member", "/projects/checkout", true, nil, domain.ErrNotFound, http.StatusNotFound, []string{"checkout"}, []domain.AuthorizeQuery{{UserId: 3, ProjectId: 5, Action: domain.EnvironmentUpdate, Resource: "project/checkout"}}},
 		{"invalid environment id", "/projects/checkout/environments/x", true, nil, nil, http.StatusBadRequest, nil, nil},
 		{"not signed in", "/projects/checkout", false, nil, nil, http.StatusUnauthorized, nil, nil},
 	}

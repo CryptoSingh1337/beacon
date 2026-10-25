@@ -19,10 +19,10 @@ type EvaluateQuery struct {
 }
 
 type AuthorizeQuery struct {
-	UserId        uint64
-	Permission    string
-	ProjectId     uint64
-	EnvironmentId uint64
+	UserId    uint64
+	ProjectId uint64
+	Action    string
+	Resource  string
 }
 
 type ListProjectAccessQuery struct {
@@ -65,6 +65,14 @@ type ListInvitationsQuery struct {
 }
 
 type ListMembersQuery struct {
+	ProjectId uint64
+}
+
+type ListPoliciesQuery struct {
+	ProjectId uint64
+}
+
+type ListRolesQuery struct {
 	ProjectId uint64
 }
 

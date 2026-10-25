@@ -43,7 +43,7 @@ Query it with `docker exec beacon-e2e-backend-db psql -U beacon -d beacon -tAc "
 
 ## 3. Control plane
 
-Build into `$E2E`, then run the migrations. The server doesn't migrate on startup, and the migrations also seed reference data such as roles and permissions.
+Build into `$E2E`, then run the migrations. The server doesn't migrate on startup, and the migrations also seed reference data such as the actions and the built-in roles and policies.
 
 ```sh
 cd control-plane-server
@@ -70,14 +70,14 @@ Also test migrations in both directions: run `"$E2E/migrate" -down ...` and then
 
 Work out what to cover from the code at hand, not from memory:
 
-| What                                                                                                    | Where                                                          |
-|---------------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
-| Every route, its method and path, and its middleware: API version wrapper, permission guard, rate limit | `control-plane-server/internal/adapter/inbound/rest/routes.go` |
-| Routes that need no access token                                                                        | `api.whitelisted_path` in `config-dev.yaml`                    |
-| Request and response JSON shapes, required fields                                                       | `internal/adapter/inbound/rest/handlers/*.go`                  |
-| Response envelope, and how domain errors map to HTTP statuses                                           | `handlers/response.go`, `handlers/errors.go`                   |
-| Business rules: length limits, formats, derived fields                                                  | `internal/core/service/*.go`                                   |
-| Tables, soft-delete and audit columns, seeded roles and permissions                                     | `migrations/*.up.sql`                                          |
+| What                                                                                                | Where                                                          |
+|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
+| Every route, its method and path, and its middleware: API version wrapper, action guard, rate limit | `control-plane-server/internal/adapter/inbound/rest/routes.go` |
+| Routes that need no access token                                                                    | `api.whitelisted_path` in `config-dev.yaml`                    |
+| Request and response JSON shapes, required fields                                                   | `internal/adapter/inbound/rest/handlers/*.go`                  |
+| Response envelope, and how domain errors map to HTTP statuses                                       | `handlers/response.go`, `handlers/errors.go`                   |
+| Business rules: length limits, formats, derived fields                                              | `internal/core/service/*.go`                                   |
+| Tables, soft-delete and audit columns, seeded actions, built-in roles and policies                  | `migrations/*.up.sql`                                          |
 
 Write the scenarios down as a list of routes times checks before calling anything, so the coverage is visible.
 
@@ -188,13 +188,14 @@ Apply each group to every route it concerns. Don't only cover the happy path.
 - Values just inside and just outside each limit in the services are accepted and rejected respectively.
 - Uniqueness conflicts give 409.
 
-**Authorization** (every route with a permission guard in `routes.go`)
-- The creator, who gets the creator's role, is allowed.
+**Authorization** (every route with a `can(...)` action guard in `routes.go`)
+- The creator, who gets the `OWNER` role, is allowed.
 - A non-member gets 404, so the existence of the resource stays hidden.
-- A member whose role lacks the permission gets 403.
-- An explicit DENY override beats the role unless the applicable role is OWNER, and an explicit ALLOW override grants the permission.
-- Set project roles and overrides with the member routes. Environment roles and overrides have no API yet, so insert those rows in the throwaway database. Use the access tables from the access-control migration (role assignments per subject and per-permission overrides), referring to the seeded roles and permissions by name.
-- Guard both the parent resource and its children: a child id under the wrong parent must not leak data or allow changes.
+- A member whose roles and inline policy don't allow the action on the route's resource gets 403.
+- A matching `DENY` statement beats every `ALLOW`, unless the member holds `OWNER`. A statement on `project/*` covers every environment; one on `project/*/environment/<key>` covers only that environment.
+- Owner-only actions (`role:manage`, `policy:manage`, `member:manage`) answer 403 for every non-owner, even with an `ALLOW *` statement.
+- Set up access through the API only: create policies and roles with the policy and role routes, assign roles with `PUT .../members/:userId/roles`, and give one member an override with `PUT .../members/:userId/policy`. Get role and action ids from `GET .../roles` and `GET /actions`.
+- Guard both the parent resource and its children: a child id under the wrong parent must not leak data or allow changes. Another project's role or policy id must answer 400 in a body and 404 in a path.
 
 **Rate limits** (routes with the limiter)
 - The burst is accepted, the next request gets 429, and a different `CLIENT_IP` is unaffected.

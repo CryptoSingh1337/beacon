@@ -34,9 +34,21 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	role, err := findRoleByName(ctx, s.roles, command.Role)
+	roles, err := s.roles.FindByIdsForShare(ctx, command.ProjectId, []uint64{command.RoleId})
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
+	}
+	if len(roles) == 0 {
+		return domain.PendingInvitation{}, "", fmt.Errorf("%w: unknown role %d", domain.ErrInvalidInput, command.RoleId)
+	}
+	if isOwnerRole(roles[0]) {
+		access, err := findProjectAccess(ctx, s.access, command.UserId, command.ProjectId)
+		if err != nil {
+			return domain.PendingInvitation{}, "", err
+		}
+		if !access.Owner {
+			return domain.PendingInvitation{}, "", fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
+		}
 	}
 	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {
 		return domain.PendingInvitation{}, "", err
@@ -49,7 +61,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	invitation, err := s.invitations.Create(ctx, domain.Invitation{
 		ProjectId: command.ProjectId,
 		Email:     email,
-		RoleId:    role.Id,
+		RoleId:    command.RoleId,
 		TokenHash: hashToken(token),
 		ExpiresAt: now.Add(invitationLifetime),
 		CreatedBy: command.UserId,
@@ -82,18 +94,26 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 	if !strings.EqualFold(invitation.Email, command.Email) {
 		return domain.Project{}, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
 	}
+	roles, err := s.roles.FindByIdsForShare(ctx, invitation.ProjectId, []uint64{invitation.RoleId})
+	if err != nil {
+		return domain.Project{}, err
+	}
+	if len(roles) == 0 {
+		return domain.Project{}, fmt.Errorf("%w: the invitation's role no longer exists", domain.ErrNotFound)
+	}
 	if _, err := s.invitations.Accept(ctx, invitation.Id, command.UserId, now); err != nil {
 		return domain.Project{}, err
 	}
-	_, err = s.access.AssignRole(ctx, domain.UserSubjectRole{
-		UserId:      command.UserId,
-		RoleId:      invitation.RoleId,
-		SubjectId:   invitation.ProjectId,
-		SubjectType: domain.PROJECT,
-		CreatedBy:   invitation.CreatedBy,
-		CreatedAt:   now,
+	member, err := s.access.CreateMember(ctx, domain.ProjectMember{
+		ProjectId: invitation.ProjectId,
+		UserId:    command.UserId,
+		CreatedBy: invitation.CreatedBy,
+		CreatedAt: now,
 	})
 	if err != nil {
+		return domain.Project{}, err
+	}
+	if err := s.access.SetMemberRoles(ctx, member.Id, []uint64{invitation.RoleId}, invitation.CreatedBy, now); err != nil {
 		return domain.Project{}, err
 	}
 	return s.projects.FindById(ctx, invitation.ProjectId)
@@ -107,7 +127,7 @@ func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId 
 	if err != nil {
 		return err
 	}
-	_, err = s.access.FindRole(ctx, user.Id, domain.PROJECT, projectId)
+	_, err = s.access.FindProjectMember(ctx, projectId, user.Id)
 	switch {
 	case err == nil:
 		return domain.ErrAlreadyMember
@@ -115,14 +135,6 @@ func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId 
 		return nil
 	}
 	return err
-}
-
-func findRoleByName(ctx context.Context, roles port.RoleRepository, name string) (domain.Role, error) {
-	role, err := roles.FindByName(ctx, name)
-	if errors.Is(err, domain.ErrNotFound) {
-		return domain.Role{}, fmt.Errorf("%w: unknown role", domain.ErrInvalidInput)
-	}
-	return role, err
 }
 
 func hashToken(token string) string {

@@ -40,11 +40,10 @@ func (r *ProjectRepository) FindByMember(ctx context.Context, userId uint64) ([]
 	return queryAll(ctx, r.pool, toProjectDomain, `
 		SELECT `+projectColumns+` FROM projects
 		WHERE NOT is_deleted AND id IN (
-			SELECT subject_id FROM user_subject_roles
-			WHERE user_id = $1 AND subject_type = $2 AND NOT is_deleted
+			SELECT project_id FROM project_members WHERE user_id = $1 AND NOT is_deleted
 		)
 		ORDER BY id`,
-		userId, domain.PROJECT,
+		userId,
 	)
 }
 

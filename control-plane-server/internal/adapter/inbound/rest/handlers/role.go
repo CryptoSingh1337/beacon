@@ -1,0 +1,152 @@
+package handlers
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+type RoleRequest struct {
+	Name        string   `json:"name"`
+	Description *string  `json:"description"`
+	PolicyIds   []uint64 `json:"policy_ids"`
+}
+
+type PolicyRefResponse struct {
+	Id   uint64 `json:"id"`
+	Name string `json:"name"`
+}
+
+type RoleResponse struct {
+	Id          uint64              `json:"id"`
+	ProjectId   *uint64             `json:"project_id"`
+	Name        string              `json:"name"`
+	Description *string             `json:"description"`
+	Policies    []PolicyRefResponse `json:"policies"`
+	CreatedAt   time.Time           `json:"created_at"`
+	UpdatedAt   *time.Time          `json:"updated_at"`
+}
+
+type RoleHandler struct {
+	roles port.RoleService
+}
+
+func NewRoleHandler(roles port.RoleService) *RoleHandler {
+	return &RoleHandler{roles: roles}
+}
+
+func (h *RoleHandler) List(c *echo.Context) error {
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+
+	roles, err := h.roles.ListRoles(c.Request().Context(), domain.ListRolesQuery{ProjectId: project.Id})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]RoleResponse, 0, len(roles))
+	for _, role := range roles {
+		responses = append(responses, newRoleResponse(role))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
+}
+
+func (h *RoleHandler) Create(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	var req RoleRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	}
+
+	command := domain.CreateRoleCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
+	role, err := h.roles.CreateRole(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusCreated, Response{Data: newRoleResponse(role)})
+}
+
+func (h *RoleHandler) Update(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	roleId, err := IdParam(c, "roleId")
+	if err != nil {
+		return err
+	}
+	var req RoleRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody
+	}
+	if req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	}
+
+	command := domain.UpdateRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
+	role, err := h.roles.UpdateRole(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newRoleResponse(role)})
+}
+
+func (h *RoleHandler) Delete(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	roleId, err := IdParam(c, "roleId")
+	if err != nil {
+		return err
+	}
+
+	command := domain.DeleteRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId}
+	if err := h.roles.DeleteRole(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
+func newRoleResponse(role domain.RoleWithPolicies) RoleResponse {
+	policies := make([]PolicyRefResponse, 0, len(role.Policies))
+	for _, policy := range role.Policies {
+		policies = append(policies, PolicyRefResponse{Id: policy.Id, Name: policy.Name})
+	}
+	return RoleResponse{
+		Id:          role.Id,
+		ProjectId:   role.ProjectId,
+		Name:        role.Name,
+		Description: role.Description,
+		Policies:    policies,
+		CreatedAt:   role.CreatedAt,
+		UpdatedAt:   role.UpdatedAt,
+	}
+}

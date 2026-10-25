@@ -112,7 +112,7 @@ type InviteMemberCommand struct {
 	UserId    uint64
 	ProjectId uint64
 	Email     string
-	Role      string
+	RoleId    uint64
 }
 
 type RevokeInvitationCommand struct {
@@ -127,11 +127,25 @@ type AcceptInvitationCommand struct {
 	Token  string
 }
 
-type UpdateMemberRoleCommand struct {
+type SetMemberRolesCommand struct {
 	UserId    uint64
 	ProjectId uint64
 	MemberId  uint64
-	Role      string
+	RoleIds   []uint64
+}
+
+type SetMemberPolicyCommand struct {
+	UserId     uint64
+	ProjectId  uint64
+	ProjectKey string
+	MemberId   uint64
+	Document   PolicyDocument
+}
+
+type RemoveMemberPolicyCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	MemberId  uint64
 }
 
 type RemoveMemberCommand struct {
@@ -140,57 +154,62 @@ type RemoveMemberCommand struct {
 	MemberId  uint64
 }
 
-type AddMemberPermissionsCommand struct {
+type CreatePolicyCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	ProjectKey  string
+	Name        string
+	Description *string
+	Document    PolicyDocument
+}
+
+type UpdatePolicyCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	ProjectKey  string
+	PolicyId    uint64
+	Version     uint64
+	Name        string
+	Description *string
+	Document    PolicyDocument
+}
+
+type DeletePolicyCommand struct {
 	UserId    uint64
 	ProjectId uint64
-	MemberId  uint64
-	Overrides []PermissionOverride
+	PolicyId  uint64
 }
 
-type RemoveMemberPermissionsCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	MemberId      uint64
-	PermissionIds []uint64
+type CreateRoleCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	Name        string
+	Description *string
+	PolicyIds   []uint64
 }
 
-type SetMemberEnvironmentRoleCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	MemberId      uint64
-	EnvironmentId uint64
-	Role          string
+type UpdateRoleCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	RoleId      uint64
+	Name        string
+	Description *string
+	PolicyIds   []uint64
 }
 
-type RemoveMemberEnvironmentRoleCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	MemberId      uint64
-	EnvironmentId uint64
-}
-
-type AddMemberEnvironmentPermissionsCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	MemberId      uint64
-	EnvironmentId uint64
-	Overrides     []PermissionOverride
-}
-
-type RemoveMemberEnvironmentPermissionsCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	MemberId      uint64
-	EnvironmentId uint64
-	PermissionIds []uint64
+type DeleteRoleCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	RoleId    uint64
 }
 
 type CreateApiKeyCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	Name          string
-	PermissionIds []uint64
-	ExpiresAt     *time.Time
+	UserId     uint64
+	ProjectId  uint64
+	ProjectKey string
+	Name       string
+	ActionIds  []uint64
+	ExpiresAt  *time.Time
 }
 
 type RevokeApiKeyCommand struct {

@@ -7,8 +7,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
+
+func actionId(t *testing.T, pool *pgxpool.Pool, name string) uint64 {
+	t.Helper()
+	actions, err := NewActionRepository(pool).FindAll(context.Background())
+	if err != nil {
+		t.Fatalf("FindAll: %v", err)
+	}
+	for _, action := range actions {
+		if action.Name == name {
+			return action.Id
+		}
+	}
+	t.Fatalf("no action %s", name)
+	return 0
+}
 
 func TestApiKeyRepository(t *testing.T) {
 	ctx := context.Background()
@@ -34,8 +51,8 @@ func TestApiKeyRepository(t *testing.T) {
 		}
 		return apiKey
 	}
-	addScope := func(apiKeyId uint64, permission string) error {
-		_, err := apiKeys.AddScope(ctx, domain.ApiKeyScope{ApiKeyId: apiKeyId, PermissionId: permissionId(t, pool, permission), CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
+	addScope := func(apiKeyId uint64, action string) error {
+		_, err := apiKeys.AddScope(ctx, domain.ApiKeyScope{ApiKeyId: apiKeyId, ActionId: actionId(t, pool, action), CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
 		return err
 	}
 
@@ -43,9 +60,9 @@ func TestApiKeyRepository(t *testing.T) {
 	if ci.Id == 0 || ci.KeyHash != "hashci01" || ci.KeyPrefix != "bcn_hash" || ci.IsDeleted || !ci.ExpiresAt.Equal(expiresAt) {
 		t.Fatalf("Create = %+v", ci)
 	}
-	for _, permission := range []string{domain.ProjectRead, domain.EnvironmentCreate} {
-		if err := addScope(ci.Id, permission); err != nil {
-			t.Fatalf("AddScope %s: %v", permission, err)
+	for _, action := range []string{domain.ProjectRead, domain.EnvironmentCreate} {
+		if err := addScope(ci.Id, action); err != nil {
+			t.Fatalf("AddScope %s: %v", action, err)
 		}
 	}
 	if err := addScope(ci.Id, domain.ProjectRead); err == nil {
@@ -59,8 +76,8 @@ func TestApiKeyRepository(t *testing.T) {
 		t.Fatalf("FindById: %v", err)
 	}
 	wantScopes := []domain.Scope{
-		{PermissionId: permissionId(t, pool, domain.EnvironmentCreate), Permission: domain.EnvironmentCreate},
-		{PermissionId: permissionId(t, pool, domain.ProjectRead), Permission: domain.ProjectRead},
+		{ActionId: actionId(t, pool, domain.EnvironmentCreate), Action: domain.EnvironmentCreate},
+		{ActionId: actionId(t, pool, domain.ProjectRead), Action: domain.ProjectRead},
 	}
 	if found.Name != "ci" || found.ProjectId != checkout.Id || found.KeyPrefix != "bcn_hash" || found.CreatedBy != "Alice" ||
 		found.LastUsedAt != nil || !found.ExpiresAt.Equal(expiresAt) || found.CreatedAt.IsZero() || !slices.Equal(found.Scopes, wantScopes) {

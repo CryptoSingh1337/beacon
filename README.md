@@ -42,17 +42,17 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 
 ## Status
 
-| Component                          | State                                                                              |
-|------------------------------------|------------------------------------------------------------------------------------|
-| Rule language, compiler, evaluator | Done                                                                               |
-| Authentication                     | Done: email and password, Google, email verification, password reset               |
-| Projects and environments          | Done                                                                               |
-| Authorization and members          | Done: project and environment roles, permission overrides, invitations, member API |
+| Component                          | State                                                                             |
+|------------------------------------|-----------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                              |
+| Authentication                     | Done: email and password, Google, email verification, password reset              |
+| Projects and environments          | Done                                                                              |
+| Authorization and members          | Done: policies, custom roles, inline member policies, invitations, member API     |
 | API keys                           | Project-scoped and personal key management; key authentication is planned         |
-| Web client                         | Auth, account, projects, environments, members, invitations and API keys           |
-| Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned   |
-| SSE update stream                  | Planned                                                                            |
-| Service SDK                        | Planned                                                                            |
+| Web client                         | Auth, account, projects, environments, invitations, API keys; members out of date |
+| Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned  |
+| SSE update stream                  | Planned                                                                           |
+| Service SDK                        | Planned                                                                           |
 
 ## Repository layout
 

@@ -35,7 +35,7 @@ func (s *stubApiKeys) CreateApiKey(_ context.Context, command domain.CreateApiKe
 		ProjectId: command.ProjectId,
 		Name:      command.Name,
 		KeyPrefix: "bcn_9f2c",
-		Scopes:    []domain.Scope{{PermissionId: 4, Permission: domain.EnvironmentCreate}},
+		Scopes:    []domain.Scope{{ActionId: 4, Action: domain.EnvironmentCreate}},
 		CreatedBy: "Alice",
 		ExpiresAt: command.ExpiresAt,
 		CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
@@ -65,13 +65,13 @@ func serveApiKeys[T any](t *testing.T, apiKeys *stubApiKeys, method string, path
 
 func TestCreateApiKey(t *testing.T) {
 	apiKeys := &stubApiKeys{}
-	body := `{"name": "checkout-api", "permission_ids": [4, 1], "expires_at": "2027-01-20T00:00:00Z"}`
+	body := `{"name": "checkout-api", "action_ids": [4, 1], "expires_at": "2027-01-20T00:00:00Z"}`
 	status, _, res := serveApiKeys[map[string]any](t, apiKeys, http.MethodPost, "/projects/checkout/api-keys", body)
 	if status != http.StatusCreated {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
 	}
 	command := apiKeys.create
-	if command.UserId != 1 || command.ProjectId != 5 || command.Name != "checkout-api" || !slices.Equal(command.PermissionIds, []uint64{4, 1}) {
+	if command.UserId != 1 || command.ProjectId != 5 || command.ProjectKey != "checkout" || command.Name != "checkout-api" || !slices.Equal(command.ActionIds, []uint64{4, 1}) {
 		t.Fatalf("command = %+v", command)
 	}
 	if command.ExpiresAt == nil || !command.ExpiresAt.Equal(time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)) {
@@ -82,7 +82,7 @@ func TestCreateApiKey(t *testing.T) {
 		"project_id":   float64(5),
 		"name":         "checkout-api",
 		"key_prefix":   "bcn_9f2c",
-		"scopes":       []any{map[string]any{"permission_id": float64(4), "permission": domain.EnvironmentCreate}},
+		"scopes":       []any{map[string]any{"action_id": float64(4), "action": domain.EnvironmentCreate}},
 		"created_by":   "Alice",
 		"last_used_at": nil,
 		"expires_at":   "2027-01-20T00:00:00Z",
@@ -145,11 +145,11 @@ func TestApiKeys_Error(t *testing.T) {
 		wantCalled bool
 	}{
 		{"create malformed json", http.MethodPost, "/projects/checkout/api-keys", `{"name": `, nil, http.StatusBadRequest, "invalid request body", false},
-		{"create malformed expiry", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "permission_ids": [1], "expires_at": "tomorrow"}`, nil, http.StatusBadRequest, "invalid request body", false},
-		{"create missing name", http.MethodPost, "/projects/checkout/api-keys", `{"permission_ids": [1]}`, nil, http.StatusBadRequest, "name and permission_ids are required", false},
-		{"create missing permissions", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "permission_ids": []}`, nil, http.StatusBadRequest, "name and permission_ids are required", false},
-		{"create unknown permission", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "permission_ids": [99]}`, fmt.Errorf("%w: unknown permission 99", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown permission 99", true},
-		{"create beyond the creator's permissions", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "permission_ids": [8]}`, fmt.Errorf("%w: %s", domain.ErrForbidden, domain.MemberUpdate), http.StatusForbidden, "permission denied: member:update", true},
+		{"create malformed expiry", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [1], "expires_at": "tomorrow"}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"create missing name", http.MethodPost, "/projects/checkout/api-keys", `{"action_ids": [1]}`, nil, http.StatusBadRequest, "name and action_ids are required", false},
+		{"create missing actions", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": []}`, nil, http.StatusBadRequest, "name and action_ids are required", false},
+		{"create unknown action", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [99]}`, fmt.Errorf("%w: unknown action 99", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown action 99", true},
+		{"create beyond the creator's permissions", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [16]}`, fmt.Errorf("%w: %s", domain.ErrForbidden, domain.FlagDelete), http.StatusForbidden, "permission denied: flag:delete", true},
 		{"list unexpected error", http.MethodGet, "/projects/checkout/api-keys", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"revoke invalid id", http.MethodDelete, "/projects/checkout/api-keys/abc", "", nil, http.StatusBadRequest, "invalid apiKeyId", false},
 		{"revoke missing", http.MethodDelete, "/projects/checkout/api-keys/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},

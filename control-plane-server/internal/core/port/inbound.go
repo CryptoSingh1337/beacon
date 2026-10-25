@@ -15,6 +15,8 @@ type Services struct {
 	FlagService          FlagService
 	InvitationService    InvitationService
 	MemberService        MemberService
+	PolicyService        PolicyService
+	RoleService          RoleService
 	ApiKeyService        ApiKeyService
 	UserApiKeyService    UserApiKeyService
 }
@@ -38,9 +40,9 @@ type AuthService interface {
 
 type AuthorizationService interface {
 	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
-	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error)
-	GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error)
-	ListPermissions(ctx context.Context) ([]domain.Permission, error)
+	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error)
+	GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.Access, error)
+	ListActions(ctx context.Context) ([]domain.Action, error)
 }
 
 type ProjectService interface {
@@ -76,14 +78,24 @@ type InvitationService interface {
 
 type MemberService interface {
 	ListMembers(ctx context.Context, query domain.ListMembersQuery) ([]domain.Member, error)
-	UpdateMemberRole(ctx context.Context, command domain.UpdateMemberRoleCommand) (domain.Member, error)
+	SetMemberRoles(ctx context.Context, command domain.SetMemberRolesCommand) (domain.Member, error)
+	SetMemberPolicy(ctx context.Context, command domain.SetMemberPolicyCommand) (domain.Member, error)
+	RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error)
 	RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error
-	AddMemberPermissions(ctx context.Context, command domain.AddMemberPermissionsCommand) (domain.Member, error)
-	RemoveMemberPermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error)
-	SetMemberEnvironmentRole(ctx context.Context, command domain.SetMemberEnvironmentRoleCommand) (domain.Member, error)
-	RemoveMemberEnvironmentRole(ctx context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error)
-	AddMemberEnvironmentPermissions(ctx context.Context, command domain.AddMemberEnvironmentPermissionsCommand) (domain.Member, error)
-	RemoveMemberEnvironmentPermissions(ctx context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error)
+}
+
+type PolicyService interface {
+	ListPolicies(ctx context.Context, query domain.ListPoliciesQuery) ([]domain.Policy, error)
+	CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error)
+	UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error)
+	DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error
+}
+
+type RoleService interface {
+	ListRoles(ctx context.Context, query domain.ListRolesQuery) ([]domain.RoleWithPolicies, error)
+	CreateRole(ctx context.Context, command domain.CreateRoleCommand) (domain.RoleWithPolicies, error)
+	UpdateRole(ctx context.Context, command domain.UpdateRoleCommand) (domain.RoleWithPolicies, error)
+	DeleteRole(ctx context.Context, command domain.DeleteRoleCommand) error
 }
 
 type ApiKeyService interface {

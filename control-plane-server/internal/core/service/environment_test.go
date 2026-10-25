@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,8 +29,14 @@ func (f *fakeEnvironments) Create(_ context.Context, environment domain.Environm
 	return environment, nil
 }
 
-func (f *fakeEnvironments) FindByProject(_ context.Context, _ uint64) ([]domain.Environment, error) {
-	return nil, nil
+func (f *fakeEnvironments) FindByProject(_ context.Context, projectId uint64) ([]domain.Environment, error) {
+	var environments []domain.Environment
+	for _, id := range slices.Sorted(maps.Keys(f.environments)) {
+		if stored := f.environments[id]; !stored.IsDeleted && stored.ProjectId == projectId {
+			environments = append(environments, stored)
+		}
+	}
+	return environments, nil
 }
 
 func (f *fakeEnvironments) FindById(_ context.Context, projectId uint64, id uint64) (domain.Environment, error) {
@@ -73,16 +81,14 @@ type environmentFixture struct {
 	svc          *EnvironmentDomainService
 	environments *fakeEnvironments
 	flags        *fakeFlags
-	access       *fakeAccess
 }
 
 func newEnvironmentFixture() environmentFixture {
 	f := environmentFixture{
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
 		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
-		access:       &fakeAccess{},
 	}
-	f.svc = NewEnvironmentDomainService(f.environments, f.flags, f.access)
+	f.svc = NewEnvironmentDomainService(f.environments, f.flags)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -173,15 +179,12 @@ func TestDeleteEnvironment(t *testing.T) {
 	if !f.environments.environments[created.Id].IsDeleted {
 		t.Fatalf("environment = %+v, want deleted", f.environments.environments[created.Id])
 	}
-	if len(f.access.deletedEnvironments) != 1 || f.access.deletedEnvironments[0] != created.Id {
-		t.Fatalf("deleted access of environments %v, want [%d]", f.access.deletedEnvironments, created.Id)
-	}
 	if len(f.flags.deletedEnvironments) != 1 || f.flags.deletedEnvironments[0] != created.Id {
 		t.Fatalf("deleted flags of environments %v, want [%d]", f.flags.deletedEnvironments, created.Id)
 	}
 
 	err := f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id})
-	if !errors.Is(err, domain.ErrNotFound) || len(f.access.deletedEnvironments) != 1 || len(f.flags.deletedEnvironments) != 1 {
-		t.Fatalf("second Delete = %v, want %v and no new access delete", err, domain.ErrNotFound)
+	if !errors.Is(err, domain.ErrNotFound) || len(f.flags.deletedEnvironments) != 1 {
+		t.Fatalf("second Delete = %v, want %v and no new flag delete", err, domain.ErrNotFound)
 	}
 }

@@ -50,35 +50,39 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 }
 
 func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
-	permissions := map[string]string{
-		"GET /projects/:projectKey":                                                            domain.ProjectRead,
-		"PUT /projects/:projectKey":                                                            domain.ProjectUpdate,
-		"DELETE /projects/:projectKey":                                                         domain.ProjectDelete,
-		"GET /projects/:projectKey/access":                                                     domain.ProjectRead,
-		"POST /projects/:projectKey/environments":                                              domain.EnvironmentCreate,
-		"GET /projects/:projectKey/environments":                                               domain.ProjectRead,
-		"PUT /projects/:projectKey/environments/:environmentId":                                domain.EnvironmentUpdate,
-		"DELETE /projects/:projectKey/environments/:environmentId":                             domain.EnvironmentDelete,
-		"POST /projects/:projectKey/environments/:environmentId/flags":                         domain.FlagCreate,
-		"GET /projects/:projectKey/environments/:environmentId/flags":                          domain.EnvironmentRead,
-		"GET /projects/:projectKey/environments/:environmentId/flags/:flagId":                  domain.EnvironmentRead,
-		"PUT /projects/:projectKey/environments/:environmentId/flags/:flagId":                  domain.FlagUpdate,
-		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId":               domain.FlagDelete,
-		"POST /projects/:projectKey/invitations":                                               domain.MemberInvite,
-		"GET /projects/:projectKey/invitations":                                                domain.MemberInvite,
-		"DELETE /projects/:projectKey/invitations/:invitationId":                               domain.MemberInvite,
-		"GET /projects/:projectKey/members":                                                    domain.ProjectRead,
-		"PUT /projects/:projectKey/members/:userId":                                            domain.MemberUpdate,
-		"DELETE /projects/:projectKey/members/:userId":                                         domain.MemberRemove,
-		"POST /projects/:projectKey/members/:userId/permissions":                               domain.MemberUpdate,
-		"DELETE /projects/:projectKey/members/:userId/permissions":                             domain.MemberUpdate,
-		"PUT /projects/:projectKey/members/:userId/environments/:environmentId":                domain.MemberUpdate,
-		"DELETE /projects/:projectKey/members/:userId/environments/:environmentId":             domain.MemberUpdate,
-		"POST /projects/:projectKey/members/:userId/environments/:environmentId/permissions":   domain.MemberUpdate,
-		"DELETE /projects/:projectKey/members/:userId/environments/:environmentId/permissions": domain.MemberUpdate,
-		"POST /projects/:projectKey/api-keys":                                                  domain.ApiKeyCreate,
-		"GET /projects/:projectKey/api-keys":                                                   domain.ApiKeyRead,
-		"DELETE /projects/:projectKey/api-keys/:apiKeyId":                                      domain.ApiKeyRevoke,
+	actions := map[string]string{
+		"GET /projects/:projectKey":                                              domain.ProjectRead,
+		"PUT /projects/:projectKey":                                              domain.ProjectUpdate,
+		"DELETE /projects/:projectKey":                                           domain.ProjectDelete,
+		"GET /projects/:projectKey/access":                                       domain.ProjectRead,
+		"POST /projects/:projectKey/environments":                                domain.EnvironmentCreate,
+		"GET /projects/:projectKey/environments":                                 domain.ProjectRead,
+		"PUT /projects/:projectKey/environments/:environmentId":                  domain.EnvironmentUpdate,
+		"DELETE /projects/:projectKey/environments/:environmentId":               domain.EnvironmentDelete,
+		"POST /projects/:projectKey/environments/:environmentId/flags":           domain.FlagCreate,
+		"GET /projects/:projectKey/environments/:environmentId/flags":            domain.EnvironmentRead,
+		"GET /projects/:projectKey/environments/:environmentId/flags/:flagId":    domain.EnvironmentRead,
+		"PUT /projects/:projectKey/environments/:environmentId/flags/:flagId":    domain.FlagUpdate,
+		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId": domain.FlagDelete,
+		"POST /projects/:projectKey/invitations":                                 domain.MemberInvite,
+		"GET /projects/:projectKey/invitations":                                  domain.MemberInvite,
+		"DELETE /projects/:projectKey/invitations/:invitationId":                 domain.MemberInvite,
+		"GET /projects/:projectKey/members":                                      domain.ProjectRead,
+		"PUT /projects/:projectKey/members/:userId/roles":                        domain.MemberManage,
+		"PUT /projects/:projectKey/members/:userId/policy":                       domain.MemberManage,
+		"DELETE /projects/:projectKey/members/:userId/policy":                    domain.MemberManage,
+		"DELETE /projects/:projectKey/members/:userId":                           domain.MemberRemove,
+		"GET /projects/:projectKey/policies":                                     domain.ProjectRead,
+		"POST /projects/:projectKey/policies":                                    domain.PolicyManage,
+		"PUT /projects/:projectKey/policies/:policyId":                           domain.PolicyManage,
+		"DELETE /projects/:projectKey/policies/:policyId":                        domain.PolicyManage,
+		"GET /projects/:projectKey/roles":                                        domain.ProjectRead,
+		"POST /projects/:projectKey/roles":                                       domain.RoleManage,
+		"PUT /projects/:projectKey/roles/:roleId":                                domain.RoleManage,
+		"DELETE /projects/:projectKey/roles/:roleId":                             domain.RoleManage,
+		"POST /projects/:projectKey/api-keys":                                    domain.ApiKeyCreate,
+		"GET /projects/:projectKey/api-keys":                                     domain.ApiKeyRead,
+		"DELETE /projects/:projectKey/api-keys/:apiKeyId":                        domain.ApiKeyRevoke,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()
@@ -94,9 +98,13 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		guarded++
 		name := route.Method + " " + route.Path
 		t.Run(name, func(t *testing.T) {
-			permission, ok := permissions[name]
+			action, ok := actions[name]
 			if !ok {
-				t.Fatalf("no permission listed for %s", name)
+				t.Fatalf("no action listed for %s", name)
+			}
+			inEnvironment := slices.Contains(route.Parameters, "environmentId")
+			if inEnvironment != (domain.ActionResourceTypes[action] == domain.ENVIRONMENT) {
+				t.Fatalf("%s names environmentId = %v, but %s has resource type %q", name, inEnvironment, action, domain.ActionResourceTypes[action])
 			}
 			authorization.queries = nil
 			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9, 9, 9), nil)
@@ -107,22 +115,22 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
 			}
-			want := domain.AuthorizeQuery{UserId: 3, Permission: permission, ProjectId: 5}
-			if slices.Contains(route.Parameters, "environmentId") {
-				want.EnvironmentId = 9
+			want := domain.AuthorizeQuery{UserId: 3, ProjectId: 5, Action: action, Resource: "project/checkout"}
+			if inEnvironment {
+				want.Resource = "project/checkout/environment/production"
 			}
 			if !slices.Equal(authorization.queries, []domain.AuthorizeQuery{want}) {
 				t.Fatalf("queries = %+v, want [%+v]", authorization.queries, want)
 			}
 		})
 	}
-	if guarded != len(permissions) {
-		t.Fatalf("found %d routes with a projectKey, want %d", guarded, len(permissions))
+	if guarded != len(actions) {
+		t.Fatalf("found %d routes with a projectKey, want %d", guarded, len(actions))
 	}
 }
 
 func TestRegisterRoutes_ListsWithoutAProjectKey(t *testing.T) {
-	for _, path := range []string{"/projects/access", "/permissions"} {
+	for _, path := range []string{"/projects/access", "/actions"} {
 		t.Run(path, func(t *testing.T) {
 			authorization := &stubAuthorization{}
 			e := echo.New()

@@ -10,23 +10,17 @@ import (
 )
 
 type ProjectAccessResponse struct {
-	ProjectId    uint64                      `json:"project_id"`
-	Role         string                      `json:"role"`
-	Permissions  []string                    `json:"permissions"`
-	Environments []EnvironmentAccessResponse `json:"environments"`
+	ProjectId  uint64          `json:"project_id"`
+	Owner      bool            `json:"owner"`
+	Roles      []string        `json:"roles"`
+	Statements []StatementBody `json:"statements"`
 }
 
-type EnvironmentAccessResponse struct {
-	EnvironmentId uint64   `json:"environment_id"`
-	Role          string   `json:"role"`
-	Permissions   []string `json:"permissions"`
-}
-
-type PermissionResponse struct {
-	Id          uint64             `json:"id"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	SubjectType domain.SubjectType `json:"subject_type"`
+type ActionResponse struct {
+	Id           uint64              `json:"id"`
+	Name         string              `json:"name"`
+	Description  string              `json:"description"`
+	ResourceType domain.ResourceType `json:"resource_type"`
 }
 
 type AccessHandler struct {
@@ -74,28 +68,32 @@ func (h *AccessHandler) Get(c *echo.Context) error {
 	return c.JSON(http.StatusOK, Response{Data: newProjectAccessResponse(access)})
 }
 
-func (h *AccessHandler) ListPermissions(c *echo.Context) error {
-	permissions, err := h.authorization.ListPermissions(c.Request().Context())
+func (h *AccessHandler) ListActions(c *echo.Context) error {
+	actions, err := h.authorization.ListActions(c.Request().Context())
 	if err != nil {
 		return err
 	}
 
-	responses := make([]PermissionResponse, 0, len(permissions))
-	for _, permission := range permissions {
-		responses = append(responses, PermissionResponse{
-			Id:          permission.Id,
-			Name:        permission.Name,
-			Description: permission.Description,
-			SubjectType: domain.PermissionSubjectType(permission.Name),
+	responses := make([]ActionResponse, 0, len(actions))
+	for _, action := range actions {
+		responses = append(responses, ActionResponse{
+			Id:           action.Id,
+			Name:         action.Name,
+			Description:  action.Description,
+			ResourceType: domain.ActionResourceTypes[action.Name],
 		})
 	}
 	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
-func newProjectAccessResponse(access domain.ProjectAccess) ProjectAccessResponse {
-	environments := make([]EnvironmentAccessResponse, 0, len(access.Environments))
-	for _, environment := range access.Environments {
-		environments = append(environments, EnvironmentAccessResponse{EnvironmentId: environment.EnvironmentId, Role: environment.Role, Permissions: environment.Permissions})
+func newProjectAccessResponse(access domain.Access) ProjectAccessResponse {
+	statements := []StatementBody{}
+	for _, document := range access.Documents {
+		statements = append(statements, newPolicyDocumentBody(document).Statements...)
 	}
-	return ProjectAccessResponse{ProjectId: access.ProjectId, Role: access.Role, Permissions: access.Permissions, Environments: environments}
+	roles := access.Roles
+	if roles == nil {
+		roles = []string{}
+	}
+	return ProjectAccessResponse{ProjectId: access.ProjectId, Owner: access.Owner, Roles: roles, Statements: statements}
 }

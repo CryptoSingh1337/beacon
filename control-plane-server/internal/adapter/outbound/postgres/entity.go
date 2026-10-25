@@ -40,58 +40,84 @@ type UserMetadataEntity struct {
 	UpdatedAt *time.Time `db:"updated_at"`
 }
 
+type ActionEntity struct {
+	Id          uint64     `db:"id"`
+	Name        string     `db:"name"`
+	Description string     `db:"description"`
+	IsDeleted   bool       `db:"is_deleted"`
+	CreatedAt   time.Time  `db:"created_at"`
+	UpdatedAt   *time.Time `db:"updated_at"`
+}
+
+type PolicyDocumentEntity struct {
+	Schema     string            `json:"schema"`
+	Statements []StatementEntity `json:"statements"`
+}
+
+type StatementEntity struct {
+	Effect    domain.Effect `json:"effect"`
+	Actions   []string      `json:"actions"`
+	Resources []string      `json:"resources"`
+}
+
+type PolicyEntity struct {
+	Id          uint64               `db:"id"`
+	ProjectId   *uint64              `db:"project_id"`
+	Name        string               `db:"name"`
+	Description *string              `db:"description"`
+	Document    PolicyDocumentEntity `db:"document"`
+	Version     uint64               `db:"version"`
+	IsDeleted   bool                 `db:"is_deleted"`
+	CreatedBy   *uint64              `db:"created_by"`
+	UpdatedBy   *uint64              `db:"updated_by"`
+	CreatedAt   time.Time            `db:"created_at"`
+	UpdatedAt   *time.Time           `db:"updated_at"`
+}
+
 type RoleEntity struct {
 	Id          uint64     `db:"id"`
+	ProjectId   *uint64    `db:"project_id"`
 	Name        string     `db:"name"`
-	Description string     `db:"description"`
+	Description *string    `db:"description"`
 	IsDeleted   bool       `db:"is_deleted"`
+	CreatedBy   *uint64    `db:"created_by"`
+	UpdatedBy   *uint64    `db:"updated_by"`
 	CreatedAt   time.Time  `db:"created_at"`
 	UpdatedAt   *time.Time `db:"updated_at"`
 }
 
-type PermissionEntity struct {
-	Id          uint64     `db:"id"`
-	Name        string     `db:"name"`
-	Description string     `db:"description"`
-	IsDeleted   bool       `db:"is_deleted"`
-	CreatedAt   time.Time  `db:"created_at"`
-	UpdatedAt   *time.Time `db:"updated_at"`
+type RolePolicyEntity struct {
+	Id        uint64     `db:"id"`
+	RoleId    uint64     `db:"role_id"`
+	PolicyId  uint64     `db:"policy_id"`
+	IsDeleted bool       `db:"is_deleted"`
+	CreatedBy *uint64    `db:"created_by"`
+	UpdatedBy *uint64    `db:"updated_by"`
+	CreatedAt time.Time  `db:"created_at"`
+	UpdatedAt *time.Time `db:"updated_at"`
 }
 
-type RolePermissionEntity struct {
-	Id           uint64     `db:"id"`
-	RoleId       uint64     `db:"role_id"`
-	PermissionId uint64     `db:"permission_id"`
-	IsDeleted    bool       `db:"is_deleted"`
-	CreatedAt    time.Time  `db:"created_at"`
-	UpdatedAt    *time.Time `db:"updated_at"`
+type ProjectMemberEntity struct {
+	Id        uint64                `db:"id"`
+	ProjectId uint64                `db:"project_id"`
+	UserId    uint64                `db:"user_id"`
+	Policy    *PolicyDocumentEntity `db:"policy"`
+	IsDeleted bool                  `db:"is_deleted"`
+	CreatedBy uint64                `db:"created_by"`
+	UpdatedBy *uint64               `db:"updated_by"`
+	CreatedAt time.Time             `db:"created_at"`
+	UpdatedAt *time.Time            `db:"updated_at"`
 }
 
-type UserSubjectRoleEntity struct {
-	Id          uint64             `db:"id"`
-	UserId      uint64             `db:"user_id"`
-	RoleId      uint64             `db:"role_id"`
-	SubjectId   uint64             `db:"subject_id"`
-	SubjectType domain.SubjectType `db:"subject_type"`
-	IsDeleted   bool               `db:"is_deleted"`
-	CreatedBy   uint64             `db:"created_by"`
-	UpdatedBy   *uint64            `db:"updated_by"`
-	CreatedAt   time.Time          `db:"created_at"`
-	UpdatedAt   *time.Time         `db:"updated_at"`
-}
-
-type UserPermissionOverrideEntity struct {
-	Id           uint64             `db:"id"`
-	UserId       uint64             `db:"user_id"`
-	PermissionId uint64             `db:"permission_id"`
-	Effect       domain.Effect      `db:"effect"`
-	SubjectType  domain.SubjectType `db:"subject_type"`
-	SubjectId    uint64             `db:"subject_id"`
-	IsDeleted    bool               `db:"is_deleted"`
-	CreatedBy    uint64             `db:"created_by"`
-	UpdatedBy    *uint64            `db:"updated_by"`
-	CreatedAt    time.Time          `db:"created_at"`
-	UpdatedAt    *time.Time         `db:"updated_at"`
+type MemberRoleEntity struct {
+	Id        uint64     `db:"id"`
+	MemberId  uint64     `db:"member_id"`
+	RoleId    uint64     `db:"role_id"`
+	IsDeleted bool       `db:"is_deleted"`
+	CreatedBy uint64     `db:"created_by"`
+	UpdatedBy *uint64    `db:"updated_by"`
+	CreatedAt time.Time  `db:"created_at"`
+	UpdatedAt *time.Time `db:"updated_at"`
 }
 
 type InvitationEntity struct {
@@ -204,10 +230,10 @@ type ApiKeyEntity struct {
 }
 
 type ApiKeyScopeEntity struct {
-	Id           uint64    `db:"id"`
-	ApiKeyId     uint64    `db:"api_key_id"`
-	PermissionId uint64    `db:"permission_id"`
-	IsDeleted    bool      `db:"is_deleted"`
-	CreatedBy    uint64    `db:"created_by"`
-	CreatedAt    time.Time `db:"created_at"`
+	Id        uint64    `db:"id"`
+	ApiKeyId  uint64    `db:"api_key_id"`
+	ActionId  uint64    `db:"action_id"`
+	IsDeleted bool      `db:"is_deleted"`
+	CreatedBy uint64    `db:"created_by"`
+	CreatedAt time.Time `db:"created_at"`
 }

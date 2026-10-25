@@ -20,4 +20,8 @@ var (
 	ErrLastOwner           = errors.New("a project must keep at least one owner")
 	ErrFlagKeyTaken        = errors.New("a flag with this key already exists in the environment")
 	ErrFlagChanged         = errors.New("flag was changed since you read it")
+	ErrRoleNameTaken       = errors.New("a role with this name already exists in the project")
+	ErrPolicyNameTaken     = errors.New("a policy with this name already exists in the project")
+	ErrPolicyChanged       = errors.New("policy was changed since you read it")
+	ErrRoleInUse           = errors.New("role is held by a member or offered by a pending invitation")
 )

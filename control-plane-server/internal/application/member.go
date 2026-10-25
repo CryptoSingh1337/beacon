@@ -21,54 +21,26 @@ func (s *MemberApplicationService) ListMembers(ctx context.Context, query domain
 	return s.members.List(ctx, query)
 }
 
-func (s *MemberApplicationService) UpdateMemberRole(ctx context.Context, command domain.UpdateMemberRoleCommand) (domain.Member, error) {
+func (s *MemberApplicationService) SetMemberRoles(ctx context.Context, command domain.SetMemberRolesCommand) (domain.Member, error) {
 	var member domain.Member
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
-		member, err = s.members.UpdateRole(ctx, command)
+		member, err = s.members.SetRoles(ctx, command)
 		return err
 	})
 	return member, err
+}
+
+func (s *MemberApplicationService) SetMemberPolicy(ctx context.Context, command domain.SetMemberPolicyCommand) (domain.Member, error) {
+	return s.members.SetPolicy(ctx, command)
+}
+
+func (s *MemberApplicationService) RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error) {
+	return s.members.RemovePolicy(ctx, command)
 }
 
 func (s *MemberApplicationService) RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error {
 	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		return s.members.Remove(ctx, command)
 	})
-}
-
-func (s *MemberApplicationService) AddMemberPermissions(ctx context.Context, command domain.AddMemberPermissionsCommand) (domain.Member, error) {
-	var member domain.Member
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		member, err = s.members.AddPermissions(ctx, command)
-		return err
-	})
-	return member, err
-}
-
-func (s *MemberApplicationService) RemoveMemberPermissions(ctx context.Context, command domain.RemoveMemberPermissionsCommand) (domain.Member, error) {
-	return s.members.RemovePermissions(ctx, command)
-}
-
-func (s *MemberApplicationService) SetMemberEnvironmentRole(ctx context.Context, command domain.SetMemberEnvironmentRoleCommand) (domain.Member, error) {
-	return s.members.SetEnvironmentRole(ctx, command)
-}
-
-func (s *MemberApplicationService) RemoveMemberEnvironmentRole(ctx context.Context, command domain.RemoveMemberEnvironmentRoleCommand) (domain.Member, error) {
-	return s.members.RemoveEnvironmentRole(ctx, command)
-}
-
-func (s *MemberApplicationService) AddMemberEnvironmentPermissions(ctx context.Context, command domain.AddMemberEnvironmentPermissionsCommand) (domain.Member, error) {
-	var member domain.Member
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		member, err = s.members.AddEnvironmentPermissions(ctx, command)
-		return err
-	})
-	return member, err
-}
-
-func (s *MemberApplicationService) RemoveMemberEnvironmentPermissions(ctx context.Context, command domain.RemoveMemberEnvironmentPermissionsCommand) (domain.Member, error) {
-	return s.members.RemoveEnvironmentPermissions(ctx, command)
 }

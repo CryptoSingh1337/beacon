@@ -40,8 +40,7 @@ enum AuthProvider {
 }
 
 /**
- * Deleting a project soft-deletes its environments, flags, API keys and pending invitations; its API keys stop authenticating immediately.
- * UserSubjectRole and UserPermissionOverride rows whose subject is the project or one of its environments have no foreign key and are soft-deleted explicitly.
+ * Deleting a project soft-deletes its environments, flags, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
  */
 entity Project {
     id Long
@@ -86,11 +85,11 @@ entity ApiKey {
     updatedAt Instant
 }
 
-/** Unique (apiKeyId, permissionId) among non-deleted rows. */
+/** Unique (apiKeyId, actionId) among non-deleted rows. */
 entity ApiKeyScope {
     id Long
     apiKeyId Long required
-    permissionId Long required
+    actionId Long required
     isDeleted Boolean required
     createdBy Long required
     createdAt Instant required
@@ -112,38 +111,65 @@ entity Invitation {
     updatedAt Instant
 }
 
+/**
+ * A built-in role (OWNER, EDITOR, VIEWER) has no projectId, is seeded by migrations, is read-only and is usable in every project.
+ * A custom role belongs to one project. Names are unique case-insensitively among a project's roles and the built-in ones.
+ * The built-in OWNER role bypasses policy evaluation.
+ */
 entity Role {
     id Long
-    /** Unique among non-deleted roles. */
-    name String required unique
-    description String required
+    projectId Long
+    name String required
+    description String
     isDeleted Boolean required
-    createdAt Instant required
-    updatedAt Instant
-}
-
-/** Unique (roleId, permissionId) among non-deleted rows. */
-entity RolePermission {
-    id Long
-    roleId Long required
-    permissionId Long required
-    isDeleted Boolean required
+    createdBy Long
+    updatedBy Long
     createdAt Instant required
     updatedAt Instant
 }
 
 /**
- * Unique (userId, subjectType, subjectId) among non-deleted rows: one role per user per subject.
- * A project always keeps at least one OWNER: leaving, removal or a role change that would drop the last OWNER is rejected.
- * An ENVIRONMENT-level role replaces the user's PROJECT-level role for that environment and requires a PROJECT-level role.
- * An ENVIRONMENT-level role is EDITOR or VIEWER.
+ * A built-in policy has no projectId, is seeded by migrations, is read-only and is attachable in every project.
+ * A custom policy belongs to one project and names only that project's resources. Names are unique like role names.
  */
-entity UserSubjectRole {
+entity Policy {
     id Long
-    userId Long required
+    projectId Long
+    name String required
+    description String
+    /** JSONB {"schema": "v1", "statements": [{"effect", "actions", "resources"}]}, validated on write. */
+    document TextBlob required
+    /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
+    version Integer required
+    isDeleted Boolean required
+    createdBy Long
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/** Unique (roleId, policyId) among non-deleted rows. Deleting a policy detaches it from every role. */
+entity RolePolicy {
+    id Long
     roleId Long required
-    subjectId Long required
-    subjectType SubjectType required
+    policyId Long required
+    isDeleted Boolean required
+    createdBy Long
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/**
+ * Unique (projectId, userId) among non-deleted rows. A member holds one or more roles.
+ * A project always keeps at least one member with the OWNER role: removal or a role change that would drop the last owner is rejected.
+ */
+entity ProjectMember {
+    id Long
+    projectId Long required
+    userId Long required
+    /** Optional inline policy document for this member only, same layout as Policy.document. */
+    policy TextBlob
     isDeleted Boolean required
     createdBy Long required
     updatedBy Long
@@ -151,36 +177,25 @@ entity UserSubjectRole {
     updatedAt Instant
 }
 
-/**
- * environment:read, flag:create, flag:update and flag:delete are environment permissions, decided with the roles and overrides of the environment a request acts on.
- * Every other permission is a project permission, decided on the project only, so environment roles and overrides never affect it.
- */
-entity Permission {
+/** Unique (memberId, roleId) among non-deleted rows. */
+entity MemberRole {
     id Long
-    /** Unique among non-deleted permissions. */
-    name String required unique
-    description String required
+    memberId Long required
+    roleId Long required
     isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long
     createdAt Instant required
     updatedAt Instant
 }
 
-/**
- * Unique (userId, permissionId, subjectType, subjectId) among non-deleted rows.
- * A DENY override wins, at any subject level, over role grants and ALLOW overrides, unless the
- * applicable role (the environment role if the user has one there, otherwise the project role) is OWNER.
- * An ENVIRONMENT override names an environment permission.
- */
-entity UserPermissionOverride {
+/** The catalog of actions a policy can name. Each action's resource type (PROJECT or ENVIRONMENT) is defined in code. */
+entity Action {
     id Long
-    userId Long required
-    permissionId Long required
-    effect Effect required
-    subjectType SubjectType required
-    subjectId Long required
+    /** Unique among non-deleted actions. */
+    name String required unique
+    description String required
     isDeleted Boolean required
-    createdBy Long required
-    updatedBy Long
     createdAt Instant required
     updatedAt Instant
 }
@@ -253,10 +268,6 @@ enum Effect {
     ALLOW, DENY
 }
 
-enum SubjectType {
-    PROJECT, ENVIRONMENT
-}
-
 enum FlagType {
     BOOLEAN, STRING, NUMBER, JSON
 }
@@ -269,13 +280,16 @@ relationship OneToMany {
     User{id} to UserIdentity{userId}
     User{id} to UserMetadata{userId}
     User{id} to UserApiKey{userId}
-    User{id} to UserSubjectRole{userId}
-    User{id} to UserPermissionOverride{userId}
-    Role{id} to RolePermission{roleId}
+    User{id} to ProjectMember{userId}
+    ProjectMember{id} to MemberRole{memberId}
+    Role{id} to MemberRole{roleId}
+    Role{id} to RolePolicy{roleId}
     Role{id} to Invitation{roleId}
-    Permission{id} to RolePermission{permissionId}
-    Permission{id} to UserPermissionOverride{permissionId}
-    Permission{id} to ApiKeyScope{permissionId}
+    Policy{id} to RolePolicy{policyId}
+    Action{id} to ApiKeyScope{actionId}
+    Project{id} to ProjectMember{projectId}
+    Project{id} to Role{projectId}
+    Project{id} to Policy{projectId}
     Project{id} to Environment{projectId}
     Project{id} to ApiKey{projectId}
     Project{id} to Invitation{projectId}

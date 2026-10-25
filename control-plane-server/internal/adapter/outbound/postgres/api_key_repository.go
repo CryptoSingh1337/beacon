@@ -11,14 +11,14 @@ import (
 const apiKeyColumns = `id, name, key_hash, key_prefix, project_id, last_used_at, expires_at, is_deleted, created_by,
 	updated_by, created_at, updated_at`
 
-const apiKeyScopeColumns = `id, api_key_id, permission_id, is_deleted, created_by, created_at`
+const apiKeyScopeColumns = `id, api_key_id, action_id, is_deleted, created_by, created_at`
 
 const scopedApiKeySelect = `
 	SELECT k.id, k.project_id, k.name, k.key_prefix, u.name AS created_by, k.last_used_at, k.expires_at, k.created_at,
 		(
-			SELECT COALESCE(json_agg(json_build_object('permission_id', p.id, 'permission', p.name) ORDER BY p.name), '[]')
+			SELECT COALESCE(json_agg(json_build_object('action_id', a.id, 'action', a.name) ORDER BY a.name), '[]')
 			FROM api_key_scopes s
-			JOIN permissions p ON p.id = s.permission_id AND NOT p.is_deleted
+			JOIN actions a ON a.id = s.action_id AND NOT a.is_deleted
 			WHERE s.api_key_id = k.id AND NOT s.is_deleted
 		) AS scopes
 	FROM api_keys k
@@ -47,10 +47,10 @@ func (r *ApiKeyRepository) Create(ctx context.Context, apiKey domain.ApiKey) (do
 func (r *ApiKeyRepository) AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error) {
 	e := toApiKeyScopeEntity(scope)
 	return queryOne(ctx, r.pool, toApiKeyScopeDomain, `
-		INSERT INTO api_key_scopes (api_key_id, permission_id, is_deleted, created_by, created_at)
+		INSERT INTO api_key_scopes (api_key_id, action_id, is_deleted, created_by, created_at)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING `+apiKeyScopeColumns,
-		e.ApiKeyId, e.PermissionId, e.IsDeleted, e.CreatedBy, e.CreatedAt,
+		e.ApiKeyId, e.ActionId, e.IsDeleted, e.CreatedBy, e.CreatedAt,
 	)
 }
 

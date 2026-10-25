@@ -1,9 +1,9 @@
 package postgres
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -13,6 +13,20 @@ import (
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
+
+var (
+	fullAccess   = document(statement(domain.ALLOW, []string{"*"}, "*"))
+	editorAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentRead, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate}, "project/*"))
+	viewerAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentRead}, "project/*"))
+)
+
+func statement(effect domain.Effect, actions []string, resources ...string) domain.Statement {
+	return domain.Statement{Effect: effect, Actions: actions, Resources: resources}
+}
+
+func document(statements ...domain.Statement) domain.PolicyDocument {
+	return domain.PolicyDocument{Schema: domain.PolicySchema, Statements: statements}
+}
 
 func newProject(t *testing.T, pool *pgxpool.Pool, userId uint64, name string) domain.Project {
 	t.Helper()
@@ -38,273 +52,474 @@ func newEnvironment(t *testing.T, pool *pgxpool.Pool, userId uint64, projectId u
 	return environment
 }
 
-func assignRole(t *testing.T, pool *pgxpool.Pool, userId uint64, roleName string, subjectType domain.SubjectType, subjectId uint64) {
+func createUser(t *testing.T, pool *pgxpool.Pool, email string) domain.User {
+	t.Helper()
+	user, err := NewUserRepository(pool).Create(context.Background(), newUser(email))
+	if err != nil {
+		t.Fatalf("Create %s: %v", email, err)
+	}
+	return user
+}
+
+func builtInRole(t *testing.T, pool *pgxpool.Pool, name string) domain.Role {
+	t.Helper()
+	role, err := NewRoleRepository(pool).FindByName(context.Background(), 0, name)
+	if err != nil || role.ProjectId != nil {
+		t.Fatalf("FindByName %s = %+v, %v, want the built-in role", name, role, err)
+	}
+	return role
+}
+
+func builtInPolicy(t *testing.T, pool *pgxpool.Pool, name string) domain.Policy {
+	t.Helper()
+	policy, err := NewPolicyRepository(pool).FindByName(context.Background(), 0, name)
+	if err != nil || policy.ProjectId != nil {
+		t.Fatalf("FindByName %s = %+v, %v, want the built-in policy", name, policy, err)
+	}
+	return policy
+}
+
+func addMember(t *testing.T, pool *pgxpool.Pool, projectId uint64, userId uint64, roleIds ...uint64) domain.ProjectMember {
 	t.Helper()
 	ctx := context.Background()
-	role, err := NewRoleRepository(pool).FindByName(ctx, roleName)
+	access := NewAccessRepository(pool)
+	member, err := access.CreateMember(ctx, domain.ProjectMember{ProjectId: projectId, UserId: userId, CreatedBy: userId, CreatedAt: time.Now().UTC()})
 	if err != nil {
-		t.Fatalf("FindByName %s: %v", roleName, err)
+		t.Fatalf("CreateMember: %v", err)
 	}
-	_, err = NewAccessRepository(pool).AssignRole(ctx, domain.UserSubjectRole{
-		UserId:      userId,
-		RoleId:      role.Id,
-		SubjectId:   subjectId,
-		SubjectType: subjectType,
-		CreatedBy:   userId,
-		CreatedAt:   time.Now().UTC(),
+	if err := access.SetMemberRoles(ctx, member.Id, roleIds, userId, time.Now().UTC()); err != nil {
+		t.Fatalf("SetMemberRoles: %v", err)
+	}
+	return member
+}
+
+func newPolicy(t *testing.T, pool *pgxpool.Pool, projectId uint64, userId uint64, name string, document domain.PolicyDocument) domain.Policy {
+	t.Helper()
+	policy, err := NewPolicyRepository(pool).Create(context.Background(), domain.Policy{
+		ProjectId: &projectId,
+		Name:      name,
+		Document:  document,
+		CreatedBy: &userId,
+		CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
-		t.Fatalf("AssignRole: %v", err)
+		t.Fatalf("Create policy %s: %v", name, err)
 	}
+	return policy
 }
 
-func addOverride(t *testing.T, pool *pgxpool.Pool, userId uint64, permission string, effect domain.Effect, subjectType domain.SubjectType, subjectId uint64) {
+func newRole(t *testing.T, pool *pgxpool.Pool, projectId uint64, userId uint64, name string, policyIds ...uint64) domain.Role {
 	t.Helper()
-	_, err := pool.Exec(context.Background(), `
-		INSERT INTO user_permission_overrides (user_id, permission_id, effect, subject_type, subject_id, created_by)
-		SELECT $1, id, $3, $4, $5, $1 FROM permissions WHERE name = $2`,
-		userId, permission, effect, subjectType, subjectId,
+	ctx := context.Background()
+	roles := NewRoleRepository(pool)
+	role, err := roles.Create(ctx, domain.Role{ProjectId: &projectId, Name: name, CreatedBy: &userId, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create role %s: %v", name, err)
+	}
+	if err := roles.SetPolicies(ctx, role.Id, policyIds, userId, time.Now().UTC()); err != nil {
+		t.Fatalf("SetPolicies: %v", err)
+	}
+	return role
+}
+
+func memberRoles(t *testing.T, pool *pgxpool.Pool, memberId uint64) []domain.MemberRole {
+	t.Helper()
+	rows, err := queryAll(context.Background(), pool, toMemberRoleDomain, `
+		SELECT id, member_id, role_id, is_deleted, created_by, updated_by, created_at, updated_at
+		FROM member_roles WHERE member_id = $1 ORDER BY id`,
+		memberId,
 	)
 	if err != nil {
-		t.Fatalf("adding override: %v", err)
+		t.Fatalf("reading member_roles: %v", err)
 	}
+	return rows
 }
 
-func roleGrants(subjectType domain.SubjectType, subjectId uint64, role string, permissions ...string) []domain.Grant {
-	grants := make([]domain.Grant, 0, len(permissions))
-	for _, permission := range permissions {
-		grants = append(grants, domain.Grant{SubjectType: subjectType, SubjectId: subjectId, Role: role, Permission: permission, Effect: domain.ALLOW})
-	}
-	return grants
-}
-
-func sameGrants(got []domain.Grant, want []domain.Grant) bool {
-	compare := func(a, b domain.Grant) int {
-		return cmp.Or(cmp.Compare(a.SubjectType, b.SubjectType), cmp.Compare(a.SubjectId, b.SubjectId), cmp.Compare(a.Permission, b.Permission), cmp.Compare(a.Effect, b.Effect))
-	}
-	got, want = slices.Clone(got), slices.Clone(want)
-	slices.SortFunc(got, compare)
-	slices.SortFunc(want, compare)
-	return slices.Equal(got, want)
-}
-
-func TestRoleRepository_Seeds(t *testing.T) {
-	roles := NewRoleRepository(newTestPool(t))
-	for _, name := range []string{domain.OwnerRole, domain.EditorRole, domain.ViewerRole} {
-		if _, err := roles.FindByName(context.Background(), name); err != nil {
-			t.Fatalf("FindByName %s: %v", name, err)
+func liveRoleIds(rows []domain.MemberRole) []uint64 {
+	var ids []uint64
+	for _, row := range rows {
+		if !row.IsDeleted {
+			ids = append(ids, row.RoleId)
 		}
 	}
-	if _, err := roles.FindByName(context.Background(), "ADMIN"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindByName ADMIN err = %v, want %v", err, domain.ErrNotFound)
-	}
+	return ids
 }
 
-func TestPermissionRepository_FindAll(t *testing.T) {
-	permissions, err := NewPermissionRepository(newTestPool(t)).FindAll(context.Background())
+func TestActionRepository_FindAll(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	actions, err := NewActionRepository(pool).FindAll(ctx)
 	if err != nil {
 		t.Fatalf("FindAll: %v", err)
 	}
-	names := make([]string, 0, len(permissions))
-	for _, permission := range permissions {
-		names = append(names, permission.Name)
+	names := make([]string, 0, len(actions))
+	for _, action := range actions {
+		names = append(names, action.Name)
 	}
-	want := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke, domain.EnvironmentRead, domain.FlagCreate, domain.FlagUpdate, domain.FlagDelete}
-	if !slices.Equal(names, want) {
-		t.Fatalf("FindAll names = %v, want %v in id order", names, want)
+	slices.Sort(names)
+	if want := slices.Sorted(maps.Keys(domain.ActionResourceTypes)); !slices.Equal(names, want) {
+		t.Fatalf("FindAll names = %v, want the catalog %v", names, want)
+	}
+
+	var memberUpdateDeleted bool
+	if err := pool.QueryRow(ctx, `SELECT is_deleted FROM actions WHERE name = 'member:update'`).Scan(&memberUpdateDeleted); err != nil || !memberUpdateDeleted {
+		t.Fatalf("member:update is_deleted = %v, %v, want it soft-deleted", memberUpdateDeleted, err)
 	}
 }
 
-func TestAccessRepository(t *testing.T) {
+func TestAccessRepository_FindAccess(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
-	if err != nil {
-		t.Fatalf("Create user: %v", err)
-	}
-	checkout := newProject(t, pool, user.Id, "Checkout")
-	production := newEnvironment(t, pool, user.Id, checkout.Id, "production")
-	search := newProject(t, pool, user.Id, "Search")
-	elsewhere := newEnvironment(t, pool, user.Id, search.Id, "production")
-
-	assignRole(t, pool, user.Id, domain.ViewerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, user.Id, domain.OwnerRole, domain.ENVIRONMENT, production.Id)
-	assignRole(t, pool, user.Id, domain.OwnerRole, domain.ENVIRONMENT, elsewhere.Id)
-	addOverride(t, pool, user.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-
-	access := NewAccessRepository(pool)
-	owner := []string{domain.ProjectRead, domain.ProjectUpdate, domain.ProjectDelete, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.EnvironmentDelete, domain.MemberInvite, domain.MemberUpdate, domain.MemberRemove, domain.ApiKeyRead, domain.ApiKeyCreate, domain.ApiKeyRevoke, domain.EnvironmentRead, domain.FlagCreate, domain.FlagUpdate, domain.FlagDelete}
-	projectOnly := roleGrants(domain.PROJECT, checkout.Id, domain.ViewerRole, domain.ProjectRead, domain.EnvironmentRead)
-	withEnvironment := slices.Concat(roleGrants(domain.ENVIRONMENT, production.Id, domain.OwnerRole, owner...), projectOnly, []domain.Grant{
-		{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.FlagDelete, Effect: domain.DENY, Override: true},
-	})
-
-	tests := []struct {
-		name          string
-		projectId     uint64
-		environmentId uint64
-		want          []domain.Grant
-	}{
-		{"project", checkout.Id, 0, projectOnly},
-		{"environment", checkout.Id, production.Id, withEnvironment},
-		{"environment of another project", checkout.Id, elsewhere.Id, projectOnly},
-		{"project without a role", search.Id, 0, []domain.Grant{}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := access.FindGrants(ctx, user.Id, tt.projectId, tt.environmentId)
-			if err != nil {
-				t.Fatalf("FindGrants: %v", err)
-			}
-			if !sameGrants(got, tt.want) {
-				t.Fatalf("FindGrants = %+v, want %+v", got, tt.want)
-			}
-		})
-	}
-
-	if err := access.DeleteEnvironmentAccess(ctx, production.Id, user.Id); err != nil {
-		t.Fatalf("DeleteEnvironmentAccess: %v", err)
-	}
-	if got, _ := access.FindGrants(ctx, user.Id, checkout.Id, production.Id); !sameGrants(got, projectOnly) {
-		t.Fatalf("after DeleteEnvironmentAccess FindGrants = %+v, want %+v", got, projectOnly)
-	}
-
-	assignRole(t, pool, user.Id, domain.EditorRole, domain.ENVIRONMENT, production.Id)
-	if err := access.DeleteProjectAccess(ctx, checkout.Id, user.Id); err != nil {
-		t.Fatalf("DeleteProjectAccess: %v", err)
-	}
-	if got, _ := access.FindGrants(ctx, user.Id, checkout.Id, production.Id); len(got) != 0 {
-		t.Fatalf("after DeleteProjectAccess FindGrants = %+v, want none", got)
-	}
-	if got, _ := access.FindGrants(ctx, user.Id, search.Id, elsewhere.Id); !sameGrants(got, roleGrants(domain.ENVIRONMENT, elsewhere.Id, domain.OwnerRole, owner...)) {
-		t.Fatalf("other project FindGrants = %+v, want its environment role untouched", got)
-	}
-}
-
-func TestAccessRepository_FindProjectGrants(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	users := NewUserRepository(pool)
-	alice, err := users.Create(ctx, newUser("alice@example.com"))
-	if err != nil {
-		t.Fatalf("Create alice: %v", err)
-	}
-	bob, err := users.Create(ctx, newUser("bob@example.com"))
-	if err != nil {
-		t.Fatalf("Create bob: %v", err)
-	}
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
-	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
-	staging := newEnvironment(t, pool, alice.Id, checkout.Id, "staging")
-	retired := newEnvironment(t, pool, alice.Id, checkout.Id, "retired")
 	search := newProject(t, pool, alice.Id, "Search")
-	archived := newProject(t, pool, alice.Id, "Archived")
-	billing := newProject(t, pool, bob.Id, "Billing")
-	billingProduction := newEnvironment(t, pool, bob.Id, billing.Id, "production")
+	gone := newProject(t, pool, alice.Id, "Gone")
+	owner, editor := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.EditorRole)
 
-	assignRole(t, pool, alice.Id, domain.ViewerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, alice.Id, domain.EditorRole, domain.ENVIRONMENT, production.Id)
-	assignRole(t, pool, alice.Id, domain.EditorRole, domain.ENVIRONMENT, retired.Id)
-	assignRole(t, pool, alice.Id, domain.EditorRole, domain.PROJECT, search.Id)
-	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, archived.Id)
-	assignRole(t, pool, alice.Id, domain.EditorRole, domain.ENVIRONMENT, billingProduction.Id)
-	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.PROJECT, billing.Id)
-	addOverride(t, pool, alice.Id, domain.MemberInvite, domain.ALLOW, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, alice.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	addOverride(t, pool, alice.Id, domain.FlagUpdate, domain.ALLOW, domain.ENVIRONMENT, staging.Id)
-	if _, err := NewProjectRepository(pool).Delete(ctx, archived.Id, alice.Id); err != nil {
-		t.Fatalf("Delete archived: %v", err)
-	}
-	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, retired.Id, alice.Id); err != nil {
-		t.Fatalf("Delete retired: %v", err)
-	}
+	release := document(statement(domain.ALLOW, []string{"flag:*"}, "project/*/environment/production"))
+	releasePolicy := newPolicy(t, pool, search.Id, alice.Id, "Release", release)
+	releaseRole := newRole(t, pool, search.Id, alice.Id, "Release manager", releasePolicy.Id)
+	fakeOwner := newRole(t, pool, search.Id, alice.Id, domain.OwnerRole, releasePolicy.Id)
+	inline := document(statement(domain.DENY, []string{domain.FlagDelete}, "*"))
 
+	addMember(t, pool, checkout.Id, alice.Id, owner.Id)
+	addMember(t, pool, search.Id, alice.Id, editor.Id, releaseRole.Id)
+	addMember(t, pool, gone.Id, alice.Id, owner.Id)
+	addMember(t, pool, search.Id, bob.Id, fakeOwner.Id)
 	access := NewAccessRepository(pool)
-	got, err := access.FindProjectGrants(ctx, alice.Id, 0)
-	if err != nil {
-		t.Fatalf("FindProjectGrants: %v", err)
+	if _, err := access.SetMemberPolicy(ctx, search.Id, alice.Id, &inline, alice.Id); err != nil {
+		t.Fatalf("SetMemberPolicy: %v", err)
 	}
-	want := map[uint64][]domain.Grant{
-		checkout.Id: slices.Concat(
-			roleGrants(domain.PROJECT, checkout.Id, domain.ViewerRole, domain.ProjectRead, domain.EnvironmentRead),
-			roleGrants(domain.ENVIRONMENT, production.Id, domain.EditorRole, domain.ProjectRead, domain.EnvironmentRead, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate),
-			[]domain.Grant{
-				{SubjectType: domain.PROJECT, SubjectId: checkout.Id, Permission: domain.MemberInvite, Effect: domain.ALLOW, Override: true},
-				{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.FlagDelete, Effect: domain.DENY, Override: true},
-				{SubjectType: domain.ENVIRONMENT, SubjectId: staging.Id, Permission: domain.FlagUpdate, Effect: domain.ALLOW, Override: true},
-			},
-		),
-		search.Id: roleGrants(domain.PROJECT, search.Id, domain.EditorRole, domain.ProjectRead, domain.EnvironmentRead, domain.EnvironmentCreate, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate),
+	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
+		t.Fatalf("Delete project: %v", err)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("FindProjectGrants = %+v, want grants for projects %d and %d only", got, checkout.Id, search.Id)
+
+	wantCheckout := domain.Access{ProjectId: checkout.Id, Owner: true, Roles: []string{domain.OwnerRole}, Documents: []domain.PolicyDocument{fullAccess}}
+	wantSearch := domain.Access{
+		ProjectId: search.Id,
+		Roles:     []string{domain.EditorRole, "Release manager"},
+		Documents: []domain.PolicyDocument{editorAccess, release, inline},
 	}
-	for projectId, grants := range want {
-		if !sameGrants(got[projectId], grants) {
-			t.Fatalf("project %d grants = %+v, want %+v", projectId, got[projectId], grants)
+
+	one, err := access.FindAccess(ctx, alice.Id, checkout.Id)
+	if err != nil || !reflect.DeepEqual(one, map[uint64]domain.Access{checkout.Id: wantCheckout}) {
+		t.Fatalf("FindAccess one project = %+v, %v, want %+v", one, err, wantCheckout)
+	}
+	all, err := access.FindAccess(ctx, alice.Id, 0)
+	if err != nil || !reflect.DeepEqual(all, map[uint64]domain.Access{checkout.Id: wantCheckout, search.Id: wantSearch}) {
+		t.Fatalf("FindAccess all projects = %+v, %v, want checkout and search without the deleted project", all, err)
+	}
+	if deleted, err := access.FindAccess(ctx, alice.Id, gone.Id); err != nil || len(deleted) != 0 {
+		t.Fatalf("FindAccess deleted project = %+v, %v, want none", deleted, err)
+	}
+
+	bobs, err := access.FindAccess(ctx, bob.Id, search.Id)
+	if err != nil || bobs[search.Id].Owner || !slices.Equal(bobs[search.Id].Roles, []string{domain.OwnerRole}) {
+		t.Fatalf("FindAccess with a custom role named OWNER = %+v, %v, want a member who is not an owner", bobs, err)
+	}
+	if outsider, err := access.FindAccess(ctx, bob.Id, checkout.Id); err != nil || len(outsider) != 0 {
+		t.Fatalf("FindAccess of a non-member = %+v, %v, want none", outsider, err)
+	}
+
+	if err := NewPolicyRepository(pool).Delete(ctx, search.Id, releasePolicy.Id, alice.Id); err != nil {
+		t.Fatalf("Delete policy: %v", err)
+	}
+	if err := NewRoleRepository(pool).Delete(ctx, releaseRole.Id, alice.Id); err != nil {
+		t.Fatalf("Delete role: %v", err)
+	}
+	afterDeletes, err := access.FindAccess(ctx, alice.Id, search.Id)
+	want := domain.Access{ProjectId: search.Id, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess, inline}}
+	if err != nil || !reflect.DeepEqual(afterDeletes[search.Id], want) {
+		t.Fatalf("FindAccess after deleting the custom role and policy = %+v, %v, want %+v", afterDeletes, err, want)
+	}
+
+	if err := access.DeleteMember(ctx, search.Id, alice.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteMember: %v", err)
+	}
+	if removed, err := access.FindAccess(ctx, alice.Id, search.Id); err != nil || len(removed) != 0 {
+		t.Fatalf("FindAccess after DeleteMember = %+v, %v, want none", removed, err)
+	}
+}
+
+func sameMembers(got []domain.Member, want []domain.Member) bool {
+	got = slices.Clone(got)
+	for i := range got {
+		if got[i].JoinedAt.IsZero() {
+			return false
 		}
+		got[i].JoinedAt = time.Time{}
+	}
+	return reflect.DeepEqual(got, want)
+}
+
+func TestAccessRepository_FindMembers(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice, bob, carol := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com"), createUser(t, pool, "carol@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	owner, viewer := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.ViewerRole)
+	release := newRole(t, pool, checkout.Id, alice.Id, "Release manager")
+	inline := document(statement(domain.ALLOW, []string{domain.FlagUpdate}, "project/*/environment/staging"))
+
+	addMember(t, pool, checkout.Id, alice.Id, owner.Id)
+	bobMember := addMember(t, pool, checkout.Id, bob.Id, viewer.Id, release.Id)
+	addMember(t, pool, search.Id, carol.Id, viewer.Id)
+	access := NewAccessRepository(pool)
+	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, &inline, alice.Id); err != nil {
+		t.Fatalf("SetMemberPolicy: %v", err)
 	}
 
-	one, err := access.FindProjectGrants(ctx, alice.Id, checkout.Id)
-	if err != nil || len(one) != 1 || !sameGrants(one[checkout.Id], want[checkout.Id]) {
-		t.Fatalf("FindProjectGrants for project %d = %+v, %v, want its grants only", checkout.Id, one, err)
+	aliceWant := domain.Member{UserId: alice.Id, Name: "Alice", Email: "alice@example.com", Roles: []domain.RoleRef{{Id: owner.Id, Name: domain.OwnerRole}}}
+	bobWant := domain.Member{
+		UserId: bob.Id,
+		Name:   "Alice",
+		Email:  "bob@example.com",
+		Roles:  []domain.RoleRef{{Id: viewer.Id, Name: domain.ViewerRole}, {Id: release.Id, Name: "Release manager"}},
+		Policy: &inline,
+	}
+	members, err := access.FindMembers(ctx, checkout.Id)
+	if err != nil || !sameMembers(members, []domain.Member{aliceWant, bobWant}) {
+		t.Fatalf("FindMembers = %+v, %v, want alice and bob in the order they joined", members, err)
+	}
+	if none, err := access.FindMembers(ctx, 999); err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("FindMembers without members = %#v, %v, want an empty slice", none, err)
+	}
+
+	found, err := access.FindMember(ctx, checkout.Id, bob.Id)
+	if err != nil || !sameMembers([]domain.Member{found}, []domain.Member{bobWant}) {
+		t.Fatalf("FindMember = %+v, %v, want %+v", found, err, bobWant)
+	}
+	if !found.JoinedAt.Equal(bobMember.CreatedAt) {
+		t.Fatalf("FindMember joined_at = %v, want the membership's created_at %v", found.JoinedAt, bobMember.CreatedAt)
+	}
+	if _, err := access.FindMember(ctx, checkout.Id, carol.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindMember of another project's member err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	if err := NewRoleRepository(pool).Delete(ctx, release.Id, alice.Id); err != nil {
+		t.Fatalf("Delete role: %v", err)
+	}
+	found, err = access.FindMember(ctx, checkout.Id, bob.Id)
+	if err != nil || !slices.Equal(found.Roles, []domain.RoleRef{{Id: viewer.Id, Name: domain.ViewerRole}}) {
+		t.Fatalf("FindMember after deleting a role = %+v, %v, want only the viewer role", found, err)
 	}
 }
 
-func TestAccessRepository_FindRole(t *testing.T) {
+func TestAccessRepository_CreateMember(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
-	if err != nil {
-		t.Fatalf("Create user: %v", err)
+	alice := createUser(t, pool, "alice@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	access := NewAccessRepository(pool)
+	now := time.Now().UTC()
+
+	created, err := access.CreateMember(ctx, domain.ProjectMember{ProjectId: checkout.Id, UserId: alice.Id, CreatedBy: alice.Id, CreatedAt: now})
+	if err != nil || created.Id == 0 || created.ProjectId != checkout.Id || created.UserId != alice.Id || created.Policy != nil || created.IsDeleted {
+		t.Fatalf("CreateMember = %+v, %v", created, err)
 	}
-	checkout := newProject(t, pool, user.Id, "Checkout")
-	search := newProject(t, pool, user.Id, "Search")
-	assignRole(t, pool, user.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
+	if _, err := access.CreateMember(ctx, domain.ProjectMember{ProjectId: checkout.Id, UserId: alice.Id, CreatedBy: alice.Id, CreatedAt: now}); !errors.Is(err, domain.ErrAlreadyMember) {
+		t.Fatalf("duplicate CreateMember err = %v, want %v", err, domain.ErrAlreadyMember)
+	}
+	if _, err := access.CreateMember(ctx, domain.ProjectMember{ProjectId: search.Id, UserId: alice.Id, CreatedBy: alice.Id, CreatedAt: now}); err != nil {
+		t.Fatalf("CreateMember in another project: %v", err)
+	}
+
+	found, err := access.FindProjectMember(ctx, checkout.Id, alice.Id)
+	if err != nil || found.Id != created.Id {
+		t.Fatalf("FindProjectMember = %+v, %v, want member %d", found, err, created.Id)
+	}
+	if _, err := access.FindProjectMember(ctx, checkout.Id, 999); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindProjectMember of a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	if err := access.DeleteMember(ctx, checkout.Id, alice.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteMember: %v", err)
+	}
+	if _, err := access.FindProjectMember(ctx, checkout.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindProjectMember after DeleteMember err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if again, err := access.CreateMember(ctx, domain.ProjectMember{ProjectId: checkout.Id, UserId: alice.Id, CreatedBy: alice.Id, CreatedAt: now}); err != nil || again.Id == created.Id {
+		t.Fatalf("CreateMember after DeleteMember = %+v, %v, want a new membership", again, err)
+	}
+}
+
+func TestAccessRepository_SetMemberRoles(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	owner, editor, viewer := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.EditorRole), builtInRole(t, pool, domain.ViewerRole)
+	member := addMember(t, pool, checkout.Id, alice.Id, owner.Id, editor.Id)
 	access := NewAccessRepository(pool)
 
-	role, err := access.FindRole(ctx, user.Id, domain.PROJECT, checkout.Id)
-	if err != nil || role.UserId != user.Id || role.SubjectId != checkout.Id || role.SubjectType != domain.PROJECT {
-		t.Fatalf("FindRole = %+v, %v, want the role on project %d", role, err, checkout.Id)
-	}
-	if _, err := access.FindRole(ctx, user.Id, domain.PROJECT, search.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindRole on another project err = %v, want %v", err, domain.ErrNotFound)
+	before := memberRoles(t, pool, member.Id)
+	if !slices.Equal(liveRoleIds(before), []uint64{owner.Id, editor.Id}) {
+		t.Fatalf("member_roles = %+v, want owner and editor", before)
 	}
 
-	duplicate := domain.UserSubjectRole{UserId: user.Id, RoleId: role.RoleId, SubjectId: checkout.Id, SubjectType: domain.PROJECT, CreatedBy: user.Id, CreatedAt: time.Now().UTC()}
-	if _, err := access.AssignRole(ctx, duplicate); !errors.Is(err, domain.ErrAlreadyMember) {
-		t.Fatalf("duplicate AssignRole err = %v, want %v", err, domain.ErrAlreadyMember)
+	if err := access.SetMemberRoles(ctx, member.Id, []uint64{editor.Id, viewer.Id}, bob.Id, time.Now().UTC()); err != nil {
+		t.Fatalf("SetMemberRoles: %v", err)
+	}
+	after := memberRoles(t, pool, member.Id)
+	if len(after) != 3 || !slices.Equal(liveRoleIds(after), []uint64{editor.Id, viewer.Id}) {
+		t.Fatalf("member_roles after the diff = %+v, want owner removed, editor kept and viewer added", after)
+	}
+	if removed := after[0]; !removed.IsDeleted || removed.UpdatedBy == nil || *removed.UpdatedBy != bob.Id {
+		t.Fatalf("removed owner row = %+v, want it soft-deleted by bob", removed)
+	}
+	if kept := after[1]; kept.Id != before[1].Id || !kept.CreatedAt.Equal(before[1].CreatedAt) || kept.IsDeleted || kept.UpdatedAt != nil {
+		t.Fatalf("kept editor row = %+v, want row %+v untouched", kept, before[1])
+	}
+	if added := after[2]; added.RoleId != viewer.Id || added.CreatedBy != bob.Id {
+		t.Fatalf("added viewer row = %+v, want it created by bob", added)
 	}
 
-	if err := access.DeleteProjectAccess(ctx, checkout.Id, user.Id); err != nil {
-		t.Fatalf("DeleteProjectAccess: %v", err)
+	if err := access.SetMemberRoles(ctx, member.Id, nil, bob.Id, time.Now().UTC()); err != nil {
+		t.Fatalf("SetMemberRoles nil: %v", err)
 	}
-	if _, err := access.FindRole(ctx, user.Id, domain.PROJECT, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindRole after DeleteProjectAccess err = %v, want %v", err, domain.ErrNotFound)
+	if live := liveRoleIds(memberRoles(t, pool, member.Id)); len(live) != 0 {
+		t.Fatalf("live roles after SetMemberRoles nil = %v, want none", live)
+	}
+	if err := access.SetMemberRoles(ctx, member.Id, []uint64{viewer.Id}, bob.Id, time.Now().UTC()); err != nil {
+		t.Fatalf("SetMemberRoles viewer: %v", err)
+	}
+	if err := access.SetMemberRoles(ctx, member.Id, []uint64{}, bob.Id, time.Now().UTC()); err != nil {
+		t.Fatalf("SetMemberRoles empty: %v", err)
+	}
+	if live := liveRoleIds(memberRoles(t, pool, member.Id)); len(live) != 0 {
+		t.Fatalf("live roles after SetMemberRoles empty = %v, want none", live)
 	}
 }
 
-func TestAccessRepository_RoleWithoutPermissions(t *testing.T) {
+func TestAccessRepository_SetMemberPolicy(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	if _, err := pool.Exec(ctx, `INSERT INTO roles (name, description) VALUES ('EMPTY', 'No permissions')`); err != nil {
-		t.Fatalf("adding role: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM user_subject_roles WHERE role_id IN (SELECT id FROM roles WHERE name = 'EMPTY')`)
-		_, _ = pool.Exec(ctx, `DELETE FROM roles WHERE name = 'EMPTY'`)
-	})
-	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
-	if err != nil {
-		t.Fatalf("Create user: %v", err)
-	}
-	project := newProject(t, pool, user.Id, "Checkout")
-	assignRole(t, pool, user.Id, "EMPTY", domain.PROJECT, project.Id)
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	addMember(t, pool, checkout.Id, alice.Id, builtInRole(t, pool, domain.ViewerRole).Id)
+	access := NewAccessRepository(pool)
+	inline := document(
+		statement(domain.ALLOW, []string{domain.FlagUpdate, domain.FlagCreate}, "project/*/environment/staging", "project/*/environment/dev-*"),
+		statement(domain.DENY, []string{"*"}, "project/Checkout/environment/production"),
+	)
 
-	got, err := NewAccessRepository(pool).FindGrants(ctx, user.Id, project.Id, 0)
-	want := []domain.Grant{{SubjectType: domain.PROJECT, SubjectId: project.Id, Role: "EMPTY", Effect: domain.ALLOW}}
-	if err != nil || !sameGrants(got, want) {
-		t.Fatalf("FindGrants = %+v, %v, want %+v", got, err, want)
+	set, err := access.SetMemberPolicy(ctx, checkout.Id, alice.Id, &inline, bob.Id)
+	if err != nil || set.Policy == nil || !reflect.DeepEqual(*set.Policy, inline) || set.UpdatedBy == nil || *set.UpdatedBy != bob.Id {
+		t.Fatalf("SetMemberPolicy = %+v, %v, want the inline policy set by bob", set, err)
+	}
+	found, err := access.FindProjectMember(ctx, checkout.Id, alice.Id)
+	if err != nil || found.Policy == nil || !reflect.DeepEqual(*found.Policy, inline) {
+		t.Fatalf("FindProjectMember = %+v, %v, want the inline policy to round-trip", found, err)
+	}
+
+	cleared, err := access.SetMemberPolicy(ctx, checkout.Id, alice.Id, nil, bob.Id)
+	if err != nil || cleared.Policy != nil {
+		t.Fatalf("SetMemberPolicy nil = %+v, %v, want no policy", cleared, err)
+	}
+	if member, err := access.FindMember(ctx, checkout.Id, alice.Id); err != nil || member.Policy != nil {
+		t.Fatalf("FindMember after clearing = %+v, %v, want no policy", member, err)
+	}
+	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, &inline, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("SetMemberPolicy of a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestAccessRepository_LockProjectOwners(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice, bob, carol := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com"), createUser(t, pool, "carol@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	owner, editor := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.EditorRole)
+	aliceMember := addMember(t, pool, checkout.Id, alice.Id, owner.Id)
+	addMember(t, pool, checkout.Id, bob.Id, owner.Id)
+	addMember(t, pool, checkout.Id, carol.Id, editor.Id)
+	access := NewAccessRepository(pool)
+	transactor := NewTransactor(pool)
+
+	locked, release, demoted := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		demoted <- transactor.WithinTx(ctx, func(ctx context.Context) error {
+			owners, err := access.LockProjectOwners(ctx, checkout.Id)
+			close(locked)
+			if err != nil {
+				return err
+			}
+			if len(owners) != 2 {
+				return errors.New("want alice and bob as owners")
+			}
+			<-release
+			return access.SetMemberRoles(ctx, aliceMember.Id, []uint64{editor.Id}, alice.Id, time.Now().UTC())
+		})
+	}()
+	<-locked
+
+	type lockResult struct {
+		owners []domain.ProjectMember
+		err    error
+	}
+	results := make(chan lockResult, 1)
+	go func() {
+		_ = transactor.WithinTx(ctx, func(ctx context.Context) error {
+			owners, err := access.LockProjectOwners(ctx, checkout.Id)
+			results <- lockResult{owners, err}
+			return err
+		})
+	}()
+	select {
+	case result := <-results:
+		close(release)
+		t.Fatalf("LockProjectOwners = %+v while another transaction held the lock, want it to wait", result)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	close(release)
+	if err := <-demoted; err != nil {
+		t.Fatalf("demoting alice: %v", err)
+	}
+	result := <-results
+	if result.err != nil || len(result.owners) != 1 || result.owners[0].UserId != bob.Id {
+		t.Fatalf("LockProjectOwners after the demotion = %+v, want only bob", result)
+	}
+}
+
+func TestAccessRepository_DeleteMembers(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	owner, viewer := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.ViewerRole)
+	aliceCheckout := addMember(t, pool, checkout.Id, alice.Id, owner.Id)
+	bobCheckout := addMember(t, pool, checkout.Id, bob.Id, viewer.Id)
+	bobSearch := addMember(t, pool, search.Id, bob.Id, owner.Id)
+	access := NewAccessRepository(pool)
+
+	if err := access.DeleteMember(ctx, checkout.Id, bob.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteMember: %v", err)
+	}
+	if _, err := access.FindMember(ctx, checkout.Id, bob.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindMember after DeleteMember err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if rows := memberRoles(t, pool, bobCheckout.Id); len(rows) != 1 || !rows[0].IsDeleted || *rows[0].UpdatedBy != alice.Id {
+		t.Fatalf("member_roles after DeleteMember = %+v, want them soft-deleted by alice", rows)
+	}
+	if live := liveRoleIds(memberRoles(t, pool, aliceCheckout.Id)); !slices.Equal(live, []uint64{owner.Id}) {
+		t.Fatalf("alice's roles after deleting bob = %v, want hers untouched", live)
+	}
+
+	if err := access.DeleteProjectMembers(ctx, checkout.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteProjectMembers: %v", err)
+	}
+	if members, err := access.FindMembers(ctx, checkout.Id); err != nil || len(members) != 0 {
+		t.Fatalf("FindMembers after DeleteProjectMembers = %+v, %v, want none", members, err)
+	}
+	if live := liveRoleIds(memberRoles(t, pool, aliceCheckout.Id)); len(live) != 0 {
+		t.Fatalf("alice's roles after DeleteProjectMembers = %v, want none", live)
+	}
+	if live := liveRoleIds(memberRoles(t, pool, bobSearch.Id)); !slices.Equal(live, []uint64{owner.Id}) {
+		t.Fatalf("another project's member roles = %v, want them untouched", live)
 	}
 }
 
@@ -318,7 +533,7 @@ func TestProjectRepository(t *testing.T) {
 	projects := NewProjectRepository(pool)
 	checkout := newProject(t, pool, user.Id, "Checkout")
 	newProject(t, pool, user.Id, "Search")
-	assignRole(t, pool, user.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
+	addMember(t, pool, checkout.Id, user.Id, builtInRole(t, pool, domain.OwnerRole).Id)
 
 	members, err := projects.FindByMember(ctx, user.Id)
 	if err != nil || len(members) != 1 || members[0].Id != checkout.Id {
@@ -426,348 +641,5 @@ func TestEnvironmentRepository(t *testing.T) {
 	}
 	if found, _ := environments.FindByProject(ctx, search.Id); len(found) != 1 {
 		t.Fatalf("other project FindByProject = %+v, want its environment untouched", found)
-	}
-}
-
-func createUser(t *testing.T, pool *pgxpool.Pool, email string) domain.User {
-	t.Helper()
-	user, err := NewUserRepository(pool).Create(context.Background(), newUser(email))
-	if err != nil {
-		t.Fatalf("Create %s: %v", email, err)
-	}
-	return user
-}
-
-func permissionId(t *testing.T, pool *pgxpool.Pool, name string) uint64 {
-	t.Helper()
-	permissions, err := NewPermissionRepository(pool).FindAll(context.Background())
-	if err != nil {
-		t.Fatalf("FindAll: %v", err)
-	}
-	for _, permission := range permissions {
-		if permission.Name == name {
-			return permission.Id
-		}
-	}
-	t.Fatalf("no permission %s", name)
-	return 0
-}
-
-func sameMembers(got []domain.Member, want []domain.Member) bool {
-	got = slices.Clone(got)
-	for i := range got {
-		if got[i].JoinedAt.IsZero() {
-			return false
-		}
-		got[i].JoinedAt = time.Time{}
-	}
-	return reflect.DeepEqual(got, want)
-}
-
-func TestAccessRepository_FindMembers(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob, carol := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com"), createUser(t, pool, "carol@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
-	staging := newEnvironment(t, pool, alice.Id, checkout.Id, "staging")
-	newEnvironment(t, pool, alice.Id, checkout.Id, "development")
-	retired := newEnvironment(t, pool, alice.Id, checkout.Id, "retired")
-	search := newProject(t, pool, alice.Id, "Search")
-	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.ViewerRole, domain.ENVIRONMENT, production.Id)
-	assignRole(t, pool, bob.Id, domain.ViewerRole, domain.ENVIRONMENT, retired.Id)
-	assignRole(t, pool, carol.Id, domain.ViewerRole, domain.PROJECT, search.Id)
-	addOverride(t, pool, bob.Id, domain.ProjectUpdate, domain.ALLOW, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.EnvironmentCreate, domain.DENY, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	addOverride(t, pool, bob.Id, domain.FlagUpdate, domain.ALLOW, domain.ENVIRONMENT, staging.Id)
-	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, retired.Id, alice.Id); err != nil {
-		t.Fatalf("Delete retired: %v", err)
-	}
-	access := NewAccessRepository(pool)
-
-	got, err := access.FindMembers(ctx, checkout.Id)
-	if err != nil {
-		t.Fatalf("FindMembers: %v", err)
-	}
-	want := []domain.Member{
-		{UserId: alice.Id, Name: alice.Name, Email: alice.Email, Image: alice.Image, Role: domain.OwnerRole, Overrides: []domain.PermissionOverride{}, Environments: []domain.MemberEnvironment{}},
-		{
-			UserId: bob.Id, Name: bob.Name, Email: bob.Email, Image: bob.Image, Role: domain.EditorRole,
-			Overrides: []domain.PermissionOverride{
-				{PermissionId: permissionId(t, pool, domain.EnvironmentCreate), Permission: domain.EnvironmentCreate, Effect: domain.DENY},
-				{PermissionId: permissionId(t, pool, domain.ProjectUpdate), Permission: domain.ProjectUpdate, Effect: domain.ALLOW},
-			},
-			Environments: []domain.MemberEnvironment{
-				{EnvironmentId: production.Id, Role: new(domain.ViewerRole), Overrides: []domain.PermissionOverride{
-					{PermissionId: permissionId(t, pool, domain.FlagDelete), Permission: domain.FlagDelete, Effect: domain.DENY},
-				}},
-				{EnvironmentId: staging.Id, Overrides: []domain.PermissionOverride{
-					{PermissionId: permissionId(t, pool, domain.FlagUpdate), Permission: domain.FlagUpdate, Effect: domain.ALLOW},
-				}},
-			},
-		},
-	}
-	if !sameMembers(got, want) {
-		t.Fatalf("FindMembers = %+v, want %+v", got, want)
-	}
-
-	member, err := access.FindMember(ctx, checkout.Id, bob.Id)
-	if err != nil || !sameMembers([]domain.Member{member}, want[1:]) {
-		t.Fatalf("FindMember = %+v, %v, want %+v", member, err, want[1])
-	}
-	if _, err := access.FindMember(ctx, checkout.Id, carol.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindMember of another project's member err = %v, want %v", err, domain.ErrNotFound)
-	}
-}
-
-func TestAccessRepository_UpdateRole(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	search := newProject(t, pool, alice.Id, "Search")
-	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
-	owner, err := NewRoleRepository(pool).FindByName(ctx, domain.OwnerRole)
-	if err != nil {
-		t.Fatalf("FindByName: %v", err)
-	}
-	access := NewAccessRepository(pool)
-	before, err := access.FindRole(ctx, bob.Id, domain.PROJECT, checkout.Id)
-	if err != nil {
-		t.Fatalf("FindRole: %v", err)
-	}
-
-	promote := domain.UserSubjectRole{UserId: bob.Id, RoleId: owner.Id, SubjectId: checkout.Id, SubjectType: domain.PROJECT, UpdatedBy: &alice.Id}
-	updated, err := access.UpdateRole(ctx, promote)
-	if err != nil {
-		t.Fatalf("UpdateRole: %v", err)
-	}
-	if updated.Id != before.Id || updated.RoleId != owner.Id || *updated.UpdatedBy != alice.Id || !updated.CreatedAt.Equal(before.CreatedAt) || updated.UpdatedAt == nil {
-		t.Fatalf("UpdateRole = %+v, want row %d with role %d updated by %d and the same created_at", updated, before.Id, owner.Id, alice.Id)
-	}
-
-	promote.SubjectId = search.Id
-	if _, err := access.UpdateRole(ctx, promote); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("UpdateRole on another project err = %v, want %v", err, domain.ErrNotFound)
-	}
-}
-
-func TestAccessRepository_SetRole(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
-	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
-	roles := NewRoleRepository(pool)
-	viewer, err := roles.FindByName(ctx, domain.ViewerRole)
-	if err != nil {
-		t.Fatalf("FindByName: %v", err)
-	}
-	editor, err := roles.FindByName(ctx, domain.EditorRole)
-	if err != nil {
-		t.Fatalf("FindByName: %v", err)
-	}
-	access := NewAccessRepository(pool)
-
-	set := func(roleId uint64) domain.UserSubjectRole {
-		t.Helper()
-		role, err := access.SetRole(ctx, domain.UserSubjectRole{
-			UserId:      bob.Id,
-			RoleId:      roleId,
-			SubjectId:   production.Id,
-			SubjectType: domain.ENVIRONMENT,
-			CreatedBy:   alice.Id,
-			CreatedAt:   time.Now().UTC(),
-		})
-		if err != nil {
-			t.Fatalf("SetRole: %v", err)
-		}
-		return role
-	}
-	first := set(viewer.Id)
-	if first.RoleId != viewer.Id || first.CreatedBy != alice.Id || first.UpdatedBy != nil {
-		t.Fatalf("first SetRole = %+v, want a viewer role created by %d", first, alice.Id)
-	}
-	second := set(editor.Id)
-	if second.Id != first.Id || second.RoleId != editor.Id || second.UpdatedBy == nil || *second.UpdatedBy != alice.Id {
-		t.Fatalf("second SetRole = %+v, want row %d changed to the editor role by %d", second, first.Id, alice.Id)
-	}
-
-	if err := access.DeleteRole(ctx, bob.Id, domain.ENVIRONMENT, production.Id, alice.Id); err != nil {
-		t.Fatalf("DeleteRole: %v", err)
-	}
-	if _, err := access.FindRole(ctx, bob.Id, domain.ENVIRONMENT, production.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindRole after DeleteRole err = %v, want %v", err, domain.ErrNotFound)
-	}
-	if _, err := access.FindRole(ctx, bob.Id, domain.PROJECT, checkout.Id); err != nil {
-		t.Fatalf("project FindRole after DeleteRole: %v, want the project role untouched", err)
-	}
-	if err := access.DeleteRole(ctx, bob.Id, domain.ENVIRONMENT, production.Id, alice.Id); err != nil {
-		t.Fatalf("second DeleteRole: %v, want no error", err)
-	}
-
-	if again := set(viewer.Id); again.Id == first.Id {
-		t.Fatalf("SetRole after delete = %+v, want a new row", again)
-	}
-}
-
-func TestAccessRepository_LockProjectOwners(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
-	editor, err := NewRoleRepository(pool).FindByName(ctx, domain.EditorRole)
-	if err != nil {
-		t.Fatalf("FindByName: %v", err)
-	}
-	access := NewAccessRepository(pool)
-	transactor := NewTransactor(pool)
-
-	locked, release, demoted := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	go func() {
-		demoted <- transactor.WithinTx(ctx, func(ctx context.Context) error {
-			_, err := access.LockProjectOwners(ctx, checkout.Id)
-			close(locked)
-			if err != nil {
-				return err
-			}
-			<-release
-			_, err = access.UpdateRole(ctx, domain.UserSubjectRole{UserId: alice.Id, RoleId: editor.Id, SubjectId: checkout.Id, SubjectType: domain.PROJECT, UpdatedBy: &alice.Id})
-			return err
-		})
-	}()
-	<-locked
-
-	type lockResult struct {
-		owners []domain.UserSubjectRole
-		err    error
-	}
-	results := make(chan lockResult, 1)
-	go func() {
-		_ = transactor.WithinTx(ctx, func(ctx context.Context) error {
-			owners, err := access.LockProjectOwners(ctx, checkout.Id)
-			results <- lockResult{owners, err}
-			return err
-		})
-	}()
-	select {
-	case result := <-results:
-		close(release)
-		t.Fatalf("LockProjectOwners = %+v while another transaction held the lock, want it to wait", result)
-	case <-time.After(200 * time.Millisecond):
-	}
-
-	close(release)
-	if err := <-demoted; err != nil {
-		t.Fatalf("demoting alice: %v", err)
-	}
-	result := <-results
-	if result.err != nil || len(result.owners) != 1 || result.owners[0].UserId != bob.Id {
-		t.Fatalf("LockProjectOwners after the demotion = %+v, want only bob", result)
-	}
-}
-
-func TestAccessRepository_Overrides(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
-	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	access := NewAccessRepository(pool)
-	projectUpdate, memberInvite := permissionId(t, pool, domain.ProjectUpdate), permissionId(t, pool, domain.MemberInvite)
-
-	set := func(permissionId uint64, effect domain.Effect) domain.UserPermissionOverride {
-		t.Helper()
-		override, err := access.SetOverride(ctx, domain.UserPermissionOverride{
-			UserId:       bob.Id,
-			PermissionId: permissionId,
-			Effect:       effect,
-			SubjectType:  domain.PROJECT,
-			SubjectId:    checkout.Id,
-			CreatedBy:    alice.Id,
-			CreatedAt:    time.Now().UTC(),
-		})
-		if err != nil {
-			t.Fatalf("SetOverride: %v", err)
-		}
-		return override
-	}
-	first := set(projectUpdate, domain.ALLOW)
-	second := set(projectUpdate, domain.DENY)
-	if second.Id != first.Id || second.Effect != domain.DENY || second.UpdatedBy == nil || *second.UpdatedBy != alice.Id {
-		t.Fatalf("second SetOverride = %+v, want row %d changed to DENY by %d", second, first.Id, alice.Id)
-	}
-	set(memberInvite, domain.ALLOW)
-
-	err := access.DeleteOverrides(ctx, bob.Id, domain.PROJECT, checkout.Id, []uint64{projectUpdate, permissionId(t, pool, domain.MemberRemove)}, alice.Id)
-	if err != nil {
-		t.Fatalf("DeleteOverrides: %v", err)
-	}
-	member, err := access.FindMember(ctx, checkout.Id, bob.Id)
-	want := []domain.PermissionOverride{{PermissionId: memberInvite, Permission: domain.MemberInvite, Effect: domain.ALLOW}}
-	if err != nil || !reflect.DeepEqual(member.Overrides, want) {
-		t.Fatalf("overrides after DeleteOverrides = %+v, %v, want %+v", member.Overrides, err, want)
-	}
-	grants, err := access.FindGrants(ctx, bob.Id, checkout.Id, production.Id)
-	environmentDeny := domain.Grant{SubjectType: domain.ENVIRONMENT, SubjectId: production.Id, Permission: domain.FlagDelete, Effect: domain.DENY, Override: true}
-	if err != nil || !slices.Contains(grants, environmentDeny) {
-		t.Fatalf("FindGrants = %+v, %v, want the environment override untouched", grants, err)
-	}
-
-	if again := set(projectUpdate, domain.ALLOW); again.Id == first.Id {
-		t.Fatalf("SetOverride after delete = %+v, want a new row", again)
-	}
-}
-
-func TestAccessRepository_DeleteMemberAccess(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
-	search := newProject(t, pool, alice.Id, "Search")
-	assignRole(t, pool, alice.Id, domain.OwnerRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, alice.Id, domain.EditorRole, domain.ENVIRONMENT, production.Id)
-	addOverride(t, pool, alice.Id, domain.ProjectDelete, domain.DENY, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.EditorRole, domain.PROJECT, checkout.Id)
-	assignRole(t, pool, bob.Id, domain.OwnerRole, domain.ENVIRONMENT, production.Id)
-	addOverride(t, pool, bob.Id, domain.ProjectUpdate, domain.ALLOW, domain.PROJECT, checkout.Id)
-	addOverride(t, pool, bob.Id, domain.FlagDelete, domain.DENY, domain.ENVIRONMENT, production.Id)
-	assignRole(t, pool, bob.Id, domain.ViewerRole, domain.PROJECT, search.Id)
-	addOverride(t, pool, bob.Id, domain.ProjectUpdate, domain.ALLOW, domain.PROJECT, search.Id)
-	access := NewAccessRepository(pool)
-	aliceBefore, _ := access.FindGrants(ctx, alice.Id, checkout.Id, production.Id)
-	searchBefore, _ := access.FindGrants(ctx, bob.Id, search.Id, 0)
-
-	if err := access.DeleteMemberAccess(ctx, checkout.Id, bob.Id, alice.Id); err != nil {
-		t.Fatalf("DeleteMemberAccess: %v", err)
-	}
-	if got, _ := access.FindGrants(ctx, bob.Id, checkout.Id, production.Id); len(got) != 0 {
-		t.Fatalf("bob's grants = %+v, want none", got)
-	}
-	var deleted int
-	err := pool.QueryRow(ctx, `
-		SELECT (SELECT count(*) FROM user_subject_roles WHERE user_id = $1 AND is_deleted AND updated_by = $2)
-			+ (SELECT count(*) FROM user_permission_overrides WHERE user_id = $1 AND is_deleted AND updated_by = $2)`,
-		bob.Id, alice.Id,
-	).Scan(&deleted)
-	if err != nil || deleted != 4 {
-		t.Fatalf("rows deleted by alice = %d, %v, want bob's 2 roles and 2 overrides", deleted, err)
-	}
-	if got, _ := access.FindGrants(ctx, alice.Id, checkout.Id, production.Id); !sameGrants(got, aliceBefore) {
-		t.Fatalf("alice's grants = %+v, want them untouched", got)
-	}
-	if got, _ := access.FindGrants(ctx, bob.Id, search.Id, 0); !sameGrants(got, searchBefore) {
-		t.Fatalf("bob's grants on another project = %+v, want them untouched", got)
 	}
 }

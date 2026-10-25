@@ -17,14 +17,15 @@ const (
 )
 
 type ApiKeyDomainService struct {
-	apiKeys     port.ApiKeyRepository
-	access      port.AccessRepository
-	permissions port.PermissionRepository
-	now         func() time.Time
+	apiKeys      port.ApiKeyRepository
+	access       port.AccessRepository
+	actions      port.ActionRepository
+	environments port.EnvironmentRepository
+	now          func() time.Time
 }
 
-func NewApiKeyDomainService(apiKeys port.ApiKeyRepository, access port.AccessRepository, permissions port.PermissionRepository) *ApiKeyDomainService {
-	return &ApiKeyDomainService{apiKeys: apiKeys, access: access, permissions: permissions, now: time.Now}
+func NewApiKeyDomainService(apiKeys port.ApiKeyRepository, access port.AccessRepository, actions port.ActionRepository, environments port.EnvironmentRepository) *ApiKeyDomainService {
+	return &ApiKeyDomainService{apiKeys: apiKeys, access: access, actions: actions, environments: environments, now: time.Now}
 }
 
 func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error) {
@@ -52,12 +53,12 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 	if err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
-	for _, permissionId := range command.PermissionIds {
+	for _, actionId := range command.ActionIds {
 		_, err := s.apiKeys.AddScope(ctx, domain.ApiKeyScope{
-			ApiKeyId:     apiKey.Id,
-			PermissionId: permissionId,
-			CreatedBy:    command.UserId,
-			CreatedAt:    now,
+			ApiKeyId:  apiKey.Id,
+			ActionId:  actionId,
+			CreatedBy: command.UserId,
+			CreatedAt: now,
 		})
 		if err != nil {
 			return domain.ScopedApiKey{}, "", err
@@ -80,32 +81,46 @@ func (s *ApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeA
 }
 
 func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.CreateApiKeyCommand) error {
-	permissions, err := s.permissions.FindAll(ctx)
+	actions, err := s.actions.FindAll(ctx)
 	if err != nil {
 		return err
 	}
 	names := map[uint64]string{}
-	for _, permission := range permissions {
-		names[permission.Id] = permission.Name
+	for _, action := range actions {
+		names[action.Id] = action.Name
 	}
 	seen := map[uint64]bool{}
-	for _, permissionId := range command.PermissionIds {
+	for _, actionId := range command.ActionIds {
 		switch {
-		case names[permissionId] == "":
-			return fmt.Errorf("%w: unknown permission %d", domain.ErrInvalidInput, permissionId)
-		case seen[permissionId]:
-			return fmt.Errorf("%w: permission %d is listed more than once", domain.ErrInvalidInput, permissionId)
+		case names[actionId] == "":
+			return fmt.Errorf("%w: unknown action %d", domain.ErrInvalidInput, actionId)
+		case seen[actionId]:
+			return fmt.Errorf("%w: action %d is listed more than once", domain.ErrInvalidInput, actionId)
 		}
-		seen[permissionId] = true
+		seen[actionId] = true
 	}
 
-	grants, err := s.access.FindGrants(ctx, command.UserId, command.ProjectId, 0)
+	access, err := findProjectAccess(ctx, s.access, command.UserId, command.ProjectId)
 	if err != nil {
 		return err
 	}
-	for _, permissionId := range command.PermissionIds {
-		if err := decide(grants, names[permissionId]); err != nil {
-			return err
+	environments, err := s.environments.FindByProject(ctx, command.ProjectId)
+	if err != nil {
+		return err
+	}
+	for _, actionId := range command.ActionIds {
+		action := names[actionId]
+		resources := []string{domain.ProjectResource(command.ProjectKey)}
+		if domain.ActionResourceTypes[action] == domain.ENVIRONMENT {
+			resources = []string{domain.EnvironmentResource(command.ProjectKey, "*")}
+			for _, environment := range environments {
+				resources = append(resources, domain.EnvironmentResource(command.ProjectKey, environment.Key))
+			}
+		}
+		for _, resource := range resources {
+			if err := decide(access, action, resource); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

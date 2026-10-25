@@ -11,14 +11,14 @@ import (
 )
 
 type ApiKeyRequest struct {
-	Name          string     `json:"name"`
-	PermissionIds []uint64   `json:"permission_ids"`
-	ExpiresAt     *time.Time `json:"expires_at"`
+	Name      string     `json:"name"`
+	ActionIds []uint64   `json:"action_ids"`
+	ExpiresAt *time.Time `json:"expires_at"`
 }
 
 type ScopeResponse struct {
-	PermissionId uint64 `json:"permission_id"`
-	Permission   string `json:"permission"`
+	ActionId uint64 `json:"action_id"`
+	Action   string `json:"action"`
 }
 
 type ApiKeyResponse struct {
@@ -59,11 +59,11 @@ func (h *ApiKeyHandler) Create(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody
 	}
-	if req.Name == "" || len(req.PermissionIds) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "name and permission_ids are required")
+	if req.Name == "" || len(req.ActionIds) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "name and action_ids are required")
 	}
 
-	command := domain.CreateApiKeyCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, PermissionIds: req.PermissionIds, ExpiresAt: req.ExpiresAt}
+	command := domain.CreateApiKeyCommand{UserId: user.Id, ProjectId: project.Id, ProjectKey: project.Key, Name: req.Name, ActionIds: req.ActionIds, ExpiresAt: req.ExpiresAt}
 	apiKey, key, err := h.apiKeys.CreateApiKey(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -115,7 +115,7 @@ func (h *ApiKeyHandler) Delete(c *echo.Context) error {
 func newApiKeyResponse(apiKey domain.ScopedApiKey) ApiKeyResponse {
 	scopes := make([]ScopeResponse, 0, len(apiKey.Scopes))
 	for _, scope := range apiKey.Scopes {
-		scopes = append(scopes, ScopeResponse{PermissionId: scope.PermissionId, Permission: scope.Permission})
+		scopes = append(scopes, ScopeResponse{ActionId: scope.ActionId, Action: scope.Action})
 	}
 	return ApiKeyResponse{
 		Id:         apiKey.Id,

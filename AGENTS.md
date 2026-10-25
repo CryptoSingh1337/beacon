@@ -14,14 +14,16 @@ the task with `issue-tracker`.
 - Build only what the task needs. Prefer readable, explicit code over abstractions.
 - No code comments. Explanations go in the README or your reply.
 - Server (ports and adapters; see Architecture in its README):
-  - One plain `e.GET(path, v1(handler), can(permission))` line per route in `routes.go`. Each handler has its own
+  - One plain `e.GET(path, v1(handler), can(action))` line per route in `routes.go`. Each handler has its own
     request type and binding; no registration or bind helpers.
   - `XEntity` in `entity.go` maps a table; a query-shaped struct is an `XProjection` in `projection.go`.
   - Counters change in SQL (`version = version + 1`) in a dedicated repository method, never `++` then `Update`.
   - Send email after the transaction commits. On failure keep the record, log it and tell the caller.
   - Check `docs/data-model.jdl` before a schema change. Per-user bookkeeping goes in `user_metadata`, not new `users`
     columns. Public string IDs are a generated `key` column; BIGINT ids and foreign keys stay.
-  - Routes that act on permissions take lists of permission ids, not names.
+  - Routes take actions, roles and policies by id, as lists where a route acts on several; policy documents name
+    actions.
+  - Resources are absolute paths from the app root (`project/<key>/...`), never relative to a project.
 - Client: composables are services that return query options; pages call `useQuery` and `useMutation`. See Data in its
   README.
 

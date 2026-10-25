@@ -20,7 +20,9 @@ var uniqueErrors = map[string]error{
 	"environments_project_id_key_key":        domain.ErrEnvironmentKeyTaken,
 	"flags_environment_id_key_key":           domain.ErrFlagKeyTaken,
 	"invitations_project_id_email_key":       domain.ErrInvitationPending,
-	"user_subject_roles_user_id_subject_key": domain.ErrAlreadyMember,
+	"project_members_project_id_user_id_key": domain.ErrAlreadyMember,
+	"roles_project_id_name_key":              domain.ErrRoleNameTaken,
+	"policies_project_id_name_key":           domain.ErrPolicyNameTaken,
 }
 
 type txKey struct{}

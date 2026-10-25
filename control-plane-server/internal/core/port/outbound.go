@@ -14,8 +14,9 @@ type Repositories struct {
 	ProjectRepository      ProjectRepository
 	EnvironmentRepository  EnvironmentRepository
 	FlagRepository         FlagRepository
+	ActionRepository       ActionRepository
+	PolicyRepository       PolicyRepository
 	RoleRepository         RoleRepository
-	PermissionRepository   PermissionRepository
 	AccessRepository       AccessRepository
 	InvitationRepository   InvitationRepository
 	ApiKeyRepository       ApiKeyRepository
@@ -79,30 +80,46 @@ type FlagRepository interface {
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
-type RoleRepository interface {
-	FindByName(ctx context.Context, name string) (domain.Role, error)
+type ActionRepository interface {
+	FindAll(ctx context.Context) ([]domain.Action, error)
 }
 
-type PermissionRepository interface {
-	FindAll(ctx context.Context) ([]domain.Permission, error)
+type PolicyRepository interface {
+	FindByProject(ctx context.Context, projectId uint64) ([]domain.Policy, error)
+	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error)
+	FindByName(ctx context.Context, projectId uint64, name string) (domain.Policy, error)
+	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
+	Create(ctx context.Context, policy domain.Policy) (domain.Policy, error)
+	Update(ctx context.Context, policy domain.Policy) (domain.Policy, error)
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type RoleRepository interface {
+	FindByProject(ctx context.Context, projectId uint64) ([]domain.RoleWithPolicies, error)
+	FindById(ctx context.Context, projectId uint64, id uint64) (domain.RoleWithPolicies, error)
+	FindByName(ctx context.Context, projectId uint64, name string) (domain.Role, error)
+	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Role, error)
+	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Role, error)
+	IsInUse(ctx context.Context, id uint64, now time.Time) (bool, error)
+	Create(ctx context.Context, role domain.Role) (domain.Role, error)
+	Update(ctx context.Context, role domain.Role) (domain.Role, error)
+	SetPolicies(ctx context.Context, roleId uint64, policyIds []uint64, setBy uint64, setAt time.Time) error
+	Delete(ctx context.Context, id uint64, deletedBy uint64) error
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
 type AccessRepository interface {
-	FindGrants(ctx context.Context, userId uint64, projectId uint64, environmentId uint64) ([]domain.Grant, error)
-	FindProjectGrants(ctx context.Context, userId uint64, projectId uint64) (map[uint64][]domain.Grant, error)
-	FindRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64) (domain.UserSubjectRole, error)
-	AssignRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
-	UpdateRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
-	SetRole(ctx context.Context, role domain.UserSubjectRole) (domain.UserSubjectRole, error)
-	DeleteRole(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, deletedBy uint64) error
-	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.UserSubjectRole, error)
+	FindAccess(ctx context.Context, userId uint64, projectId uint64) (map[uint64]domain.Access, error)
 	FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
-	SetOverride(ctx context.Context, override domain.UserPermissionOverride) (domain.UserPermissionOverride, error)
-	DeleteOverrides(ctx context.Context, userId uint64, subjectType domain.SubjectType, subjectId uint64, permissionIds []uint64, deletedBy uint64) error
-	DeleteMemberAccess(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error
-	DeleteProjectAccess(ctx context.Context, projectId uint64, deletedBy uint64) error
-	DeleteEnvironmentAccess(ctx context.Context, environmentId uint64, deletedBy uint64) error
+	FindProjectMember(ctx context.Context, projectId uint64, userId uint64) (domain.ProjectMember, error)
+	CreateMember(ctx context.Context, member domain.ProjectMember) (domain.ProjectMember, error)
+	SetMemberRoles(ctx context.Context, memberId uint64, roleIds []uint64, setBy uint64, setAt time.Time) error
+	SetMemberPolicy(ctx context.Context, projectId uint64, userId uint64, policy *domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error)
+	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
+	DeleteMember(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error
+	DeleteProjectMembers(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
 type InvitationRepository interface {

@@ -2,22 +2,18 @@ package postgres
 
 import (
 	"time"
-
-	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-type GrantProjection struct {
-	SubjectType domain.SubjectType `db:"subject_type"`
-	SubjectId   uint64             `db:"subject_id"`
-	Role        string             `db:"role"`
-	Permission  string             `db:"permission"`
-	Effect      domain.Effect      `db:"effect"`
-	Override    bool               `db:"is_override"`
+type AccessProjection struct {
+	ProjectId uint64                 `db:"project_id"`
+	Owner     bool                   `db:"owner"`
+	Roles     []string               `db:"roles"`
+	Documents []PolicyDocumentEntity `db:"documents"`
+	Policy    *PolicyDocumentEntity  `db:"policy"`
 }
 
-type ProjectGrantProjection struct {
-	ProjectId uint64 `db:"project_id"`
-	GrantProjection
+type InUseProjection struct {
+	InUse bool `db:"in_use"`
 }
 
 type PendingInvitationProjection struct {
@@ -25,6 +21,7 @@ type PendingInvitationProjection struct {
 	ProjectId uint64    `db:"project_id"`
 	Project   string    `db:"project"`
 	Email     string    `db:"email"`
+	RoleId    uint64    `db:"role_id"`
 	Role      string    `db:"role"`
 	InvitedBy string    `db:"invited_by"`
 	ExpiresAt time.Time `db:"expires_at"`
@@ -32,26 +29,28 @@ type PendingInvitationProjection struct {
 }
 
 type MemberProjection struct {
-	UserId       uint64                         `db:"user_id"`
-	Name         string                         `db:"name"`
-	Email        string                         `db:"email"`
-	Image        string                         `db:"image"`
-	Role         string                         `db:"role"`
-	Overrides    []PermissionOverrideProjection `db:"overrides"`
-	Environments []MemberEnvironmentProjection  `db:"environments"`
-	JoinedAt     time.Time                      `db:"joined_at"`
+	UserId   uint64                `db:"user_id"`
+	Name     string                `db:"name"`
+	Email    string                `db:"email"`
+	Image    string                `db:"image"`
+	Roles    []NamedRefProjection  `db:"roles"`
+	Policy   *PolicyDocumentEntity `db:"policy"`
+	JoinedAt time.Time             `db:"joined_at"`
 }
 
-type PermissionOverrideProjection struct {
-	PermissionId uint64        `json:"permission_id"`
-	Permission   string        `json:"permission"`
-	Effect       domain.Effect `json:"effect"`
+type RoleWithPoliciesProjection struct {
+	Id          uint64               `db:"id"`
+	ProjectId   *uint64              `db:"project_id"`
+	Name        string               `db:"name"`
+	Description *string              `db:"description"`
+	Policies    []NamedRefProjection `db:"policies"`
+	CreatedAt   time.Time            `db:"created_at"`
+	UpdatedAt   *time.Time           `db:"updated_at"`
 }
 
-type MemberEnvironmentProjection struct {
-	EnvironmentId uint64                         `json:"environment_id"`
-	Role          *string                        `json:"role"`
-	Overrides     []PermissionOverrideProjection `json:"overrides"`
+type NamedRefProjection struct {
+	Id   uint64 `json:"id"`
+	Name string `json:"name"`
 }
 
 type ScopedApiKeyProjection struct {
@@ -67,6 +66,6 @@ type ScopedApiKeyProjection struct {
 }
 
 type ScopeProjection struct {
-	PermissionId uint64 `json:"permission_id"`
-	Permission   string `json:"permission"`
+	ActionId uint64 `json:"action_id"`
+	Action   string `json:"action"`
 }

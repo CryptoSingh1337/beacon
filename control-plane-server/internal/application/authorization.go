@@ -19,14 +19,14 @@ func (s *AuthorizationApplicationService) Authorize(ctx context.Context, query d
 	return s.authorization.Authorize(ctx, query)
 }
 
-func (s *AuthorizationApplicationService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.ProjectAccess, error) {
+func (s *AuthorizationApplicationService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error) {
 	return s.authorization.ListProjectAccess(ctx, query)
 }
 
-func (s *AuthorizationApplicationService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.ProjectAccess, error) {
+func (s *AuthorizationApplicationService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.Access, error) {
 	return s.authorization.GetProjectAccess(ctx, query)
 }
 
-func (s *AuthorizationApplicationService) ListPermissions(ctx context.Context) ([]domain.Permission, error) {
-	return s.authorization.ListPermissions(ctx)
+func (s *AuthorizationApplicationService) ListActions(ctx context.Context) ([]domain.Action, error) {
+	return s.authorization.ListActions(ctx)
 }

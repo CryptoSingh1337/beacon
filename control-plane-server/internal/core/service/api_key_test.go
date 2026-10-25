@@ -57,23 +57,39 @@ func (f *fakeApiKeys) DeleteByProject(_ context.Context, projectId uint64, _ uin
 }
 
 type apiKeyFixture struct {
-	svc     *ApiKeyDomainService
-	apiKeys *fakeApiKeys
-	access  *fakeAccess
+	svc          *ApiKeyDomainService
+	apiKeys      *fakeApiKeys
+	access       *fakeAccess
+	environments *fakeEnvironments
 }
 
-func newApiKeyFixture(grants []domain.Grant) apiKeyFixture {
-	f := apiKeyFixture{apiKeys: &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}}, access: &fakeAccess{grants: grants}}
-	permissions := fakePermissions{{Id: 1, Name: domain.ProjectRead}, {Id: 4, Name: domain.EnvironmentCreate}, {Id: 8, Name: domain.MemberUpdate}}
-	f.svc = NewApiKeyDomainService(f.apiKeys, f.access, permissions)
+func newApiKeyFixture(documents ...domain.PolicyDocument) apiKeyFixture {
+	f := apiKeyFixture{
+		apiKeys: &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
+		access:  &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, Documents: documents}}},
+		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{
+			1: {Id: 1, ProjectId: 5, Key: "production"},
+			2: {Id: 2, ProjectId: 5, Key: "staging"},
+			3: {Id: 3, ProjectId: 6, Key: "qa"},
+		}},
+	}
+	actions := fakeActions{
+		{Id: 1, Name: domain.ProjectRead},
+		{Id: 2, Name: domain.ProjectUpdate},
+		{Id: 4, Name: domain.EnvironmentCreate},
+		{Id: 13, Name: domain.EnvironmentRead},
+		{Id: 15, Name: domain.FlagUpdate},
+		{Id: 16, Name: domain.FlagDelete},
+	}
+	f.svc = NewApiKeyDomainService(f.apiKeys, f.access, actions, f.environments)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
 
 func TestCreateApiKey(t *testing.T) {
-	f := newApiKeyFixture(named(domain.EditorRole, role(domain.PROJECT, editor)))
+	f := newApiKeyFixture(editorDocument())
 	expiresAt := now.Add(24 * time.Hour)
-	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, Name: "  checkout-api ", PermissionIds: []uint64{4, 1}, ExpiresAt: &expiresAt}
+	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: "  checkout-api ", ActionIds: []uint64{4, 1, 15}, ExpiresAt: &expiresAt}
 
 	apiKey, key, err := f.svc.Create(context.Background(), command)
 	if err != nil {
@@ -94,37 +110,38 @@ func TestCreateApiKey(t *testing.T) {
 		if scope.ApiKeyId != apiKey.Id || scope.CreatedBy != 3 {
 			t.Fatalf("scope = %+v, want key %d created by user 3", scope, apiKey.Id)
 		}
-		scopes = append(scopes, scope.PermissionId)
+		scopes = append(scopes, scope.ActionId)
 	}
-	if !slices.Equal(scopes, []uint64{4, 1}) {
-		t.Fatalf("scopes = %v, want [4 1]", scopes)
+	if !slices.Equal(scopes, []uint64{4, 1, 15}) {
+		t.Fatalf("scopes = %v, want [4 1 15]", scopes)
 	}
-	if f.access.findArgs != [3]uint64{3, 5, 0} {
-		t.Fatalf("grants loaded for %v, want user 3 on project 5", f.access.findArgs)
+	if f.access.accessArgs != [2]uint64{3, 5} {
+		t.Fatalf("access loaded for %v, want user 3 on project 5", f.access.accessArgs)
 	}
 }
 
 func TestCreateApiKey_Rejected(t *testing.T) {
 	past := now.Add(-time.Minute)
 	tests := []struct {
-		name          string
-		keyName       string
-		permissionIds []uint64
-		expiresAt     *time.Time
-		want          error
+		name      string
+		keyName   string
+		actionIds []uint64
+		expiresAt *time.Time
+		want      error
 	}{
 		{"blank name", "  ", []uint64{1}, nil, domain.ErrInvalidInput},
 		{"long name", strings.Repeat("a", 256), []uint64{1}, nil, domain.ErrInvalidInput},
 		{"expires now", "ci", []uint64{1}, &now, domain.ErrInvalidInput},
 		{"expired", "ci", []uint64{1}, &past, domain.ErrInvalidInput},
-		{"unknown permission", "ci", []uint64{1, 99}, nil, domain.ErrInvalidInput},
-		{"repeated permission", "ci", []uint64{1, 4, 1}, nil, domain.ErrInvalidInput},
-		{"a permission the creator lacks", "ci", []uint64{1, 8}, nil, domain.ErrForbidden},
+		{"unknown action", "ci", []uint64{1, 99}, nil, domain.ErrInvalidInput},
+		{"repeated action", "ci", []uint64{1, 4, 1}, nil, domain.ErrInvalidInput},
+		{"a project action the creator lacks", "ci", []uint64{1, 2}, nil, domain.ErrForbidden},
+		{"an environment action the creator lacks", "ci", []uint64{13, 16}, nil, domain.ErrForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newApiKeyFixture(named(domain.EditorRole, role(domain.PROJECT, editor)))
-			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, Name: tt.keyName, PermissionIds: tt.permissionIds, ExpiresAt: tt.expiresAt}
+			f := newApiKeyFixture(editorDocument())
+			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: tt.keyName, ActionIds: tt.actionIds, ExpiresAt: tt.expiresAt}
 			_, _, err := f.svc.Create(context.Background(), command)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -136,8 +153,49 @@ func TestCreateApiKey_Rejected(t *testing.T) {
 	}
 }
 
+func TestCreateApiKey_EnvironmentScopes(t *testing.T) {
+	updateIn := func(resource string) domain.PolicyDocument {
+		return document(statement(domain.ALLOW, domain.FlagUpdate, resource))
+	}
+	tests := []struct {
+		name         string
+		documents    []domain.PolicyDocument
+		environments bool
+		want         error
+	}{
+		{"allowed in every environment", []domain.PolicyDocument{updateIn("project/*")}, true, nil},
+		{"allowed in every environment of a project without any", []domain.PolicyDocument{updateIn("project/k5/environment/*")}, false, nil},
+		{"denied in one environment", []domain.PolicyDocument{updateIn("project/*"), document(statement(domain.DENY, domain.FlagUpdate, "project/*/environment/production"))}, true, domain.ErrForbidden},
+		{"allowed in each current environment only", []domain.PolicyDocument{updateIn("project/k5/environment/production"), updateIn("project/k5/environment/staging")}, true, domain.ErrForbidden},
+		{"allowed in one environment of a project without any", []domain.PolicyDocument{updateIn("project/k5/environment/staging")}, false, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newApiKeyFixture(tt.documents...)
+			if !tt.environments {
+				delete(f.environments.environments, 1)
+				delete(f.environments.environments, 2)
+			}
+			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: "ci", ActionIds: []uint64{15}}
+			_, _, err := f.svc.Create(context.Background(), command)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestCreateApiKey_NotAMember(t *testing.T) {
+	f := newApiKeyFixture()
+	f.access.accesses = nil
+	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: "ci", ActionIds: []uint64{1}}
+	if _, _, err := f.svc.Create(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
 func TestRevokeApiKey(t *testing.T) {
-	f := newApiKeyFixture(nil)
+	f := newApiKeyFixture()
 	f.apiKeys.apiKeys[1] = domain.ApiKey{Id: 1, ProjectId: 5, Name: "ci"}
 	f.apiKeys.apiKeys[2] = domain.ApiKey{Id: 2, ProjectId: 6, Name: "ci"}
 

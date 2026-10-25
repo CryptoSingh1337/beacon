@@ -13,7 +13,7 @@ const invitationColumns = `id, project_id, email, role_id, token_hash, expires_a
 	updated_by, created_at, updated_at`
 
 const pendingInvitationSelect = `
-	SELECT i.id, i.project_id, p.name AS project, i.email, r.name AS role, u.name AS invited_by, i.expires_at,
+	SELECT i.id, i.project_id, p.name AS project, i.email, i.role_id, r.name AS role, u.name AS invited_by, i.expires_at,
 		i.created_at
 	FROM pending i
 	JOIN projects p ON p.id = i.project_id

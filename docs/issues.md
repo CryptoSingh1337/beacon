@@ -10,12 +10,12 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 **Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
 
-- **Problem:** `GET /projects` and `GET /projects/access` return every project the user has a role in, including one
-  where a `DENY` override on `project:read` stops them opening it.
-- **Where:** `ProjectRepository.FindByMember` and `AccessRepository.FindProjectGrants` in
+- **Problem:** `GET /projects` and `GET /projects/access` return every project the user is a member of, including one
+  where a `DENY` statement on `project:read` stops them opening it.
+- **Where:** `ProjectRepository.FindByMember` and `AccessRepository.FindAccess` in
   `internal/adapter/outbound/postgres/`.
 - **Impact:** The project shows in the client's sidebar and switcher, and opening it answers `403`.
-- **Fix:** Leave out projects whose decided permissions lack `project:read`.
+- **Fix:** Leave out projects where `decide` refuses `project:read` on the project.
 
 ### ISS-006 · Per-IP auth rate limit is per server instance
 
@@ -54,8 +54,36 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Users with an environment role or override can't rename or delete that environment from the client.
 - **Fix:** Drop the environment id from those checks; pass it for `environment:read` and the `flag:*` permissions once
   the client shows flags.
+- **Notes:** The server has no environment roles any more, and `environment:update` and `environment:delete` are
+  environment actions. The client rewrite in ISS-017 replaces these checks and resolves this.
 
-## Resolved
+### ISS-016 · Rolling back the flags migration fails when an API key holds a flag scope
+
+**Type:** Bug · **Area:** server/migrations · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
+
+- **Problem:** `000010_flags.down.sql` deletes the `environment:read` and `flag:*` rows from `permissions`, but
+  `api_key_scopes.permission_id` references them with no `ON DELETE`, so the delete fails instead of rolling back.
+- **Repro:** Create a project API key with `environment:read` in its scopes, then run `go run ./cmd/migrate -down`.
+- **Where:** `migrations/000010_flags.down.sql`; the `api_key_scopes` foreign key from `000008_api_keys.up.sql`.
+- **Impact:** A full rollback of a database with such a key stops, leaving `schema_migrations` dirty at 9. Only
+  developers roll back.
+- **Fix:** Delete the `api_key_scopes` rows naming those permissions first, as the file already does for overrides.
+
+### ISS-017 · Client uses the member and access API the policy engine replaced
+
+**Type:** Gap · **Area:** client/access · **Severity:** High · **Status:** Open · **Found:** 2026-10-25
+
+- **Problem:** The client calls the removed member routes (`PUT /members/:userId` with `role`, the `/permissions` and
+  `/environments/:environmentId` member routes), `GET /permissions`, invitations with `role`, API keys with
+  `permission_ids`, and reads `role`, `permissions` and `environments` from the access endpoints, which now return
+  `owner`, `roles` and `statements`.
+- **Where:** `app/pages/projects/[projectKey]/members.vue`, `MemberRoleModal.vue`, `MemberPermissionsModal.vue`,
+  `InvitationModal.vue`, `ApiKeyModal.vue`, `access.can` in `app/composables/useProjects.ts`, and the client README's
+  Members and Project access sections.
+- **Impact:** Against this server, the members page, invitations, API key creation and every permission-based control
+  in the client break.
+- **Fix:** The planned client round: roles, policies and inline policies UI, and `can` evaluating `statements` with
+  the server's matching rules after checking `owner`.
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|

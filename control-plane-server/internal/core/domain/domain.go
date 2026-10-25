@@ -1,7 +1,7 @@
 package domain
 
 import (
-	"slices"
+	"strings"
 	"time"
 )
 
@@ -12,11 +12,11 @@ const (
 	GITHUB AuthProvider = "GITHUB"
 )
 
-type SubjectType string
+type ResourceType string
 
 const (
-	PROJECT     SubjectType = "PROJECT"
-	ENVIRONMENT SubjectType = "ENVIRONMENT"
+	PROJECT     ResourceType = "PROJECT"
+	ENVIRONMENT ResourceType = "ENVIRONMENT"
 )
 
 type Effect string
@@ -62,7 +62,6 @@ const (
 	EnvironmentUpdate = "environment:update"
 	EnvironmentDelete = "environment:delete"
 	MemberInvite      = "member:invite"
-	MemberUpdate      = "member:update"
 	MemberRemove      = "member:remove"
 	ApiKeyRead        = "api_key:read"
 	ApiKeyCreate      = "api_key:create"
@@ -72,13 +71,48 @@ const (
 	FlagDelete        = "flag:delete"
 )
 
-var environmentPermissions = []string{EnvironmentRead, FlagCreate, FlagUpdate, FlagDelete}
+const (
+	RoleManage   = "role:manage"
+	PolicyManage = "policy:manage"
+	MemberManage = "member:manage"
+)
 
-func PermissionSubjectType(permission string) SubjectType {
-	if slices.Contains(environmentPermissions, permission) {
-		return ENVIRONMENT
+var ActionResourceTypes = map[string]ResourceType{
+	ProjectRead:       PROJECT,
+	ProjectUpdate:     PROJECT,
+	ProjectDelete:     PROJECT,
+	EnvironmentCreate: PROJECT,
+	MemberInvite:      PROJECT,
+	MemberRemove:      PROJECT,
+	ApiKeyRead:        PROJECT,
+	ApiKeyCreate:      PROJECT,
+	ApiKeyRevoke:      PROJECT,
+	EnvironmentRead:   ENVIRONMENT,
+	EnvironmentUpdate: ENVIRONMENT,
+	EnvironmentDelete: ENVIRONMENT,
+	FlagCreate:        ENVIRONMENT,
+	FlagUpdate:        ENVIRONMENT,
+	FlagDelete:        ENVIRONMENT,
+}
+
+var OwnerActions = []string{RoleManage, PolicyManage, MemberManage}
+
+const PolicySchema = "v1"
+
+func ProjectResource(projectKey string) string {
+	return "project/" + projectKey
+}
+
+func EnvironmentResource(projectKey string, environmentKey string) string {
+	return ProjectResource(projectKey) + "/environment/" + environmentKey
+}
+
+func ParentResource(resource string) string {
+	segments := strings.Split(resource, "/")
+	if len(segments) <= 2 {
+		return ""
 	}
-	return PROJECT
+	return strings.Join(segments[:len(segments)-2], "/")
 }
 
 type User struct {
@@ -124,7 +158,7 @@ type UserMetadata struct {
 	UpdatedAt *time.Time
 }
 
-type Role struct {
+type Action struct {
 	Id          uint64
 	Name        string
 	Description string
@@ -133,94 +167,112 @@ type Role struct {
 	UpdatedAt   *time.Time
 }
 
-type Permission struct {
+type Statement struct {
+	Effect    Effect
+	Actions   []string
+	Resources []string
+}
+
+type PolicyDocument struct {
+	Schema     string
+	Statements []Statement
+}
+
+type Policy struct {
 	Id          uint64
+	ProjectId   *uint64
 	Name        string
-	Description string
+	Description *string
+	Document    PolicyDocument
+	Version     uint64
 	IsDeleted   bool
-	CreatedAt   time.Time
-	UpdatedAt   *time.Time
-}
-
-type RolePermission struct {
-	Id           uint64
-	RoleId       uint64
-	PermissionId uint64
-	IsDeleted    bool
-	CreatedAt    time.Time
-	UpdatedAt    *time.Time
-}
-
-type UserSubjectRole struct {
-	Id          uint64
-	UserId      uint64
-	RoleId      uint64
-	SubjectId   uint64
-	SubjectType SubjectType
-	IsDeleted   bool
-	CreatedBy   uint64
+	CreatedBy   *uint64
 	UpdatedBy   *uint64
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
 }
 
-type UserPermissionOverride struct {
-	Id           uint64
-	UserId       uint64
-	PermissionId uint64
-	Effect       Effect
-	SubjectType  SubjectType
-	SubjectId    uint64
-	IsDeleted    bool
-	CreatedBy    uint64
-	UpdatedBy    *uint64
-	CreatedAt    time.Time
-	UpdatedAt    *time.Time
+type Role struct {
+	Id          uint64
+	ProjectId   *uint64
+	Name        string
+	Description *string
+	IsDeleted   bool
+	CreatedBy   *uint64
+	UpdatedBy   *uint64
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
 }
 
-type Grant struct {
-	SubjectType SubjectType
-	SubjectId   uint64
-	Role        string
-	Permission  string
-	Effect      Effect
-	Override    bool
+type RoleWithPolicies struct {
+	Id          uint64
+	ProjectId   *uint64
+	Name        string
+	Description *string
+	Policies    []PolicyRef
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
 }
 
-type ProjectAccess struct {
-	ProjectId    uint64
-	Role         string
-	Permissions  []string
-	Environments []EnvironmentAccess
+type PolicyRef struct {
+	Id   uint64
+	Name string
 }
 
-type EnvironmentAccess struct {
-	EnvironmentId uint64
-	Role          string
-	Permissions   []string
+type RolePolicy struct {
+	Id        uint64
+	RoleId    uint64
+	PolicyId  uint64
+	IsDeleted bool
+	CreatedBy *uint64
+	UpdatedBy *uint64
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type ProjectMember struct {
+	Id        uint64
+	ProjectId uint64
+	UserId    uint64
+	Policy    *PolicyDocument
+	IsDeleted bool
+	CreatedBy uint64
+	UpdatedBy *uint64
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type MemberRole struct {
+	Id        uint64
+	MemberId  uint64
+	RoleId    uint64
+	IsDeleted bool
+	CreatedBy uint64
+	UpdatedBy *uint64
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type Access struct {
+	ProjectId uint64
+	Owner     bool
+	Roles     []string
+	Documents []PolicyDocument
 }
 
 type Member struct {
-	UserId       uint64
-	Name         string
-	Email        string
-	Image        string
-	Role         string
-	Overrides    []PermissionOverride
-	Environments []MemberEnvironment
-	JoinedAt     time.Time
+	UserId   uint64
+	Name     string
+	Email    string
+	Image    string
+	Roles    []RoleRef
+	Policy   *PolicyDocument
+	JoinedAt time.Time
 }
 
-type MemberEnvironment struct {
-	EnvironmentId uint64
-	Role          *string
-	Overrides     []PermissionOverride
-}
-
-type PermissionOverride struct {
-	PermissionId uint64
-	Permission   string
-	Effect       Effect
+type RoleRef struct {
+	Id   uint64
+	Name string
 }
 
 type Invitation struct {
@@ -243,6 +295,7 @@ type PendingInvitation struct {
 	ProjectId uint64
 	Project   string
 	Email     string
+	RoleId    uint64
 	Role      string
 	InvitedBy string
 	ExpiresAt time.Time
@@ -344,12 +397,12 @@ type ApiKey struct {
 }
 
 type ApiKeyScope struct {
-	Id           uint64
-	ApiKeyId     uint64
-	PermissionId uint64
-	IsDeleted    bool
-	CreatedBy    uint64
-	CreatedAt    time.Time
+	Id        uint64
+	ApiKeyId  uint64
+	ActionId  uint64
+	IsDeleted bool
+	CreatedBy uint64
+	CreatedAt time.Time
 }
 
 type ScopedApiKey struct {
@@ -365,6 +418,6 @@ type ScopedApiKey struct {
 }
 
 type Scope struct {
-	PermissionId uint64
-	Permission   string
+	ActionId uint64
+	Action   string
 }

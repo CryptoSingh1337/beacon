@@ -34,7 +34,8 @@ func (s *stubInvitations) InviteMember(_ context.Context, command domain.InviteM
 		Id:        7,
 		ProjectId: command.ProjectId,
 		Email:     command.Email,
-		Role:      command.Role,
+		RoleId:    command.RoleId,
+		Role:      domain.EditorRole,
 		InvitedBy: "Alice",
 		ExpiresAt: time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC),
 		CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
@@ -82,15 +83,15 @@ func TestCreateInvitation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			invitations := &stubInvitations{emailFailed: tt.emailFailed}
-			status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`)
+			status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 2}`)
 			if status != http.StatusCreated {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
 			}
-			want := domain.InviteMemberCommand{UserId: 1, ProjectId: 5, Email: "bob@example.com", Role: "EDITOR"}
+			want := domain.InviteMemberCommand{UserId: 1, ProjectId: 5, Email: "bob@example.com", RoleId: 2}
 			if invitations.invite != want {
 				t.Fatalf("command = %+v, want %+v", invitations.invite, want)
 			}
-			if res.Data["id"] != float64(7) || res.Data["email"] != "bob@example.com" || res.Data["role"] != "EDITOR" || res.Data["invited_by"] != "Alice" {
+			if res.Data["id"] != float64(7) || res.Data["email"] != "bob@example.com" || res.Data["role_id"] != float64(2) || res.Data["role"] != domain.EditorRole || res.Data["invited_by"] != "Alice" {
 				t.Fatalf("data = %v", res.Data)
 			}
 			if res.Data["email_sent"] != !tt.emailFailed {
@@ -165,11 +166,13 @@ func TestInvitations_Error(t *testing.T) {
 		wantCalled bool
 	}{
 		{"create malformed json", http.MethodPost, "/projects/checkout/invitations", `{"email": `, nil, http.StatusBadRequest, "invalid request body", false},
-		{"create missing role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com"}`, nil, http.StatusBadRequest, "email and role are required", false},
-		{"create missing email", http.MethodPost, "/projects/checkout/invitations", `{"role": "EDITOR"}`, nil, http.StatusBadRequest, "email and role are required", false},
-		{"create unknown role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "ADMIN"}`, fmt.Errorf("%w: unknown role", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown role", true},
-		{"create already a member", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`, domain.ErrAlreadyMember, http.StatusConflict, domain.ErrAlreadyMember.Error(), true},
-		{"create pending", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role": "EDITOR"}`, domain.ErrInvitationPending, http.StatusConflict, domain.ErrInvitationPending.Error(), true},
+		{"create missing role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com"}`, nil, http.StatusBadRequest, "email and role_id are required", false},
+		{"create missing email", http.MethodPost, "/projects/checkout/invitations", `{"role_id": 2}`, nil, http.StatusBadRequest, "email and role_id are required", false},
+		{"create unknown role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 99}`, fmt.Errorf("%w: unknown role 99", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown role 99", true},
+		{"create non-numeric role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": "EDITOR"}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"create owner as a non-owner", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 1}`, fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden), http.StatusForbidden, "permission denied: only owners can invite an owner", true},
+		{"create already a member", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 2}`, domain.ErrAlreadyMember, http.StatusConflict, domain.ErrAlreadyMember.Error(), true},
+		{"create pending", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 2}`, domain.ErrInvitationPending, http.StatusConflict, domain.ErrInvitationPending.Error(), true},
 		{"list unexpected error", http.MethodGet, "/projects/checkout/invitations", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"revoke invalid id", http.MethodDelete, "/projects/checkout/invitations/abc", "", nil, http.StatusBadRequest, "invalid invitationId", false},
 		{"revoke missing", http.MethodDelete, "/projects/checkout/invitations/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},

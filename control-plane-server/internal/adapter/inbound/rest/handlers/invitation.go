@@ -11,8 +11,8 @@ import (
 )
 
 type InvitationRequest struct {
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	Email  string `json:"email"`
+	RoleId uint64 `json:"role_id"`
 }
 
 type AcceptInvitationRequest struct {
@@ -23,6 +23,7 @@ type InvitationResponse struct {
 	Id        uint64    `json:"id"`
 	ProjectId uint64    `json:"project_id"`
 	Email     string    `json:"email"`
+	RoleId    uint64    `json:"role_id"`
 	Role      string    `json:"role"`
 	InvitedBy string    `json:"invited_by"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -55,11 +56,11 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody
 	}
-	if req.Email == "" || req.Role == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "email and role are required")
+	if req.Email == "" || req.RoleId == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "email and role_id are required")
 	}
 
-	command := domain.InviteMemberCommand{UserId: user.Id, ProjectId: project.Id, Email: req.Email, Role: req.Role}
+	command := domain.InviteMemberCommand{UserId: user.Id, ProjectId: project.Id, Email: req.Email, RoleId: req.RoleId}
 	invitation, emailSent, err := h.invitations.InviteMember(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -135,6 +136,7 @@ func newInvitationResponse(invitation domain.PendingInvitation) InvitationRespon
 		Id:        invitation.Id,
 		ProjectId: invitation.ProjectId,
 		Email:     invitation.Email,
+		RoleId:    invitation.RoleId,
 		Role:      invitation.Role,
 		InvitedBy: invitation.InvitedBy,
 		ExpiresAt: invitation.ExpiresAt,

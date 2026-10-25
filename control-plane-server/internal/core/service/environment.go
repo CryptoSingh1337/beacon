@@ -13,12 +13,11 @@ import (
 type EnvironmentDomainService struct {
 	environments port.EnvironmentRepository
 	flags        port.FlagRepository
-	access       port.AccessRepository
 	now          func() time.Time
 }
 
-func NewEnvironmentDomainService(environments port.EnvironmentRepository, flags port.FlagRepository, access port.AccessRepository) *EnvironmentDomainService {
-	return &EnvironmentDomainService{environments: environments, flags: flags, access: access, now: time.Now}
+func NewEnvironmentDomainService(environments port.EnvironmentRepository, flags port.FlagRepository) *EnvironmentDomainService {
+	return &EnvironmentDomainService{environments: environments, flags: flags, now: time.Now}
 }
 
 func (s *EnvironmentDomainService) Create(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error) {
@@ -66,8 +65,5 @@ func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.De
 	if _, err := s.environments.Delete(ctx, command.ProjectId, command.EnvironmentId, command.UserId); err != nil {
 		return err
 	}
-	if err := s.flags.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId); err != nil {
-		return err
-	}
-	return s.access.DeleteEnvironmentAccess(ctx, command.EnvironmentId, command.UserId)
+	return s.flags.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId)
 }

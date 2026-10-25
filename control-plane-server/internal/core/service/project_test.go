@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,14 +66,133 @@ func (f *fakeProjects) Delete(ctx context.Context, id uint64, deletedBy uint64) 
 	return stored, nil
 }
 
-type fakeRoles map[string]domain.Role
+const (
+	ownerRoleId  uint64 = 7
+	editorRoleId uint64 = 8
+	viewerRoleId uint64 = 9
+)
 
-func (f fakeRoles) FindByName(_ context.Context, name string) (domain.Role, error) {
-	role, ok := f[name]
-	if !ok {
-		return domain.Role{}, domain.ErrNotFound
+type fakeRoles struct {
+	roles           []domain.Role
+	policies        map[uint64][]uint64
+	inUse           map[uint64]bool
+	inUseAt         time.Time
+	locked          []uint64
+	deleted         []uint64
+	deletedProjects []uint64
+}
+
+func builtInRoles() *fakeRoles {
+	return &fakeRoles{
+		roles: []domain.Role{
+			{Id: ownerRoleId, Name: domain.OwnerRole},
+			{Id: editorRoleId, Name: domain.EditorRole},
+			{Id: viewerRoleId, Name: domain.ViewerRole},
+		},
+		policies: map[uint64][]uint64{},
+		inUse:    map[uint64]bool{},
 	}
+}
+
+func (f *fakeRoles) visible(role domain.Role, projectId uint64) bool {
+	return !role.IsDeleted && (role.ProjectId == nil || *role.ProjectId == projectId)
+}
+
+func (f *fakeRoles) withPolicies(role domain.Role) domain.RoleWithPolicies {
+	policies := []domain.PolicyRef{}
+	for _, id := range f.policies[role.Id] {
+		policies = append(policies, domain.PolicyRef{Id: id})
+	}
+	return domain.RoleWithPolicies{Id: role.Id, ProjectId: role.ProjectId, Name: role.Name, Description: role.Description, Policies: policies}
+}
+
+func (f *fakeRoles) FindByProject(_ context.Context, projectId uint64) ([]domain.RoleWithPolicies, error) {
+	var roles []domain.RoleWithPolicies
+	for _, role := range f.roles {
+		if f.visible(role, projectId) {
+			roles = append(roles, f.withPolicies(role))
+		}
+	}
+	return roles, nil
+}
+
+func (f *fakeRoles) FindById(_ context.Context, projectId uint64, id uint64) (domain.RoleWithPolicies, error) {
+	for _, role := range f.roles {
+		if role.Id == id && f.visible(role, projectId) {
+			return f.withPolicies(role), nil
+		}
+	}
+	return domain.RoleWithPolicies{}, domain.ErrNotFound
+}
+
+func (f *fakeRoles) FindByName(_ context.Context, projectId uint64, name string) (domain.Role, error) {
+	for _, role := range f.roles {
+		if strings.EqualFold(role.Name, name) && f.visible(role, projectId) {
+			return role, nil
+		}
+	}
+	return domain.Role{}, domain.ErrNotFound
+}
+
+func (f *fakeRoles) FindByIdsForShare(_ context.Context, projectId uint64, ids []uint64) ([]domain.Role, error) {
+	var roles []domain.Role
+	for _, role := range f.roles {
+		if slices.Contains(ids, role.Id) && f.visible(role, projectId) {
+			roles = append(roles, role)
+		}
+	}
+	return roles, nil
+}
+
+func (f *fakeRoles) LockById(_ context.Context, projectId uint64, id uint64) (domain.Role, error) {
+	for _, role := range f.roles {
+		if role.Id == id && f.visible(role, projectId) {
+			f.locked = append(f.locked, id)
+			return role, nil
+		}
+	}
+	return domain.Role{}, domain.ErrNotFound
+}
+
+func (f *fakeRoles) IsInUse(_ context.Context, id uint64, now time.Time) (bool, error) {
+	f.inUseAt = now
+	return f.inUse[id], nil
+}
+
+func (f *fakeRoles) Create(_ context.Context, role domain.Role) (domain.Role, error) {
+	role.Id = uint64(100 + len(f.roles))
+	f.roles = append(f.roles, role)
 	return role, nil
+}
+
+func (f *fakeRoles) Update(_ context.Context, role domain.Role) (domain.Role, error) {
+	for i, stored := range f.roles {
+		if stored.Id == role.Id && !stored.IsDeleted && stored.ProjectId != nil && *stored.ProjectId == *role.ProjectId {
+			f.roles[i].Name, f.roles[i].Description, f.roles[i].UpdatedBy = role.Name, role.Description, role.UpdatedBy
+			return f.roles[i], nil
+		}
+	}
+	return domain.Role{}, domain.ErrNotFound
+}
+
+func (f *fakeRoles) SetPolicies(_ context.Context, roleId uint64, policyIds []uint64, _ uint64, _ time.Time) error {
+	f.policies[roleId] = slices.Clone(policyIds)
+	return nil
+}
+
+func (f *fakeRoles) Delete(_ context.Context, id uint64, _ uint64) error {
+	f.deleted = append(f.deleted, id)
+	for i, role := range f.roles {
+		if role.Id == id {
+			f.roles[i].IsDeleted = true
+		}
+	}
+	return nil
+}
+
+func (f *fakeRoles) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectId)
+	return nil
 }
 
 type projectFixture struct {
@@ -79,31 +200,31 @@ type projectFixture struct {
 	projects     *fakeProjects
 	environments *fakeEnvironments
 	flags        *fakeFlags
+	roles        *fakeRoles
+	policies     *fakePolicies
 	access       *fakeAccess
 	invitations  *fakeInvitations
 	apiKeys      *fakeApiKeys
 }
 
-func newProjectFixture(roles fakeRoles) projectFixture {
+func newProjectFixture(roles *fakeRoles) projectFixture {
 	f := projectFixture{
 		projects:     &fakeProjects{projects: map[uint64]domain.Project{}},
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
 		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
+		roles:        roles,
+		policies:     builtInPolicies(),
 		access:       &fakeAccess{},
 		invitations:  &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
 		apiKeys:      &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
 	}
-	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, roles, f.access, f.invitations, f.apiKeys)
+	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
 
-func ownerRoles() fakeRoles {
-	return fakeRoles{domain.OwnerRole: {Id: 7, Name: domain.OwnerRole}}
-}
-
 func TestCreateProject(t *testing.T) {
-	f := newProjectFixture(ownerRoles())
+	f := newProjectFixture(builtInRoles())
 	project, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "  Checkout ", Description: new("Payments")})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -114,9 +235,13 @@ func TestCreateProject(t *testing.T) {
 	if key, err := base64.RawURLEncoding.DecodeString(project.Key); err != nil || len(key) != 16 {
 		t.Fatalf("key = %q, want a 16-byte UUID as unpadded base64url", project.Key)
 	}
-	want := domain.UserSubjectRole{Id: 1, UserId: 3, RoleId: 7, SubjectId: project.Id, SubjectType: domain.PROJECT, CreatedBy: 3, CreatedAt: now}
-	if len(f.access.assigned) != 1 || f.access.assigned[0] != want {
-		t.Fatalf("assigned = %+v, want %+v", f.access.assigned, want)
+	member := domain.ProjectMember{Id: 1, ProjectId: project.Id, UserId: 3, CreatedBy: 3, CreatedAt: now}
+	if !reflect.DeepEqual(f.access.members, []domain.ProjectMember{member}) {
+		t.Fatalf("members = %+v, want [%+v]", f.access.members, member)
+	}
+	set := roleSet{MemberId: 1, RoleIds: []uint64{ownerRoleId}, SetBy: 3, SetAt: now}
+	if !reflect.DeepEqual(f.access.roleSets, []roleSet{set}) {
+		t.Fatalf("role sets = %+v, want [%+v]", f.access.roleSets, set)
 	}
 
 	other, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Billing"})
@@ -128,25 +253,33 @@ func TestCreateProject(t *testing.T) {
 func TestCreateProject_Invalid(t *testing.T) {
 	tests := []struct {
 		name  string
-		roles fakeRoles
 		input string
-		want  error
 	}{
-		{"blank name", ownerRoles(), "  ", domain.ErrInvalidInput},
-		{"long name", ownerRoles(), strings.Repeat("x", 256), domain.ErrInvalidInput},
-		{"no owner role", fakeRoles{}, "Checkout", domain.ErrNotFound},
+		{"blank name", "  "},
+		{"long name", strings.Repeat("x", 256)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newProjectFixture(tt.roles)
+			f := newProjectFixture(builtInRoles())
 			_, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: tt.input})
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("err = %v, want %v", err, tt.want)
+			if !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
 			}
-			if len(f.projects.projects) != 0 || len(f.access.assigned) != 0 {
-				t.Fatalf("created %d projects and %d roles, want none", len(f.projects.projects), len(f.access.assigned))
+			if len(f.projects.projects) != 0 || len(f.access.members) != 0 {
+				t.Fatalf("created %d projects and %d members, want none", len(f.projects.projects), len(f.access.members))
 			}
 		})
+	}
+}
+
+func TestCreateProject_WithoutOwnerRole(t *testing.T) {
+	f := newProjectFixture(&fakeRoles{policies: map[uint64][]uint64{}})
+	_, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Checkout"})
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if len(f.access.members) != 0 {
+		t.Fatalf("members = %+v, want none", f.access.members)
 	}
 }
 
@@ -160,7 +293,7 @@ func TestValidateName_CountsCharacters(t *testing.T) {
 }
 
 func TestUpdateProject(t *testing.T) {
-	f := newProjectFixture(ownerRoles())
+	f := newProjectFixture(builtInRoles())
 	created, _ := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Checkout"})
 
 	updated, err := f.svc.Update(context.Background(), domain.UpdateProjectCommand{UserId: 4, ProjectId: created.Id, Name: " Billing "})
@@ -173,7 +306,7 @@ func TestUpdateProject(t *testing.T) {
 }
 
 func TestDeleteProject(t *testing.T) {
-	f := newProjectFixture(ownerRoles())
+	f := newProjectFixture(builtInRoles())
 	project, _ := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Checkout"})
 	f.environments.environments[1] = domain.Environment{Id: 1, ProjectId: project.Id}
 
@@ -183,21 +316,22 @@ func TestDeleteProject(t *testing.T) {
 	if !f.projects.projects[project.Id].IsDeleted || !f.environments.environments[1].IsDeleted {
 		t.Fatalf("project = %+v, environment = %+v, want both deleted", f.projects.projects[project.Id], f.environments.environments[1])
 	}
-	if len(f.access.deletedProjects) != 1 || f.access.deletedProjects[0] != project.Id {
-		t.Fatalf("deleted access of projects %v, want [%d]", f.access.deletedProjects, project.Id)
+	deleted := map[string][]uint64{
+		"members":     f.access.deletedProjects,
+		"roles":       f.roles.deletedProjects,
+		"policies":    f.policies.deletedProjects,
+		"invitations": f.invitations.deletedProjects,
+		"API keys":    f.apiKeys.deletedProjects,
+		"flags":       f.flags.deletedProjects,
 	}
-	if len(f.invitations.deletedProjects) != 1 || f.invitations.deletedProjects[0] != project.Id {
-		t.Fatalf("deleted invitations of projects %v, want [%d]", f.invitations.deletedProjects, project.Id)
-	}
-	if len(f.apiKeys.deletedProjects) != 1 || f.apiKeys.deletedProjects[0] != project.Id {
-		t.Fatalf("deleted API keys of projects %v, want [%d]", f.apiKeys.deletedProjects, project.Id)
-	}
-	if len(f.flags.deletedProjects) != 1 || f.flags.deletedProjects[0] != project.Id {
-		t.Fatalf("deleted flags of projects %v, want [%d]", f.flags.deletedProjects, project.Id)
+	for kind, projects := range deleted {
+		if !slices.Equal(projects, []uint64{project.Id}) {
+			t.Fatalf("deleted %s of projects %v, want [%d]", kind, projects, project.Id)
+		}
 	}
 
 	err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})
 	if !errors.Is(err, domain.ErrNotFound) || len(f.access.deletedProjects) != 1 {
-		t.Fatalf("second Delete = %v with %d access deletes, want %v and no new delete", err, len(f.access.deletedProjects), domain.ErrNotFound)
+		t.Fatalf("second Delete = %v with %d member deletes, want %v and no new delete", err, len(f.access.deletedProjects), domain.ErrNotFound)
 	}
 }

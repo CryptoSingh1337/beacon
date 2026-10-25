@@ -17,6 +17,8 @@ type Services struct {
 	Flag          *FlagDomainService
 	Invitation    *InvitationDomainService
 	Member        *MemberDomainService
+	Policy        *PolicyDomainService
+	Role          *RoleDomainService
 	ApiKey        *ApiKeyDomainService
 	UserApiKey    *UserApiKeyDomainService
 }
@@ -32,13 +34,14 @@ func New(deps Dependencies) Services {
 		),
 		Authorization: NewAuthorizationDomainService(
 			deps.Repositories.AccessRepository,
-			deps.Repositories.PermissionRepository,
+			deps.Repositories.ActionRepository,
 		),
 		Project: NewProjectDomainService(
 			deps.Repositories.ProjectRepository,
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
 			deps.Repositories.RoleRepository,
+			deps.Repositories.PolicyRepository,
 			deps.Repositories.AccessRepository,
 			deps.Repositories.InvitationRepository,
 			deps.Repositories.ApiKeyRepository,
@@ -46,7 +49,6 @@ func New(deps Dependencies) Services {
 		Environment: NewEnvironmentDomainService(
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
-			deps.Repositories.AccessRepository,
 		),
 		Flag: NewFlagDomainService(deps.Repositories.FlagRepository, deps.EvaluationEngine),
 		Invitation: NewInvitationDomainService(
@@ -59,12 +61,17 @@ func New(deps Dependencies) Services {
 		Member: NewMemberDomainService(
 			deps.Repositories.AccessRepository,
 			deps.Repositories.RoleRepository,
-			deps.Repositories.PermissionRepository,
+		),
+		Policy: NewPolicyDomainService(deps.Repositories.PolicyRepository),
+		Role: NewRoleDomainService(
+			deps.Repositories.RoleRepository,
+			deps.Repositories.PolicyRepository,
 		),
 		ApiKey: NewApiKeyDomainService(
 			deps.Repositories.ApiKeyRepository,
 			deps.Repositories.AccessRepository,
-			deps.Repositories.PermissionRepository,
+			deps.Repositories.ActionRepository,
+			deps.Repositories.EnvironmentRepository,
 		),
 		UserApiKey: NewUserApiKeyDomainService(deps.Repositories.UserApiKeyRepository),
 	}

@@ -49,7 +49,7 @@ func serveUserApiKeys[T any](t *testing.T, apiKeys *stubUserApiKeys, method stri
 
 func TestCreateUserApiKey(t *testing.T) {
 	apiKeys := &stubUserApiKeys{}
-	status, body, res := serveUserApiKeys[map[string]any](t, apiKeys, http.MethodPost, "/me/api-keys", `{"name":"ci","expires_at":"2027-01-20T00:00:00Z","user_id":99,"permission_ids":[1]}`)
+	status, body, res := serveUserApiKeys[map[string]any](t, apiKeys, http.MethodPost, "/me/api-keys", `{"name":"ci","expires_at":"2027-01-20T00:00:00Z","user_id":99,"action_ids":[1]}`)
 	if status != http.StatusCreated || res.Data["key"] != "bcn_u_abcdefghijklmnopqrstuvwxyz" || res.Data["name"] != "ci" || res.Data["key_prefix"] != "bcn_u_abcd" || res.Data["last_used_at"] != nil {
 		t.Fatalf("Create = %d, %s", status, body)
 	}

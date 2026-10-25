@@ -82,8 +82,8 @@ func toUserMetadataEntity(d domain.UserMetadata) UserMetadataEntity {
 	}
 }
 
-func toRoleDomain(e RoleEntity) domain.Role {
-	return domain.Role{
+func toActionDomain(e ActionEntity) domain.Action {
+	return domain.Action{
 		Id:          e.Id,
 		Name:        e.Name,
 		Description: e.Description,
@@ -93,8 +93,8 @@ func toRoleDomain(e RoleEntity) domain.Role {
 	}
 }
 
-func toRoleEntity(d domain.Role) RoleEntity {
-	return RoleEntity{
+func toActionEntity(d domain.Action) ActionEntity {
+	return ActionEntity{
 		Id:          d.Id,
 		Name:        d.Name,
 		Description: d.Description,
@@ -104,57 +104,46 @@ func toRoleEntity(d domain.Role) RoleEntity {
 	}
 }
 
-func toPermissionDomain(e PermissionEntity) domain.Permission {
-	return domain.Permission{
+func toPolicyDocumentDomain(e PolicyDocumentEntity) domain.PolicyDocument {
+	statements := make([]domain.Statement, 0, len(e.Statements))
+	for _, s := range e.Statements {
+		statements = append(statements, domain.Statement{Effect: s.Effect, Actions: s.Actions, Resources: s.Resources})
+	}
+	return domain.PolicyDocument{Schema: e.Schema, Statements: statements}
+}
+
+func toPolicyDocumentEntity(d domain.PolicyDocument) PolicyDocumentEntity {
+	statements := make([]StatementEntity, 0, len(d.Statements))
+	for _, s := range d.Statements {
+		statements = append(statements, StatementEntity{Effect: s.Effect, Actions: s.Actions, Resources: s.Resources})
+	}
+	return PolicyDocumentEntity{Schema: d.Schema, Statements: statements}
+}
+
+func toOptionalPolicyDocumentDomain(e *PolicyDocumentEntity) *domain.PolicyDocument {
+	if e == nil {
+		return nil
+	}
+	d := toPolicyDocumentDomain(*e)
+	return &d
+}
+
+func toOptionalPolicyDocumentEntity(d *domain.PolicyDocument) *PolicyDocumentEntity {
+	if d == nil {
+		return nil
+	}
+	e := toPolicyDocumentEntity(*d)
+	return &e
+}
+
+func toPolicyDomain(e PolicyEntity) domain.Policy {
+	return domain.Policy{
 		Id:          e.Id,
+		ProjectId:   e.ProjectId,
 		Name:        e.Name,
 		Description: e.Description,
-		IsDeleted:   e.IsDeleted,
-		CreatedAt:   e.CreatedAt,
-		UpdatedAt:   e.UpdatedAt,
-	}
-}
-
-func toPermissionEntity(d domain.Permission) PermissionEntity {
-	return PermissionEntity{
-		Id:          d.Id,
-		Name:        d.Name,
-		Description: d.Description,
-		IsDeleted:   d.IsDeleted,
-		CreatedAt:   d.CreatedAt,
-		UpdatedAt:   d.UpdatedAt,
-	}
-}
-
-func toRolePermissionDomain(e RolePermissionEntity) domain.RolePermission {
-	return domain.RolePermission{
-		Id:           e.Id,
-		RoleId:       e.RoleId,
-		PermissionId: e.PermissionId,
-		IsDeleted:    e.IsDeleted,
-		CreatedAt:    e.CreatedAt,
-		UpdatedAt:    e.UpdatedAt,
-	}
-}
-
-func toRolePermissionEntity(d domain.RolePermission) RolePermissionEntity {
-	return RolePermissionEntity{
-		Id:           d.Id,
-		RoleId:       d.RoleId,
-		PermissionId: d.PermissionId,
-		IsDeleted:    d.IsDeleted,
-		CreatedAt:    d.CreatedAt,
-		UpdatedAt:    d.UpdatedAt,
-	}
-}
-
-func toUserSubjectRoleDomain(e UserSubjectRoleEntity) domain.UserSubjectRole {
-	return domain.UserSubjectRole{
-		Id:          e.Id,
-		UserId:      e.UserId,
-		RoleId:      e.RoleId,
-		SubjectId:   e.SubjectId,
-		SubjectType: e.SubjectType,
+		Document:    toPolicyDocumentDomain(e.Document),
+		Version:     e.Version,
 		IsDeleted:   e.IsDeleted,
 		CreatedBy:   e.CreatedBy,
 		UpdatedBy:   e.UpdatedBy,
@@ -163,13 +152,14 @@ func toUserSubjectRoleDomain(e UserSubjectRoleEntity) domain.UserSubjectRole {
 	}
 }
 
-func toUserSubjectRoleEntity(d domain.UserSubjectRole) UserSubjectRoleEntity {
-	return UserSubjectRoleEntity{
+func toPolicyEntity(d domain.Policy) PolicyEntity {
+	return PolicyEntity{
 		Id:          d.Id,
-		UserId:      d.UserId,
-		RoleId:      d.RoleId,
-		SubjectId:   d.SubjectId,
-		SubjectType: d.SubjectType,
+		ProjectId:   d.ProjectId,
+		Name:        d.Name,
+		Description: d.Description,
+		Document:    toPolicyDocumentEntity(d.Document),
+		Version:     d.Version,
 		IsDeleted:   d.IsDeleted,
 		CreatedBy:   d.CreatedBy,
 		UpdatedBy:   d.UpdatedBy,
@@ -178,35 +168,111 @@ func toUserSubjectRoleEntity(d domain.UserSubjectRole) UserSubjectRoleEntity {
 	}
 }
 
-func toUserPermissionOverrideDomain(e UserPermissionOverrideEntity) domain.UserPermissionOverride {
-	return domain.UserPermissionOverride{
-		Id:           e.Id,
-		UserId:       e.UserId,
-		PermissionId: e.PermissionId,
-		Effect:       e.Effect,
-		SubjectType:  e.SubjectType,
-		SubjectId:    e.SubjectId,
-		IsDeleted:    e.IsDeleted,
-		CreatedBy:    e.CreatedBy,
-		UpdatedBy:    e.UpdatedBy,
-		CreatedAt:    e.CreatedAt,
-		UpdatedAt:    e.UpdatedAt,
+func toRoleDomain(e RoleEntity) domain.Role {
+	return domain.Role{
+		Id:          e.Id,
+		ProjectId:   e.ProjectId,
+		Name:        e.Name,
+		Description: e.Description,
+		IsDeleted:   e.IsDeleted,
+		CreatedBy:   e.CreatedBy,
+		UpdatedBy:   e.UpdatedBy,
+		CreatedAt:   e.CreatedAt,
+		UpdatedAt:   e.UpdatedAt,
 	}
 }
 
-func toUserPermissionOverrideEntity(d domain.UserPermissionOverride) UserPermissionOverrideEntity {
-	return UserPermissionOverrideEntity{
-		Id:           d.Id,
-		UserId:       d.UserId,
-		PermissionId: d.PermissionId,
-		Effect:       d.Effect,
-		SubjectType:  d.SubjectType,
-		SubjectId:    d.SubjectId,
-		IsDeleted:    d.IsDeleted,
-		CreatedBy:    d.CreatedBy,
-		UpdatedBy:    d.UpdatedBy,
-		CreatedAt:    d.CreatedAt,
-		UpdatedAt:    d.UpdatedAt,
+func toRoleEntity(d domain.Role) RoleEntity {
+	return RoleEntity{
+		Id:          d.Id,
+		ProjectId:   d.ProjectId,
+		Name:        d.Name,
+		Description: d.Description,
+		IsDeleted:   d.IsDeleted,
+		CreatedBy:   d.CreatedBy,
+		UpdatedBy:   d.UpdatedBy,
+		CreatedAt:   d.CreatedAt,
+		UpdatedAt:   d.UpdatedAt,
+	}
+}
+
+func toRolePolicyDomain(e RolePolicyEntity) domain.RolePolicy {
+	return domain.RolePolicy{
+		Id:        e.Id,
+		RoleId:    e.RoleId,
+		PolicyId:  e.PolicyId,
+		IsDeleted: e.IsDeleted,
+		CreatedBy: e.CreatedBy,
+		UpdatedBy: e.UpdatedBy,
+		CreatedAt: e.CreatedAt,
+		UpdatedAt: e.UpdatedAt,
+	}
+}
+
+func toRolePolicyEntity(d domain.RolePolicy) RolePolicyEntity {
+	return RolePolicyEntity{
+		Id:        d.Id,
+		RoleId:    d.RoleId,
+		PolicyId:  d.PolicyId,
+		IsDeleted: d.IsDeleted,
+		CreatedBy: d.CreatedBy,
+		UpdatedBy: d.UpdatedBy,
+		CreatedAt: d.CreatedAt,
+		UpdatedAt: d.UpdatedAt,
+	}
+}
+
+func toProjectMemberDomain(e ProjectMemberEntity) domain.ProjectMember {
+	return domain.ProjectMember{
+		Id:        e.Id,
+		ProjectId: e.ProjectId,
+		UserId:    e.UserId,
+		Policy:    toOptionalPolicyDocumentDomain(e.Policy),
+		IsDeleted: e.IsDeleted,
+		CreatedBy: e.CreatedBy,
+		UpdatedBy: e.UpdatedBy,
+		CreatedAt: e.CreatedAt,
+		UpdatedAt: e.UpdatedAt,
+	}
+}
+
+func toProjectMemberEntity(d domain.ProjectMember) ProjectMemberEntity {
+	return ProjectMemberEntity{
+		Id:        d.Id,
+		ProjectId: d.ProjectId,
+		UserId:    d.UserId,
+		Policy:    toOptionalPolicyDocumentEntity(d.Policy),
+		IsDeleted: d.IsDeleted,
+		CreatedBy: d.CreatedBy,
+		UpdatedBy: d.UpdatedBy,
+		CreatedAt: d.CreatedAt,
+		UpdatedAt: d.UpdatedAt,
+	}
+}
+
+func toMemberRoleDomain(e MemberRoleEntity) domain.MemberRole {
+	return domain.MemberRole{
+		Id:        e.Id,
+		MemberId:  e.MemberId,
+		RoleId:    e.RoleId,
+		IsDeleted: e.IsDeleted,
+		CreatedBy: e.CreatedBy,
+		UpdatedBy: e.UpdatedBy,
+		CreatedAt: e.CreatedAt,
+		UpdatedAt: e.UpdatedAt,
+	}
+}
+
+func toMemberRoleEntity(d domain.MemberRole) MemberRoleEntity {
+	return MemberRoleEntity{
+		Id:        d.Id,
+		MemberId:  d.MemberId,
+		RoleId:    d.RoleId,
+		IsDeleted: d.IsDeleted,
+		CreatedBy: d.CreatedBy,
+		UpdatedBy: d.UpdatedBy,
+		CreatedAt: d.CreatedAt,
+		UpdatedAt: d.UpdatedAt,
 	}
 }
 
@@ -462,35 +528,35 @@ func toApiKeyEntity(d domain.ApiKey) ApiKeyEntity {
 
 func toApiKeyScopeDomain(e ApiKeyScopeEntity) domain.ApiKeyScope {
 	return domain.ApiKeyScope{
-		Id:           e.Id,
-		ApiKeyId:     e.ApiKeyId,
-		PermissionId: e.PermissionId,
-		IsDeleted:    e.IsDeleted,
-		CreatedBy:    e.CreatedBy,
-		CreatedAt:    e.CreatedAt,
+		Id:        e.Id,
+		ApiKeyId:  e.ApiKeyId,
+		ActionId:  e.ActionId,
+		IsDeleted: e.IsDeleted,
+		CreatedBy: e.CreatedBy,
+		CreatedAt: e.CreatedAt,
 	}
 }
 
 func toApiKeyScopeEntity(d domain.ApiKeyScope) ApiKeyScopeEntity {
 	return ApiKeyScopeEntity{
-		Id:           d.Id,
-		ApiKeyId:     d.ApiKeyId,
-		PermissionId: d.PermissionId,
-		IsDeleted:    d.IsDeleted,
-		CreatedBy:    d.CreatedBy,
-		CreatedAt:    d.CreatedAt,
+		Id:        d.Id,
+		ApiKeyId:  d.ApiKeyId,
+		ActionId:  d.ActionId,
+		IsDeleted: d.IsDeleted,
+		CreatedBy: d.CreatedBy,
+		CreatedAt: d.CreatedAt,
 	}
 }
 
-func toGrantDomain(p GrantProjection) domain.Grant {
-	return domain.Grant{
-		SubjectType: p.SubjectType,
-		SubjectId:   p.SubjectId,
-		Role:        p.Role,
-		Permission:  p.Permission,
-		Effect:      p.Effect,
-		Override:    p.Override,
+func toAccessDomain(p AccessProjection) domain.Access {
+	documents := make([]domain.PolicyDocument, 0, len(p.Documents)+1)
+	for _, document := range p.Documents {
+		documents = append(documents, toPolicyDocumentDomain(document))
 	}
+	if p.Policy != nil {
+		documents = append(documents, toPolicyDocumentDomain(*p.Policy))
+	}
+	return domain.Access{ProjectId: p.ProjectId, Owner: p.Owner, Roles: p.Roles, Documents: documents}
 }
 
 func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvitation {
@@ -499,6 +565,7 @@ func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvi
 		ProjectId: p.ProjectId,
 		Project:   p.Project,
 		Email:     p.Email,
+		RoleId:    p.RoleId,
 		Role:      p.Role,
 		InvitedBy: p.InvitedBy,
 		ExpiresAt: p.ExpiresAt,
@@ -507,34 +574,41 @@ func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvi
 }
 
 func toMemberDomain(p MemberProjection) domain.Member {
-	environments := make([]domain.MemberEnvironment, 0, len(p.Environments))
-	for _, e := range p.Environments {
-		environments = append(environments, domain.MemberEnvironment{EnvironmentId: e.EnvironmentId, Role: e.Role, Overrides: toPermissionOverridesDomain(e.Overrides)})
+	roles := make([]domain.RoleRef, 0, len(p.Roles))
+	for _, role := range p.Roles {
+		roles = append(roles, domain.RoleRef{Id: role.Id, Name: role.Name})
 	}
 	return domain.Member{
-		UserId:       p.UserId,
-		Name:         p.Name,
-		Email:        p.Email,
-		Image:        p.Image,
-		Role:         p.Role,
-		Overrides:    toPermissionOverridesDomain(p.Overrides),
-		Environments: environments,
-		JoinedAt:     p.JoinedAt,
+		UserId:   p.UserId,
+		Name:     p.Name,
+		Email:    p.Email,
+		Image:    p.Image,
+		Roles:    roles,
+		Policy:   toOptionalPolicyDocumentDomain(p.Policy),
+		JoinedAt: p.JoinedAt,
 	}
 }
 
-func toPermissionOverridesDomain(p []PermissionOverrideProjection) []domain.PermissionOverride {
-	overrides := make([]domain.PermissionOverride, 0, len(p))
-	for _, o := range p {
-		overrides = append(overrides, domain.PermissionOverride{PermissionId: o.PermissionId, Permission: o.Permission, Effect: o.Effect})
+func toRoleWithPoliciesDomain(p RoleWithPoliciesProjection) domain.RoleWithPolicies {
+	policies := make([]domain.PolicyRef, 0, len(p.Policies))
+	for _, policy := range p.Policies {
+		policies = append(policies, domain.PolicyRef{Id: policy.Id, Name: policy.Name})
 	}
-	return overrides
+	return domain.RoleWithPolicies{
+		Id:          p.Id,
+		ProjectId:   p.ProjectId,
+		Name:        p.Name,
+		Description: p.Description,
+		Policies:    policies,
+		CreatedAt:   p.CreatedAt,
+		UpdatedAt:   p.UpdatedAt,
+	}
 }
 
 func toScopedApiKeyDomain(p ScopedApiKeyProjection) domain.ScopedApiKey {
 	scopes := make([]domain.Scope, 0, len(p.Scopes))
 	for _, s := range p.Scopes {
-		scopes = append(scopes, domain.Scope{PermissionId: s.PermissionId, Permission: s.Permission})
+		scopes = append(scopes, domain.Scope{ActionId: s.ActionId, Action: s.Action})
 	}
 	return domain.ScopedApiKey{
 		Id:         p.Id,

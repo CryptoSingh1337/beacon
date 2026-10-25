@@ -128,9 +128,9 @@ curl -X POST localhost:8080/evaluate \
 | `POST /verify-email`    | `{token}`                          |       | `200` with the verified user                           |
 | `POST /forgot-password` | `{email}`                          |       | `200`, even if no account has that email               |
 | `POST /reset-password`  | `{token, password}`                |       | `200` with the user                                    |
-| `GET /me`               |                                    | ✓    | `200` with the signed-in user                          |
-| `POST /change-password` | `{current_password, new_password}` | ✓    | `200` with a new token pair                            |
-| `POST /sign-out-all`    |                                    | ✓    | `200` with no data                                     |
+| `GET /me`               |                                    | ✓     | `200` with the signed-in user                          |
+| `POST /change-password` | `{current_password, new_password}` | ✓     | `200` with a new token pair                            |
+| `POST /sign-out-all`    |                                    | ✓     | `200` with no data                                     |
 
 | Status | When                                                                                                                              |
 |--------|-----------------------------------------------------------------------------------------------------------------------------------|
@@ -225,10 +225,10 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 
 ### Projects and environments
 
-| Route                                                      | Body                  | Permission           | Success                                            |
+| Route                                                      | Body                  | Action               | Success                                            |
 |------------------------------------------------------------|-----------------------|----------------------|----------------------------------------------------|
 | `POST /projects`                                           | `{name, description}` |                      | `201` with the project; the creator is its `OWNER` |
-| `GET /projects`                                            |                       |                      | `200` with every project the user has a role in    |
+| `GET /projects`                                            |                       |                      | `200` with every project the user is a member of   |
 | `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                             |
 | `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                             |
 | `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                                 |
@@ -242,8 +242,8 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 | Status | When                                                                                 |
 |--------|--------------------------------------------------------------------------------------|
 | `400`  | Invalid JSON, `name` missing or over 255 characters, or a non-numeric environment id |
-| `403`  | The user is a member but lacks the permission                                        |
-| `404`  | The user has no role in the project, or the project or environment doesn't exist     |
+| `403`  | The user is a member but isn't allowed the action                                    |
+| `404`  | The user isn't a member of the project, or the project or environment doesn't exist  |
 | `409`  | The project already has an environment with that key                                 |
 
 - A project is `{id, key, name, description, created_at, updated_at}`. `description` is optional.
@@ -252,16 +252,16 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
   `id`; responses keep `id` and `project_id` for clients to use internally.
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
-- An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any permission check.
-- Deletes are soft. Deleting a project also deletes its environments, flags, pending invitations, API keys, and every
-  role and override on it and its environments. Deleting an environment deletes its flags, roles and overrides and
-  frees its key.
+- An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any authorization.
+- Deletes are soft. Deleting a project also deletes its environments, flags, pending invitations, API keys, members,
+  and its own roles and policies. Deleting an environment deletes its flags and frees its key; statements naming the
+  key stay, so an environment created later with that key falls under them.
 
 ### Flags
 
 A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
 
-| Route                                                                    | Body                                                                             | Permission         | Success                                     |
+| Route                                                                    | Body                                                                             | Action             | Success                                     |
 |--------------------------------------------------------------------------|----------------------------------------------------------------------------------|--------------------|---------------------------------------------|
 | `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, expression, value, starts_at, ends_at}` | `flag:create`      | `201` with the flag                         |
 | `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                                  | `environment:read` | `200` with the environment's flags, by `id` |
@@ -275,12 +275,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   -d '{"key": "new-checkout", "name": "New checkout", "type": "BOOLEAN", "value": true, "expression": "Rider.age > 20"}'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                 |
-|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field (`key`, `name`, `type`, `value` on create; `version`, `name`, `value`, `starts_at` on update), an invalid key, an unknown type, a value of another type, a rule with a syntax error, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id  |
-| `403`  | The user lacks the route's permission in the environment                                                                                                                                                                                                                                             |
-| `404`  | The user has no role in the project, or the environment or flag doesn't exist                                                                                                                                                                                                                        |
-| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                   |
+| Status | When                                                                                                                                                                                                                                                                                                |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type`, `value` on create; `version`, `name`, `value`, `starts_at` on update), an invalid key, an unknown type, a value of another type, a rule with a syntax error, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                        |
+| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                    |
+| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                  |
 
 - A flag is `{id, environment_id, key, name, description, type, enabled, expression, value, starts_at, ends_at,
   last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
@@ -300,93 +300,139 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 
 ### Invitations
 
-| Route                                                    | Body            | Permission      | Success                                               |
-|----------------------------------------------------------|-----------------|-----------------|-------------------------------------------------------|
-| `POST /projects/:projectKey/invitations`                 | `{email, role}` | `member:invite` | `201` with the invitation and `email_sent`            |
-| `GET /projects/:projectKey/invitations`                  |                 | `member:invite` | `200` with pending invitations, expired ones included |
-| `DELETE /projects/:projectKey/invitations/:invitationId` |                 | `member:invite` | `200` with no data                                    |
-| `POST /accept-invitation`                                | `{token}`       |                 | `200` with the project                                |
+| Route                                                    | Body               | Action          | Success                                               |
+|----------------------------------------------------------|--------------------|-----------------|-------------------------------------------------------|
+| `POST /projects/:projectKey/invitations`                 | `{email, role_id}` | `member:invite` | `201` with the invitation and `email_sent`            |
+| `GET /projects/:projectKey/invitations`                  |                    | `member:invite` | `200` with pending invitations, expired ones included |
+| `DELETE /projects/:projectKey/invitations/:invitationId` |                    | `member:invite` | `200` with no data                                    |
+| `POST /accept-invitation`                                | `{token}`          |                 | `200` with the project                                |
 
-| Status | When                                                                                                                |
-|--------|---------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `email`, `role` or `token` missing, an invalid email, an unknown role, or a non-numeric invitation id |
-| `403`  | The user lacks `member:invite`, or accepts an invitation sent to another email                                      |
-| `404`  | The user has no role in the project, or the invitation doesn't exist, was revoked or accepted, or has expired       |
-| `409`  | The email belongs to a project member, or another invitation to it was created at the same moment                   |
+| Status | When                                                                                                                                                     |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `email`, `role_id` or `token` missing, an invalid email, a role that is neither built-in nor the project's, or a non-numeric invitation id |
+| `403`  | The user isn't allowed `member:invite`, invites with `OWNER` without being an owner, or accepts an invitation sent to another email                      |
+| `404`  | The user isn't a member of the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                         |
+| `409`  | The email belongs to a project member, or another invitation to it was created at the same moment                                                        |
 
-- An invitation is `{id, project_id, email, role, invited_by, expires_at, created_at}`. `role` is `OWNER`, `EDITOR` or
-  `VIEWER`; `invited_by` is the inviter's name.
+- An invitation is `{id, project_id, email, role_id, role, invited_by, expires_at, created_at}`. `role_id` is a role
+  from `GET /projects/:projectKey/roles` and `role` its name; `invited_by` is the inviter's name.
+- Only an owner can invite with the built-in `OWNER` role. Anyone allowed `member:invite` can offer any other role.
 - The email links to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters, stored only as its
   SHA-256, and expires after 7 days (`invitationLifetime` in `internal/core/service/invitation.go`).
 - If the email fails to send, the invitation is kept and the response has `email_sent: false`; nothing else records
   it.
 - Inviting an email that already has a pending invitation revokes it and creates a new one with a new link, role and
   expiry. That is how to resend.
-- The invitee accepts while signed in with the invited email, so a new user signs up with it first. Accepting grants
-  the role, with the inviter as `created_by`, and works once.
+- The invitee accepts while signed in with the invited email, so a new user signs up with it first. Accepting makes
+  them a member with the role, with the inviter as `created_by`, and works once.
 - Revoking soft-deletes a pending invitation.
 
 ### Members
 
-A project's members are the users with a role on it.
+A project's members hold one or more roles on it and, optionally, an inline policy of their own.
 
-| Route                                                                                  | Body or query                            | Permission      | Success                                                           |
-|----------------------------------------------------------------------------------------|------------------------------------------|-----------------|-------------------------------------------------------------------|
-| `GET /permissions`                                                                     |                                          |                 | `200` with every `{id, name, description, subject_type}`, by `id` |
-| `GET /projects/:projectKey/members`                                                    |                                          | `project:read`  | `200` with the members, in the order they joined                  |
-| `PUT /projects/:projectKey/members/:userId`                                            | `{role}`                                 | `member:update` | `200` with the member                                             |
-| `DELETE /projects/:projectKey/members/:userId`                                         |                                          | `member:remove` | `200` with no data                                                |
-| `POST /projects/:projectKey/members/:userId/permissions`                               | `{overrides: [{permission_id, effect}]}` | `member:update` | `200` with the member                                             |
-| `DELETE /projects/:projectKey/members/:userId/permissions`                             | `?permission_ids=3&permission_ids=5`     | `member:update` | `200` with the member                                             |
-| `PUT /projects/:projectKey/members/:userId/environments/:environmentId`                | `{role}`                                 | `member:update` | `200` with the member                                             |
-| `DELETE /projects/:projectKey/members/:userId/environments/:environmentId`             |                                          | `member:update` | `200` with the member                                             |
-| `POST /projects/:projectKey/members/:userId/environments/:environmentId/permissions`   | `{overrides: [{permission_id, effect}]}` | `member:update` | `200` with the member                                             |
-| `DELETE /projects/:projectKey/members/:userId/environments/:environmentId/permissions` | `?permission_ids=3&permission_ids=5`     | `member:update` | `200` with the member                                             |
+| Route                                                 | Body         | Action          | Success                                          |
+|-------------------------------------------------------|--------------|-----------------|--------------------------------------------------|
+| `GET /projects/:projectKey/members`                   |              | `project:read`  | `200` with the members, in the order they joined |
+| `PUT /projects/:projectKey/members/:userId/roles`     | `{role_ids}` | `member:manage` | `200` with the member                            |
+| `PUT /projects/:projectKey/members/:userId/policy`    | `{document}` | `member:manage` | `200` with the member                            |
+| `DELETE /projects/:projectKey/members/:userId/policy` |              | `member:manage` | `200` with the member                            |
+| `DELETE /projects/:projectKey/members/:userId`        |              | `member:remove` | `200` with no data                               |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/permissions \
+curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -d '{"overrides": [{"permission_id": 6, "effect": "DENY"}, {"permission_id": 4, "effect": "ALLOW"}]}'
+  -d '{"document": {"schema": "v1", "statements": [
+        {"effect": "DENY", "actions": ["flag:*"], "resources": ["project/*/environment/production"]}]}}'
 ```
 
-| Status | When                                                                                                                                                                                                                                          |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, an unknown role or effect, an unknown or repeated permission id, an environment role other than `EDITOR` or `VIEWER`, a project permission in an environment override, or a non-numeric user or environment id |
-| `403`  | The user lacks the route's permission                                                                                                                                                                                                         |
-| `404`  | The user has no role in the project, the user in the path isn't a member, or the environment isn't one of the project's                                                                                                                       |
-| `409`  | The change would leave the project without an `OWNER`                                                                                                                                                                                         |
+| Status | When                                                                                                                                                                                                             |
+|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `role_ids` or `document` missing, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
+| `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                       |
+| `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                   |
+| `409`  | The change would leave the project without an `OWNER`                                                                                                                                                            |
 
-- A member is `{user_id, name, email, image, role, overrides, environments, joined_at}`; `:userId` is its `user_id`.
-  `overrides` is the member's project overrides as `{permission_id, permission, effect}`, sorted by permission name,
-  `[]` if none. Overrides name permissions by the ids from `GET /permissions`.
-- `environments` lists, by `environment_id`, each of the project's environments where the member has a role or an
-  override, as `{environment_id, role, overrides}`. `role` is `null` when the member follows their project role there.
-- A project always keeps an `OWNER`. Demoting or removing one first locks the project's owner rows
-  (`AccessRepository.LockProjectOwners`, `SELECT ... FOR UPDATE`), so two owners demoting each other can't both
+- A member is `{user_id, name, email, image, roles, policy, joined_at}`; `:userId` is its `user_id`. `roles` is
+  `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
+- `PUT .../roles` replaces the member's roles with `role_ids`, which needs at least one. Roles the member keeps are left
+  in place. `joined_at` is when they became a member and never changes.
+- A project always keeps an `OWNER`. Dropping `OWNER` from a member or removing one first locks the project's owner
+  rows (`AccessRepository.LockProjectOwners`, `SELECT ... FOR UPDATE`), so two owners demoting each other can't both
   succeed.
-- Changing the role updates it in place, so `joined_at` stays.
-- Adding overrides upserts each one, all or none. Removing soft-deletes the listed ones and ignores ids the member has
-  no override for.
-- Removing a member soft-deletes their roles and overrides on the project and its environments. A member with
-  `member:remove` can remove themselves, unless they are the last owner.
-- The `/environments/:environmentId` routes set a member's role and overrides in one environment of the project. The
-  member needs a project role first. An environment role is `EDITOR` or `VIEWER` and replaces the project role there;
-  setting it again updates it in place. Removing it returns the member to their project role and keeps their overrides
-  in that environment. An environment override may name only an environment permission (see
-  [Authorization](#authorization)). Both removals ignore what isn't there.
-- `member:update` is a project permission, so an environment role never affects these routes. An owner who makes
-  themselves a Viewer on production can still remove that role.
+- The inline policy applies to that member only, in addition to their roles. It names this project's resources only;
+  `DELETE .../policy` clears it.
+- Removing a member soft-deletes their membership and roles. Removing an owner needs an owner, except that a member can
+  remove themselves, unless they are the last owner.
+
+### Roles
+
+A role is a named set of policies that members hold. The built-in roles `OWNER`, `EDITOR` and `VIEWER` exist in every
+project and are read-only; a project adds its own.
+
+| Route                                        | Body                              | Action         | Success                                     |
+|----------------------------------------------|-----------------------------------|----------------|---------------------------------------------|
+| `GET /projects/:projectKey/roles`            |                                   | `project:read` | `200` with the built-in and project's roles |
+| `POST /projects/:projectKey/roles`           | `{name, description, policy_ids}` | `role:manage`  | `201` with the role                         |
+| `PUT /projects/:projectKey/roles/:roleId`    | `{name, description, policy_ids}` | `role:manage`  | `200` with the role                         |
+| `DELETE /projects/:projectKey/roles/:roleId` |                                   | `role:manage`  | `200` with no data                          |
+
+| Status | When                                                                                                                                                     |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, a repeated policy id, a policy that is neither built-in nor the project's, or a non-numeric role id |
+| `403`  | The user isn't an owner, or the role is built-in                                                                                                         |
+| `404`  | The user isn't a member of the project, or the role doesn't exist or belongs to another project                                                          |
+| `409`  | Another role in the project or a built-in role has the name, ignoring case, or, on delete, a member or unexpired pending invitation uses the role        |
+
+- A role is `{id, project_id, name, description, policies, created_at, updated_at}`. `project_id` is `null` for a
+  built-in role, and `policies` is `[{id, name}]` by id.
+- `policy_ids` replaces the role's policies; an omitted or empty list leaves the role with none. A role can hold
+  built-in policies and the project's own.
+- A role in use can't be deleted: change those members' roles and revoke those invitations first.
+
+### Policies
+
+A policy is a [policy document](#policy-documents) with a name. The built-in policies `Full access`, `Editor access`
+and `Viewer access` exist in every project and are read-only; a project adds its own.
+
+| Route                                             | Body                                     | Action          | Success                                        |
+|---------------------------------------------------|------------------------------------------|-----------------|------------------------------------------------|
+| `GET /projects/:projectKey/policies`              |                                          | `project:read`  | `200` with the built-in and project's policies |
+| `POST /projects/:projectKey/policies`             | `{name, description, document}`          | `policy:manage` | `201` with the policy                          |
+| `PUT /projects/:projectKey/policies/:policyId`    | `{version, name, description, document}` | `policy:manage` | `200` with the policy                          |
+| `DELETE /projects/:projectKey/policies/:policyId` |                                          | `policy:manage` | `200` with no data                             |
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"name": "Release managers", "document": {"schema": "v1", "statements": [
+        {"effect": "ALLOW", "actions": ["environment:read", "flag:*"],
+         "resources": ["project/*/environment/production"]}]}}'
+```
+
+| Status | When                                                                                                                                                                 |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name`, `document` or `version` missing, `name` over 255 characters, an invalid document, or a non-numeric policy id                                   |
+| `403`  | The user isn't an owner, or the policy is built-in                                                                                                                   |
+| `404`  | The user isn't a member of the project, or the policy doesn't exist or belongs to another project                                                                    |
+| `409`  | Another policy in the project or a built-in policy has the name, ignoring case, or `version` isn't the policy's current one (`policy was changed since you read it`) |
+
+- A policy is `{id, project_id, name, description, document, version, created_at, updated_at}`. `project_id` is `null`
+  for a built-in policy.
+- PUT replaces the name, description and document, and must send the `version` it read. Each update adds 1 in the same
+  conditional `UPDATE` (`PolicyRepository.Update`), like flags.
+- Deleting a policy also detaches it from every role.
 
 ### Personal API keys
 
 Personal API keys belong to a user, not a project. Every signed-in user can manage their own keys without a project
 permission. API key authentication is not implemented: these routes manage keys for future automation only.
 
-| Route                           | Body                 | Permission | Success                                                    |
-|---------------------------------|----------------------|------------|------------------------------------------------------------|
-| `POST /me/api-keys`             | `{name, expires_at}` |            | `201` with the key and its secret `key`                    |
-| `GET /me/api-keys`              |                      |            | `200` with the user's keys, expired ones included, by `id` |
-| `DELETE /me/api-keys/:apiKeyId` |                      |            | `200` with no data                                         |
+| Route                           | Body                 | Action | Success                                                    |
+|---------------------------------|----------------------|--------|------------------------------------------------------------|
+| `POST /me/api-keys`             | `{name, expires_at}` |        | `201` with the key and its secret `key`                    |
+| `GET /me/api-keys`              |                      |        | `200` with the user's keys, expired ones included, by `id` |
+| `DELETE /me/api-keys/:apiKeyId` |                      |        | `200` with no data                                         |
 
 | Status | When                                                                                                                |
 |--------|---------------------------------------------------------------------------------------------------------------------|
@@ -399,126 +445,146 @@ permission. API key authentication is not implemented: these routes manage keys 
   server stores its SHA-256; `key_prefix` is its first 10 characters.
 - Ownership comes from the access token, never from a request field. Listing and revocation are restricted to that
   user; revoking soft-deletes the key. Project owners cannot manage another user's personal keys.
-- Personal keys have no stored permission scopes. The intended authentication model uses the owner's current roles
-  and overrides per request, not a snapshot of the permissions at creation.
+- Personal keys have no stored scopes. The intended authentication model uses the owner's current roles and policies
+  per request, not a snapshot of their access at creation.
 - Neither personal nor project keys authenticate requests; routes still require access tokens. `last_used_at` stays
   `null`. Password changes and signing out everywhere end sessions without revoking stored personal keys.
 
 ### API keys
 
-A project's API keys are for services. Each key is scoped to the project permissions it may use.
+A project's API keys are for services. Each key is scoped to the actions it may use.
 
-| Route                                             | Body                                 | Permission       | Success                                             |
-|---------------------------------------------------|--------------------------------------|------------------|-----------------------------------------------------|
-| `POST /projects/:projectKey/api-keys`             | `{name, permission_ids, expires_at}` | `api_key:create` | `201` with the key and its secret `key`             |
-| `GET /projects/:projectKey/api-keys`              |                                      | `api_key:read`   | `200` with the keys, expired ones included, by `id` |
-| `DELETE /projects/:projectKey/api-keys/:apiKeyId` |                                      | `api_key:revoke` | `200` with no data                                  |
+| Route                                             | Body                             | Action           | Success                                             |
+|---------------------------------------------------|----------------------------------|------------------|-----------------------------------------------------|
+| `POST /projects/:projectKey/api-keys`             | `{name, action_ids, expires_at}` | `api_key:create` | `201` with the key and its secret `key`             |
+| `GET /projects/:projectKey/api-keys`              |                                  | `api_key:read`   | `200` with the keys, expired ones included, by `id` |
+| `DELETE /projects/:projectKey/api-keys/:apiKeyId` |                                  | `api_key:revoke` | `200` with no data                                  |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -d '{"name": "checkout-service", "permission_ids": [1, 4], "expires_at": "2027-01-22T00:00:00Z"}'
+  -d '{"name": "checkout-service", "action_ids": [1, 13], "expires_at": "2027-01-22T00:00:00Z"}'
 ```
 
-| Status | When                                                                                                                                                                           |
-|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` or `permission_ids` missing, `name` over 255 characters, an unknown or repeated permission id, an `expires_at` not in the future, or a non-numeric key id |
-| `403`  | The user lacks the route's permission, or on create one of the permissions asked for (`permission denied: <permission>`)                                                       |
-| `404`  | The user has no role in the project, or the key doesn't exist, is revoked or belongs to another project                                                                        |
+| Status | When                                                                                                                                                                   |
+|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` or `action_ids` missing, `name` over 255 characters, an unknown or repeated action id, an `expires_at` not in the future, or a non-numeric key id |
+| `403`  | The user isn't allowed the route's action, or on create one of the actions asked for (`permission denied: <action>`)                                                   |
+| `404`  | The user isn't a member of the project, or the key doesn't exist, is revoked or belongs to another project                                                             |
 
 - A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
-  `[{permission_id, permission}]`, sorted by permission name, and `created_by` is the creator's name.
+  `[{action_id, action}]`, sorted by action name, and `created_by` is the creator's name. Action ids come from
+  `GET /actions`.
 - `expires_at` is optional; a key without it never expires. Names needn't be unique.
 - The secret is `bcn_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`; the
   server stores its SHA-256, and `key_prefix`, its first 8 characters, tells keys apart in lists.
-- Every scope must be a permission the creator has on the project, decided as for a request (see
-  [Authorization](#authorization)), so a key can't do more than its creator.
+- The creator must be allowed every scope everywhere in the project, decided as for a request (see
+  [Authorization](#authorization)), so a key can't do more than its creator. A project action is checked on
+  `project/<key>`; an environment action on `project/<key>/environment/*`, which only a statement covering every
+  environment allows, and on each current environment, so a `DENY` on one environment also refuses it.
 - Scopes are fixed. To change them, revoke the key and create another. Revoking soft-deletes the key.
 - Nothing authenticates with a key: routes take only access tokens, and `last_used_at` stays `null`.
 
 ## Authorization
 
-Access is decided per request from the user's roles and overrides, the project (and environment, on environment
-routes) and a permission name.
+Access is decided per request from the policies the user holds in the project, the route's action and the resource
+it acts on. Members, roles and policies are stored in the database and read on every request, so a change applies to
+the next request without signing in again.
 
-- **Roles** are global and seeded by the migrations. A user has at most one role per project and one per environment.
-  An environment role is `EDITOR` or `VIEWER`. It replaces the project role inside that environment, up or down, and
-  counts only if the user also has a role on the project. Without one, the project role applies in the environment.
-- **Overrides** `ALLOW` or `DENY` one permission to one user on a project or an environment. A project override also
-  applies in every environment of the project. An environment override may name only an environment permission.
-- **Scope.** `environment:read`, `flag:create`, `flag:update` and `flag:delete` are environment permissions
-  (`environmentPermissions` in `internal/core/domain/domain.go`); every other permission is a project permission,
-  `environment:update` and `environment:delete` included. So the project role governs the project and its
-  environments, and an environment role governs the flags in that environment. An environment permission is decided
-  in the environment the route names. A project permission is always decided on the project, even on a route with
-  `:environmentId`, so environment roles and overrides never affect it. `GET /permissions` gives each one's
-  `subject_type`, `PROJECT` or `ENVIRONMENT`. Permissions for things inside an environment belong in that list.
+- **Members** hold one or more roles in a project and, optionally, an inline policy of their own.
+- **Roles** hold policies. `OWNER`, `EDITOR` and `VIEWER` are built in; projects add their own (see [Roles](#roles)).
+- **Policies** are documents of `ALLOW` and `DENY` statements over actions and resources (see [Policies](#policies)).
+- **Scope** comes from where a policy is attached, not from what it names: a request in a project weighs only the
+  statements reachable from the user's membership in that project. A project's policies may name only that project.
 
-| Permission           | `OWNER` | `EDITOR` | `VIEWER` |
-|----------------------|---------|----------|----------|
-| `project:read`       | ✓      | ✓       | ✓       |
-| `project:update`     | ✓      |          |          |
-| `project:delete`     | ✓      |          |          |
-| `environment:create` | ✓      | ✓       |          |
-| `environment:update` | ✓      | ✓       |          |
-| `environment:delete` | ✓      |          |          |
-| `environment:read`   | ✓      | ✓       | ✓       |
-| `flag:create`        | ✓      | ✓       |          |
-| `flag:update`        | ✓      | ✓       |          |
-| `flag:delete`        | ✓      |          |          |
-| `member:invite`      | ✓      |          |          |
-| `member:update`      | ✓      |          |          |
-| `member:remove`      | ✓      |          |          |
-| `api_key:read`       | ✓      |          |          |
-| `api_key:create`     | ✓      |          |          |
-| `api_key:revoke`     | ✓      |          |          |
+| Built-in role | Built-in policy | Grants                                                                                                                         |
+|---------------|-----------------|--------------------------------------------------------------------------------------------------------------------------------|
+| `OWNER`       | Full access     | Everything, and owners skip evaluation altogether                                                                              |
+| `EDITOR`      | Editor access   | `project:read`, `environment:create`, `environment:read`, `environment:update`, `flag:create` and `flag:update` on `project/*` |
+| `VIEWER`      | Viewer access   | `project:read` and `environment:read` on `project/*`                                                                           |
 
-A request is decided in this order:
+A request is decided in this order (`decide` in `internal/core/service/policy.go`):
 
-1. No role on the project: `404`, so non-members can't tell whether it exists.
-2. A `DENY` override for the permission, on the project or the environment: `403`. It beats roles and `ALLOW`
-   overrides, except that owners ignore it, so the last owner can always manage members. A `DENY` stored for an owner
-   applies once they are demoted.
-3. Allowed if the applicable role grants it (the environment role if there is one, otherwise the project role), or an
-   `ALLOW` override grants it on the project or the environment.
-4. Otherwise `403 permission denied: <permission>`.
+1. Not a member of the project: `404`, so non-members can't tell whether it exists.
+2. The user holds the built-in `OWNER` role: allowed, whatever any `DENY` says, so the last owner can always manage
+   the project.
+3. An owner-only action (`role:manage`, `policy:manage`, `member:manage`): `403`. No policy can grant one, not even
+   `*`.
+4. A `DENY` statement matching the action and resource: `403`. It beats every `ALLOW`.
+5. Allowed if an `ALLOW` statement matches. Otherwise `403 permission denied: <action>`.
 
-Roles and overrides are read on every request, so a change applies to the next request without signing in again.
+### Actions and resources
+
+`GET /actions` lists the actions policies can name, as `{id, name, description, resource_type}` by `id`.
+`resource_type` (`ActionResourceTypes` in `internal/core/domain/domain.go`) says what the action acts on:
+
+| Resource type | Actions                                                                                                                                                        | Resource                                    |
+|---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
+| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke` | `project/<projectKey>`                      |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                    | `project/<projectKey>/environment/<envKey>` |
+
+- Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
+- A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
+  project route acts on the project's. Creating something acts on its parent: `environment:create` on the project.
+- `environment:read` reads an environment's flags; listing environments needs only `project:read`.
+- `role:manage`, `policy:manage` and `member:manage` aren't in the catalog: they belong to owners alone.
+
+### Policy documents
+
+```json
+{"schema": "v1", "statements": [
+  {"effect": "ALLOW", "actions": ["environment:read", "flag:*"], "resources": ["project/*"]},
+  {"effect": "DENY", "actions": ["flag:delete"], "resources": ["project/*/environment/production"]}]}
+```
+
+- `schema` is `v1`. A document has 1 to 20 statements, and a statement 1 to 20 actions and 1 to 20 resources.
+- `effect` is exactly `ALLOW` or `DENY`. Unknown keys, such as `NotAction` or `condition`, are rejected, so a document
+  never grants more than it says.
+- An action is a name from `GET /actions` or a pattern such as `flag:*` or `*`, at most 128 characters.
+- A resource is `*`, `project/<project>` or `project/<project>/environment/<environment>`, at most 160 characters,
+  where each part may contain `*`. In a project's policy or a member's inline policy, `<project>` must match that
+  project's key, so `project/*` means "this project".
+- `*` matches within one path segment and never crosses `/`; a resource of just `*` matches everything.
+- A statement on a resource covers everything under it: `project/*` covers every environment, and an environment will
+  cover its flags once flags are resources of their own.
+- Each action pattern must match an action that one of the statement's resources can reach, so a statement that could
+  never apply is rejected: `project:delete` on an environment, for example.
+- Documents are validated when written and evaluated in Go; a stored document whose `schema` isn't `v1` answers `500`
+  rather than being skipped.
 
 ### Access endpoints
 
 `GET /projects/:projectKey/access` tells clients what the user can do, so they can hide what they can't:
 
 ```json
-{"data": {"project_id": 1, "role": "EDITOR", "permissions": ["environment:create", "environment:read",
-  "environment:update", "flag:create", "flag:update", "project:read"],
-  "environments": [{"environment_id": 2, "role": "VIEWER", "permissions": ["environment:read"]}]}}
+{"data": {"project_id": 1, "owner": false, "roles": ["EDITOR"], "statements": [
+  {"effect": "ALLOW", "actions": ["project:read", "environment:create", "environment:read", "environment:update",
+    "flag:create", "flag:update"], "resources": ["project/*"]}]}}
 ```
 
-- `permissions` is sorted and lists every permission that the project role or a project override names and `decide`
-  allows on the project.
-- `environments` has an entry, by `environment_id`, for each environment where the user has a role or an override.
-  Its `role` is the environment role, or the project role if there is none. Its `permissions` are the environment
-  permissions `decide` allows there. An environment without an entry follows the project's `permissions`.
-- `GET /projects/access` returns the same for every project the user has a role in, ordered by `project_id`, from one
-  query (`AccessRepository.FindProjectGrants`), which `GET /projects/:projectKey/access` also uses for its one project.
+- `owner` is `true` when the user holds `OWNER`; an owner may do everything, whatever the statements say.
+- `roles` names the user's roles, and `statements` holds every statement from their roles' policies and inline policy.
+  Clients evaluate them as in [Authorization](#authorization), with resources built from the project and environment
+  keys.
+- `GET /projects/access` returns the same for every project the user is a member of, ordered by `project_id`, from one
+  query (`AccessRepository.FindAccess`), which `GET /projects/:projectKey/access` also uses for its one project.
 - Every request is still decided on its own.
 
 ### Known gaps
 
 `GET /projects` and `GET /projects/access` include a project where a `DENY` on `project:read` stops the user opening
-it. Its `permissions` lack `project:read`.
+it.
 
 ### How a route is guarded
 
-- `decide` in `internal/core/service/authorization.go` makes the decision from the grants `AccessRepository.FindGrants`
-  loads in one query. For a project permission it drops the environment's grants first.
-- `rest/routes.go` wraps the `RequirePermission` middleware as `can(permission)`. It looks the project up by
-  `:projectKey` and, on a route with `:environmentId`, the environment within that project, answering `404` before
-  authorizing if either is missing. It puts both in the request context; handlers read them with `ContextProject` and
-  `ContextEnvironment` and work with their numeric ids.
-- Every route with `:projectKey` must name its permission with `can(...)`. `TestRegisterRoutes_GuardsProjectRoutes`
-  fails otherwise.
+- `decide` in `internal/core/service/policy.go` makes the decision from the owner flag and documents
+  `AccessRepository.FindAccess` loads in one query.
+- `rest/routes.go` wraps the `RequirePermission` middleware as `can(action)`. It looks the project up by `:projectKey`
+  and, on a route with `:environmentId`, the environment within that project, answering `404` before authorizing if
+  either is missing. It builds the resource from their keys, puts both in the request context, and handlers read them
+  with `ContextProject` and `ContextEnvironment` and work with their numeric ids.
+- Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
+  its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise.
 
 ## Logging
 
@@ -544,7 +610,7 @@ Ports and adapters (hexagonal).
 | `internal/core/port/`                     | Inbound ports that adapters call; outbound ports that core depends on                                      |
 | `internal/core/service/`                  | Domain services: business rules over outbound ports                                                        |
 | `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                         |
-| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, access tokens, permissions and rate limits                             |
+| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, access tokens, authorization and rate limits                           |
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                       |
 | `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine` |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                       |

@@ -26,22 +26,19 @@ type ProjectDomainService struct {
 	environments port.EnvironmentRepository
 	flags        port.FlagRepository
 	roles        port.RoleRepository
+	policies     port.PolicyRepository
 	access       port.AccessRepository
 	invitations  port.InvitationRepository
 	apiKeys      port.ApiKeyRepository
 	now          func() time.Time
 }
 
-func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, flags port.FlagRepository, roles port.RoleRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository) *ProjectDomainService {
-	return &ProjectDomainService{projects: projects, environments: environments, flags: flags, roles: roles, access: access, invitations: invitations, apiKeys: apiKeys, now: time.Now}
+func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, flags port.FlagRepository, roles port.RoleRepository, policies port.PolicyRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository) *ProjectDomainService {
+	return &ProjectDomainService{projects: projects, environments: environments, flags: flags, roles: roles, policies: policies, access: access, invitations: invitations, apiKeys: apiKeys, now: time.Now}
 }
 
 func (s *ProjectDomainService) Create(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
 	name, err := validateName(command.Name)
-	if err != nil {
-		return domain.Project{}, err
-	}
-	owner, err := s.roles.FindByName(ctx, domain.OwnerRole)
 	if err != nil {
 		return domain.Project{}, err
 	}
@@ -56,15 +53,20 @@ func (s *ProjectDomainService) Create(ctx context.Context, command domain.Create
 	if err != nil {
 		return domain.Project{}, err
 	}
-	_, err = s.access.AssignRole(ctx, domain.UserSubjectRole{
-		UserId:      command.UserId,
-		RoleId:      owner.Id,
-		SubjectId:   project.Id,
-		SubjectType: domain.PROJECT,
-		CreatedBy:   command.UserId,
-		CreatedAt:   now,
+	owner, err := s.roles.FindByName(ctx, project.Id, domain.OwnerRole)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	member, err := s.access.CreateMember(ctx, domain.ProjectMember{
+		ProjectId: project.Id,
+		UserId:    command.UserId,
+		CreatedBy: command.UserId,
+		CreatedAt: now,
 	})
 	if err != nil {
+		return domain.Project{}, err
+	}
+	if err := s.access.SetMemberRoles(ctx, member.Id, []uint64{owner.Id}, command.UserId, now); err != nil {
 		return domain.Project{}, err
 	}
 	return project, nil
@@ -95,7 +97,13 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 	if _, err := s.projects.Delete(ctx, command.ProjectId, command.UserId); err != nil {
 		return err
 	}
-	if err := s.access.DeleteProjectAccess(ctx, command.ProjectId, command.UserId); err != nil {
+	if err := s.access.DeleteProjectMembers(ctx, command.ProjectId, command.UserId); err != nil {
+		return err
+	}
+	if err := s.roles.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
+		return err
+	}
+	if err := s.policies.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
 		return err
 	}
 	if err := s.invitations.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {

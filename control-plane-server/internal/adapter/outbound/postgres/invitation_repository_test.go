@@ -16,7 +16,7 @@ func TestInvitationRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create user: %v", err)
 	}
-	editor, err := NewRoleRepository(pool).FindByName(ctx, domain.EditorRole)
+	editor, err := NewRoleRepository(pool).FindByName(ctx, 0, domain.EditorRole)
 	if err != nil {
 		t.Fatalf("FindByName: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestInvitationRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	want := domain.PendingInvitation{Id: bob.Id, ProjectId: checkout.Id, Project: "Checkout", Email: "bob@example.com", Role: domain.EditorRole, InvitedBy: "Alice"}
+	want := domain.PendingInvitation{Id: bob.Id, ProjectId: checkout.Id, Project: "Checkout", Email: "bob@example.com", RoleId: editor.Id, Role: domain.EditorRole, InvitedBy: "Alice"}
 	got := bob
 	got.ExpiresAt, got.CreatedAt = time.Time{}, time.Time{}
 	if bob.Id == 0 || got != want || !bob.ExpiresAt.Equal(expiresAt) || bob.CreatedAt.IsZero() {
