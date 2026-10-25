@@ -42,18 +42,6 @@ watch(() => state.type, (type) => {
   state.value = defaultFlagValues[type]
 })
 
-function localDateTime(field: 'starts_at' | 'ends_at') {
-  return computed({
-    get: () => toLocalDateTime(state[field]),
-    set: (value: string) => {
-      state[field] = value ? new Date(value).toISOString() : undefined
-    }
-  })
-}
-
-const startsAt = localDateTime('starts_at')
-const endsAt = localDateTime('ends_at')
-
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: FlagInput) => {
     const { projectKey, environment, flag } = props
@@ -222,9 +210,9 @@ function onSubmit(event: FormSubmitEvent<FlagInput>) {
             help="Blank means now."
             :eager-validation="submitted"
           >
-            <UInput
-              v-model="startsAt"
-              type="datetime-local"
+            <DateTimeInput
+              v-model="state.starts_at"
+              :disabled="readonly"
               class="w-full"
             />
           </UFormField>
@@ -236,9 +224,9 @@ function onSubmit(event: FormSubmitEvent<FlagInput>) {
             help="Blank means never."
             :eager-validation="submitted"
           >
-            <UInput
-              v-model="endsAt"
-              type="datetime-local"
+            <DateTimeInput
+              v-model="state.ends_at"
+              :disabled="readonly"
               class="w-full"
             />
           </UFormField>

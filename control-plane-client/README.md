@@ -430,6 +430,7 @@ look:
 | `app/components/BeaconPulse.vue`           | The beacon mark with radiating rings, for empty and waiting states                |
 | `app/components/AppSearch.vue`             | The search palette                                                                |
 | `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
+| `app/components/DateTimeInput.vue`         | Date and time input with a calendar and a clear button; `v-model` is ISO 8601     |
 | `app/composables/useCreateProject.ts`      | Opens "New project", then the new project                                         |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
 | `app/utils/navigation.ts`                  | `projectSections`                                                                 |
@@ -438,7 +439,7 @@ look:
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
 | `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms      |
-| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value, key and date helpers for forms   |
+| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value and key helpers for forms         |
 | `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
 | `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |
 

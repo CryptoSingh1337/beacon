@@ -23,11 +23,3 @@ export function flagValueText(type: FlagType, value: FlagValue) {
 export function flagKeyFromName(name: string) {
   return name.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '').slice(0, 64)
 }
-
-export function toLocalDateTime(value?: string) {
-  if (!value) {
-    return ''
-  }
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}
