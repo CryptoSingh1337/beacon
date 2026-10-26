@@ -30,10 +30,9 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Keyset pagination on `id` with a capped `limit` and a next cursor in the response on the server; on the
   client, composables return infinite query options and pages call Pinia Colada's `useInfiniteQuery`, loading the next
   page on scroll.
-- **Notes:** Server first, then client. `/actions` and `/projects/access` are lookups, not lists, and stay whole.
-  Pickers that need every item (roles in `InvitationModal`, environments in several modals and `AppSearch`) need a
-  search or "load more" decision. Installed `@pinia/colada` 1.4.8 has `useInfiniteQuery`; see
-  https://pinia-colada.esm.dev/guide/infinite-queries.html.
+- **Notes:** Planned as `FEAT-001` in `docs/roadmap.md`, which holds its scope and open questions. Pickers that need
+  every item: roles in `InvitationModal`, environments in several modals and `AppSearch`. Installed `@pinia/colada`
+  1.4.8 has `useInfiniteQuery`; see https://pinia-colada.esm.dev/guide/infinite-queries.html.
 
 ## Resolved
 

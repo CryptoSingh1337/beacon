@@ -13,20 +13,22 @@ Rider.city == "BANGALORE" and Rider.age > 20
 ## How it works
 
 ```
-  ┌──────────┐  create / update     ┌─────────────────┐   SSE: flag and rule changes   ┌───────────────────┐
-  │  User    │ ───────────────────▶ │  Beacon server  │ ─────────────────────────────▶ │  Service + SDK    │
-  └──────────┘  flags and rules     └─────────────────┘                                │  (local cache)    │
-                                                                                       └───────────────────┘
-                                                                                         evaluates rules
-                                                                                         in-process
+  ┌──────────┐  flags, rules  ┌─────────────────┐  changes  ┌──────────────────────┐   SSE   ┌───────────────────┐
+  │   User   │ ─────────────▶ │  Control plane  │ ────────▶ │  Distribution plane  │ ──────▶ │  Service + SDK    │
+  └──────────┘                └─────────────────┘           └──────────────────────┘         │  (local cache)    │
+                                                                                             └───────────────────┘
+                                                                                               evaluates rules
+                                                                                               in-process
 ```
 
-1. **Manage flags.** A user creates a flag and the rules that turn it on, such as "only for riders in one city".
-2. **Distribute changes.** The server pushes every flag or rule change over SSE to each connected service.
+1. **Manage flags.** In the control plane, a user creates a flag and the rules that turn it on, such as "only for
+   riders in one city".
+2. **Distribute changes.** The control plane hands every flag or rule change to the distribution plane. It holds each
+   connected service's SSE connection, broadcasts the change, and brings a reconnecting service up to date.
 3. **Evaluate in the service.** The SDK keeps the latest flags and compiled rules in memory and evaluates them locally.
    Checking a flag needs no network call, and a service keeps its last known flags if it loses the connection.
 
-The server and the SDK share one rule compiler and evaluator, `evaluation-engine/`, so they always agree.
+The control plane and the SDK share one rule compiler and evaluator, `evaluation-engine/`, so they always agree.
 
 ## Rule language
 
@@ -51,7 +53,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | API keys                           | Project-scoped and personal key management; key authentication is planned               |
 | Web client                         | Auth, account, projects, flags, environments, members, invitations, access and API keys |
 | Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned        |
-| SSE update stream                  | Planned                                                                                 |
+| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane   |
 | Service SDK                        | Planned                                                                                 |
 
 ## Repository layout
@@ -63,6 +65,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | `control-plane-client/` | Nuxt web app ([README](control-plane-client/README.md))                                        |
 | `docs/data-model.jdl`   | The data model                                                                                 |
 | `docs/issues.md`        | Known bugs, gaps, security problems and tech debt                                              |
+| `docs/roadmap.md`       | Features to build next, in build order                                                         |
 | `.claude/skills/`       | Agent skills. Start at `skill-index`, which lists them and when to use each                    |
 | `AGENTS.md`             | Conventions for coding agents. `CLAUDE.md` imports it for Claude Code                          |
 
