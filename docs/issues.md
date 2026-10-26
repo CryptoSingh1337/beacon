@@ -15,6 +15,26 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
+### ISS-022 · List endpoints and pages load every row at once
+
+**Type:** Gap · **Area:** server/lists · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
+
+- **Problem:** No list route pages its results: each repository query returns every row, ordered by `id`, with no
+  `LIMIT`, and the client renders the whole list from one `useQuery`.
+- **Where:** The `GET` list routes in `internal/adapter/inbound/rest/routes.go` (projects, environments, flags, members,
+  invitations, roles, policies, API keys, `/me/api-keys`), their `FindBy*` and `FindMembers` methods in
+  `internal/adapter/outbound/postgres/`, and the client composables and pages that list them (`flags.vue`,
+  `members.vue`, `access.vue`, `api-keys.vue`, `environments.vue`, the dashboard layout, `UserApiKeys.vue`).
+- **Impact:** Response size, query time and render time grow with every flag, member or key; a large project slows
+  every visit to its pages.
+- **Fix:** Keyset pagination on `id` with a capped `limit` and a next cursor in the response on the server; on the
+  client, composables return infinite query options and pages call Pinia Colada's `useInfiniteQuery`, loading the next
+  page on scroll.
+- **Notes:** Server first, then client. `/actions` and `/projects/access` are lookups, not lists, and stay whole.
+  Pickers that need every item (roles in `InvitationModal`, environments in several modals and `AppSearch`) need a
+  search or "load more" decision. Installed `@pinia/colada` 1.4.8 has `useInfiniteQuery`; see
+  https://pinia-colada.esm.dev/guide/infinite-queries.html.
+
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
