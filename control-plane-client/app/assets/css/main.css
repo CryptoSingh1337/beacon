@@ -115,14 +115,31 @@
 
 html {
   scroll-padding-top: calc(var(--ui-header-height) + 1rem);
+  scrollbar-color: #888 transparent;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d3d3d3 transparent;
 }
 
-::selection {
-  background-color: color-mix(in oklab, var(--ui-primary) 25%, transparent);
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #d3d3d3;
+  border-radius: 10px;
+  border: 1px solid #c5c5c5;
+}
+
+*::selection {
+  background-color: #1565c01a !important;
+  color: rgb(21 101 192 / var(--tw-text-opacity)) !important;
+}
+
+*::-moz-selection {
+  background-color: #1565c01a !important;
+  color: rgb(21 101 192 / var(--tw-text-opacity)) !important;
 }
