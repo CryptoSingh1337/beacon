@@ -54,23 +54,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   and reopening it works, but drops their unsaved edits.
 - **Fix:** On a `409`, say the item changed and close the modal, so reopening it loads the current version.
 
-### ISS-021 · Client offers "Leave project" only to members with `member:remove`
-
-**Type:** Gap · **Area:** client/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-27
-
-- **Problem:** The members page shows "Leave project" only when the user has `member:remove`, and leaves through
-  `DELETE .../members/:userId`, which needs it, instead of `DELETE /projects/:projectKey/members/me`, which doesn't.
-- **Where:** `canRemoveMember` and the `remove` mutation in
-  `control-plane-client/app/pages/projects/[projectKey]/members.vue`; `removeMember` in `app/composables/useMembers.ts`;
-  the routes under `server/api/projects/[projectKey]/members/`.
-- **Impact:** Editors and Viewers still can't leave a project from the client.
-- **Fix:** Offer "Leave project" on the user's own row to every member but the last owner, and send it to `members/me`.
-- **Notes:** The server side was ISS-018.
-
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-021 | Client offers "Leave project" only to members with `member:remove`                     | Fixed      | 2026-10-27 |
 | ISS-018 | Members without `member:remove` can't leave a project                                  | Fixed      | 2026-10-27 |
 | ISS-014 | Failed sign-in counter compares database time with app time                            | Fixed      | 2026-10-27 |
 | ISS-016 | Rolling back the flags migration fails when an API key holds a flag scope              | Fixed      | 2026-10-26 |

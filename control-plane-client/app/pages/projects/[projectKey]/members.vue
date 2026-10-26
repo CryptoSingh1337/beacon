@@ -9,7 +9,7 @@ const { project } = defineProps<{
 useSeoMeta({ title: () => `Members · ${project.name}` })
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { membersQuery, removeMember, removeMemberPolicy } = useMembers()
+const { membersQuery, removeMember, removeMemberPolicy, leaveProject } = useMembers()
 const { invitationsQuery, revokeInvitation } = useInvitations()
 const { environmentsQuery } = useEnvironments()
 const { user } = useUserSession()
@@ -37,7 +37,7 @@ if (membersPending.value || (canInvite.value && invitationsPending.value)) {
 }
 
 const { mutate: remove } = useMutation({
-  mutation: (member: Member) => removeMember(project.key, member.user_id),
+  mutation: (member: Member) => isYou(member) ? leaveProject(project.key) : removeMember(project.key, member.user_id),
   onSuccess: async (_, member) => {
     if (isYou(member)) {
       notifySuccess(`You left ${project.name}`)
@@ -103,7 +103,7 @@ function isLastOwner(member: Member) {
 }
 
 function canRemoveMember(member: Member) {
-  return canRemove.value && !isLastOwner(member) && (isYou(member) || isOwner.value || !isMemberOwner(member))
+  return !isLastOwner(member) && (isYou(member) || (canRemove.value && (isOwner.value || !isMemberOwner(member))))
 }
 
 const statementPreviewCount = 3

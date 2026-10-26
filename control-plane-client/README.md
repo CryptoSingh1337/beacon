@@ -222,7 +222,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Edit the name and description in Settings  | `project:update`                                                  |
 | The Settings danger zone                   | `project:delete`                                                  |
 | See and manage invitations                 | `member:invite`                                                   |
-| Remove a member, or leave the project      | `member:remove`                                                   |
+| Remove a member                            | `member:remove`                                                   |
 | "New environment"                          | `environment:create`                                              |
 | Edit and Delete on an environment          | `environment:update` and `environment:delete` on that environment |
 | See an environment's flags                 | `environment:read` on that environment                            |
@@ -234,6 +234,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Revoke an API key                          | `api_key:revoke`                                                  |
 | Change a member's roles and inline policy  | An owner                                                          |
 | Create, edit and delete roles and policies | An owner                                                          |
+| Leave the project                          | Any member                                                        |
 
 - `can` is true for an owner. Otherwise `allows` in `app/utils/policies.ts` evaluates the statements as the server
   does: the resource is `project/<project.key>`, or `project/<project.key>/environment/<environmentKey>`, a statement
@@ -289,8 +290,9 @@ The ⋮ menu holds what the user may do:
 - **Add inline policy** or **Edit inline policy** (owners) edits the member's policy with the statement builder (see
   [Access](#access)). The policy keeps at least one statement. For an owner, the modal notes that owners ignore Deny.
 - **Remove inline policy** (owners) asks for confirmation.
-- **Remove** asks for confirmation. On the user's own row it's "Leave project", which goes to `/dashboard`. Only an
-  owner can remove another owner.
+- **Remove** asks for confirmation. Only an owner can remove another owner.
+- **Leave project**, on the user's own row, is there for every member. It asks for confirmation, sends
+  `DELETE .../members/me` and goes to `/dashboard`.
 - Role and policy changes also refetch `['projects', 'access']`, since the member may be the user.
 - A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and dropping their
   `OWNER` shows Beacon's `409` message as a toast. The rules are in the server's

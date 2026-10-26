@@ -21,5 +21,9 @@ export function useMembers() {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}`, { method: 'DELETE' })
   }
 
-  return { membersQuery, setMemberRoles, setMemberPolicy, removeMemberPolicy, removeMember }
+  function leaveProject(projectKey: string) {
+    return requestFetch(`/api/projects/${projectKey}/members/me`, { method: 'DELETE' })
+  }
+
+  return { membersQuery, setMemberRoles, setMemberPolicy, removeMemberPolicy, removeMember, leaveProject }
 }
