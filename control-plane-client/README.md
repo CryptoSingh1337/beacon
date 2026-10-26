@@ -59,6 +59,8 @@ The browser only calls the Nuxt server (`server/api/`), and the Nuxt server call
   refresh is rejected it clears the session and answers `401`; if Beacon is unreachable the session is kept.
 - Every `/api/**` response is sent with `Cache-Control: no-store` (`routeRules` in `nuxt.config.ts`), so API key
   secrets and other per-session data aren't cached.
+- `/api/**` skips nuxt-security's XSS validator (same `routeRules`), which rejects any body value holding `<` or `>`,
+  such as a password, a description or a flag rule. Vue escapes rendered text instead.
 
 Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 
@@ -271,8 +273,6 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   from others by Beacon's message.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
-- The flag routes skip nuxt-security's XSS validator (`routeRules` in `nuxt.config.ts`), which rejects the `<` and `>`
-  that rules and values may hold.
 - The rules are in the server's [Flags](../control-plane-server/README.md#flags).
 
 ## Members

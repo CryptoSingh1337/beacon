@@ -15,24 +15,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-019 · Client POST routes reject any value containing `<` or `>`
-
-**Type:** Bug · **Area:** client/security · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-26
-
-- **Problem:** nuxt-security's default `xssValidator` answers a bare `400 Bad Request` to any POST body value that
-  holds `<` or `>`, before the Nuxt route runs, so the request never reaches Beacon. PUT isn't checked.
-- **Repro:** Create a project from "New project" with the description `Orders > 100 go to review`: the toast says
-  "Bad Request". Saving the same description in Settings, a PUT, works.
-- **Where:** The `security` defaults in `control-plane-client/nuxt.config.ts`, which cover every `server/api/**` POST
-  route except the flag routes, which opt out in `routeRules`.
-- **Impact:** A password, name or description with `<` or `>` can't be used to sign up, sign in, reset or change a
-  password, or create a project, environment, role, policy, invitation or API key, and the error doesn't say why.
-- **Fix:** Turn off `xssValidator` for `/api/**`: Vue escapes rendered text, and the validator blocks legitimate input.
-
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-019 | Client POST routes reject any value containing `<` or `>`                              | Fixed      | 2026-10-27 |
 | ISS-001 | Project lists include projects the user is denied `project:read` on                    | Fixed      | 2026-10-27 |
 | ISS-020 | Edit modals keep a stale version after a `409`, so saving again fails                  | Fixed      | 2026-10-27 |
 | ISS-021 | Client offers "Leave project" only to members with `member:remove`                     | Fixed      | 2026-10-27 |
