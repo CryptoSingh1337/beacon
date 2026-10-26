@@ -127,14 +127,15 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 
 Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with a sidebar:
 
-- **Logo** links to `/dashboard`, the projects list.
+- **Header** has the logo, which links to `/dashboard`, the projects list, and the collapse button at the far end. The
+  rail shows only the collapse button.
 - **Project switcher** lists the user's projects with their roles in the current one. Switching keeps the current
   section.
 - **Search** (`app/components/AppSearch.vue`) lists the current project's sections and environments, every project, a
   few actions and a theme switcher.
 - **Project sections** (Overview, Flags, Environments, Members, Access, API keys, Settings) appear inside a project.
   They come from `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
-- **Footer** has All projects, Account, the user menu with "Sign out", and the theme and collapse buttons.
+- **Footer** has All projects, Account, the user menu with "Sign out", and the theme button.
 
 The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
 Below `lg` it becomes a slideover opened from the navbar.

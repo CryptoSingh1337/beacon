@@ -70,16 +70,14 @@ defineShortcuts(computed(() => ({
     >
       <template #header="{ collapsed: rail }">
         <ULink
+          v-if="!rail"
           to="/dashboard"
           aria-label="Projects"
-          :class="{ 'mx-auto': rail }"
         >
-          <BeaconMark
-            v-if="rail"
-            class="size-7 text-primary"
-          />
-          <AppLogo v-else />
+          <AppLogo />
         </ULink>
+
+        <UDashboardSidebarCollapse :class="rail ? 'mx-auto' : 'ms-auto'" />
       </template>
 
       <template #default="{ collapsed: rail }">
@@ -167,8 +165,6 @@ defineShortcuts(computed(() => ({
           </UDropdownMenu>
 
           <UColorModeButton v-if="!rail" />
-
-          <UDashboardSidebarCollapse />
         </div>
       </template>
     </UDashboardSidebar>
