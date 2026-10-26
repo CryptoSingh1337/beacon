@@ -194,11 +194,12 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 		t.Fatalf("Delete project: %v", err)
 	}
 
-	wantCheckout := domain.Access{ProjectId: checkout.Id, Owner: true, Roles: []string{domain.OwnerRole}, Documents: []domain.PolicyDocument{fullAccess}}
+	wantCheckout := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Owner: true, Roles: []string{domain.OwnerRole}, Documents: []domain.PolicyDocument{fullAccess}}
 	wantSearch := domain.Access{
-		ProjectId: search.Id,
-		Roles:     []string{domain.EditorRole, "Release manager"},
-		Documents: []domain.PolicyDocument{editorAccess, release, inline},
+		ProjectId:  search.Id,
+		ProjectKey: search.Key,
+		Roles:      []string{domain.EditorRole, "Release manager"},
+		Documents:  []domain.PolicyDocument{editorAccess, release, inline},
 	}
 
 	one, err := access.FindProjectAccess(ctx, alice.Id, checkout.Id)
@@ -228,7 +229,7 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 		t.Fatalf("Delete role: %v", err)
 	}
 	afterDeletes, err := access.FindProjectAccess(ctx, alice.Id, search.Id)
-	want := domain.Access{ProjectId: search.Id, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess, inline}}
+	want := domain.Access{ProjectId: search.Id, ProjectKey: search.Key, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess, inline}}
 	if err != nil || !reflect.DeepEqual(afterDeletes, want) {
 		t.Fatalf("FindProjectAccess after deleting the custom role and policy = %+v, %v, want %+v", afterDeletes, err, want)
 	}

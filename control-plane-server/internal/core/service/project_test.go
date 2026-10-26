@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -43,7 +44,11 @@ func (f *fakeProjects) FindByKey(_ context.Context, key string) (domain.Project,
 }
 
 func (f *fakeProjects) FindByMember(_ context.Context, _ uint64) ([]domain.Project, error) {
-	return nil, nil
+	projects := []domain.Project{}
+	for _, id := range slices.Sorted(maps.Keys(f.projects)) {
+		projects = append(projects, f.projects[id])
+	}
+	return projects, nil
 }
 
 func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
@@ -247,6 +252,20 @@ func TestCreateProject(t *testing.T) {
 	other, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Billing"})
 	if err != nil || other.Key == project.Key {
 		t.Fatalf("second Create = %+v, %v, want a different key than %q", other, err, project.Key)
+	}
+}
+
+func TestListProjects(t *testing.T) {
+	f := newProjectFixture(builtInRoles())
+	f.projects.projects = map[uint64]domain.Project{3: {Id: 3, Key: "checkout"}, 4: {Id: 4, Key: "billing"}}
+	f.access.accesses = map[uint64]domain.Access{
+		3: {ProjectId: 3, ProjectKey: "checkout", Documents: []domain.PolicyDocument{viewerDocument()}},
+		4: {ProjectId: 4, ProjectKey: "billing", Documents: []domain.PolicyDocument{viewerDocument(), document(statement(domain.DENY, domain.ProjectRead, "project/billing"))}},
+	}
+
+	got, err := f.svc.List(context.Background(), domain.ListProjectsQuery{UserId: 1})
+	if err != nil || !reflect.DeepEqual(got, []domain.Project{{Id: 3, Key: "checkout"}}) {
+		t.Fatalf("List = %+v, %v, want only checkout", got, err)
 	}
 }
 

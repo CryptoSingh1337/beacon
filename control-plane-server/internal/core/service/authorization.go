@@ -25,7 +25,11 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 }
 
 func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error) {
-	return s.access.FindAccess(ctx, query.UserId)
+	accesses, err := s.access.FindAccess(ctx, query.UserId)
+	if err != nil {
+		return nil, err
+	}
+	return readable(accesses)
 }
 
 func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.Access, error) {

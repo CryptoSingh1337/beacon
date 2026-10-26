@@ -6,17 +6,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 ## Open
 
-### ISS-001 · Project lists include projects the user is denied `project:read` on
-
-**Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
-
-- **Problem:** `GET /projects` and `GET /projects/access` return every project the user is a member of, including one
-  where a `DENY` statement on `project:read` stops them opening it.
-- **Where:** `ProjectRepository.FindByMember` and `AccessRepository.FindAccess` in
-  `internal/adapter/outbound/postgres/`.
-- **Impact:** The project shows in the client's sidebar and switcher, and opening it answers `403`.
-- **Fix:** Leave out projects where `decide` refuses `project:read` on the project.
-
 ### ISS-006 · Per-IP auth rate limit is per server instance
 
 **Type:** Gap · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-10-24
@@ -44,6 +33,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-001 | Project lists include projects the user is denied `project:read` on                    | Fixed      | 2026-10-27 |
 | ISS-020 | Edit modals keep a stale version after a `409`, so saving again fails                  | Fixed      | 2026-10-27 |
 | ISS-021 | Client offers "Leave project" only to members with `member:remove`                     | Fixed      | 2026-10-27 |
 | ISS-018 | Members without `member:remove` can't leave a project                                  | Fixed      | 2026-10-27 |

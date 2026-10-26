@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -73,7 +74,21 @@ func (s *ProjectDomainService) Create(ctx context.Context, command domain.Create
 }
 
 func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
-	return s.projects.FindByMember(ctx, query.UserId)
+	projects, err := s.projects.FindByMember(ctx, query.UserId)
+	if err != nil {
+		return nil, err
+	}
+	accesses, err := s.access.FindAccess(ctx, query.UserId)
+	if err != nil {
+		return nil, err
+	}
+	accesses, err = readable(accesses)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(projects, func(project domain.Project) bool {
+		return !slices.ContainsFunc(accesses, func(access domain.Access) bool { return access.ProjectId == project.Id })
+	}), nil
 }
 
 func (s *ProjectDomainService) Get(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {

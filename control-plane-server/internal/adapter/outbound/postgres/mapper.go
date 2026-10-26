@@ -556,7 +556,7 @@ func toAccessDomain(p AccessProjection) domain.Access {
 	if p.Policy != nil {
 		documents = append(documents, toPolicyDocumentDomain(*p.Policy))
 	}
-	return domain.Access{ProjectId: p.ProjectId, Owner: p.Owner, Roles: p.Roles, Documents: documents}
+	return domain.Access{ProjectId: p.ProjectId, ProjectKey: p.ProjectKey, Owner: p.Owner, Roles: p.Roles, Documents: documents}
 }
 
 func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvitation {

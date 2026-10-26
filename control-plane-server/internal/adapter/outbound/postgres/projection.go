@@ -5,11 +5,12 @@ import (
 )
 
 type AccessProjection struct {
-	ProjectId uint64                 `db:"project_id"`
-	Owner     bool                   `db:"owner"`
-	Roles     []string               `db:"roles"`
-	Documents []PolicyDocumentEntity `db:"documents"`
-	Policy    *PolicyDocumentEntity  `db:"policy"`
+	ProjectId  uint64                 `db:"project_id"`
+	ProjectKey string                 `db:"project_key"`
+	Owner      bool                   `db:"owner"`
+	Roles      []string               `db:"roles"`
+	Documents  []PolicyDocumentEntity `db:"documents"`
+	Policy     *PolicyDocumentEntity  `db:"policy"`
 }
 
 type InUseProjection struct {

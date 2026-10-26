@@ -252,10 +252,11 @@ type MemberRole struct {
 }
 
 type Access struct {
-	ProjectId uint64
-	Owner     bool
-	Roles     []string
-	Documents []PolicyDocument
+	ProjectId  uint64
+	ProjectKey string
+	Owner      bool
+	Roles      []string
+	Documents  []PolicyDocument
 }
 
 type Member struct {

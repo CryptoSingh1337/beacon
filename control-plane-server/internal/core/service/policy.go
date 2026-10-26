@@ -212,6 +212,21 @@ func decide(access domain.Access, action string, resource string) error {
 	return nil
 }
 
+func readable(accesses []domain.Access) ([]domain.Access, error) {
+	kept := make([]domain.Access, 0, len(accesses))
+	for _, access := range accesses {
+		err := decide(access, domain.ProjectRead, domain.ProjectResource(access.ProjectKey))
+		if errors.Is(err, domain.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		kept = append(kept, access)
+	}
+	return kept, nil
+}
+
 func covers(pattern string, resource string) bool {
 	for ; resource != ""; resource = domain.ParentResource(resource) {
 		if matches(pattern, resource) {

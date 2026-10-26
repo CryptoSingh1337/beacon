@@ -228,7 +228,7 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 | Route                                                      | Body                  | Action               | Success                                            |
 |------------------------------------------------------------|-----------------------|----------------------|----------------------------------------------------|
 | `POST /projects`                                           | `{name, description}` |                      | `201` with the project; the creator is its `OWNER` |
-| `GET /projects`                                            |                       |                      | `200` with every project the user is a member of   |
+| `GET /projects`                                            |                       |                      | `200` with every project the user may read         |
 | `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                             |
 | `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                             |
 | `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                                 |
@@ -247,6 +247,8 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 | `409`  | The project already has an environment with that key                                 |
 
 - A project is `{id, key, name, description, created_at, updated_at}`. `description` is optional.
+- `GET /projects` and `GET /projects/access` leave out projects where `decide` refuses the user `project:read`, so a
+  member can't list a project they can't open.
 - A project `key` is a random UUID v4 encoded as unpadded base64url: 22 characters of `A-Z a-z 0-9 - _`. It is unique
   across all projects, deleted ones included, and never changes. Routes take the key so URLs never show the numeric
   `id`; responses keep `id` and `project_id` for clients to use internally.
@@ -571,15 +573,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 - `roles` names the user's roles, and `statements` holds every statement from their roles' policies and inline policy.
   Clients evaluate them as in [Authorization](#authorization), with resources built from the project and environment
   keys.
-- `GET /projects/access` returns the same for every project the user is a member of, ordered by `project_id`, from one
+- `GET /projects/access` returns the same for every project the user may read, ordered by `project_id`, from one
   query (`AccessRepository.FindAccess`). `GET /projects/:projectKey/access` runs the same query for its one project
   (`AccessRepository.FindProjectAccess`).
 - Every request is still decided on its own.
-
-### Known gaps
-
-`GET /projects` and `GET /projects/access` include a project where a `DENY` on `project:read` stops the user opening
-it.
 
 ### How a route is guarded
 

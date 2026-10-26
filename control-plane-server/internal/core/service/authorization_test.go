@@ -187,24 +187,29 @@ func TestGetProjectAccess(t *testing.T) {
 }
 
 func TestListProjectAccess(t *testing.T) {
-	access := &fakeAccess{accesses: map[uint64]domain.Access{
-		7: {ProjectId: 7, Roles: []string{domain.ViewerRole}},
-		3: {ProjectId: 3, Owner: true, Roles: []string{domain.OwnerRole}},
-	}}
+	denied := domain.Access{ProjectId: 4, ProjectKey: "billing", Documents: []domain.PolicyDocument{viewerDocument(), document(statement(domain.DENY, domain.ProjectRead, "*"))}}
+	viewer := domain.Access{ProjectId: 7, ProjectKey: "search", Documents: []domain.PolicyDocument{viewerDocument()}}
+	access := &fakeAccess{accesses: map[uint64]domain.Access{4: denied, 7: viewer}}
 
 	got, err := NewAuthorizationDomainService(access, fakeActions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err != nil {
 		t.Fatalf("ListProjectAccess: %v", err)
 	}
-	want := []domain.Access{
-		{ProjectId: 3, Owner: true, Roles: []string{domain.OwnerRole}},
-		{ProjectId: 7, Roles: []string{domain.ViewerRole}},
-	}
-	if !reflect.DeepEqual(got, want) {
+	if want := []domain.Access{viewer}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ListProjectAccess = %+v, want %+v", got, want)
 	}
 	if access.accessArgs != [2]uint64{1, 0} {
 		t.Fatalf("FindAccess args = %v, want user 1, every project", access.accessArgs)
+	}
+}
+
+func TestListProjectAccess_UnsupportedSchema(t *testing.T) {
+	stored := domain.Access{ProjectId: 7, ProjectKey: "search", Documents: []domain.PolicyDocument{{Schema: "v2", Statements: viewerDocument().Statements}}}
+	access := &fakeAccess{accesses: map[uint64]domain.Access{7: stored}}
+
+	_, err := NewAuthorizationDomainService(access, fakeActions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	if err == nil || errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want an unsupported schema error", err)
 	}
 }
 

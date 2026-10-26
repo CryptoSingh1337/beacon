@@ -24,7 +24,7 @@ const memberSelect = `
 	WHERE pm.project_id = $1 AND NOT pm.is_deleted`
 
 const accessSelect = `
-	SELECT pm.project_id, pm.policy,
+	SELECT pm.project_id, pr.key AS project_key, pm.policy,
 		EXISTS (
 			SELECT 1 FROM member_roles mr
 			JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
