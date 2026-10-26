@@ -1,24 +1,26 @@
 export function useFlags() {
   const requestFetch = useRequestFetch()
+  const { csrf, headerName } = useCsrf()
+  const headers = { [headerName]: csrf }
 
   function flagsQuery(projectKey: string, environmentId: number) {
     return { key: flagsKey(projectKey, environmentId), query: () => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`) }
   }
 
   function createFlag(projectKey: string, environmentId: number, body: FlagInput) {
-    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`, { method: 'POST', body })
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`, { method: 'POST', body, headers })
   }
 
   function updateFlag(projectKey: string, environmentId: number, flagId: number, body: FlagUpdateInput) {
-    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'PUT', body })
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'PUT', body, headers })
   }
 
   function toggleFlag(projectKey: string, environmentId: number, flagId: number, body: FlagToggleInput) {
-    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'PATCH', body })
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'PATCH', body, headers })
   }
 
   function deleteFlag(projectKey: string, environmentId: number, flagId: number) {
-    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'DELETE' })
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'DELETE', headers })
   }
 
   return { flagsQuery, createFlag, updateFlag, toggleFlag, deleteFlag }

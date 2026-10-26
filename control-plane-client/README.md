@@ -32,6 +32,7 @@ Environment variables, which can go in `.env` (see `.env.example`):
 | `NUXT_BEACON_API_URL`             | Beacon server URL. Defaults to `http://localhost:8080`                        |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                    |
 | `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth client secret, for Google sign-in                                |
+| `NUXT_CSURF_ENCRYPT_SECRET`       | Exactly 32 characters; encrypts CSRF tokens. A build generates one if unset   |
 
 To enable Google sign-in:
 
@@ -61,6 +62,15 @@ The browser only calls the Nuxt server (`server/api/`), and the Nuxt server call
   secrets and other per-session data aren't cached.
 - `/api/**` skips nuxt-security's XSS validator (same `routeRules`), which rejects any body value holding `<` or `>`,
   such as a password, a description or a flag rule. Vue escapes rendered text instead.
+- Writes are CSRF-checked by [nuxt-csurf](https://github.com/Morgbn/nuxt-csurf), turned on by nuxt-security's `csrf`
+  option. It keeps a secret in an HTTP-only `csrf` cookie (`__Host-csrf` in production) and renders a token from it into
+  every page as `<meta name="csrf-token">`. A `POST`, `PUT` or `PATCH` without that token in a `csrf-token` header gets
+  `403`. `DELETE` isn't checked: a cross-origin `DELETE` needs a CORS preflight that the server refuses, and
+  nuxt-auth-utils' sign-out sends one without the header.
+- Pages are rendered per request, never prerendered or cached: such a page carries a token with no matching cookie, so
+  every write from it would get `403`.
+- Without `NUXT_CSURF_ENCRYPT_SECRET` each build encrypts tokens with its own key, so after a redeploy, writes from tabs
+  opened earlier get `403` until the page is reloaded.
 
 Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 
@@ -98,8 +108,7 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
   (login, sign-up, forgot password) sends a signed-in user to `/dashboard`.
 - A signed-out visitor goes to `/login`, and the page they asked for is kept in a `redirect` cookie for an hour. The
   first page opened after signing in, with a password or Google, goes there instead.
-- If the session hasn't been read yet, as on the prerendered `/` right after hydration, the guard reads it before
-  deciding, so a quick click into the app doesn't send a signed-in user to `/login`.
+- If the session hasn't been read yet, the guard reads it before deciding.
 
 ### Keeping the session current
 
@@ -108,7 +117,6 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
   refreshes it on the page request instead (HTML requests with a session cookie only), sends the new cookie with the
   page, and copies it into the request's `cookie` header so the internal read uses it.
 - **Session read.** During SSR the server reads `/api/_auth/session` and the browser reuses the result while hydrating.
-  On the prerendered `/`, the browser fetches it once after hydration.
 - **Session ended in an open tab**, for example by "Sign out everywhere" or a password change elsewhere.
   `app/plugins/session.client.ts` re-reads the session when a query or mutation fails with `401`. If the session has
   ended, it clears every query, shows the server's message, closes modals and reloads the route, so the guard sends the
@@ -156,6 +164,8 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 - **Composables are services.** Each one in `app/composables/` owns its URLs, calls them with `useRequestFetch` (so SSR
   requests carry the session cookie) and returns query options such as `environmentsQuery(projectKey)`: a key and a
   fetch function.
+- **Writes send the CSRF token.** A composable with writes builds `headers` from `useCsrf()` and passes them on every
+  call with a `method`.
 - **Pages read with `useQuery`**, for example `useQuery(environmentsQuery(projectKey))`. Components asking for the same
   key share one entry and one request. `useProjectAccess()` is the only composable that wraps a query itself.
 - **Writes are `useMutation`, where the write starts.** `onSuccess` shows the toast, awaits

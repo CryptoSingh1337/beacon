@@ -1,20 +1,22 @@
 export function useRoles() {
   const requestFetch = useRequestFetch()
+  const { csrf, headerName } = useCsrf()
+  const headers = { [headerName]: csrf }
 
   function rolesQuery(projectKey: string) {
     return { key: rolesKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/roles`) }
   }
 
   function createRole(projectKey: string, body: RoleInput) {
-    return requestFetch(`/api/projects/${projectKey}/roles`, { method: 'POST', body })
+    return requestFetch(`/api/projects/${projectKey}/roles`, { method: 'POST', body, headers })
   }
 
   function updateRole(projectKey: string, roleId: number, body: RoleInput) {
-    return requestFetch(`/api/projects/${projectKey}/roles/${roleId}`, { method: 'PUT', body })
+    return requestFetch(`/api/projects/${projectKey}/roles/${roleId}`, { method: 'PUT', body, headers })
   }
 
   function deleteRole(projectKey: string, roleId: number) {
-    return requestFetch(`/api/projects/${projectKey}/roles/${roleId}`, { method: 'DELETE' })
+    return requestFetch(`/api/projects/${projectKey}/roles/${roleId}`, { method: 'DELETE', headers })
   }
 
   return { rolesQuery, createRole, updateRole, deleteRole }

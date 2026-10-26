@@ -1,5 +1,7 @@
 export function useProjects() {
   const requestFetch = useRequestFetch()
+  const { csrf, headerName } = useCsrf()
+  const headers = { [headerName]: csrf }
 
   function projectsQuery() {
     return { key: projectsKey, query: () => requestFetch('/api/projects') }
@@ -10,15 +12,15 @@ export function useProjects() {
   }
 
   function createProject(body: ProjectInput) {
-    return requestFetch('/api/projects', { method: 'POST', body })
+    return requestFetch('/api/projects', { method: 'POST', body, headers })
   }
 
   function updateProject(projectKey: string, body: ProjectInput) {
-    return requestFetch(`/api/projects/${projectKey}`, { method: 'PUT', body })
+    return requestFetch(`/api/projects/${projectKey}`, { method: 'PUT', body, headers })
   }
 
   function deleteProject(projectKey: string) {
-    return requestFetch(`/api/projects/${projectKey}`, { method: 'DELETE' })
+    return requestFetch(`/api/projects/${projectKey}`, { method: 'DELETE', headers })
   }
 
   return { projectsQuery, projectAccessQuery, createProject, updateProject, deleteProject }

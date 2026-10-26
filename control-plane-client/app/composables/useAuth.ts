@@ -1,32 +1,34 @@
 export function useAuth() {
   const requestFetch = useRequestFetch()
+  const { csrf, headerName } = useCsrf()
+  const headers = { [headerName]: csrf }
 
   function signIn(body: SignIn) {
-    return requestFetch('/api/auth/sign-in', { method: 'POST', body })
+    return requestFetch('/api/auth/sign-in', { method: 'POST', body, headers })
   }
 
   function signUp(body: SignUp) {
-    return requestFetch('/api/auth/sign-up', { method: 'POST', body })
+    return requestFetch('/api/auth/sign-up', { method: 'POST', body, headers })
   }
 
   function forgotPassword(body: ForgotPassword) {
-    return requestFetch('/api/auth/forgot-password', { method: 'POST', body })
+    return requestFetch('/api/auth/forgot-password', { method: 'POST', body, headers })
   }
 
   function resetPassword(body: ResetPassword) {
-    return requestFetch('/api/auth/reset-password', { method: 'POST', body })
+    return requestFetch('/api/auth/reset-password', { method: 'POST', body, headers })
   }
 
   function verifyEmail(token: string) {
-    return requestFetch('/api/auth/verify-email', { method: 'POST', body: { token } })
+    return requestFetch('/api/auth/verify-email', { method: 'POST', body: { token }, headers })
   }
 
   function changePassword(body: ChangePassword) {
-    return requestFetch('/api/auth/change-password', { method: 'POST', body })
+    return requestFetch('/api/auth/change-password', { method: 'POST', body, headers })
   }
 
   function signOutAll() {
-    return requestFetch('/api/auth/sign-out-all', { method: 'POST' })
+    return requestFetch('/api/auth/sign-out-all', { method: 'POST', headers })
   }
 
   return { signIn, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll }

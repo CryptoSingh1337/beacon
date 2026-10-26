@@ -28,7 +28,6 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': { prerender: true },
     '/api/**': { headers: { 'cache-control': 'no-store' }, security: { xssValidator: false } }
   },
 
@@ -63,6 +62,7 @@ export default defineNuxtConfig({
   },
 
   security: {
+    csrf: true,
     headers: {
       contentSecurityPolicy: {
         'script-src-attr': ['\'unsafe-hashes\'', '\'sha256-bwK6T5wZVTANitXbrTsel7kl/PyCjCd/Dq5Qoz3imjM=\'']
