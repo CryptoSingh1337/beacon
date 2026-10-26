@@ -266,8 +266,9 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   sending. A blank rule means everyone; its syntax, a taken key and Beacon's other checks show as toasts.
 - Starts and Ends use the browser's time zone. A blank start means now, and a date left untouched is sent back as
   Beacon returned it.
-- Saving sends the `version` it read. If the flag changed since, Beacon's `409` shows as a toast and the list
-  refetches.
+- Saving sends the `version` it read. If the flag changed since, a toast says so, the modal closes and the list
+  refetches, so reopening edits the current version. `isVersionConflict` in `app/utils/errors.ts` tells this `409`
+  from others by Beacon's message.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
 - The flag routes skip nuxt-security's XSS validator (`routeRules` in `nuxt.config.ts`), which rejects the `<` and `>`
@@ -338,7 +339,7 @@ with the page, unlike Account's tabs, because the Policies tab names the roles t
   View, which shows the statements read-only. Non-owners see that only owners can change roles and policies.
 - **Role form** (`RoleModal.vue`): name, description, and any of the project's policies.
 - **Policy form** (`PolicyModal.vue`): name, description and statements. Saving sends the `version` it read. If the
-  policy changed since, Beacon's `409` shows as a toast and the list refetches, so reopening edits the current version.
+  policy changed since, a toast says so and the modal closes, as for flags. A taken name keeps the modal open.
 - Deleting asks for confirmation. A role that a member or pending invitation uses can't be deleted, and Beacon's `409`
   shows as a toast. Deleting a policy removes it from every role.
 - The rules are in the server's [Roles](../control-plane-server/README.md#roles) and

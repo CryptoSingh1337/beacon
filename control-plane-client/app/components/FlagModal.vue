@@ -12,7 +12,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createFlag, updateFlag } = useFlags()
 const queryCache = useQueryCache()
 
@@ -54,7 +54,12 @@ const { mutate: save, isLoading } = useMutation({
     emit('close')
   },
   onError: (error) => {
-    notifyFailure(error)
+    if (isVersionConflict(error)) {
+      notifyError('This flag changed since you opened it. Open it again to edit the latest version.')
+      emit('close')
+    } else {
+      notifyFailure(error)
+    }
     return queryCache.invalidateQueries({ key: flagsKey(props.projectKey, props.environment.id) })
   }
 })

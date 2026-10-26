@@ -40,24 +40,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   password, or create a project, environment, role, policy, invitation or API key, and the error doesn't say why.
 - **Fix:** Turn off `xssValidator` for `/api/**`: Vue escapes rendered text, and the validator blocks legitimate input.
 
-### ISS-020 · Edit modals keep a stale version after a `409`, so saving again fails
-
-**Type:** Bug · **Area:** client/data · **Severity:** Low · **Status:** Open · **Found:** 2026-10-26
-
-- **Problem:** After a `409`, `onError` refetches the list, but the open modal still sends the `version` from the props
-  it was opened with, so every later save answers `409` too.
-- **Repro:** Open the same flag in two tabs and save it in the first. Save it in the second: the toast reports the
-  conflict. Save again: the same `409`.
-- **Where:** The `save` mutation in `control-plane-client/app/components/FlagModal.vue`, and the same pattern in
-  `PolicyModal.vue`.
-- **Impact:** Anyone editing a flag or policy someone else just changed can't save it from the open modal. Closing
-  and reopening it works, but drops their unsaved edits.
-- **Fix:** On a `409`, say the item changed and close the modal, so reopening it loads the current version.
-
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-020 | Edit modals keep a stale version after a `409`, so saving again fails                  | Fixed      | 2026-10-27 |
 | ISS-021 | Client offers "Leave project" only to members with `member:remove`                     | Fixed      | 2026-10-27 |
 | ISS-018 | Members without `member:remove` can't leave a project                                  | Fixed      | 2026-10-27 |
 | ISS-014 | Failed sign-in counter compares database time with app time                            | Fixed      | 2026-10-27 |
