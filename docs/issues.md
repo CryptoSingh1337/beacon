@@ -26,19 +26,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-014 · Failed sign-in counter compares database time with app time
-
-**Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-10-25
-
-- **Problem:** `Increment` inserts with the app's `now`, but the `update_user_metadata_updated_at` trigger stamps
-  `updated_at` with the database's `now()` on each update, and the reset check compares that with the app's
-  `resetBefore`.
-- **Where:** `UserMetadataRepository.Increment` in `internal/adapter/outbound/postgres/user_metadata_repository.go`,
-  called by `internal/core/service/auth.go`; `TestUserMetadataRepository` in `postgres_test.go`.
-- **Impact:** `TestUserMetadataRepository` fails when the database clock runs about 2 seconds ahead of the host's, as
-  it did on 2026-10-25 against a Docker Desktop Postgres. In production the lockout window shifts by the clock skew.
-- **Fix:** Use one clock for both the stamp and the reset check.
-
 ### ISS-018 · Members without `member:remove` can't leave a project
 
 **Type:** Gap · **Area:** server/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-25
@@ -85,6 +72,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-014 | Failed sign-in counter compares database time with app time                            | Fixed      | 2026-10-27 |
 | ISS-016 | Rolling back the flags migration fails when an API key holds a flag scope              | Fixed      | 2026-10-26 |
 | ISS-017 | Client uses the member and access API the policy engine replaced                       | Fixed      | 2026-10-25 |
 | ISS-015 | Environments page hides Edit and Delete from users with an environment role there      | Fixed      | 2026-10-25 |

@@ -180,8 +180,9 @@ func TestUserMetadataRepository(t *testing.T) {
 	}
 	for _, tt := range increments {
 		incremented, err := metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, tt.at, tt.resetBefore)
-		if err != nil || incremented.Value != tt.want {
-			t.Fatalf("Increment = %+v, %v, want value %q", incremented, err, tt.want)
+		at := tt.at.Truncate(time.Microsecond)
+		if err != nil || incremented.Value != tt.want || incremented.UpdatedAt == nil || !incremented.UpdatedAt.Equal(at) {
+			t.Fatalf("Increment = %+v, %v, want value %q updated at %v", incremented, err, tt.want, at)
 		}
 	}
 }
