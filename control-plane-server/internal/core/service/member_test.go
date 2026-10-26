@@ -32,7 +32,8 @@ func newMemberFixture(memberships ...membership) memberFixture {
 		domain.Role{Id: releaseRoleId, ProjectId: new(uint64(5)), Name: "Release manager"},
 		domain.Role{Id: 21, ProjectId: new(uint64(6)), Name: "Auditor"},
 	)
-	f.svc = NewMemberDomainService(f.access, roles)
+	projects := &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Key: "checkout"}}}
+	f.svc = NewMemberDomainService(f.access, roles, projects)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -228,5 +229,26 @@ func TestRemoveMember_Rejected(t *testing.T) {
 				t.Fatalf("deleted = %v, want none", f.access.deletedMembers)
 			}
 		})
+	}
+}
+
+func TestLeaveProject(t *testing.T) {
+	f := newMemberFixture(member(3, ownerRoleId), member(9, viewerRoleId))
+	if err := f.svc.Leave(context.Background(), domain.LeaveProjectCommand{UserId: 9, ProjectKey: "checkout"}); err != nil {
+		t.Fatalf("Leave: %v", err)
+	}
+	if want := [][3]uint64{{5, 9, 9}}; !slices.Equal(f.access.deletedMembers, want) {
+		t.Fatalf("deleted = %v, want %v", f.access.deletedMembers, want)
+	}
+}
+
+func TestLeaveProject_UnknownProject(t *testing.T) {
+	f := newMemberFixture(member(3, ownerRoleId), member(9, viewerRoleId))
+	err := f.svc.Leave(context.Background(), domain.LeaveProjectCommand{UserId: 9, ProjectKey: "billing"})
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if len(f.access.deletedMembers) != 0 {
+		t.Fatalf("deleted = %v, want none", f.access.deletedMembers)
 	}
 }

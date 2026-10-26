@@ -11,13 +11,14 @@ import (
 )
 
 type MemberDomainService struct {
-	access port.AccessRepository
-	roles  port.RoleRepository
-	now    func() time.Time
+	access   port.AccessRepository
+	roles    port.RoleRepository
+	projects port.ProjectRepository
+	now      func() time.Time
 }
 
-func NewMemberDomainService(access port.AccessRepository, roles port.RoleRepository) *MemberDomainService {
-	return &MemberDomainService{access: access, roles: roles, now: time.Now}
+func NewMemberDomainService(access port.AccessRepository, roles port.RoleRepository, projects port.ProjectRepository) *MemberDomainService {
+	return &MemberDomainService{access: access, roles: roles, projects: projects, now: time.Now}
 }
 
 func (s *MemberDomainService) List(ctx context.Context, query domain.ListMembersQuery) ([]domain.Member, error) {
@@ -96,6 +97,14 @@ func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveM
 		return domain.ErrLastOwner
 	}
 	return s.access.DeleteMember(ctx, command.ProjectId, command.MemberId, command.UserId)
+}
+
+func (s *MemberDomainService) Leave(ctx context.Context, command domain.LeaveProjectCommand) error {
+	project, err := s.projects.FindByKey(ctx, command.ProjectKey)
+	if err != nil {
+		return err
+	}
+	return s.Remove(ctx, domain.RemoveMemberCommand{UserId: command.UserId, ProjectId: project.Id, MemberId: command.UserId})
 }
 
 func isLastOwner(owners []domain.ProjectMember, memberId uint64) bool {

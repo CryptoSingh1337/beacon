@@ -81,6 +81,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.PUT("/projects/:projectKey/members/:userId/policy", v1(members.SetPolicy), can(domain.MemberManage))
 	e.DELETE("/projects/:projectKey/members/:userId/policy", v1(members.RemovePolicy), can(domain.MemberManage))
 	e.DELETE("/projects/:projectKey/members/:userId", v1(members.Remove), can(domain.MemberRemove))
+	e.DELETE("/projects/:projectKey/members/me", v1(members.Leave))
 
 	policies := handlers.NewPolicyHandler(services.PolicyService)
 	e.GET("/projects/:projectKey/policies", v1(policies.List), can(domain.ProjectRead))

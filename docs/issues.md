@@ -26,20 +26,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-018 · Members without `member:remove` can't leave a project
-
-**Type:** Gap · **Area:** server/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-25
-
-- **Problem:** `DELETE /projects/:projectKey/members/:userId` needs `member:remove` even when users remove themselves,
-  and the built-in Editor access and Viewer access policies don't grant it.
-- **Where:** The `can(domain.MemberRemove)` guard in `internal/adapter/inbound/rest/routes.go`;
-  `MemberDomainService.Remove` in `internal/core/service/member.go`; the built-in policies in
-  `migrations/000011_policies.up.sql`.
-- **Impact:** Editors and Viewers get no "Leave project" in the client, and can leave only by asking someone with
-  `member:remove` to remove them.
-- **Fix:** Let members remove themselves without `member:remove`, keeping the last-owner check.
-- **Notes:** This predates the policy engine: the built-in `EDITOR` and `VIEWER` roles never had `member:remove`.
-
 ### ISS-019 · Client POST routes reject any value containing `<` or `>`
 
 **Type:** Bug · **Area:** client/security · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-26
@@ -68,10 +54,24 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   and reopening it works, but drops their unsaved edits.
 - **Fix:** On a `409`, say the item changed and close the modal, so reopening it loads the current version.
 
+### ISS-021 · Client offers "Leave project" only to members with `member:remove`
+
+**Type:** Gap · **Area:** client/members · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-27
+
+- **Problem:** The members page shows "Leave project" only when the user has `member:remove`, and leaves through
+  `DELETE .../members/:userId`, which needs it, instead of `DELETE /projects/:projectKey/members/me`, which doesn't.
+- **Where:** `canRemoveMember` and the `remove` mutation in
+  `control-plane-client/app/pages/projects/[projectKey]/members.vue`; `removeMember` in `app/composables/useMembers.ts`;
+  the routes under `server/api/projects/[projectKey]/members/`.
+- **Impact:** Editors and Viewers still can't leave a project from the client.
+- **Fix:** Offer "Leave project" on the user's own row to every member but the last owner, and send it to `members/me`.
+- **Notes:** The server side was ISS-018.
+
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-018 | Members without `member:remove` can't leave a project                                  | Fixed      | 2026-10-27 |
 | ISS-014 | Failed sign-in counter compares database time with app time                            | Fixed      | 2026-10-27 |
 | ISS-016 | Rolling back the flags migration fails when an API key holds a flag scope              | Fixed      | 2026-10-26 |
 | ISS-017 | Client uses the member and access API the policy engine replaced                       | Fixed      | 2026-10-25 |

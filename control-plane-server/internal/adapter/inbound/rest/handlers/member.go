@@ -169,6 +169,20 @@ func (h *MemberHandler) Remove(c *echo.Context) error {
 	return c.JSON(http.StatusOK, Response{})
 }
 
+func (h *MemberHandler) Leave(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+
+	command := domain.LeaveProjectCommand{UserId: user.Id, ProjectKey: c.Param("projectKey")}
+	if err := h.members.LeaveProject(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
 func newMemberResponse(member domain.Member) MemberResponse {
 	roles := make([]RoleRefResponse, 0, len(member.Roles))
 	for _, role := range member.Roles {

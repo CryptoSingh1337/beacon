@@ -341,6 +341,7 @@ A project's members hold one or more roles on it and, optionally, an inline poli
 | `PUT /projects/:projectKey/members/:userId/policy`    | `{document}` | `member:manage` | `200` with the member                            |
 | `DELETE /projects/:projectKey/members/:userId/policy` |              | `member:manage` | `200` with the member                            |
 | `DELETE /projects/:projectKey/members/:userId`        |              | `member:remove` | `200` with no data                               |
+| `DELETE /projects/:projectKey/members/me`             |              |                 | `200` with no data; the user leaves the project  |
 
 ```sh
 curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
@@ -367,6 +368,7 @@ curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   `DELETE .../policy` clears it.
 - Removing a member soft-deletes their membership and roles. Removing an owner needs an owner, except that a member can
   remove themselves, unless they are the last owner.
+- `DELETE .../members/me` removes the signed-in user under the same rules.
 
 ### Roles
 
@@ -588,7 +590,8 @@ it.
   either is missing. It builds the resource from their keys, puts both in the request context, and handlers read them
   with `ContextProject` and `ContextEnvironment` and work with their numeric ids.
 - Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
-  its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise.
+  its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise. The exception is
+  `DELETE /projects/:projectKey/members/me`, which needs only membership, so any member can leave.
 
 ## Logging
 

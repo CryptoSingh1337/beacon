@@ -44,3 +44,9 @@ func (s *MemberApplicationService) RemoveMember(ctx context.Context, command dom
 		return s.members.Remove(ctx, command)
 	})
 }
+
+func (s *MemberApplicationService) LeaveProject(ctx context.Context, command domain.LeaveProjectCommand) error {
+	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		return s.members.Leave(ctx, command)
+	})
+}

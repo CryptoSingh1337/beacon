@@ -61,6 +61,7 @@ func New(deps Dependencies) Services {
 		Member: NewMemberDomainService(
 			deps.Repositories.AccessRepository,
 			deps.Repositories.RoleRepository,
+			deps.Repositories.ProjectRepository,
 		),
 		Policy: NewPolicyDomainService(deps.Repositories.PolicyRepository),
 		Role: NewRoleDomainService(

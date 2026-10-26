@@ -24,6 +24,7 @@ type stubMembers struct {
 	setPolicy    domain.SetMemberPolicyCommand
 	removePolicy domain.RemoveMemberPolicyCommand
 	remove       domain.RemoveMemberCommand
+	leave        domain.LeaveProjectCommand
 }
 
 var bobPolicy = domain.PolicyDocument{Schema: domain.PolicySchema, Statements: []domain.Statement{
@@ -65,6 +66,11 @@ func (s *stubMembers) RemoveMember(_ context.Context, command domain.RemoveMembe
 	return s.err
 }
 
+func (s *stubMembers) LeaveProject(_ context.Context, command domain.LeaveProjectCommand) error {
+	s.called, s.leave = true, command
+	return s.err
+}
+
 func serveMembers[T any](t *testing.T, members *stubMembers, method string, path string, body string) (int, string, result[T]) {
 	t.Helper()
 	h := NewMemberHandler(members)
@@ -74,6 +80,7 @@ func serveMembers[T any](t *testing.T, members *stubMembers, method string, path
 	e.PUT("/projects/:projectKey/members/:userId/policy", h.SetPolicy, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/members/:userId/policy", h.RemovePolicy, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/members/:userId", h.Remove, signedIn, inProject)
+	e.DELETE("/projects/:projectKey/members/me", h.Leave, signedIn)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -178,6 +185,20 @@ func TestRemoveMember(t *testing.T) {
 	}
 }
 
+func TestLeaveProject(t *testing.T) {
+	members := &stubMembers{}
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodDelete, "/projects/checkout/members/me", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if members.leave != (domain.LeaveProjectCommand{UserId: 1, ProjectKey: "checkout"}) {
+		t.Fatalf("command = %+v", members.leave)
+	}
+	if res.Data != nil || res.Error != nil {
+		t.Fatalf("response = %+v, want no data and no error", res)
+	}
+}
+
 func TestMembers_Error(t *testing.T) {
 	document := `{"document": {"schema": "v1", "statements": [{"effect": "ALLOW", "actions": ["*"], "resources": ["*"]}]}}`
 	ownerOnly := fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
@@ -210,6 +231,8 @@ func TestMembers_Error(t *testing.T) {
 		{"remove invalid user id", http.MethodDelete, "/projects/checkout/members/0", "", nil, http.StatusBadRequest, "invalid userId", false},
 		{"remove last owner", http.MethodDelete, "/projects/checkout/members/9", "", domain.ErrLastOwner, http.StatusConflict, domain.ErrLastOwner.Error(), true},
 		{"remove an owner as a non-owner", http.MethodDelete, "/projects/checkout/members/9", "", ownerOnly, http.StatusForbidden, ownerOnly.Error(), true},
+		{"leave as the last owner", http.MethodDelete, "/projects/checkout/members/me", "", domain.ErrLastOwner, http.StatusConflict, domain.ErrLastOwner.Error(), true},
+		{"leave as a non-member", http.MethodDelete, "/projects/checkout/members/me", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

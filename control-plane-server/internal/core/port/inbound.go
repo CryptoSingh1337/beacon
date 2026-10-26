@@ -83,6 +83,7 @@ type MemberService interface {
 	SetMemberPolicy(ctx context.Context, command domain.SetMemberPolicyCommand) (domain.Member, error)
 	RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error)
 	RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error
+	LeaveProject(ctx context.Context, command domain.LeaveProjectCommand) error
 }
 
 type PolicyService interface {

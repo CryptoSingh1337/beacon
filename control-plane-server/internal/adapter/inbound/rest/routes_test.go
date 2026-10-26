@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -93,11 +94,11 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {
-		if !slices.Contains(route.Parameters, "projectKey") {
+		name := route.Method + " " + route.Path
+		if !slices.Contains(route.Parameters, "projectKey") || name == "DELETE /projects/:projectKey/members/me" {
 			continue
 		}
 		guarded++
-		name := route.Method + " " + route.Path
 		t.Run(name, func(t *testing.T) {
 			action, ok := actions[name]
 			if !ok {
@@ -127,6 +128,53 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	}
 	if guarded != len(actions) {
 		t.Fatalf("found %d routes with a projectKey, want %d", guarded, len(actions))
+	}
+}
+
+type stubMembers struct{}
+
+func (s *stubMembers) ListMembers(_ context.Context, _ domain.ListMembersQuery) ([]domain.Member, error) {
+	return nil, nil
+}
+
+func (s *stubMembers) SetMemberRoles(_ context.Context, _ domain.SetMemberRolesCommand) (domain.Member, error) {
+	return domain.Member{}, nil
+}
+
+func (s *stubMembers) SetMemberPolicy(_ context.Context, _ domain.SetMemberPolicyCommand) (domain.Member, error) {
+	return domain.Member{}, nil
+}
+
+func (s *stubMembers) RemoveMemberPolicy(_ context.Context, _ domain.RemoveMemberPolicyCommand) (domain.Member, error) {
+	return domain.Member{}, nil
+}
+
+func (s *stubMembers) RemoveMember(_ context.Context, _ domain.RemoveMemberCommand) error {
+	return nil
+}
+
+func (s *stubMembers) LeaveProject(_ context.Context, _ domain.LeaveProjectCommand) error {
+	return nil
+}
+
+func TestRegisterRoutes_LeavingAProjectNeedsNoAction(t *testing.T) {
+	authorization := &stubAuthorization{err: domain.ErrForbidden}
+	members := &stubMembers{}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization, MemberService: members}, "X-API-Version")
+
+	req := httptest.NewRequest(http.MethodDelete, "/projects/checkout/members/me", nil)
+	req.Header.Set("X-API-Version", "1.0")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s, want %d", rec.Code, rec.Body.String(), http.StatusOK)
+	}
+	if len(authorization.queries) != 0 {
+		t.Fatalf("queries = %+v, want no permission check", authorization.queries)
 	}
 }
 

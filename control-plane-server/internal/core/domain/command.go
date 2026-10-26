@@ -160,6 +160,11 @@ type RemoveMemberCommand struct {
 	MemberId  uint64
 }
 
+type LeaveProjectCommand struct {
+	UserId     uint64
+	ProjectKey string
+}
+
 type CreatePolicyCommand struct {
 	UserId      uint64
 	ProjectId   uint64
