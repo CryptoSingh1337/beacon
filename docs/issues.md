@@ -39,13 +39,28 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 **Type:** Bug · **Area:** client/projects · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
 
 - **Problem:** An organization `OWNER` or `ADMIN` owns every project in it, but on a project they aren't a member of
-  the Overview's "Your roles" tile is empty and the project switcher has no role line. It should say they own it
-  through the organization.
+  the Overview's "Your roles" tile is empty, the project switcher has no role line, and the project's card on the
+  organization's Projects page has no role badge. It should say they own it through the organization.
 - **Repro:** As an organization admin, open a project in that organization that someone else created.
 - **Where:** `useProjectAccess().roles` in `app/composables/useProjects.ts`, which joins `access.roles`, empty for them
-  (`owner` is true); used by `pages/projects/[projectKey]/index.vue` and `app/layouts/dashboard.vue`.
+  (`owner` is true); used by `pages/projects/[projectKey]/index.vue`, `pages/organizations/[orgKey]/index.vue` and
+  `app/layouts/dashboard.vue`.
 - **Impact:** Admins can't tell from the page why they have full access, or that they do.
 - **Fix:** Show "Owner" (or "Owner through the organization") when `owner` is true and `roles` is empty.
+
+### ISS-024 · A first sign-in in a browser opens the lowest-id organization, not the user's personal one
+
+**Type:** Gap · **Area:** client/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
+
+- **Problem:** Without a `last-organization` cookie, `/dashboard` opens the first organization in `GET /organizations`,
+  which is ordered by `id`. A user invited to an older organization lands there instead of in their personal one.
+- **Where:** `lastOrganization` in `app/utils/organizations.ts`, used by `app/layouts/dashboard.vue` and
+  `app/pages/dashboard.vue`; `OrganizationRepository` orders the list by `o.id`, and nothing marks an organization as
+  personal.
+- **Impact:** On every new browser or device, or after cookies are cleared, a user who belongs to another organization
+  starts in it and has to switch.
+- **Fix:** Decide the default: record the user's personal or default organization in `user_metadata` and prefer it
+  over the first.
 
 ## Resolved
 
