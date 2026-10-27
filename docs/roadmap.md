@@ -8,17 +8,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 ## Next
 
-### FEAT-001 · Paginated lists with infinite scroll
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-27
-
-- **Goal:** Lists load one page at a time, and list pages fetch the next page as the user scrolls.
-- **Scope:** Server: keyset pagination on `id` with a capped `limit` and a next cursor on every list route. Client: list
-  composables return infinite query options, and pages call Pinia Colada's `useInfiniteQuery`; pickers and lookups
-  follow every page.
-- **Out of scope:** `/actions` and `/projects/access`, which are lookups and stay whole.
-- **Resolves:** `ISS-022`.
-
 ### FEAT-002 · API key authentication
 
 **Area:** server · **Status:** Planned · **Added:** 2026-10-27
@@ -95,7 +84,8 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 ## Done
 
-| ID       | Title              | Date       |
-|----------|--------------------|------------|
-| FEAT-009 | Organization pages | 2026-10-27 |
-| FEAT-007 | Organizations      | 2026-10-27 |
+| ID       | Title                                | Date       |
+|----------|--------------------------------------|------------|
+| FEAT-001 | Paginated lists with infinite scroll | 2026-10-28 |
+| FEAT-009 | Organization pages                   | 2026-10-27 |
+| FEAT-007 | Organizations                        | 2026-10-27 |

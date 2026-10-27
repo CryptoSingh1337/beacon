@@ -4,7 +4,12 @@ export function useUserApiKeys() {
   const headers = { [headerName]: csrf }
 
   function userApiKeysQuery() {
-    return { key: userApiKeysKey, query: () => requestFetch('/api/me/api-keys') }
+    return {
+      key: userApiKeysKey,
+      query: ({ pageParam }: { pageParam: number }) => requestFetch('/api/me/api-keys', { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<UserApiKey>) => page.next_cursor
+    }
   }
 
   function createUserApiKey(body: UserApiKeyInput) {

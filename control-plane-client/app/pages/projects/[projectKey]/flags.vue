@@ -42,10 +42,11 @@ const canUpdate = computed(() => allowed('flag:update'))
 const canDelete = computed(() => allowed('flag:delete'))
 const canCreateEnvironment = computed(() => access.can(project, 'environment:create'))
 
-const { data: flags, error, isPending, refresh, refetch } = useQuery(() => ({
+const { data, error, isPending, isLoading, refresh, refetch, hasNextPage, loadNextPage } = useInfiniteQuery(() => ({
   ...flagsQuery(project.key, environment.value?.id ?? 0),
   enabled: canRead.value
 }))
+const flags = computed(() => data.value?.pages.flatMap(page => page.items))
 if (canRead.value && isPending.value) {
   await refresh()
   if (error.value) {
@@ -231,6 +232,12 @@ async function confirmDeleteFlag(flag: Flag) {
         :title="`No flags in ${environment.name} yet`"
         :description="canCreate ? 'Create a flag to turn a feature on or off without a deploy.' : 'Someone who can create flags here needs to add the first one.'"
         :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', onClick: () => openFlagModal() }] : []"
+      />
+
+      <ListMore
+        :has-next-page="hasNextPage"
+        :loading="isLoading"
+        @load="loadNextPage()"
       />
     </div>
   </div>

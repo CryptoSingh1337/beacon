@@ -4,7 +4,12 @@ export function useMembers() {
   const headers = { [headerName]: csrf }
 
   function membersQuery(projectKey: string) {
-    return { key: membersKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/members`) }
+    return {
+      key: membersKey(projectKey),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/members`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<Member>) => page.next_cursor
+    }
   }
 
   function setMemberRoles(projectKey: string, userId: number, body: MemberRolesInput) {

@@ -4,7 +4,12 @@ export function useOrganizationInvitations() {
   const headers = { [headerName]: csrf }
 
   function organizationInvitationsQuery(organizationKey: string) {
-    return { key: organizationInvitationsKey(organizationKey), query: () => requestFetch(`/api/organizations/${organizationKey}/invitations`) }
+    return {
+      key: organizationInvitationsKey(organizationKey),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/organizations/${organizationKey}/invitations`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<OrganizationInvitation>) => page.next_cursor
+    }
   }
 
   function createOrganizationInvitation(organizationKey: string, body: OrganizationInvitationInput) {

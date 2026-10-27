@@ -4,7 +4,12 @@ export function useFlags() {
   const headers = { [headerName]: csrf }
 
   function flagsQuery(projectKey: string, environmentId: number) {
-    return { key: flagsKey(projectKey, environmentId), query: () => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`) }
+    return {
+      key: flagsKey(projectKey, environmentId),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<Flag>) => page.next_cursor
+    }
   }
 
   function createFlag(projectKey: string, environmentId: number, body: FlagInput) {

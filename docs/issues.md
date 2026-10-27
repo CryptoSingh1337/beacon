@@ -15,28 +15,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-022 · Client lists load every row at once and break on paged list routes
-
-**Type:** Gap · **Area:** client/lists · **Severity:** Critical · **Status:** In progress · **Found:** 2026-10-27
-
-- **Problem:** The control plane pages every list route as `{"data": {"items", "next_cursor"}}`, but the client still
-  expects each list as one array and renders it from one `useQuery`.
-- **Where:** The list proxies in `server/api/**/index.get.ts`, the list composables in `app/composables/`, and their
-  readers: the dashboard layout, `flags.vue`, `members.vue`, `access.vue`, `api-keys.vue`, `environments.vue`, the
-  organization pages, `UserApiKeys.vue`, `AppSearch` and the role, policy and environment pickers.
-- **Impact:** Every signed-in page fails from the dashboard layout's organizations and projects on, so the client is
-  unusable until it reads pages.
-- **Fix:** Composables return infinite query options and list pages call `useInfiniteQuery`; pickers and lookups
-  (organizations, projects, environments, roles, policies) follow every page; members pages rely on the server's `409`
-  for the last owner.
-- **Notes:** The server part is done in the `FEAT-001` server round (`docs/roadmap.md`); its client round resolves
-  this. Installed `@pinia/colada` 1.4.8 has `useInfiniteQuery`; see
-  https://pinia-colada.esm.dev/guide/infinite-queries.html.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------|------------|
+| ISS-022 | Client lists load every row at once and break on paged list routes                         | Fixed      | 2026-10-28 |
 | ISS-024 | A first sign-in in a browser opens the lowest-id organization, not the user's personal one | Fixed      | 2026-10-27 |
 | ISS-023 | An organization owner or admin sees no role on projects they aren't a member of            | Fixed      | 2026-10-27 |
 | ISS-019 | Client POST routes reject any value containing `<` or `>`                                  | Fixed      | 2026-10-27 |

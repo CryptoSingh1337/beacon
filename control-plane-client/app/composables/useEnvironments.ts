@@ -4,7 +4,7 @@ export function useEnvironments() {
   const headers = { [headerName]: csrf }
 
   function environmentsQuery(projectKey: string) {
-    return { key: environmentsKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/environments`) }
+    return { key: environmentsKey(projectKey), query: () => fetchAllPages(query => requestFetch(`/api/projects/${projectKey}/environments`, { query })) }
   }
 
   function createEnvironment(projectKey: string, body: EnvironmentInput) {

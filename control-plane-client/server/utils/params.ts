@@ -60,3 +60,8 @@ export const organizationInvitationParamsSchema = z.object({
   orgKey: key,
   invitationId: id
 })
+
+export const pageQuerySchema = z.object({
+  cursor: z.coerce.number().int().nonnegative().optional(),
+  limit: z.coerce.number().int().nonnegative().optional()
+})

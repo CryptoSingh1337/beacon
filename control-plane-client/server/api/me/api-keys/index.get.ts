@@ -1,3 +1,4 @@
 export default defineEventHandler(async (event) => {
-  return beaconSessionFetch<UserApiKey[]>(event, '/me/api-keys', { method: 'GET' })
+  const query = await getValidatedQuery(event, pageQuerySchema.parse)
+  return beaconSessionFetch<Page<UserApiKey>>(event, '/me/api-keys', { method: 'GET', query })
 })

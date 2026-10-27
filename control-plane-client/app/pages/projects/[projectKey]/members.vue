@@ -25,8 +25,10 @@ const isOwner = computed(() => access.owner(project.id))
 const canInvite = computed(() => access.can(project, 'member:invite'))
 const canRemove = computed(() => access.can(project, 'member:remove'))
 
-const { data: members, isPending: membersPending, refresh: refreshMembers } = useQuery(membersQuery(project.key))
-const { data: invitations, isPending: invitationsPending, refresh: refreshInvitations } = useQuery({ ...invitationsQuery(project.key), enabled: canInvite })
+const { data: memberPages, isPending: membersPending, isLoading: membersLoading, refresh: refreshMembers, hasNextPage: hasMoreMembers, loadNextPage: loadMoreMembers } = useInfiniteQuery(membersQuery(project.key))
+const { data: invitationPages, isPending: invitationsPending, isLoading: invitationsLoading, refresh: refreshInvitations, hasNextPage: hasMoreInvitations, loadNextPage: loadMoreInvitations } = useInfiniteQuery({ ...invitationsQuery(project.key), enabled: canInvite })
+const members = computed(() => memberPages.value?.pages.flatMap(page => page.items))
+const invitations = computed(() => invitationPages.value?.pages.flatMap(page => page.items))
 const { data: environments } = useQuery(environmentsQuery(project.key))
 if (membersPending.value || (canInvite.value && invitationsPending.value)) {
   const [membersState, invitationsState] = await Promise.all([refreshMembers(), canInvite.value ? refreshInvitations() : undefined])
@@ -92,18 +94,12 @@ function isMemberOwner(member: Member) {
   return member.roles.some(role => role.name === 'OWNER')
 }
 
-const ownerCount = computed(() => members.value?.filter(isMemberOwner).length ?? 0)
-
 function isYou(member: Member) {
   return member.user_id === user.value?.id
 }
 
-function isLastOwner(member: Member) {
-  return isMemberOwner(member) && ownerCount.value === 1
-}
-
 function canRemoveMember(member: Member) {
-  return !isLastOwner(member) && (isYou(member) || (canRemove.value && (isOwner.value || !isMemberOwner(member))))
+  return isYou(member) || (canRemove.value && (isOwner.value || !isMemberOwner(member)))
 }
 
 const statementPreviewCount = 3
@@ -299,6 +295,12 @@ async function confirmRevokeInvitation(invitation: Invitation) {
       </template>
     </UTable>
 
+    <ListMore
+      :has-next-page="hasMoreMembers"
+      :loading="membersLoading"
+      @load="loadMoreMembers()"
+    />
+
     <section
       v-if="canInvite"
       class="flex flex-col gap-3"
@@ -355,6 +357,12 @@ async function confirmRevokeInvitation(invitation: Invitation) {
         title="No pending invitations"
         description="Invite people by email. The link works for 7 days."
         :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+      />
+
+      <ListMore
+        :has-next-page="hasMoreInvitations"
+        :loading="invitationsLoading"
+        @load="loadMoreInvitations()"
       />
     </section>
 

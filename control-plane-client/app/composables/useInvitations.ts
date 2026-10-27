@@ -4,7 +4,12 @@ export function useInvitations() {
   const headers = { [headerName]: csrf }
 
   function invitationsQuery(projectKey: string) {
-    return { key: invitationsKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/invitations`) }
+    return {
+      key: invitationsKey(projectKey),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/invitations`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<Invitation>) => page.next_cursor
+    }
   }
 
   function createInvitation(projectKey: string, body: InvitationInput) {

@@ -1,4 +1,5 @@
 export default defineEventHandler(async (event) => {
   const { projectKey } = await getValidatedRouterParams(event, projectParamsSchema.parse)
-  return beaconSessionFetch<Member[]>(event, `/projects/${projectKey}/members`, { method: 'GET' })
+  const query = await getValidatedQuery(event, pageQuerySchema.parse)
+  return beaconSessionFetch<Page<Member>>(event, `/projects/${projectKey}/members`, { method: 'GET', query })
 })

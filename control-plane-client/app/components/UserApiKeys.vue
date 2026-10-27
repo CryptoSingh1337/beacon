@@ -8,7 +8,8 @@ const queryCache = useQueryCache()
 const overlay = useOverlay()
 const apiKeyModal = overlay.create(LazyUserApiKeyModal)
 const confirmModal = overlay.create(LazyConfirmModal)
-const { data: apiKeys, error, isPending, refetch } = useQuery(userApiKeysQuery())
+const { data, error, isPending, isLoading, refetch, hasNextPage, loadNextPage } = useInfiniteQuery(userApiKeysQuery())
+const apiKeys = computed(() => data.value?.pages.flatMap(page => page.items))
 
 const { mutate: revoke } = useMutation({
   mutation: (apiKey: UserApiKey) => revokeUserApiKey(apiKey.id),
@@ -130,6 +131,12 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
       icon="i-lucide-key-round"
       title="No personal API keys yet"
       description="Create a key for your future automation. Only you can manage your keys."
+    />
+
+    <ListMore
+      :has-next-page="hasNextPage"
+      :loading="isLoading"
+      @load="loadNextPage()"
     />
   </UPageCard>
 </template>

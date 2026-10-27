@@ -4,7 +4,7 @@ export function useProjects() {
   const headers = { [headerName]: csrf }
 
   function projectsQuery() {
-    return { key: projectsKey, query: () => requestFetch('/api/projects') }
+    return { key: projectsKey, query: () => fetchAllPages(query => requestFetch('/api/projects', { query })) }
   }
 
   function projectAccessQuery() {

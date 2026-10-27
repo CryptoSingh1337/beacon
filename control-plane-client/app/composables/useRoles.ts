@@ -4,7 +4,7 @@ export function useRoles() {
   const headers = { [headerName]: csrf }
 
   function rolesQuery(projectKey: string) {
-    return { key: rolesKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/roles`) }
+    return { key: rolesKey(projectKey), query: () => fetchAllPages(query => requestFetch(`/api/projects/${projectKey}/roles`, { query })) }
   }
 
   function createRole(projectKey: string, body: RoleInput) {

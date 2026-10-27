@@ -21,8 +21,10 @@ const confirmModal = overlay.create(LazyConfirmModal)
 const isOwner = computed(() => organization.role === 'OWNER')
 const canManage = computed(() => organizationCan(organization, 'organization_member:manage'))
 
-const { data: members, isPending: membersPending, refresh: refreshMembers } = useQuery(organizationMembersQuery(organization.key))
-const { data: invitations, isPending: invitationsPending, refresh: refreshInvitations } = useQuery({ ...organizationInvitationsQuery(organization.key), enabled: canManage })
+const { data: memberPages, isPending: membersPending, isLoading: membersLoading, refresh: refreshMembers, hasNextPage: hasMoreMembers, loadNextPage: loadMoreMembers } = useInfiniteQuery(organizationMembersQuery(organization.key))
+const { data: invitationPages, isPending: invitationsPending, isLoading: invitationsLoading, refresh: refreshInvitations, hasNextPage: hasMoreInvitations, loadNextPage: loadMoreInvitations } = useInfiniteQuery({ ...organizationInvitationsQuery(organization.key), enabled: canManage })
+const members = computed(() => memberPages.value?.pages.flatMap(page => page.items))
+const invitations = computed(() => invitationPages.value?.pages.flatMap(page => page.items))
 if (membersPending.value || (canManage.value && invitationsPending.value)) {
   const [membersState, invitationsState] = await Promise.all([refreshMembers(), canManage.value ? refreshInvitations() : undefined])
   const error = membersState.error ?? invitationsState?.error
@@ -73,14 +75,8 @@ const invitationColumns: TableColumn<OrganizationInvitation>[] = [
   { id: 'actions', meta: { class: { td: 'text-end' } } }
 ]
 
-const ownerCount = computed(() => members.value?.filter(member => member.role === 'OWNER').length ?? 0)
-
 function isYou(member: OrganizationMember) {
   return member.user_id === user.value?.id
-}
-
-function isLastOwner(member: OrganizationMember) {
-  return member.role === 'OWNER' && ownerCount.value === 1
 }
 
 function canChangeMember(member: OrganizationMember) {
@@ -92,7 +88,7 @@ function memberActions(member: OrganizationMember): DropdownMenuItem[] {
     ...(canChangeMember(member)
       ? [{ label: 'Change role', icon: 'i-lucide-user-cog', onSelect: () => memberRoleModal.open({ organization, member }) }]
       : []),
-    ...(!isLastOwner(member) && (isYou(member) || canChangeMember(member))
+    ...(isYou(member) || canChangeMember(member)
       ? [{
           label: isYou(member) ? 'Leave organization' : 'Remove',
           icon: isYou(member) ? 'i-lucide-log-out' : 'i-lucide-user-minus',
@@ -200,6 +196,12 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
       </template>
     </UTable>
 
+    <ListMore
+      :has-next-page="hasMoreMembers"
+      :loading="membersLoading"
+      @load="loadMoreMembers()"
+    />
+
     <section
       v-if="canManage"
       class="flex flex-col gap-3"
@@ -256,6 +258,12 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
         title="No pending invitations"
         description="Invite people by email. The link works for 7 days."
         :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+      />
+
+      <ListMore
+        :has-next-page="hasMoreInvitations"
+        :loading="invitationsLoading"
+        @load="loadMoreInvitations()"
       />
     </section>
 

@@ -4,7 +4,7 @@ export function useOrganizations() {
   const headers = { [headerName]: csrf }
 
   function organizationsQuery() {
-    return { key: organizationsKey, query: () => requestFetch('/api/organizations') }
+    return { key: organizationsKey, query: () => fetchAllPages(query => requestFetch('/api/organizations', { query })) }
   }
 
   function createOrganization(body: OrganizationInput) {

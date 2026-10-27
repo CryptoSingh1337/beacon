@@ -175,8 +175,9 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   fetch function.
 - **Writes send the CSRF token.** A composable with writes builds `headers` from `useCsrf()` and passes them on every
   call with a `method`.
-- **Pages read with `useQuery`**, for example `useQuery(environmentsQuery(projectKey))`. Components asking for the same
-  key share one entry and one request. `useProjectAccess()` is the only composable that wraps a query itself.
+- **Pages read with `useQuery`**, for example `useQuery(environmentsQuery(projectKey))`, or `useInfiniteQuery` for a
+  paged list (see [Lists](#lists)). Components asking for the same key share one entry and one request.
+  `useProjectAccess()` is the only composable that wraps a query itself.
 - **Writes are `useMutation`, where the write starts.** `onSuccess` shows the toast, awaits
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
@@ -184,18 +185,18 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | Key                                  | Loaded by                                                  | Holds                                                        |
 |--------------------------------------|------------------------------------------------------------|--------------------------------------------------------------|
 | `['organizations']`                  | `app/layouts/dashboard.vue`                                | The user's organizations, each with their role               |
-| `['organization-members', :key]`     | `app/pages/organizations/[orgKey]/members.vue`             | The organization's members and their roles                   |
-| `['organization-invitations', :key]` | `app/pages/organizations/[orgKey]/members.vue`             | Pending invitations, fetched only by owners and admins       |
+| `['organization-members', :key]`     | `app/pages/organizations/[orgKey]/members.vue`             | Pages of the organization's members and their roles          |
+| `['organization-invitations', :key]` | `app/pages/organizations/[orgKey]/members.vue`             | Pages of pending invitations, only for owners and admins     |
 | `['projects']`                       | `app/layouts/dashboard.vue`                                | The user's projects in every organization                    |
 | `['projects', 'access']`             | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project       |
 | `['environments', :key]`             | `app/pages/projects/[projectKey].vue`                      | The project's environments                                   |
-| `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags.vue`                | An environment's flags, fetched only with `environment:read` |
-| `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | The project's members, their roles and inline policies       |
-| `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pending invitations, fetched only with `member:invite`       |
+| `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags.vue`                | Pages of an environment's flags, with `environment:read`     |
+| `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | Pages of the project's members, roles and inline policies    |
+| `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pages of pending invitations, only with `member:invite`      |
 | `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                             |
 | `['policies', :key]`                 | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                          |
-| `['api-keys', :key]`                 | `app/pages/projects/[projectKey]/api-keys.vue`             | The project's API keys, fetched only with `api_key:read`     |
-| `['user-api-keys']`                  | `app/components/UserApiKeys.vue` on `/account`             | The signed-in user's personal API keys                       |
+| `['api-keys', :key]`                 | `app/pages/projects/[projectKey]/api-keys.vue`             | Pages of the project's API keys, only with `api_key:read`    |
+| `['user-api-keys']`                  | `app/components/UserApiKeys.vue` on `/account`             | Pages of the signed-in user's personal API keys              |
 | `['actions']`                        | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
@@ -231,6 +232,22 @@ refetches the access.
   renders no section, since its organization is gone.
 - **Signing out clears every query**, so the next user on the tab never sees the last user's data.
 
+### Lists
+
+Beacon returns lists a page at a time (server's [Lists](../control-plane-server/README.md#lists)). The list routes in
+`server/api/` pass `cursor` and `limit` through (`pageQuerySchema` in `server/utils/params.ts`) and return the `Page<T>`
+from `shared/utils/pages.ts`.
+
+- **Lookups follow every page.** Organizations, projects, environments, roles and policies feed switchers, pickers and
+  access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`), which asks for 100 at a time until
+  `next_cursor` is `null`, and return one array.
+- **Other lists are infinite.** Their composables return infinite query options (`initialPageParam: 0`,
+  `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
+  rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
+  view, and again after each page while it's still on screen, with a spinner meanwhile.
+- **Invalidating an infinite list** refetches every page it has loaded, in order, so rows don't disappear after a
+  write.
+
 ### Errors
 
 - A query that fails while its page loads is a fatal error. A failed refetch of data already on screen keeps the data.
@@ -261,8 +278,8 @@ The user's role comes with each organization in `['organizations']`. `organizati
 - **Projects** lists the organization's projects the user can open. Members who aren't on any project are told an
   owner or admin has to add them.
 - **Members** lists each member's role and when they joined. The ⋮ menu holds Change role, Remove, or "Leave
-  organization" on the user's own row. The last owner's row has no Remove or Leave, and dropping their Owner role shows
-  Beacon's `409` as a toast. Changing the user's own role also refetches `['organizations']` and `['projects']`, since
+  organization" on the user's own row. Removing, demoting or leaving as the last owner shows Beacon's `409` as a toast,
+  since the page sees only the members loaded so far. Changing the user's own role also refetches `['organizations']` and `['projects']`, since
   an owner or admin owns every project.
 - **Invitations** work like [project invitations](#invitations), with the role picked from Owner, Admin and Member and
   the link going to `/accept-organization-invitation?token=...`. That page answers like `/accept-invitation`, except
@@ -360,8 +377,9 @@ The ⋮ menu holds what the user may do:
 - **Leave project**, on the user's own row, is there for every member. It asks for confirmation, sends
   `DELETE .../members/me` and goes to `/dashboard`.
 - Role and policy changes also refetch `['projects', 'access']`, since the member may be the user.
-- A project keeps at least one owner, so the last owner's row has no Remove or "Leave project", and dropping their
-  `OWNER` shows Beacon's `409` message as a toast. The rules are in the server's
+- A project keeps at least one owner. Removing, leaving or dropping `OWNER` as the last owner shows Beacon's `409`
+  message as a toast; the page doesn't hide these, since it sees only the members loaded so far. The rules are in the
+  server's
   [Members](../control-plane-server/README.md#members).
 
 ## Invitations

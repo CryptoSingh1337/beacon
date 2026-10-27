@@ -4,7 +4,12 @@ export function useOrganizationMembers() {
   const headers = { [headerName]: csrf }
 
   function organizationMembersQuery(organizationKey: string) {
-    return { key: organizationMembersKey(organizationKey), query: () => requestFetch(`/api/organizations/${organizationKey}/members`) }
+    return {
+      key: organizationMembersKey(organizationKey),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/organizations/${organizationKey}/members`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<OrganizationMember>) => page.next_cursor
+    }
   }
 
   function setOrganizationMemberRole(organizationKey: string, userId: number, body: OrganizationMemberRoleInput) {

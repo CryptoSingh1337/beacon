@@ -4,7 +4,7 @@ export function usePolicies() {
   const headers = { [headerName]: csrf }
 
   function policiesQuery(projectKey: string) {
-    return { key: policiesKey(projectKey), query: () => requestFetch(`/api/projects/${projectKey}/policies`) }
+    return { key: policiesKey(projectKey), query: () => fetchAllPages(query => requestFetch(`/api/projects/${projectKey}/policies`, { query })) }
   }
 
   function createPolicy(projectKey: string, body: PolicyInput) {

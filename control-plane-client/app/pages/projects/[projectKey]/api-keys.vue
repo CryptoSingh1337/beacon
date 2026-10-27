@@ -20,7 +20,8 @@ const canRead = computed(() => access.can(project, 'api_key:read'))
 const canCreate = computed(() => access.can(project, 'api_key:create'))
 const canRevoke = computed(() => access.can(project, 'api_key:revoke'))
 
-const { data: apiKeys, isPending, refresh } = useQuery({ ...apiKeysQuery(project.key), enabled: canRead })
+const { data, isPending, isLoading, refresh, hasNextPage, loadNextPage } = useInfiniteQuery({ ...apiKeysQuery(project.key), enabled: canRead })
+const apiKeys = computed(() => data.value?.pages.flatMap(page => page.items))
 if (canRead.value && isPending.value) {
   const { error } = await refresh()
   if (error) {
@@ -179,6 +180,12 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       icon="i-lucide-lock"
       title="You can't see this project's API keys"
       description="Ask a project owner if you need access."
+    />
+
+    <ListMore
+      :has-next-page="hasNextPage"
+      :loading="isLoading"
+      @load="loadNextPage()"
     />
   </div>
 </template>
