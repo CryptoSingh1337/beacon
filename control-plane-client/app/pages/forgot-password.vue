@@ -9,6 +9,8 @@ definePageMeta({
 const { notifySuccess, notifyFailure } = useNotify()
 const { forgotPassword } = useAuth()
 const submitted = ref(false)
+const turnstile = useTemplateRef('turnstile')
+const turnstileToken = ref('')
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'email',
@@ -20,12 +22,15 @@ const fields = computed<AuthFormField[]>(() => [{
 }])
 
 const { mutate, isLoading } = useMutation({
-  mutation: forgotPassword,
+  mutation: (request: ForgotPassword) => forgotPassword(request, turnstileToken.value),
   onSuccess: async () => {
     notifySuccess('Check your inbox', 'If an account exists for that email, we sent a link to reset your password.')
     await navigateTo('/login')
   },
-  onError: notifyFailure
+  onError: (error) => {
+    turnstile.value?.reset()
+    notifyFailure(error)
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
@@ -39,7 +44,7 @@ function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
       <UAuthForm
         :schema="forgotPasswordSchema"
         :fields="fields"
-        :submit="{ label: 'Send reset link' }"
+        :submit="{ label: 'Send reset link', disabled: !turnstileToken }"
         title="Reset your password"
         :loading="isLoading"
         @submit="onSubmit"
@@ -53,6 +58,12 @@ function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
           >
             Log in
           </ULink>
+        </template>
+        <template #validation>
+          <AuthTurnstile
+            ref="turnstile"
+            v-model="turnstileToken"
+          />
         </template>
       </UAuthForm>
     </UPageCard>

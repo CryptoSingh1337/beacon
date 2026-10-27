@@ -8,8 +8,22 @@ export default defineNuxtConfig({
     '@nuxt/fonts',
     'nuxt-security',
     '@pinia/nuxt',
-    '@pinia/colada-nuxt'
+    '@pinia/colada-nuxt',
+    '@nuxtjs/turnstile'
   ],
+
+  $production: {
+    runtimeConfig: {
+      turnstile: {
+        secretKey: ''
+      },
+      public: {
+        turnstile: {
+          siteKey: ''
+        }
+      }
+    }
+  },
 
   devtools: {
     enabled: true

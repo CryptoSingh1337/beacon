@@ -3,16 +3,16 @@ export function useAuth() {
   const { csrf, headerName } = useCsrf()
   const headers = { [headerName]: csrf }
 
-  function signIn(body: SignIn) {
-    return requestFetch('/api/auth/sign-in', { method: 'POST', body, headers })
+  function signIn(body: SignIn, turnstileToken: string) {
+    return requestFetch('/api/auth/sign-in', { method: 'POST', body, headers: { ...headers, 'turnstile-token': turnstileToken } })
   }
 
-  function signUp(body: SignUp) {
-    return requestFetch('/api/auth/sign-up', { method: 'POST', body, headers })
+  function signUp(body: SignUp, turnstileToken: string) {
+    return requestFetch('/api/auth/sign-up', { method: 'POST', body, headers: { ...headers, 'turnstile-token': turnstileToken } })
   }
 
-  function forgotPassword(body: ForgotPassword) {
-    return requestFetch('/api/auth/forgot-password', { method: 'POST', body, headers })
+  function forgotPassword(body: ForgotPassword, turnstileToken: string) {
+    return requestFetch('/api/auth/forgot-password', { method: 'POST', body, headers: { ...headers, 'turnstile-token': turnstileToken } })
   }
 
   function resetPassword(body: ResetPassword) {

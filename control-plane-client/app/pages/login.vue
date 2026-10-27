@@ -11,6 +11,8 @@ const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { signIn } = useAuth()
 const { fetch: fetchSession } = useUserSession()
 const submitted = ref(false)
+const turnstile = useTemplateRef('turnstile')
+const turnstileToken = ref('')
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'email',
@@ -34,13 +36,16 @@ onMounted(() => {
 })
 
 const { mutate, isLoading } = useMutation({
-  mutation: signIn,
+  mutation: (credentials: SignIn) => signIn(credentials, turnstileToken.value),
   onSuccess: async () => {
     notifySuccess('Signed in')
     await fetchSession()
     await navigateTo('/dashboard')
   },
-  onError: notifyFailure
+  onError: (error) => {
+    turnstile.value?.reset()
+    notifyFailure(error)
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<SignIn>) {
@@ -55,7 +60,7 @@ function onSubmit(event: FormSubmitEvent<SignIn>) {
         :schema="signInSchema"
         :fields="fields"
         :providers="authProviders"
-        :submit="{ label: 'Log in' }"
+        :submit="{ label: 'Log in', disabled: !turnstileToken }"
         title="Log in to Beacon"
         :loading="isLoading"
         @submit="onSubmit"
@@ -77,6 +82,12 @@ function onSubmit(event: FormSubmitEvent<SignIn>) {
           >
             Forgot password?
           </ULink>
+        </template>
+        <template #validation>
+          <AuthTurnstile
+            ref="turnstile"
+            v-model="turnstileToken"
+          />
         </template>
       </UAuthForm>
     </UPageCard>

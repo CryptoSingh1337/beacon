@@ -92,10 +92,12 @@ cd "$E2E/control-plane-client"
 pnpm install --prefer-offline --frozen-lockfile
 ./node_modules/.bin/nuxt build
 PORT=3100 NUXT_BEACON_API_URL=http://localhost:18080 NUXT_SESSION_PASSWORD=<at least 32 random characters> \
+  NUXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA NUXT_TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA \
   node .output/server/index.mjs > "$E2E/control-plane-client.log" 2>&1
 ```
 
 - **Runtime config** comes from `NUXT_*` environment variables, listed in `control-plane-client/.env.example`. Leave the OAuth provider credentials unset and skip social login.
+- **Turnstile uses Cloudflare's always-pass test keys.** Without keys a production build blocks sign-up, login and forgot password. The widget loads from `challenges.cloudflare.com`, so the browser needs internet access, and the submit button stays disabled until it shows "Success!".
 - **Install dependencies; don't link them.** Don't symlink or junction the repo's `node_modules` into the copy. If the copy sits on another drive (on Windows the temp folder is on `C:`), Nuxt's component scan fails with `path should be a path.relative()d string`.
 - **`--prefer-offline`** reuses the local pnpm store and fetches only missing packages. The frozen lockfile pins exact versions and hashes.
 - **Wait for readiness** with `curl --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3100/` instead of sleep loops.
@@ -182,7 +184,7 @@ mkdir -p "$E2E/head"
 git archive HEAD control-plane-client | tar -x --strip-components=1 -C "$E2E/head"
 ```
 
-- Run it on another port, such as 3101, with the same `NUXT_SESSION_PASSWORD`. Cookies ignore the port, so both clients share one session cookie; with a different password, signing in on one signs you out of the other.
+- Run it on another port, such as 3101, with the same `NUXT_SESSION_PASSWORD` and Turnstile keys. Cookies ignore the port, so both clients share one session cookie; with a different password, signing in on one signs you out of the other.
 - Repeat the failing steps against it. The bug is new only if the committed build passes.
 
 ## 9. Tear down

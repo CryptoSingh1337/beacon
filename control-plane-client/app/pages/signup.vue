@@ -9,6 +9,8 @@ definePageMeta({
 const { notifySuccess, notifyFailure } = useNotify()
 const { signUp } = useAuth()
 const submitted = ref(false)
+const turnstile = useTemplateRef('turnstile')
+const turnstileToken = ref('')
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'name',
@@ -34,12 +36,15 @@ const fields = computed<AuthFormField[]>(() => [{
 }])
 
 const { mutate, isLoading } = useMutation({
-  mutation: signUp,
+  mutation: (account: SignUp) => signUp(account, turnstileToken.value),
   onSuccess: async () => {
     notifySuccess('Account created', 'Check your inbox and verify your email.')
     await navigateTo('/login')
   },
-  onError: notifyFailure
+  onError: (error) => {
+    turnstile.value?.reset()
+    notifyFailure(error)
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<SignUp>) {
@@ -54,7 +59,7 @@ function onSubmit(event: FormSubmitEvent<SignUp>) {
         :schema="signUpSchema"
         :fields="fields"
         :providers="authProviders"
-        :submit="{ label: 'Create account' }"
+        :submit="{ label: 'Create account', disabled: !turnstileToken }"
         title="Create your Beacon account"
         :loading="isLoading"
         @submit="onSubmit"
@@ -68,6 +73,12 @@ function onSubmit(event: FormSubmitEvent<SignUp>) {
           >
             Log in
           </ULink>
+        </template>
+        <template #validation>
+          <AuthTurnstile
+            ref="turnstile"
+            v-model="turnstileToken"
+          />
         </template>
       </UAuthForm>
     </UPageCard>

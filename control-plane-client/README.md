@@ -33,6 +33,8 @@ Environment variables, which can go in `.env` (see `.env.example`):
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                    |
 | `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth client secret, for Google sign-in                                |
 | `NUXT_CSURF_ENCRYPT_SECRET`       | Exactly 32 characters; encrypts CSRF tokens. A build generates one if unset   |
+| `NUXT_PUBLIC_TURNSTILE_SITE_KEY`  | Cloudflare Turnstile site key. `pnpm dev` uses Cloudflare's test key          |
+| `NUXT_TURNSTILE_SECRET_KEY`       | Cloudflare Turnstile secret key. `pnpm dev` uses Cloudflare's test key        |
 
 To enable Google sign-in:
 
@@ -41,6 +43,18 @@ To enable Google sign-in:
 2. Put its ID and secret in the two `NUXT_OAUTH_GOOGLE_*` variables.
 3. Set the server's `api.oauth.google.client_id` to the same ID. The server rejects ID tokens issued for any other
    client.
+
+[Turnstile](#turnstile) is required in production:
+
+1. In the Cloudflare dashboard, add a Turnstile widget for the app's hostname.
+2. Put its site key and secret key in the two `*_TURNSTILE_*` variables.
+
+- A production build has no keys of its own. `$production` in `nuxt.config.ts` declares both empty so the variables
+  apply at runtime; without them the widget doesn't load and sign-up, login and forgot password fail.
+- `pnpm dev` uses `@nuxtjs/turnstile`'s always-pass test keys, and the widget says "For testing only". Leave the
+  variables out of `.env` in development, since an empty value replaces a test key.
+- Production builds under test, such as e2e runs, take the same keys: site key `1x00000000000000000000AA`, secret key
+  `1x0000000000000000000000000000000AA`.
 
 `script-src-attr` in `nuxt.config.ts` allows one inline handler by hash: the `onerror` that `NuxtImg` renders for
 `UAvatar`. If an `@nuxt/image` update changes it, recompute the hash:
@@ -99,6 +113,20 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
   can't check the signature, so Beacon still does.
 - Beacon's errors, such as `invalid email or password` or a `429` from its
   [sign-in protection](../control-plane-server/README.md#sign-in-protection), show as toasts.
+
+### Turnstile
+
+Sign-up, login and forgot password carry a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check
+(`app/components/AuthTurnstile.vue`) above the submit button:
+
+- The submit button stays disabled until the check passes. Google sign-in doesn't need it.
+- The page sends the token in a `turnstile-token` header. Once the body validates, `verifyTurnstile`
+  (`server/utils/turnstile.ts`) checks the token with Cloudflare before calling Beacon. A missing or rejected token
+  gets `400`, and an unreachable Cloudflare `502`.
+- A token works once, so a failed submit resets the widget and the button waits for a new token.
+- The widget follows the color mode and is re-rendered when it changes.
+- Turnstile belongs to the web app. Beacon's own `/sign-up`, `/sign-in` and `/forgot-password` take no token and rely
+  on its [sign-in protection](../control-plane-server/README.md#sign-in-protection).
 
 ### Route guard
 
@@ -519,6 +547,7 @@ look:
 | `app/components/AppSearch.vue`             | The search palette                                                                |
 | `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
 | `app/components/DateTimeInput.vue`         | Date and time input with a calendar and a clear button; `v-model` is ISO 8601     |
+| `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it |
 | `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                      |
 | `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
