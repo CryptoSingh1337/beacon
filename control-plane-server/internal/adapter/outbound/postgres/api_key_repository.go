@@ -59,7 +59,7 @@ func (r *ApiKeyRepository) FindByProject(ctx context.Context, projectId uint64, 
 		AND k.id > $2
 		ORDER BY k.id
 		LIMIT $3`,
-		projectId, page.Cursor, page.Limit+1,
+		projectId,
 	)
 }
 

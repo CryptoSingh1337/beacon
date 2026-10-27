@@ -775,8 +775,9 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
    - Use `queryOne` for one row, `queryAll` for many (it returns an empty slice, never `nil`), `queryPage` for a page
      of a [list](#lists) and `exec` for no rows. They join an open transaction through `conn(ctx, pool)` and turn
      driver errors such as `pgx.ErrNoRows` into `domain` errors through `translate`.
-   - A list query selects rows after `page.Cursor` in keyset order with `LIMIT page.Limit + 1`. `queryPage` drops the
-     extra row and takes `NextCursor` from the last row it keeps, through the `cursorOf` function it's given.
+   - `queryPage` appends `page.Cursor` and `page.Limit + 1` to the query's arguments, so a list query ends with
+     `<keyset> > $n ORDER BY <keyset> LIMIT $n+1` on the next two placeholders. It drops the extra row and takes
+     `NextCursor` from the last row it keeps, through the `cursorOf` function it's given.
    - To report a unique constraint as a `domain` error, add the index name and error to `uniqueErrors` in `postgres.go`.
 3. Add a field to `service.Dependencies` and pass it to the services that use it in `service.New`.
 4. Construct it in `cmd/init.go`. If it holds a resource such as a pool, close it with a `defer` in `App.Run`, which

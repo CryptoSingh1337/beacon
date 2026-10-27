@@ -64,7 +64,7 @@ func (r *AccessRepository) FindAccess(ctx context.Context, userId uint64) ([]dom
 func (r *AccessRepository) FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
 	return queryPage(ctx, r.pool, toAccessDomain, func(p AccessProjection) uint64 { return p.ProjectId }, page,
 		accessSelect+` AND pr.id > $5 ORDER BY pr.id LIMIT $6`,
-		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, page.Cursor, page.Limit+1,
+		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN,
 	)
 }
 
@@ -75,14 +75,14 @@ func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64,
 func (r *AccessRepository) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
 	return queryPage(ctx, r.pool, toAccessDomain, func(p AccessProjection) uint64 { return p.ProjectId }, page,
 		accessSelect+` AND pr.organization_id = $5 AND pr.id > $6 ORDER BY pr.id LIMIT $7`,
-		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, organizationId, page.Cursor, page.Limit+1,
+		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, organizationId,
 	)
 }
 
 func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Member], error) {
 	return queryPage(ctx, r.pool, toMemberDomain, func(p MemberProjection) uint64 { return p.MemberId }, page,
 		memberSelect+` AND pm.id > $2 ORDER BY pm.id LIMIT $3`,
-		projectId, page.Cursor, page.Limit+1,
+		projectId,
 	)
 }
 

@@ -34,7 +34,7 @@ func (r *UserApiKeyRepository) FindByUser(ctx context.Context, userId uint64, pa
 		SELECT `+userApiKeyColumns+` FROM user_api_keys
 		WHERE user_id = $1 AND id > $2 AND NOT is_deleted
 		ORDER BY id
-		LIMIT $3`, userId, page.Cursor, page.Limit+1,
+		LIMIT $3`, userId,
 	)
 }
 

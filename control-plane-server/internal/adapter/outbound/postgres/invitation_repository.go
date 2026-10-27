@@ -50,7 +50,7 @@ func (r *InvitationRepository) FindPendingByProject(ctx context.Context, project
 			LIMIT $3
 		)`+pendingInvitationSelect+`
 		ORDER BY i.id`,
-		projectId, page.Cursor, page.Limit+1,
+		projectId,
 	)
 }
 

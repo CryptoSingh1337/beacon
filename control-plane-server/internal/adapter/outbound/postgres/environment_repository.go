@@ -10,6 +10,9 @@ import (
 
 const environmentColumns = `id, project_id, key, name, description, is_deleted, created_by, updated_by, created_at, updated_at`
 
+const projectEnvironments = `SELECT ` + environmentColumns + ` FROM environments
+	WHERE project_id = $1 AND NOT is_deleted`
+
 type EnvironmentRepository struct {
 	pool *pgxpool.Pool
 }
@@ -29,21 +32,13 @@ func (r *EnvironmentRepository) Create(ctx context.Context, environment domain.E
 }
 
 func (r *EnvironmentRepository) FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error) {
-	return queryAll(ctx, r.pool, toEnvironmentDomain, `
-		SELECT `+environmentColumns+` FROM environments
-		WHERE project_id = $1 AND NOT is_deleted
-		ORDER BY id`,
-		projectId,
-	)
+	return queryAll(ctx, r.pool, toEnvironmentDomain, projectEnvironments+` ORDER BY id`, projectId)
 }
 
 func (r *EnvironmentRepository) FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error) {
-	return queryPage(ctx, r.pool, toEnvironmentDomain, func(e EnvironmentEntity) uint64 { return e.Id }, page, `
-		SELECT `+environmentColumns+` FROM environments
-		WHERE project_id = $1 AND id > $2 AND NOT is_deleted
-		ORDER BY id
-		LIMIT $3`,
-		projectId, page.Cursor, page.Limit+1,
+	return queryPage(ctx, r.pool, toEnvironmentDomain, func(e EnvironmentEntity) uint64 { return e.Id }, page,
+		projectEnvironments+` AND id > $2 ORDER BY id LIMIT $3`,
+		projectId,
 	)
 }
 

@@ -37,7 +37,7 @@ func (r *FlagRepository) FindByEnvironment(ctx context.Context, environmentId ui
 		WHERE environment_id = $1 AND id > $2 AND NOT is_deleted
 		ORDER BY id
 		LIMIT $3`,
-		environmentId, page.Cursor, page.Limit+1,
+		environmentId,
 	)
 }
 

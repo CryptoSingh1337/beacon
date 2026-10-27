@@ -49,7 +49,7 @@ func (r *OrganizationInvitationRepository) FindPendingByOrganization(ctx context
 			LIMIT $3
 		)`+pendingOrganizationInvitationSelect+`
 		ORDER BY i.id`,
-		organizationId, page.Cursor, page.Limit+1,
+		organizationId,
 	)
 }
 

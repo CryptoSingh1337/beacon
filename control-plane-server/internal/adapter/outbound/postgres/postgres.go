@@ -108,7 +108,7 @@ func queryAll[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E
 }
 
 func queryPage[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E) D, cursorOf func(E) uint64, page domain.PageRequest, sql string, args ...any) (domain.Page[D], error) {
-	rows, _ := conn(ctx, pool).Query(ctx, sql, args...)
+	rows, _ := conn(ctx, pool).Query(ctx, sql, append(args, page.Cursor, page.Limit+1)...)
 	entities, err := pgx.CollectRows(rows, pgx.RowToStructByName[E])
 	if err != nil {
 		return domain.Page[D]{}, translate(err)

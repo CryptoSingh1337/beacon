@@ -53,7 +53,7 @@ func (r *OrganizationRepository) FindByUser(ctx context.Context, userId uint64, 
 		WHERE om.id > $2 AND NOT o.is_deleted
 		ORDER BY om.id
 		LIMIT $3`,
-		userId, page.Cursor, page.Limit+1,
+		userId,
 	)
 }
 
@@ -106,7 +106,7 @@ func (r *OrganizationRepository) FindMember(ctx context.Context, organizationId 
 func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error) {
 	return queryPage(ctx, r.pool, toOrganizationMemberWithUserDomain, func(p OrganizationMemberWithUserProjection) uint64 { return p.MemberId }, page,
 		organizationMemberSelect+` AND om.id > $2 ORDER BY om.id LIMIT $3`,
-		organizationId, page.Cursor, page.Limit+1,
+		organizationId,
 	)
 }
 

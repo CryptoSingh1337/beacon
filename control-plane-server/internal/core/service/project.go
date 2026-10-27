@@ -149,6 +149,9 @@ func (s *ProjectDomainService) readableProjects(ctx context.Context, page domain
 	if err != nil {
 		return domain.Page[domain.Project]{}, err
 	}
+	if len(accesses) == 0 {
+		return domain.Page[domain.Project]{Items: []domain.Project{}, NextCursor: page.NextCursor}, nil
+	}
 	ids := make([]uint64, 0, len(accesses))
 	for _, access := range accesses {
 		ids = append(ids, access.ProjectId)
