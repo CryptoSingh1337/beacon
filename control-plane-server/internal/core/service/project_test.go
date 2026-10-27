@@ -43,10 +43,12 @@ func (f *fakeProjects) FindByKey(_ context.Context, key string) (domain.Project,
 	return domain.Project{}, domain.ErrNotFound
 }
 
-func (f *fakeProjects) FindByMember(_ context.Context, _ uint64) ([]domain.Project, error) {
+func (f *fakeProjects) FindByIds(_ context.Context, ids []uint64) ([]domain.Project, error) {
 	projects := []domain.Project{}
 	for _, id := range slices.Sorted(maps.Keys(f.projects)) {
-		projects = append(projects, f.projects[id])
+		if project := f.projects[id]; slices.Contains(ids, id) && !project.IsDeleted {
+			projects = append(projects, project)
+		}
 	}
 	return projects, nil
 }
@@ -284,12 +286,14 @@ func TestListOrganizationProjects(t *testing.T) {
 	f.projects.projects = map[uint64]domain.Project{3: {Id: 3, Key: "checkout", OrganizationId: 4}, 4: {Id: 4, Key: "billing", OrganizationId: 6}}
 	f.access.accesses = map[uint64]domain.Access{
 		3: {ProjectId: 3, ProjectKey: "checkout", Owner: true},
-		4: {ProjectId: 4, ProjectKey: "billing", Owner: true},
 	}
 
 	got, err := f.svc.ListInOrganization(context.Background(), domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4})
 	if err != nil || !reflect.DeepEqual(got, []domain.Project{{Id: 3, Key: "checkout", OrganizationId: 4}}) {
 		t.Fatalf("ListInOrganization = %+v, %v, want only checkout", got, err)
+	}
+	if f.access.accessArgs != [2]uint64{1, 4} {
+		t.Fatalf("access args = %v, want user 1 in organization 4", f.access.accessArgs)
 	}
 }
 

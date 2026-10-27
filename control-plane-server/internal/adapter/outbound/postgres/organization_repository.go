@@ -75,12 +75,11 @@ func (r *OrganizationRepository) Delete(ctx context.Context, id uint64, deletedB
 	)
 }
 
-func (r *OrganizationRepository) CreateMember(ctx context.Context, member domain.OrganizationMember) (domain.OrganizationMember, error) {
+func (r *OrganizationRepository) CreateMember(ctx context.Context, member domain.OrganizationMember) error {
 	e := toOrganizationMemberEntity(member)
-	return queryOne(ctx, r.pool, toOrganizationMemberDomain, `
+	return exec(ctx, r.pool, `
 		INSERT INTO organization_members (organization_id, user_id, role, is_deleted, created_by, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING `+organizationMemberColumns,
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		e.OrganizationId, e.UserId, e.Role, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
 	)
 }
@@ -103,10 +102,6 @@ func (r *OrganizationRepository) FindMember(ctx context.Context, organizationId 
 	)
 }
 
-func (r *OrganizationRepository) FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error) {
-	return queryOne(ctx, r.pool, toOrganizationMemberWithUserDomain, organizationMemberSelect+` AND om.user_id = $2`, organizationId, userId)
-}
-
 func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId uint64) ([]domain.OrganizationMemberWithUser, error) {
 	return queryAll(ctx, r.pool, toOrganizationMemberWithUserDomain, organizationMemberSelect+` ORDER BY om.id`, organizationId)
 }
@@ -120,11 +115,16 @@ func (r *OrganizationRepository) LockOwners(ctx context.Context, organizationId 
 	)
 }
 
-func (r *OrganizationRepository) SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMember, error) {
-	return queryOne(ctx, r.pool, toOrganizationMemberDomain, `
-		UPDATE organization_members SET role = $3, updated_by = $4
-		WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted
-		RETURNING `+organizationMemberColumns,
+func (r *OrganizationRepository) SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error) {
+	return queryOne(ctx, r.pool, toOrganizationMemberWithUserDomain, `
+		WITH om AS (
+			UPDATE organization_members SET role = $3, updated_by = $4
+			WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted
+			RETURNING user_id, role, created_at
+		)
+		SELECT u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
+		FROM om
+		JOIN users u ON u.id = om.user_id`,
 		organizationId, userId, role, updatedBy,
 	)
 }

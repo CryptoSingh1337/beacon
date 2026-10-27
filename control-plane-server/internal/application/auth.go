@@ -24,10 +24,12 @@ func NewAuthApplicationService(auth *service.AuthDomainService, transactor port.
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
-	var user domain.User
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		user, err = s.auth.Register(ctx, command)
+	user, err := s.auth.NewUser(command)
+	if err != nil {
+		return domain.User{}, err
+	}
+	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		user, err = s.auth.Register(ctx, user)
 		return err
 	})
 	if err != nil {

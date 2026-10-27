@@ -83,7 +83,7 @@ func (s *OrganizationInvitationDomainService) Accept(ctx context.Context, comman
 	if _, err := s.invitations.Accept(ctx, invitation.Id, command.UserId, now); err != nil {
 		return domain.Organization{}, err
 	}
-	_, err = s.organizations.CreateMember(ctx, domain.OrganizationMember{
+	err = s.organizations.CreateMember(ctx, domain.OrganizationMember{
 		OrganizationId: invitation.OrganizationId,
 		UserId:         command.UserId,
 		Role:           invitation.Role,

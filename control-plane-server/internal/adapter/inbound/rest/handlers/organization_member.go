@@ -107,8 +107,12 @@ func (h *OrganizationMemberHandler) Leave(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	organization, err := ContextOrganization(c)
+	if err != nil {
+		return err
+	}
 
-	command := domain.LeaveOrganizationCommand{UserId: user.Id, OrganizationKey: c.Param("orgKey")}
+	command := domain.LeaveOrganizationCommand{UserId: user.Id, OrganizationId: organization.Id}
 	if err := h.members.LeaveOrganization(c.Request().Context(), command); err != nil {
 		return err
 	}

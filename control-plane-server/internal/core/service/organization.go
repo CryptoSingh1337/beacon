@@ -63,7 +63,7 @@ func createOrganization(ctx context.Context, organizations port.OrganizationRepo
 	if err != nil {
 		return domain.Organization{}, err
 	}
-	_, err = organizations.CreateMember(ctx, domain.OrganizationMember{
+	err = organizations.CreateMember(ctx, domain.OrganizationMember{
 		OrganizationId: organization.Id,
 		UserId:         ownerId,
 		Role:           domain.OWNER,

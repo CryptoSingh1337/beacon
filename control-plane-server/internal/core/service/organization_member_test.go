@@ -152,7 +152,7 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 
 func TestLeaveOrganization(t *testing.T) {
 	f := newOrganizationMemberFixture(orgMember(3, domain.OWNER), orgMember(9, domain.ADMIN))
-	if err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 9, OrganizationKey: "acme"}); err != nil {
+	if err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 9, OrganizationId: 4}); err != nil {
 		t.Fatalf("Leave: %v", err)
 	}
 	if want := [][3]uint64{{4, 9, 9}}; !slices.Equal(f.organizations.deletedMembers, want) {
@@ -160,25 +160,13 @@ func TestLeaveOrganization(t *testing.T) {
 	}
 }
 
-func TestLeaveOrganization_Rejected(t *testing.T) {
-	tests := []struct {
-		name string
-		key  string
-		want error
-	}{
-		{"last owner", "acme", domain.ErrLastOrganizationOwner},
-		{"unknown organization", "globex", domain.ErrNotFound},
+func TestLeaveOrganization_LastOwner(t *testing.T) {
+	f := newOrganizationMemberFixture(orgMember(3, domain.OWNER), orgMember(9, domain.MEMBER))
+	err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 3, OrganizationId: 4})
+	if !errors.Is(err, domain.ErrLastOrganizationOwner) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrLastOrganizationOwner)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newOrganizationMemberFixture(orgMember(3, domain.OWNER), orgMember(9, domain.MEMBER))
-			err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 3, OrganizationKey: tt.key})
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("err = %v, want %v", err, tt.want)
-			}
-			if len(f.organizations.deletedMembers) != 0 {
-				t.Fatalf("deleted = %v, want none", f.organizations.deletedMembers)
-			}
-		})
+	if len(f.organizations.deletedMembers) != 0 {
+		t.Fatalf("deleted = %v, want none", f.organizations.deletedMembers)
 	}
 }

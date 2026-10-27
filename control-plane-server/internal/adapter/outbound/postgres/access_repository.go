@@ -65,6 +65,10 @@ func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64,
 	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.id = $5`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectId)
 }
 
+func (r *AccessRepository) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64) ([]domain.Access, error) {
+	return queryAll(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.organization_id = $5 ORDER BY pr.id`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, organizationId)
+}
+
 func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error) {
 	return queryAll(ctx, r.pool, toMemberDomain, memberSelect+` ORDER BY pm.id`, projectId)
 }

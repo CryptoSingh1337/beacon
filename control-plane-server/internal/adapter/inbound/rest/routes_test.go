@@ -186,6 +186,7 @@ func TestRegisterRoutes_GuardsOrganizationRoutes(t *testing.T) {
 		"GET /organizations/:orgKey/members":                      domain.OrganizationRead,
 		"PUT /organizations/:orgKey/members/:userId":              domain.OrganizationMemberManage,
 		"DELETE /organizations/:orgKey/members/:userId":           domain.OrganizationMemberManage,
+		"DELETE /organizations/:orgKey/members/me":                domain.OrganizationRead,
 		"POST /organizations/:orgKey/invitations":                 domain.OrganizationMemberManage,
 		"GET /organizations/:orgKey/invitations":                  domain.OrganizationMemberManage,
 		"DELETE /organizations/:orgKey/invitations/:invitationId": domain.OrganizationMemberManage,
@@ -201,7 +202,7 @@ func TestRegisterRoutes_GuardsOrganizationRoutes(t *testing.T) {
 	guarded := 0
 	for _, route := range e.Router().Routes() {
 		name := route.Method + " " + route.Path
-		if !slices.Contains(route.Parameters, "orgKey") || name == "DELETE /organizations/:orgKey/members/me" {
+		if !slices.Contains(route.Parameters, "orgKey") {
 			continue
 		}
 		guarded++
@@ -227,44 +228,6 @@ func TestRegisterRoutes_GuardsOrganizationRoutes(t *testing.T) {
 	}
 	if guarded != len(actions) {
 		t.Fatalf("found %d routes with an orgKey, want %d", guarded, len(actions))
-	}
-}
-
-type stubOrganizationMembers struct{}
-
-func (s *stubOrganizationMembers) ListOrganizationMembers(_ context.Context, _ domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error) {
-	return nil, nil
-}
-
-func (s *stubOrganizationMembers) SetOrganizationMemberRole(_ context.Context, _ domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
-	return domain.OrganizationMemberWithUser{}, nil
-}
-
-func (s *stubOrganizationMembers) RemoveOrganizationMember(_ context.Context, _ domain.RemoveOrganizationMemberCommand) error {
-	return nil
-}
-
-func (s *stubOrganizationMembers) LeaveOrganization(_ context.Context, _ domain.LeaveOrganizationCommand) error {
-	return nil
-}
-
-func TestRegisterRoutes_LeavingAnOrganizationNeedsNoAction(t *testing.T) {
-	authorization := &stubAuthorization{err: domain.ErrForbidden}
-	e := echo.New()
-	e.HTTPErrorHandler = handlers.ErrorHandler
-	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{AuthorizationService: authorization, OrganizationMemberService: &stubOrganizationMembers{}}, "X-API-Version")
-
-	req := httptest.NewRequest(http.MethodDelete, "/organizations/acme/members/me", nil)
-	req.Header.Set("X-API-Version", "1.0")
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s, want %d", rec.Code, rec.Body.String(), http.StatusOK)
-	}
-	if len(authorization.orgQueries) != 0 {
-		t.Fatalf("queries = %+v, want no permission check", authorization.orgQueries)
 	}
 }
 

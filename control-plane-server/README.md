@@ -241,7 +241,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 | `GET /organizations/:orgKey/members`                      |                       | `organization:read`          | `200` with the members, in the order they joined                         |
 | `PUT /organizations/:orgKey/members/:userId`              | `{role}`              | `organization_member:manage` | `200` with the member                                                    |
 | `DELETE /organizations/:orgKey/members/:userId`           |                       | `organization_member:manage` | `200` with no data                                                       |
-| `DELETE /organizations/:orgKey/members/me`                |                       |                              | `200` with no data; the user leaves                                      |
+| `DELETE /organizations/:orgKey/members/me`                |                       | `organization:read`          | `200` with no data; the user leaves                                      |
 | `POST /organizations/:orgKey/invitations`                 | `{email, role}`       | `organization_member:manage` | `201` with the invitation and `email_sent`                               |
 | `GET /organizations/:orgKey/invitations`                  |                       | `organization_member:manage` | `200` with pending invitations, expired ones included                    |
 | `DELETE /organizations/:orgKey/invitations/:invitationId` |                       | `organization_member:manage` | `200` with no data                                                       |
@@ -656,7 +656,7 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
   up by `:orgKey`, answering `404` if it's missing, checks the role with `AuthorizationService.AuthorizeOrganization`,
   and puts the organization in the request context for `ContextOrganization`.
 - Every route with `:orgKey` must name its action with `orgCan(...)`, or `TestRegisterRoutes_GuardsOrganizationRoutes`
-  fails. The exception is `DELETE /organizations/:orgKey/members/me`, so any member can leave.
+  fails. Every role holds `organization:read`, so any member can leave.
 
 ### Organization roles
 

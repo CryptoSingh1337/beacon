@@ -51,7 +51,7 @@ func serveOrganizationMembers[T any](t *testing.T, members *stubOrganizationMemb
 	e.GET("/organizations/:orgKey/members", h.List, signedIn, inOrganization)
 	e.PUT("/organizations/:orgKey/members/:userId", h.SetRole, signedIn, inOrganization)
 	e.DELETE("/organizations/:orgKey/members/:userId", h.Remove, signedIn, inOrganization)
-	e.DELETE("/organizations/:orgKey/members/me", h.Leave, signedIn)
+	e.DELETE("/organizations/:orgKey/members/me", h.Leave, signedIn, inOrganization)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -104,7 +104,7 @@ func TestLeaveOrganization(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if members.leave != (domain.LeaveOrganizationCommand{UserId: 1, OrganizationKey: "acme"}) {
+	if members.leave != (domain.LeaveOrganizationCommand{UserId: 1, OrganizationId: 4}) {
 		t.Fatalf("command = %+v", members.leave)
 	}
 }

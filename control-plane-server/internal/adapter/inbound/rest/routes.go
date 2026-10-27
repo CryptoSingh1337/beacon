@@ -57,7 +57,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/organizations/:orgKey/members", v1(organizationMembers.List), orgCan(domain.OrganizationRead))
 	e.PUT("/organizations/:orgKey/members/:userId", v1(organizationMembers.SetRole), orgCan(domain.OrganizationMemberManage))
 	e.DELETE("/organizations/:orgKey/members/:userId", v1(organizationMembers.Remove), orgCan(domain.OrganizationMemberManage))
-	e.DELETE("/organizations/:orgKey/members/me", v1(organizationMembers.Leave))
+	e.DELETE("/organizations/:orgKey/members/me", v1(organizationMembers.Leave), orgCan(domain.OrganizationRead))
 
 	organizationInvitations := handlers.NewOrganizationInvitationHandler(services.OrganizationInvitationService)
 	e.POST("/organizations/:orgKey/invitations", v1(organizationInvitations.Create), orgCan(domain.OrganizationMemberManage))

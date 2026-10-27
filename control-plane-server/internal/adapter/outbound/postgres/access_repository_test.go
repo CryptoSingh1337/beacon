@@ -547,14 +547,13 @@ func TestProjectRepository(t *testing.T) {
 	projects := NewProjectRepository(pool)
 	checkout := newProject(t, pool, user.Id, "Checkout")
 	newProject(t, pool, user.Id, "Search")
-	addMember(t, pool, checkout.Id, user.Id, builtInRole(t, pool, domain.OwnerRole).Id)
 
-	members, err := projects.FindByMember(ctx, user.Id)
-	if err != nil || len(members) != 1 || members[0].Id != checkout.Id {
-		t.Fatalf("FindByMember = %+v, %v, want only project %d", members, err, checkout.Id)
+	found, err := projects.FindByIds(ctx, []uint64{checkout.Id, 999})
+	if err != nil || len(found) != 1 || found[0].Id != checkout.Id {
+		t.Fatalf("FindByIds = %+v, %v, want only project %d", found, err, checkout.Id)
 	}
-	if none, err := projects.FindByMember(ctx, 999); err != nil || none == nil || len(none) != 0 {
-		t.Fatalf("FindByMember without roles = %#v, %v, want an empty slice", none, err)
+	if none, err := projects.FindByIds(ctx, nil); err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("FindByIds without ids = %#v, %v, want an empty slice", none, err)
 	}
 	if found, err := projects.FindByKey(ctx, "Checkout"); err != nil || found.Id != checkout.Id || found.Key != "Checkout" {
 		t.Fatalf("FindByKey = %+v, %v, want project %d", found, err, checkout.Id)
@@ -587,8 +586,8 @@ func TestProjectRepository(t *testing.T) {
 	if _, err := projects.Delete(ctx, checkout.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if members, _ := projects.FindByMember(ctx, user.Id); len(members) != 0 {
-		t.Fatalf("FindByMember after Delete = %+v, want none", members)
+	if found, _ := projects.FindByIds(ctx, []uint64{checkout.Id}); len(found) != 0 {
+		t.Fatalf("FindByIds after Delete = %+v, want none", found)
 	}
 }
 

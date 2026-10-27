@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -75,31 +74,19 @@ func (s *ProjectDomainService) Create(ctx context.Context, command domain.Create
 }
 
 func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
-	projects, err := s.projects.FindByMember(ctx, query.UserId)
-	if err != nil {
-		return nil, err
-	}
 	accesses, err := s.access.FindAccess(ctx, query.UserId)
 	if err != nil {
 		return nil, err
 	}
-	accesses, err = readable(accesses)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(projects, func(project domain.Project) bool {
-		return !slices.ContainsFunc(accesses, func(access domain.Access) bool { return access.ProjectId == project.Id })
-	}), nil
+	return s.readableProjects(ctx, accesses)
 }
 
 func (s *ProjectDomainService) ListInOrganization(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
-	projects, err := s.List(ctx, domain.ListProjectsQuery{UserId: query.UserId})
+	accesses, err := s.access.FindOrganizationAccess(ctx, query.UserId, query.OrganizationId)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(projects, func(project domain.Project) bool {
-		return project.OrganizationId != query.OrganizationId
-	}), nil
+	return s.readableProjects(ctx, accesses)
 }
 
 func (s *ProjectDomainService) Get(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
@@ -155,6 +142,18 @@ func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command
 		}
 	}
 	return nil
+}
+
+func (s *ProjectDomainService) readableProjects(ctx context.Context, accesses []domain.Access) ([]domain.Project, error) {
+	accesses, err := readable(accesses)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(accesses))
+	for _, access := range accesses {
+		ids = append(ids, access.ProjectId)
+	}
+	return s.projects.FindByIds(ctx, ids)
 }
 
 func newKey() string {

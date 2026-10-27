@@ -58,7 +58,7 @@ type ProjectRepository interface {
 	Create(ctx context.Context, project domain.Project) (domain.Project, error)
 	FindById(ctx context.Context, id uint64) (domain.Project, error)
 	FindByKey(ctx context.Context, key string) (domain.Project, error)
-	FindByMember(ctx context.Context, userId uint64) ([]domain.Project, error)
+	FindByIds(ctx context.Context, ids []uint64) ([]domain.Project, error)
 	FindByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)
@@ -116,6 +116,7 @@ type RoleRepository interface {
 type AccessRepository interface {
 	FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error)
 	FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error)
+	FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64) ([]domain.Access, error)
 	FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
 	FindProjectMember(ctx context.Context, projectId uint64, userId uint64) (domain.ProjectMember, error)
@@ -145,13 +146,12 @@ type OrganizationRepository interface {
 	FindByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithRole, error)
 	Update(ctx context.Context, organization domain.Organization) (domain.Organization, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Organization, error)
-	CreateMember(ctx context.Context, member domain.OrganizationMember) (domain.OrganizationMember, error)
+	CreateMember(ctx context.Context, member domain.OrganizationMember) error
 	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error
 	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
-	FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error)
 	FindMembers(ctx context.Context, organizationId uint64) ([]domain.OrganizationMemberWithUser, error)
 	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
-	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMember, error)
+	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error
 	DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error
 }

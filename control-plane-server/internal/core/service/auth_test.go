@@ -191,11 +191,15 @@ func passwordUser(id uint64, email string, password string) domain.User {
 
 func TestRegister(t *testing.T) {
 	f := newAuthFixture()
-	user, err := f.svc.Register(context.Background(), domain.SignUpCommand{
+	user, err := f.svc.NewUser(domain.SignUpCommand{
 		Name:     "  Alice ",
 		Email:    " Alice@Example.COM ",
 		Password: "correct-horse",
 	})
+	if err != nil {
+		t.Fatalf("NewUser: %v", err)
+	}
+	user, err = f.svc.Register(context.Background(), user)
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -214,7 +218,7 @@ func TestRegister(t *testing.T) {
 	f.checkPersonalOrganization(t, user)
 }
 
-func TestRegister_Invalid(t *testing.T) {
+func TestNewUser_Invalid(t *testing.T) {
 	tests := []struct {
 		name    string
 		command domain.SignUpCommand
@@ -229,13 +233,9 @@ func TestRegister_Invalid(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newAuthFixture()
-			_, err := f.svc.Register(context.Background(), tt.command)
+			_, err := newAuthFixture().svc.NewUser(tt.command)
 			if !errors.Is(err, domain.ErrInvalidInput) {
 				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
-			}
-			if len(f.users.users) != 0 {
-				t.Fatalf("created %d users, want 0", len(f.users.users))
 			}
 		})
 	}
@@ -243,11 +243,15 @@ func TestRegister_Invalid(t *testing.T) {
 
 func TestRegister_DuplicateEmail(t *testing.T) {
 	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
-	_, err := f.svc.Register(context.Background(), domain.SignUpCommand{
+	user, err := f.svc.NewUser(domain.SignUpCommand{
 		Name:     "Alice",
 		Email:    "ALICE@example.com",
 		Password: "password2",
 	})
+	if err != nil {
+		t.Fatalf("NewUser: %v", err)
+	}
+	_, err = f.svc.Register(context.Background(), user)
 	if !errors.Is(err, domain.ErrEmailTaken) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrEmailTaken)
 	}

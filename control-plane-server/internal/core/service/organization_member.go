@@ -39,10 +39,7 @@ func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command d
 			return domain.OrganizationMemberWithUser{}, err
 		}
 	}
-	if _, err := s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, command.Role, command.UserId); err != nil {
-		return domain.OrganizationMemberWithUser{}, err
-	}
-	return s.organizations.FindMemberWithUser(ctx, command.OrganizationId, command.MemberId)
+	return s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, command.Role, command.UserId)
 }
 
 func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error {
@@ -50,12 +47,12 @@ func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command do
 	if err != nil {
 		return err
 	}
-	if member.Role == domain.OWNER {
-		if command.UserId != command.MemberId {
-			if err := checkOrganizationOwner(ctx, s.organizations, command.OrganizationId, command.UserId, "only owners can remove an owner"); err != nil {
-				return err
-			}
+	if member.Role == domain.OWNER && command.UserId != command.MemberId {
+		if err := checkOrganizationOwner(ctx, s.organizations, command.OrganizationId, command.UserId, "only owners can remove an owner"); err != nil {
+			return err
 		}
+	}
+	if member.Role == domain.OWNER {
 		if err := s.checkNotLastOwner(ctx, command.OrganizationId, command.MemberId); err != nil {
 			return err
 		}
@@ -67,11 +64,7 @@ func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command do
 }
 
 func (s *OrganizationMemberDomainService) Leave(ctx context.Context, command domain.LeaveOrganizationCommand) error {
-	organization, err := s.organizations.FindByKey(ctx, command.OrganizationKey)
-	if err != nil {
-		return err
-	}
-	return s.Remove(ctx, domain.RemoveOrganizationMemberCommand{UserId: command.UserId, OrganizationId: organization.Id, MemberId: command.UserId})
+	return s.Remove(ctx, domain.RemoveOrganizationMemberCommand{UserId: command.UserId, OrganizationId: command.OrganizationId, MemberId: command.UserId})
 }
 
 func (s *OrganizationMemberDomainService) checkNotLastOwner(ctx context.Context, organizationId uint64, memberId uint64) error {

@@ -271,8 +271,8 @@ type RemoveOrganizationMemberCommand struct {
 }
 
 type LeaveOrganizationCommand struct {
-	UserId          uint64
-	OrganizationKey string
+	UserId         uint64
+	OrganizationId uint64
 }
 
 type InviteOrganizationMemberCommand struct {

@@ -48,7 +48,7 @@ func NewAuthDomainService(users port.UserRepository, identities port.UserIdentit
 	}
 }
 
-func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
+func (s *AuthDomainService) NewUser(command domain.SignUpCommand) (domain.User, error) {
 	name := strings.TrimSpace(command.Name)
 	if name == "" {
 		return domain.User{}, fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
@@ -65,14 +65,18 @@ func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpC
 		return domain.User{}, err
 	}
 	now := s.now()
-	return s.createUser(ctx, domain.User{
+	return domain.User{
 		Name:              name,
 		Email:             email,
 		Image:             "https://api.dicebear.com/9.x/initials/svg?seed=" + url.QueryEscape(name),
 		Password:          &hash,
 		PasswordChangedAt: &now,
 		CreatedAt:         now,
-	})
+	}, nil
+}
+
+func (s *AuthDomainService) Register(ctx context.Context, user domain.User) (domain.User, error) {
+	return s.createUser(ctx, user)
 }
 
 func (s *AuthDomainService) Authenticate(ctx context.Context, email string, password string) (domain.User, error) {

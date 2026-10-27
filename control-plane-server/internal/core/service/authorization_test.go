@@ -50,6 +50,12 @@ func (f *fakeAccess) FindAccess(_ context.Context, userId uint64) ([]domain.Acce
 	return accesses, nil
 }
 
+func (f *fakeAccess) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64) ([]domain.Access, error) {
+	accesses, err := f.FindAccess(ctx, userId)
+	f.accessArgs = [2]uint64{userId, organizationId}
+	return accesses, err
+}
+
 func (f *fakeAccess) FindProjectAccess(_ context.Context, userId uint64, projectId uint64) (domain.Access, error) {
 	f.accessArgs = [2]uint64{userId, projectId}
 	if access, ok := f.accesses[projectId]; ok {

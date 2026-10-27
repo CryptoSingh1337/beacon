@@ -14,7 +14,7 @@ import (
 func newOrganizationMember(t *testing.T, pool *pgxpool.Pool, organizationId uint64, userId uint64, role domain.OrganizationRole) {
 	t.Helper()
 	member := domain.OrganizationMember{OrganizationId: organizationId, UserId: userId, Role: role, CreatedBy: userId, CreatedAt: time.Now().UTC()}
-	if _, err := NewOrganizationRepository(pool).CreateMember(context.Background(), member); err != nil {
+	if err := NewOrganizationRepository(pool).CreateMember(context.Background(), member); err != nil {
 		t.Fatalf("CreateMember %d: %v", userId, err)
 	}
 }
@@ -41,7 +41,7 @@ func TestOrganizationRepository(t *testing.T) {
 	newOrganizationMember(t, pool, created.Id, alice.Id, domain.OWNER)
 	newOrganizationMember(t, pool, created.Id, bob.Id, domain.MEMBER)
 	duplicate := domain.OrganizationMember{OrganizationId: created.Id, UserId: bob.Id, Role: domain.ADMIN, CreatedBy: alice.Id, CreatedAt: time.Now().UTC()}
-	if _, err := organizations.CreateMember(ctx, duplicate); !errors.Is(err, domain.ErrAlreadyOrganizationMember) {
+	if err := organizations.CreateMember(ctx, duplicate); !errors.Is(err, domain.ErrAlreadyOrganizationMember) {
 		t.Fatalf("duplicate CreateMember err = %v, want %v", err, domain.ErrAlreadyOrganizationMember)
 	}
 	if err := organizations.CreateMemberIfAbsent(ctx, duplicate); err != nil {
@@ -60,11 +60,11 @@ func TestOrganizationRepository(t *testing.T) {
 		t.Fatalf("FindMembers = %+v, %v, want alice the owner then bob", members, err)
 	}
 
-	if _, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.OWNER, alice.Id); err != nil {
-		t.Fatalf("SetMemberRole: %v", err)
+	if member, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.OWNER, alice.Id); err != nil || member.Role != domain.OWNER || member.Email != "bob@example.com" {
+		t.Fatalf("SetMemberRole = %+v, %v, want bob as OWNER", member, err)
 	}
-	if member, err := organizations.FindMemberWithUser(ctx, created.Id, bob.Id); err != nil || member.Role != domain.OWNER || member.Email != "bob@example.com" {
-		t.Fatalf("FindMemberWithUser = %+v, %v, want bob as OWNER", member, err)
+	if _, err := organizations.SetMemberRole(ctx, created.Id, 999, domain.OWNER, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("SetMemberRole for a non-member err = %v, want %v", err, domain.ErrNotFound)
 	}
 	err = NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
 		owners, err := organizations.LockOwners(ctx, created.Id)
@@ -177,22 +177,26 @@ func TestFindProjectAccess_OrganizationRoles(t *testing.T) {
 	carol := createUser(t, pool, "carol@example.com")
 	dave := createUser(t, pool, "dave@example.com")
 	checkout := newProject(t, pool, alice.Id, "checkout")
+	search := newProject(t, pool, alice.Id, "search")
 	addMember(t, pool, checkout.Id, alice.Id, builtInRole(t, pool, domain.ViewerRole).Id)
+	addMember(t, pool, search.Id, alice.Id, builtInRole(t, pool, domain.ViewerRole).Id)
 	newOrganizationMember(t, pool, checkout.OrganizationId, bob.Id, domain.ADMIN)
 	newOrganizationMember(t, pool, checkout.OrganizationId, carol.Id, domain.MEMBER)
 	newOrganizationMember(t, pool, checkout.OrganizationId, dave.Id, domain.OWNER)
 	access := NewAccessRepository(pool)
-	projects := NewProjectRepository(pool)
 
 	for _, user := range []domain.User{bob, dave} {
 		got, err := access.FindProjectAccess(ctx, user.Id, checkout.Id)
 		if err != nil || !got.Owner || len(got.Roles) != 0 || len(got.Documents) != 0 {
 			t.Fatalf("%s FindProjectAccess = %+v, %v, want owner access without roles", user.Email, got, err)
 		}
-		listed, err := projects.FindByMember(ctx, user.Id)
-		if err != nil || len(listed) != 1 || listed[0].Id != checkout.Id {
-			t.Fatalf("%s FindByMember = %+v, %v, want checkout", user.Email, listed, err)
+		listed, err := access.FindOrganizationAccess(ctx, user.Id, checkout.OrganizationId)
+		if err != nil || len(listed) != 1 || listed[0].ProjectId != checkout.Id || !listed[0].Owner {
+			t.Fatalf("%s FindOrganizationAccess = %+v, %v, want owner access on checkout", user.Email, listed, err)
 		}
+	}
+	if listed, err := access.FindOrganizationAccess(ctx, alice.Id, checkout.OrganizationId); err != nil || len(listed) != 1 || listed[0].ProjectId != checkout.Id {
+		t.Fatalf("FindOrganizationAccess = %+v, %v, want only checkout", listed, err)
 	}
 	if got, err := access.FindAccess(ctx, bob.Id); err != nil || len(got) != 1 || got[0].ProjectKey != "checkout" || !got[0].Owner {
 		t.Fatalf("FindAccess = %+v, %v, want owner access on checkout", got, err)
@@ -201,8 +205,8 @@ func TestFindProjectAccess_OrganizationRoles(t *testing.T) {
 	if _, err := access.FindProjectAccess(ctx, carol.Id, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("organization MEMBER FindProjectAccess err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if listed, err := projects.FindByMember(ctx, carol.Id); err != nil || len(listed) != 0 {
-		t.Fatalf("organization MEMBER FindByMember = %+v, %v, want none", listed, err)
+	if listed, err := access.FindOrganizationAccess(ctx, carol.Id, checkout.OrganizationId); err != nil || len(listed) != 0 {
+		t.Fatalf("organization MEMBER FindOrganizationAccess = %+v, %v, want none", listed, err)
 	}
 	if got, err := access.FindProjectAccess(ctx, alice.Id, checkout.Id); err != nil || got.Owner || len(got.Roles) != 1 {
 		t.Fatalf("project VIEWER FindProjectAccess = %+v, %v, want viewer access", got, err)

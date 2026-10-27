@@ -37,18 +37,12 @@ func (r *ProjectRepository) FindByKey(ctx context.Context, key string) (domain.P
 	return queryOne(ctx, r.pool, toProjectDomain, `SELECT `+projectColumns+` FROM projects WHERE key = $1 AND NOT is_deleted`, key)
 }
 
-func (r *ProjectRepository) FindByMember(ctx context.Context, userId uint64) ([]domain.Project, error) {
+func (r *ProjectRepository) FindByIds(ctx context.Context, ids []uint64) ([]domain.Project, error) {
 	return queryAll(ctx, r.pool, toProjectDomain, `
 		SELECT `+projectColumns+` FROM projects
-		WHERE NOT is_deleted AND (
-			id IN (SELECT project_id FROM project_members WHERE user_id = $1 AND NOT is_deleted)
-			OR organization_id IN (
-				SELECT organization_id FROM organization_members
-				WHERE user_id = $1 AND role IN ($2, $3) AND NOT is_deleted
-			)
-		)
+		WHERE id = ANY($1::bigint[]) AND NOT is_deleted
 		ORDER BY id`,
-		userId, domain.OWNER, domain.ADMIN,
+		ids,
 	)
 }
 
