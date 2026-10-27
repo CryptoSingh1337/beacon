@@ -1,6 +1,7 @@
 ---
 name: e2e
 description: Set up an isolated Beacon stack (throwaway Postgres, a fresh control plane, a production build of the client) and test the whole application end to end in a real browser, then tear it down. Use when asked to test the app end to end, run e2e tests, or verify a change across the client and control plane.
+model: sonnet
 ---
 
 # End-to-end testing Beacon
@@ -23,16 +24,15 @@ Never point tests at the developer's running servers or database, and never stop
 | Client        | 3000             | 3100     |
 
 - Check that the E2E ports are free before starting. If one is taken, pick another and use it consistently below.
-- Keep binaries, logs and the client copy in a scratch directory outside the repo, such as the session scratchpad, and refer to it as `$E2E`.
+- Keep binaries, logs and the client copy in a new directory in the OS temporary folder, made with `mktemp -d`, and refer to it as `$E2E`. Never put it in the repo or at the root of a drive. Shell variables don't carry over between commands, so set `E2E` to the printed path at the top of each one.
 - Prerequisites:
   - Docker
   - Go (version in `control-plane-server/go.mod`)
   - Node and pnpm (version in `packageManager` in `control-plane-client/package.json`)
 
 ```sh
-E2E=<scratch>/e2e
+E2E=$(mktemp -d) && echo "$E2E"
 DB_URL='postgres://beacon:beacon@localhost:55432/beacon?sslmode=disable'
-mkdir -p "$E2E"
 ```
 
 ## 2. Database
@@ -202,6 +202,6 @@ git archive HEAD control-plane-client | tar -x --strip-components=1 -C "$E2E/hea
 ## Windows (Git Bash)
 
 - Use `/c/...`-style paths. Go binaries get an `.exe` suffix.
-- Keep `$E2E` short and put each client copy directly in it. pnpm's paths under `node_modules/.pnpm` are long, and past the 260-character path limit `pnpm install` fails in `nuxt prepare` with `Loading @nuxt/nitro-server server builder failed`.
+- `mktemp -d` gives a short enough path, such as `/c/Users/<user>/AppData/Local/Temp/tmp.XXXXXXXXXX`. Put each client copy directly in it rather than in nested folders. pnpm's paths under `node_modules/.pnpm` are long, and past the 260-character path limit `pnpm install` fails in `nuxt prepare` with `Loading @nuxt/nitro-server server builder failed`.
 - MSYS path conversion mangles `cmd /c` switches such as `mklink /J`. Use PowerShell if you need a link.
 - Foreground `sleep` may be blocked. Use `curl --retry` or a monitor to wait for readiness.

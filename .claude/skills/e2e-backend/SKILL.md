@@ -19,13 +19,12 @@ Never point tests at the developer's running control plane or database, and neve
 | Control plane | 8080             | 18080    |
 
 - Check that the E2E ports are free before starting.
-- Keep binaries, logs and scripts in a scratch directory outside the repo, such as the session scratchpad, and refer to it as `$E2E`.
+- Keep binaries, logs and scripts in a new directory in the OS temporary folder, made with `mktemp -d`, and refer to it as `$E2E`. Never put it in the repo or at the root of a drive. Shell variables don't carry over between commands, so set `E2E` to the printed path at the top of each one.
 - Prerequisites: Docker, Go (version in `control-plane-server/go.mod`) and Node (only for the token and JSON helpers).
 
 ```sh
-E2E=<scratch>/e2e-backend
+E2E=$(mktemp -d) && echo "$E2E"
 DB_URL='postgres://beacon:beacon@localhost:55432/beacon?sslmode=disable'
-mkdir -p "$E2E"
 ```
 
 ## 2. Database
