@@ -111,3 +111,27 @@ func RequirePermission(projects port.ProjectService, environments port.Environme
 		}
 	}
 }
+
+func RequireOrganizationPermission(organizations port.OrganizationService, authz port.AuthorizationService, action string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			user, err := handlers.ContextUser(c)
+			if err != nil {
+				return err
+			}
+
+			query := domain.GetOrganizationQuery{OrganizationKey: c.Param("orgKey")}
+			organization, err := organizations.GetOrganization(c.Request().Context(), query)
+			if err != nil {
+				return err
+			}
+
+			authorize := domain.AuthorizeOrganizationQuery{UserId: user.Id, OrganizationId: organization.Id, Action: action}
+			if err := authz.AuthorizeOrganization(c.Request().Context(), authorize); err != nil {
+				return err
+			}
+			c.Set("organization", organization)
+			return next(c)
+		}
+	}
+}

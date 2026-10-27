@@ -30,7 +30,12 @@ func document(statements ...domain.Statement) domain.PolicyDocument {
 
 func newProject(t *testing.T, pool *pgxpool.Pool, userId uint64, name string) domain.Project {
 	t.Helper()
-	project, err := NewProjectRepository(pool).Create(context.Background(), domain.Project{Key: name, Name: name, CreatedBy: userId, CreatedAt: time.Now().UTC()})
+	ctx := context.Background()
+	organization, err := NewOrganizationRepository(pool).Create(ctx, domain.Organization{Key: name, Name: name, CreatedBy: userId, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create organization: %v", err)
+	}
+	project, err := NewProjectRepository(pool).Create(ctx, domain.Project{Key: name, Name: name, OrganizationId: organization.Id, CreatedBy: userId, CreatedAt: time.Now().UTC()})
 	if err != nil {
 		t.Fatalf("Create project: %v", err)
 	}
@@ -89,6 +94,14 @@ func addMember(t *testing.T, pool *pgxpool.Pool, projectId uint64, userId uint64
 	}
 	if err := access.SetMemberRoles(ctx, member.Id, roleIds, userId, time.Now().UTC()); err != nil {
 		t.Fatalf("SetMemberRoles: %v", err)
+	}
+	project, err := NewProjectRepository(pool).FindById(ctx, projectId)
+	if err != nil {
+		t.Fatalf("FindById project: %v", err)
+	}
+	organizationMember := domain.OrganizationMember{OrganizationId: project.OrganizationId, UserId: userId, Role: domain.MEMBER, CreatedBy: userId, CreatedAt: time.Now().UTC()}
+	if err := NewOrganizationRepository(pool).CreateMemberIfAbsent(ctx, organizationMember); err != nil {
+		t.Fatalf("CreateMemberIfAbsent: %v", err)
 	}
 	return member
 }

@@ -83,3 +83,30 @@ type ListApiKeysQuery struct {
 type ListUserApiKeysQuery struct {
 	UserId uint64
 }
+
+type AuthorizeOrganizationQuery struct {
+	UserId         uint64
+	OrganizationId uint64
+	Action         string
+}
+
+type ListOrganizationsQuery struct {
+	UserId uint64
+}
+
+type GetOrganizationQuery struct {
+	OrganizationKey string
+}
+
+type ListOrganizationProjectsQuery struct {
+	UserId         uint64
+	OrganizationId uint64
+}
+
+type ListOrganizationMembersQuery struct {
+	OrganizationId uint64
+}
+
+type ListOrganizationInvitationsQuery struct {
+	OrganizationId uint64
+}

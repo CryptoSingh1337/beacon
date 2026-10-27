@@ -83,17 +83,19 @@ func (f *fakeInvitations) DeleteByProject(_ context.Context, projectId uint64, _
 }
 
 type invitationFixture struct {
-	svc         *InvitationDomainService
-	invitations *fakeInvitations
-	access      *fakeAccess
+	svc           *InvitationDomainService
+	invitations   *fakeInvitations
+	access        *fakeAccess
+	organizations *fakeOrganizations
 }
 
 func newInvitationFixture() invitationFixture {
 	f := invitationFixture{
-		invitations: &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
-		access:      &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, Owner: true}}},
+		invitations:   &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
+		access:        &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, Owner: true}}},
+		organizations: newFakeOrganizations(),
 	}
-	projects := &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Name: "Checkout"}}}
+	projects := &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Name: "Checkout", OrganizationId: 4}}}
 	users := &fakeUsers{users: map[uint64]domain.User{9: {Id: 9, Name: "Bob", Email: "bob@example.com"}}}
 	roles := builtInRoles()
 	roles.roles = append(roles.roles,
@@ -101,7 +103,7 @@ func newInvitationFixture() invitationFixture {
 		domain.Role{Id: 21, ProjectId: new(uint64(6)), Name: "Auditor"},
 		domain.Role{Id: 22, ProjectId: new(uint64(5)), Name: "Retired", IsDeleted: true},
 	)
-	f.svc = NewInvitationDomainService(f.invitations, projects, users, roles, f.access)
+	f.svc = NewInvitationDomainService(f.invitations, projects, users, roles, f.access, f.organizations)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -213,9 +215,26 @@ func TestAcceptInvitation(t *testing.T) {
 	if !reflect.DeepEqual(f.access.roleSets, []roleSet{set}) {
 		t.Fatalf("role sets = %+v, want [%+v]", f.access.roleSets, set)
 	}
+	organizationMember := domain.OrganizationMember{Id: 1, OrganizationId: 4, UserId: 9, Role: domain.MEMBER, CreatedBy: 3, CreatedAt: now}
+	if !reflect.DeepEqual(f.organizations.members, []domain.OrganizationMember{organizationMember}) {
+		t.Fatalf("organization members = %+v, want [%+v]", f.organizations.members, organizationMember)
+	}
 
 	if _, err := f.svc.Accept(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Accept err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestAcceptInvitation_KeepsAnOrganizationRole(t *testing.T) {
+	f := newInvitationFixture()
+	f.organizations.addMember(4, 9, domain.ADMIN)
+	f.addInvitation(domain.Invitation{Id: 1, ProjectId: 5, Email: "bob@example.com", RoleId: viewerRoleId, TokenHash: hashToken("token"), ExpiresAt: now.Add(time.Hour), CreatedBy: 3})
+
+	if _, err := f.svc.Accept(context.Background(), domain.AcceptInvitationCommand{UserId: 9, Email: "bob@example.com", Token: "token"}); err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	if len(f.organizations.members) != 1 || f.organizations.members[0].Role != domain.ADMIN {
+		t.Fatalf("organization members = %+v, want user 9 still the only one, as ADMIN", f.organizations.members)
 	}
 }
 

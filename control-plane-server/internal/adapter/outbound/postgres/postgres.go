@@ -16,13 +16,15 @@ import (
 const uniqueViolation = "23505"
 
 var uniqueErrors = map[string]error{
-	"users_email_key":                        domain.ErrEmailTaken,
-	"environments_project_id_key_key":        domain.ErrEnvironmentKeyTaken,
-	"flags_environment_id_key_key":           domain.ErrFlagKeyTaken,
-	"invitations_project_id_email_key":       domain.ErrInvitationPending,
-	"project_members_project_id_user_id_key": domain.ErrAlreadyMember,
-	"roles_project_id_name_key":              domain.ErrRoleNameTaken,
-	"policies_project_id_name_key":           domain.ErrPolicyNameTaken,
+	"users_email_key":                                    domain.ErrEmailTaken,
+	"environments_project_id_key_key":                    domain.ErrEnvironmentKeyTaken,
+	"flags_environment_id_key_key":                       domain.ErrFlagKeyTaken,
+	"invitations_project_id_email_key":                   domain.ErrInvitationPending,
+	"project_members_project_id_user_id_key":             domain.ErrAlreadyMember,
+	"roles_project_id_name_key":                          domain.ErrRoleNameTaken,
+	"policies_project_id_name_key":                       domain.ErrPolicyNameTaken,
+	"organization_members_organization_id_user_id_key":   domain.ErrAlreadyOrganizationMember,
+	"organization_invitations_organization_id_email_key": domain.ErrInvitationPending,
 }
 
 type txKey struct{}

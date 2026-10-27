@@ -7,18 +7,20 @@ import (
 
 func New(pool *pgxpool.Pool) port.Repositories {
 	return port.Repositories{
-		UserRepository:         NewUserRepository(pool),
-		UserIdentityRepository: NewUserIdentityRepository(pool),
-		UserMetadataRepository: NewUserMetadataRepository(pool),
-		ProjectRepository:      NewProjectRepository(pool),
-		EnvironmentRepository:  NewEnvironmentRepository(pool),
-		FlagRepository:         NewFlagRepository(pool),
-		ActionRepository:       NewActionRepository(pool),
-		PolicyRepository:       NewPolicyRepository(pool),
-		RoleRepository:         NewRoleRepository(pool),
-		AccessRepository:       NewAccessRepository(pool),
-		InvitationRepository:   NewInvitationRepository(pool),
-		ApiKeyRepository:       NewApiKeyRepository(pool),
-		UserApiKeyRepository:   NewUserApiKeyRepository(pool),
+		UserRepository:                   NewUserRepository(pool),
+		UserIdentityRepository:           NewUserIdentityRepository(pool),
+		UserMetadataRepository:           NewUserMetadataRepository(pool),
+		ProjectRepository:                NewProjectRepository(pool),
+		EnvironmentRepository:            NewEnvironmentRepository(pool),
+		FlagRepository:                   NewFlagRepository(pool),
+		ActionRepository:                 NewActionRepository(pool),
+		PolicyRepository:                 NewPolicyRepository(pool),
+		RoleRepository:                   NewRoleRepository(pool),
+		AccessRepository:                 NewAccessRepository(pool),
+		InvitationRepository:             NewInvitationRepository(pool),
+		ApiKeyRepository:                 NewApiKeyRepository(pool),
+		UserApiKeyRepository:             NewUserApiKeyRepository(pool),
+		OrganizationRepository:           NewOrganizationRepository(pool),
+		OrganizationInvitationRepository: NewOrganizationInvitationRepository(pool),
 	}
 }

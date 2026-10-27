@@ -20,6 +20,7 @@ type stubProjects struct {
 	projects []domain.Project
 	create   domain.CreateProjectCommand
 	list     domain.ListProjectsQuery
+	listIn   domain.ListOrganizationProjectsQuery
 	update   domain.UpdateProjectCommand
 	delete   domain.DeleteProjectCommand
 }
@@ -31,6 +32,11 @@ func (s *stubProjects) CreateProject(_ context.Context, command domain.CreatePro
 
 func (s *stubProjects) ListProjects(_ context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
 	s.called, s.list = true, query
+	return s.projects, s.err
+}
+
+func (s *stubProjects) ListOrganizationProjects(_ context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
+	s.called, s.listIn = true, query
 	return s.projects, s.err
 }
 
@@ -53,14 +59,15 @@ func (s *stubProjects) project(id uint64, name string, description *string) (dom
 	if s.err != nil {
 		return domain.Project{}, s.err
 	}
-	return domain.Project{Id: id, Key: "checkout", Name: name, Description: description, CreatedBy: 1, CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
+	return domain.Project{Id: id, Key: "checkout", Name: name, Description: description, OrganizationId: 4, CreatedBy: 1, CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
 }
 
 func serveProjects[T any](t *testing.T, projects *stubProjects, method string, path string, body string) (int, string, result[T]) {
 	t.Helper()
 	h := NewProjectHandler(projects)
 	e := echo.New()
-	e.POST("/projects", h.Create, signedIn)
+	e.POST("/organizations/:orgKey/projects", h.Create, signedIn, inOrganization)
+	e.GET("/organizations/:orgKey/projects", h.ListInOrganization, signedIn, inOrganization)
 	e.GET("/projects", h.List, signedIn)
 	e.GET("/projects/:projectKey", h.Get, signedIn, inProject)
 	e.PUT("/projects/:projectKey", h.Update, signedIn, inProject)
@@ -70,14 +77,14 @@ func serveProjects[T any](t *testing.T, projects *stubProjects, method string, p
 
 func TestCreateProject(t *testing.T) {
 	projects := &stubProjects{}
-	status, _, res := serveProjects[map[string]any](t, projects, http.MethodPost, "/projects", `{"name": "Checkout", "description": "Payments"}`)
+	status, _, res := serveProjects[map[string]any](t, projects, http.MethodPost, "/organizations/acme/projects", `{"name": "Checkout", "description": "Payments"}`)
 	if status != http.StatusCreated {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
 	}
-	if projects.create.UserId != 1 || projects.create.Name != "Checkout" || *projects.create.Description != "Payments" {
+	if projects.create.UserId != 1 || projects.create.OrganizationId != 4 || projects.create.Name != "Checkout" || *projects.create.Description != "Payments" {
 		t.Fatalf("command = %+v", projects.create)
 	}
-	if res.Data["id"] != float64(5) || res.Data["key"] != "checkout" || res.Data["name"] != "Checkout" || res.Data["description"] != "Payments" {
+	if res.Data["id"] != float64(5) || res.Data["key"] != "checkout" || res.Data["name"] != "Checkout" || res.Data["description"] != "Payments" || res.Data["organization_id"] != float64(4) {
 		t.Fatalf("data = %v", res.Data)
 	}
 }
@@ -98,6 +105,20 @@ func TestListProjects(t *testing.T) {
 	_, body, _ := serveProjects[[]map[string]any](t, &stubProjects{}, http.MethodGet, "/projects", "")
 	if !strings.Contains(body, `"data":[]`) {
 		t.Fatalf("body = %s, want an empty data array", body)
+	}
+}
+
+func TestListOrganizationProjects(t *testing.T) {
+	projects := &stubProjects{projects: []domain.Project{{Id: 1, Name: "Checkout", OrganizationId: 4}}}
+	status, _, res := serveProjects[[]map[string]any](t, projects, http.MethodGet, "/organizations/acme/projects", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if projects.listIn != (domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4}) {
+		t.Fatalf("query = %+v", projects.listIn)
+	}
+	if len(res.Data) != 1 || res.Data[0]["name"] != "Checkout" || res.Data[0]["organization_id"] != float64(4) {
+		t.Fatalf("data = %v", res.Data)
 	}
 }
 
@@ -153,9 +174,9 @@ func TestProjects_Error(t *testing.T) {
 		message    string
 		wantCalled bool
 	}{
-		{"create malformed json", http.MethodPost, "/projects", `{"name": `, nil, http.StatusBadRequest, "invalid request body", false},
-		{"create missing name", http.MethodPost, "/projects", `{}`, nil, http.StatusBadRequest, "name is required", false},
-		{"create invalid name", http.MethodPost, "/projects", `{"name": " "}`, fmt.Errorf("%w: name is required", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: name is required", true},
+		{"create malformed json", http.MethodPost, "/organizations/acme/projects", `{"name": `, nil, http.StatusBadRequest, "invalid request body", false},
+		{"create missing name", http.MethodPost, "/organizations/acme/projects", `{}`, nil, http.StatusBadRequest, "name is required", false},
+		{"create invalid name", http.MethodPost, "/organizations/acme/projects", `{"name": " "}`, fmt.Errorf("%w: name is required", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: name is required", true},
 		{"list unexpected error", http.MethodGet, "/projects", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"update forbidden", http.MethodPut, "/projects/checkout", `{"name": "Billing"}`, forbidden, http.StatusForbidden, forbidden.Error(), true},
 		{"update missing name", http.MethodPut, "/projects/checkout", `{}`, nil, http.StatusBadRequest, "name is required", false},

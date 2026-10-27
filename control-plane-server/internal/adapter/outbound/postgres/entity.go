@@ -135,16 +135,55 @@ type InvitationEntity struct {
 	UpdatedAt  *time.Time `db:"updated_at"`
 }
 
+type OrganizationEntity struct {
+	Id        uint64     `db:"id"`
+	Key       string     `db:"key"`
+	Name      string     `db:"name"`
+	IsDeleted bool       `db:"is_deleted"`
+	CreatedBy uint64     `db:"created_by"`
+	UpdatedBy *uint64    `db:"updated_by"`
+	CreatedAt time.Time  `db:"created_at"`
+	UpdatedAt *time.Time `db:"updated_at"`
+}
+
+type OrganizationMemberEntity struct {
+	Id             uint64                  `db:"id"`
+	OrganizationId uint64                  `db:"organization_id"`
+	UserId         uint64                  `db:"user_id"`
+	Role           domain.OrganizationRole `db:"role"`
+	IsDeleted      bool                    `db:"is_deleted"`
+	CreatedBy      uint64                  `db:"created_by"`
+	UpdatedBy      *uint64                 `db:"updated_by"`
+	CreatedAt      time.Time               `db:"created_at"`
+	UpdatedAt      *time.Time              `db:"updated_at"`
+}
+
+type OrganizationInvitationEntity struct {
+	Id             uint64                  `db:"id"`
+	OrganizationId uint64                  `db:"organization_id"`
+	Email          string                  `db:"email"`
+	Role           domain.OrganizationRole `db:"role"`
+	TokenHash      string                  `db:"token_hash"`
+	ExpiresAt      time.Time               `db:"expires_at"`
+	AcceptedAt     *time.Time              `db:"accepted_at"`
+	IsDeleted      bool                    `db:"is_deleted"`
+	CreatedBy      uint64                  `db:"created_by"`
+	UpdatedBy      *uint64                 `db:"updated_by"`
+	CreatedAt      time.Time               `db:"created_at"`
+	UpdatedAt      *time.Time              `db:"updated_at"`
+}
+
 type ProjectEntity struct {
-	Id          uint64     `db:"id"`
-	Key         string     `db:"key"`
-	Name        string     `db:"name"`
-	Description *string    `db:"description"`
-	IsDeleted   bool       `db:"is_deleted"`
-	CreatedBy   uint64     `db:"created_by"`
-	UpdatedBy   *uint64    `db:"updated_by"`
-	CreatedAt   time.Time  `db:"created_at"`
-	UpdatedAt   *time.Time `db:"updated_at"`
+	Id             uint64     `db:"id"`
+	Key            string     `db:"key"`
+	Name           string     `db:"name"`
+	Description    *string    `db:"description"`
+	OrganizationId uint64     `db:"organization_id"`
+	IsDeleted      bool       `db:"is_deleted"`
+	CreatedBy      uint64     `db:"created_by"`
+	UpdatedBy      *uint64    `db:"updated_by"`
+	CreatedAt      time.Time  `db:"created_at"`
+	UpdatedAt      *time.Time `db:"updated_at"`
 }
 
 type EnvironmentEntity struct {

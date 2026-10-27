@@ -39,6 +39,59 @@ enum AuthProvider {
     GOOGLE, GITHUB
 }
 
+enum OrganizationRole {
+    OWNER, ADMIN, MEMBER
+}
+
+/**
+ * Every user gets one at signup, named after them, with them as OWNER; it is an ordinary organization.
+ * Deleting an organization soft-deletes its projects as deleting a project does, its members and its pending invitations.
+ */
+entity Organization {
+    id Long
+    /** Random UUID v4 as unpadded base64url, generated at creation. Unique among all organizations, deleted ones included, and never changes. API routes identify the organization by it. */
+    key String required unique maxlength(22) pattern(/^[A-Za-z0-9_-]+$/)
+    name String required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/**
+ * Unique (organizationId, userId) among non-deleted rows. OWNER and ADMIN act as OWNER on every project in the organization; a MEMBER sees only the projects they are a member of.
+ * An organization always keeps at least one OWNER: leaving, removal or a role change that would drop the last owner is rejected.
+ * Leaving or being removed also removes the user from every project in the organization.
+ */
+entity OrganizationMember {
+    id Long
+    organizationId Long required
+    userId Long required
+    role OrganizationRole required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/** At most one pending invitation (not accepted, not deleted) per organization and email, compared case-insensitively. */
+entity OrganizationInvitation {
+    id Long
+    organizationId Long required
+    email String required
+    role OrganizationRole required
+    tokenHash String required unique
+    expiresAt Instant required
+    acceptedAt Instant
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
 /**
  * Deleting a project soft-deletes its environments, flags, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
  */
@@ -48,6 +101,8 @@ entity Project {
     key String required unique maxlength(22) pattern(/^[A-Za-z0-9_-]+$/)
     name String required
     description String
+    /** Set at creation and never changes. */
+    organizationId Long required
     isDeleted Boolean required
     createdBy Long required
     updatedBy Long
@@ -161,8 +216,9 @@ entity RolePolicy {
 }
 
 /**
- * Unique (projectId, userId) among non-deleted rows. A member holds one or more roles.
- * A project always keeps at least one member with the OWNER role: removal or a role change that would drop the last owner is rejected.
+ * Unique (projectId, userId) among non-deleted rows. A member holds one or more roles and is always a member of the project's organization.
+ * A project always keeps at least one member with the OWNER role: removal or a role change within the project that would drop the last owner is rejected.
+ * Removal from the organization removes the member even if they are the last owner; the organization's owners and admins still act as its owners.
  */
 entity ProjectMember {
     id Long
@@ -282,6 +338,10 @@ relationship OneToMany {
     User{id} to UserMetadata{userId}
     User{id} to UserApiKey{userId}
     User{id} to ProjectMember{userId}
+    User{id} to OrganizationMember{userId}
+    Organization{id} to OrganizationMember{organizationId}
+    Organization{id} to OrganizationInvitation{organizationId}
+    Organization{id} to Project{organizationId}
     ProjectMember{id} to MemberRole{memberId}
     Role{id} to MemberRole{roleId}
     Role{id} to RolePolicy{roleId}

@@ -46,6 +46,13 @@ func inProject(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+func inOrganization(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Set("organization", domain.Organization{Id: 4, Key: "acme", Name: "Acme"})
+		return next(c)
+	}
+}
+
 func inEnvironment(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		c.Set("environment", domain.Environment{Id: 4, ProjectId: 5, Key: "production", Name: "Production"})

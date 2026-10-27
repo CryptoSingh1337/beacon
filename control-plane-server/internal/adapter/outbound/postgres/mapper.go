@@ -312,29 +312,31 @@ func toInvitationEntity(d domain.Invitation) InvitationEntity {
 
 func toProjectDomain(e ProjectEntity) domain.Project {
 	return domain.Project{
-		Id:          e.Id,
-		Key:         e.Key,
-		Name:        e.Name,
-		Description: e.Description,
-		IsDeleted:   e.IsDeleted,
-		CreatedBy:   e.CreatedBy,
-		UpdatedBy:   e.UpdatedBy,
-		CreatedAt:   e.CreatedAt,
-		UpdatedAt:   e.UpdatedAt,
+		Id:             e.Id,
+		Key:            e.Key,
+		Name:           e.Name,
+		Description:    e.Description,
+		OrganizationId: e.OrganizationId,
+		IsDeleted:      e.IsDeleted,
+		CreatedBy:      e.CreatedBy,
+		UpdatedBy:      e.UpdatedBy,
+		CreatedAt:      e.CreatedAt,
+		UpdatedAt:      e.UpdatedAt,
 	}
 }
 
 func toProjectEntity(d domain.Project) ProjectEntity {
 	return ProjectEntity{
-		Id:          d.Id,
-		Key:         d.Key,
-		Name:        d.Name,
-		Description: d.Description,
-		IsDeleted:   d.IsDeleted,
-		CreatedBy:   d.CreatedBy,
-		UpdatedBy:   d.UpdatedBy,
-		CreatedAt:   d.CreatedAt,
-		UpdatedAt:   d.UpdatedAt,
+		Id:             d.Id,
+		Key:            d.Key,
+		Name:           d.Name,
+		Description:    d.Description,
+		OrganizationId: d.OrganizationId,
+		IsDeleted:      d.IsDeleted,
+		CreatedBy:      d.CreatedBy,
+		UpdatedBy:      d.UpdatedBy,
+		CreatedAt:      d.CreatedAt,
+		UpdatedAt:      d.UpdatedAt,
 	}
 }
 
@@ -620,5 +622,128 @@ func toScopedApiKeyDomain(p ScopedApiKeyProjection) domain.ScopedApiKey {
 		LastUsedAt: p.LastUsedAt,
 		ExpiresAt:  p.ExpiresAt,
 		CreatedAt:  p.CreatedAt,
+	}
+}
+
+func toOrganizationDomain(e OrganizationEntity) domain.Organization {
+	return domain.Organization{
+		Id:        e.Id,
+		Key:       e.Key,
+		Name:      e.Name,
+		IsDeleted: e.IsDeleted,
+		CreatedBy: e.CreatedBy,
+		UpdatedBy: e.UpdatedBy,
+		CreatedAt: e.CreatedAt,
+		UpdatedAt: e.UpdatedAt,
+	}
+}
+
+func toOrganizationEntity(d domain.Organization) OrganizationEntity {
+	return OrganizationEntity{
+		Id:        d.Id,
+		Key:       d.Key,
+		Name:      d.Name,
+		IsDeleted: d.IsDeleted,
+		CreatedBy: d.CreatedBy,
+		UpdatedBy: d.UpdatedBy,
+		CreatedAt: d.CreatedAt,
+		UpdatedAt: d.UpdatedAt,
+	}
+}
+
+func toOrganizationMemberDomain(e OrganizationMemberEntity) domain.OrganizationMember {
+	return domain.OrganizationMember{
+		Id:             e.Id,
+		OrganizationId: e.OrganizationId,
+		UserId:         e.UserId,
+		Role:           e.Role,
+		IsDeleted:      e.IsDeleted,
+		CreatedBy:      e.CreatedBy,
+		UpdatedBy:      e.UpdatedBy,
+		CreatedAt:      e.CreatedAt,
+		UpdatedAt:      e.UpdatedAt,
+	}
+}
+
+func toOrganizationMemberEntity(d domain.OrganizationMember) OrganizationMemberEntity {
+	return OrganizationMemberEntity{
+		Id:             d.Id,
+		OrganizationId: d.OrganizationId,
+		UserId:         d.UserId,
+		Role:           d.Role,
+		IsDeleted:      d.IsDeleted,
+		CreatedBy:      d.CreatedBy,
+		UpdatedBy:      d.UpdatedBy,
+		CreatedAt:      d.CreatedAt,
+		UpdatedAt:      d.UpdatedAt,
+	}
+}
+
+func toOrganizationInvitationDomain(e OrganizationInvitationEntity) domain.OrganizationInvitation {
+	return domain.OrganizationInvitation{
+		Id:             e.Id,
+		OrganizationId: e.OrganizationId,
+		Email:          e.Email,
+		Role:           e.Role,
+		TokenHash:      e.TokenHash,
+		ExpiresAt:      e.ExpiresAt,
+		AcceptedAt:     e.AcceptedAt,
+		IsDeleted:      e.IsDeleted,
+		CreatedBy:      e.CreatedBy,
+		UpdatedBy:      e.UpdatedBy,
+		CreatedAt:      e.CreatedAt,
+		UpdatedAt:      e.UpdatedAt,
+	}
+}
+
+func toOrganizationInvitationEntity(d domain.OrganizationInvitation) OrganizationInvitationEntity {
+	return OrganizationInvitationEntity{
+		Id:             d.Id,
+		OrganizationId: d.OrganizationId,
+		Email:          d.Email,
+		Role:           d.Role,
+		TokenHash:      d.TokenHash,
+		ExpiresAt:      d.ExpiresAt,
+		AcceptedAt:     d.AcceptedAt,
+		IsDeleted:      d.IsDeleted,
+		CreatedBy:      d.CreatedBy,
+		UpdatedBy:      d.UpdatedBy,
+		CreatedAt:      d.CreatedAt,
+		UpdatedAt:      d.UpdatedAt,
+	}
+}
+
+func toOrganizationWithRoleDomain(p OrganizationWithRoleProjection) domain.OrganizationWithRole {
+	return domain.OrganizationWithRole{
+		Id:        p.Id,
+		Key:       p.Key,
+		Name:      p.Name,
+		Role:      p.Role,
+		CreatedAt: p.CreatedAt,
+		UpdatedAt: p.UpdatedAt,
+	}
+}
+
+func toOrganizationMemberWithUserDomain(p OrganizationMemberWithUserProjection) domain.OrganizationMemberWithUser {
+	return domain.OrganizationMemberWithUser{
+		UserId:   p.UserId,
+		Name:     p.Name,
+		Email:    p.Email,
+		Image:    p.Image,
+		Role:     p.Role,
+		JoinedAt: p.JoinedAt,
+	}
+}
+
+func toPendingOrganizationInvitationDomain(p PendingOrganizationInvitationProjection) domain.PendingOrganizationInvitation {
+	return domain.PendingOrganizationInvitation{
+		Id:             p.Id,
+		OrganizationId: p.OrganizationId,
+		Organization:   p.Organization,
+		Email:          p.Email,
+		Role:           p.Role,
+		InvitedBy:      p.InvitedBy,
+		ExpiresAt:      p.ExpiresAt,
+		CreatedAt:      p.CreatedAt,
 	}
 }

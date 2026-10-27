@@ -14,12 +14,18 @@ import (
 )
 
 type stubAuthorization struct {
-	err     error
-	queries []domain.AuthorizeQuery
+	err        error
+	queries    []domain.AuthorizeQuery
+	orgQueries []domain.AuthorizeOrganizationQuery
 }
 
 func (s *stubAuthorization) Authorize(_ context.Context, query domain.AuthorizeQuery) error {
 	s.queries = append(s.queries, query)
+	return s.err
+}
+
+func (s *stubAuthorization) AuthorizeOrganization(_ context.Context, query domain.AuthorizeOrganizationQuery) error {
+	s.orgQueries = append(s.orgQueries, query)
 	return s.err
 }
 
@@ -48,6 +54,10 @@ func (s *stubProjects) ListProjects(_ context.Context, _ domain.ListProjectsQuer
 	return nil, s.err
 }
 
+func (s *stubProjects) ListOrganizationProjects(_ context.Context, _ domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
+	return nil, s.err
+}
+
 func (s *stubProjects) GetProject(_ context.Context, query domain.GetProjectQuery) (domain.Project, error) {
 	s.keys = append(s.keys, query.ProjectKey)
 	return domain.Project{Id: 5, Key: query.ProjectKey}, s.err
@@ -58,6 +68,32 @@ func (s *stubProjects) UpdateProject(_ context.Context, _ domain.UpdateProjectCo
 }
 
 func (s *stubProjects) DeleteProject(_ context.Context, _ domain.DeleteProjectCommand) error {
+	return s.err
+}
+
+type stubOrganizations struct {
+	err  error
+	keys []string
+}
+
+func (s *stubOrganizations) CreateOrganization(_ context.Context, _ domain.CreateOrganizationCommand) (domain.Organization, error) {
+	return domain.Organization{}, s.err
+}
+
+func (s *stubOrganizations) ListOrganizations(_ context.Context, _ domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error) {
+	return nil, s.err
+}
+
+func (s *stubOrganizations) GetOrganization(_ context.Context, query domain.GetOrganizationQuery) (domain.Organization, error) {
+	s.keys = append(s.keys, query.OrganizationKey)
+	return domain.Organization{Id: 4, Key: query.OrganizationKey}, s.err
+}
+
+func (s *stubOrganizations) UpdateOrganization(_ context.Context, _ domain.UpdateOrganizationCommand) (domain.Organization, error) {
+	return domain.Organization{}, s.err
+}
+
+func (s *stubOrganizations) DeleteOrganization(_ context.Context, _ domain.DeleteOrganizationCommand) error {
 	return s.err
 }
 
@@ -167,6 +203,59 @@ func TestRequirePermission(t *testing.T) {
 			}
 			if !slices.Equal(authorization.queries, tt.want) {
 				t.Fatalf("queries = %+v, want %+v", authorization.queries, tt.want)
+			}
+		})
+	}
+}
+
+func TestRequireOrganizationPermission(t *testing.T) {
+	ok := func(c *echo.Context) error {
+		organization, err := handlers.ContextOrganization(c)
+		if err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, organization.Key)
+	}
+	allowed := []domain.AuthorizeOrganizationQuery{{UserId: 3, OrganizationId: 4, Action: domain.OrganizationUpdate}}
+	tests := []struct {
+		name            string
+		user            bool
+		organizationErr error
+		err             error
+		status          int
+		keys            []string
+		want            []domain.AuthorizeOrganizationQuery
+	}{
+		{"allowed", true, nil, nil, http.StatusOK, []string{"acme"}, allowed},
+		{"unknown key", true, domain.ErrNotFound, nil, http.StatusNotFound, []string{"acme"}, nil},
+		{"denied", true, nil, domain.ErrForbidden, http.StatusForbidden, []string{"acme"}, allowed},
+		{"not a member", true, nil, domain.ErrNotFound, http.StatusNotFound, []string{"acme"}, allowed},
+		{"not signed in", false, nil, nil, http.StatusUnauthorized, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			organizations := &stubOrganizations{err: tt.organizationErr}
+			authorization := &stubAuthorization{err: tt.err}
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			if tt.user {
+				e.Use(signedIn)
+			}
+			e.GET("/organizations/:orgKey", ok, RequireOrganizationPermission(organizations, authorization, domain.OrganizationUpdate))
+
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organizations/acme", nil))
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tt.status, rec.Body.String())
+			}
+			if tt.status == http.StatusOK && rec.Body.String() != "acme" {
+				t.Fatalf("handler saw organization %q, want acme", rec.Body.String())
+			}
+			if !slices.Equal(organizations.keys, tt.keys) {
+				t.Fatalf("looked up keys %v, want %v", organizations.keys, tt.keys)
+			}
+			if !slices.Equal(authorization.orgQueries, tt.want) {
+				t.Fatalf("queries = %+v, want %+v", authorization.orgQueries, tt.want)
 			}
 		})
 	}

@@ -19,17 +19,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 - **Resolves:** `ISS-022`.
 - **Open questions:** How pickers that need every item (roles, environments) get them: a search or "load more".
 
-### FEAT-007 · Organizations
-
-**Area:** server · **Status:** Planned · **Added:** 2026-10-27
-
-- **Goal:** Projects belong to an organization. Its owners and admins create its projects and act as `OWNER` on each;
-  members see only the projects they're added to.
-- **Scope:** An `Organization` with a generated `key`, `OWNER`, `ADMIN` and `MEMBER` roles, a personal organization at
-  signup, organization invitations, and routes under `/organizations/:orgKey`, while project routes and resource paths
-  stay as they are. Existing projects move into their earliest current owner's personal organization.
-- **Out of scope:** Moving a project between organizations, and custom organization roles or policies.
-
 ### FEAT-009 · Organization pages
 
 **Area:** client · **Status:** Planned · **Added:** 2026-10-27
@@ -115,5 +104,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 ## Done
 
-| ID | Title | Date |
-|----|-------|------|
+| ID       | Title         | Date       |
+|----------|---------------|------------|
+| FEAT-007 | Organizations | 2026-10-27 |

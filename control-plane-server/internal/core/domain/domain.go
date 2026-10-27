@@ -26,6 +26,14 @@ const (
 	DENY  Effect = "DENY"
 )
 
+type OrganizationRole string
+
+const (
+	OWNER  OrganizationRole = "OWNER"
+	ADMIN  OrganizationRole = "ADMIN"
+	MEMBER OrganizationRole = "MEMBER"
+)
+
 type FlagType string
 
 const (
@@ -76,6 +84,20 @@ const (
 	PolicyManage = "policy:manage"
 	MemberManage = "member:manage"
 )
+
+const (
+	OrganizationRead         = "organization:read"
+	OrganizationUpdate       = "organization:update"
+	OrganizationDelete       = "organization:delete"
+	OrganizationMemberManage = "organization_member:manage"
+	ProjectCreate            = "project:create"
+)
+
+var OrganizationRoleActions = map[OrganizationRole][]string{
+	OWNER:  {OrganizationRead, OrganizationUpdate, OrganizationDelete, OrganizationMemberManage, ProjectCreate},
+	ADMIN:  {OrganizationRead, OrganizationUpdate, OrganizationMemberManage, ProjectCreate},
+	MEMBER: {OrganizationRead},
+}
 
 var ActionResourceTypes = map[string]ResourceType{
 	ProjectRead:       PROJECT,
@@ -301,16 +323,84 @@ type PendingInvitation struct {
 	CreatedAt time.Time
 }
 
+type Organization struct {
+	Id        uint64
+	Key       string
+	Name      string
+	IsDeleted bool
+	CreatedBy uint64
+	UpdatedBy *uint64
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type OrganizationWithRole struct {
+	Id        uint64
+	Key       string
+	Name      string
+	Role      OrganizationRole
+	CreatedAt time.Time
+	UpdatedAt *time.Time
+}
+
+type OrganizationMember struct {
+	Id             uint64
+	OrganizationId uint64
+	UserId         uint64
+	Role           OrganizationRole
+	IsDeleted      bool
+	CreatedBy      uint64
+	UpdatedBy      *uint64
+	CreatedAt      time.Time
+	UpdatedAt      *time.Time
+}
+
+type OrganizationMemberWithUser struct {
+	UserId   uint64
+	Name     string
+	Email    string
+	Image    string
+	Role     OrganizationRole
+	JoinedAt time.Time
+}
+
+type OrganizationInvitation struct {
+	Id             uint64
+	OrganizationId uint64
+	Email          string
+	Role           OrganizationRole
+	TokenHash      string
+	ExpiresAt      time.Time
+	AcceptedAt     *time.Time
+	IsDeleted      bool
+	CreatedBy      uint64
+	UpdatedBy      *uint64
+	CreatedAt      time.Time
+	UpdatedAt      *time.Time
+}
+
+type PendingOrganizationInvitation struct {
+	Id             uint64
+	OrganizationId uint64
+	Organization   string
+	Email          string
+	Role           OrganizationRole
+	InvitedBy      string
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+}
+
 type Project struct {
-	Id          uint64
-	Key         string
-	Name        string
-	Description *string
-	IsDeleted   bool
-	CreatedBy   uint64
-	UpdatedBy   *uint64
-	CreatedAt   time.Time
-	UpdatedAt   *time.Time
+	Id             uint64
+	Key            string
+	Name           string
+	Description    *string
+	OrganizationId uint64
+	IsDeleted      bool
+	CreatedBy      uint64
+	UpdatedBy      *uint64
+	CreatedAt      time.Time
+	UpdatedAt      *time.Time
 }
 
 type Environment struct {

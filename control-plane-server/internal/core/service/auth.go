@@ -25,20 +25,22 @@ const (
 )
 
 type AuthDomainService struct {
-	users      port.UserRepository
-	identities port.UserIdentityRepository
-	metadata   port.UserMetadataRepository
-	hasher     port.PasswordHasher
-	dummyHash  func() (string, error)
-	now        func() time.Time
+	users         port.UserRepository
+	identities    port.UserIdentityRepository
+	metadata      port.UserMetadataRepository
+	organizations port.OrganizationRepository
+	hasher        port.PasswordHasher
+	dummyHash     func() (string, error)
+	now           func() time.Time
 }
 
-func NewAuthDomainService(users port.UserRepository, identities port.UserIdentityRepository, metadata port.UserMetadataRepository, hasher port.PasswordHasher) *AuthDomainService {
+func NewAuthDomainService(users port.UserRepository, identities port.UserIdentityRepository, metadata port.UserMetadataRepository, organizations port.OrganizationRepository, hasher port.PasswordHasher) *AuthDomainService {
 	return &AuthDomainService{
-		users:      users,
-		identities: identities,
-		metadata:   metadata,
-		hasher:     hasher,
+		users:         users,
+		identities:    identities,
+		metadata:      metadata,
+		organizations: organizations,
+		hasher:        hasher,
 		dummyHash: sync.OnceValues(func() (string, error) {
 			return hasher.Hash("beacon-dummy-password")
 		}),
@@ -63,7 +65,7 @@ func (s *AuthDomainService) Register(ctx context.Context, command domain.SignUpC
 		return domain.User{}, err
 	}
 	now := s.now()
-	return s.users.Create(ctx, domain.User{
+	return s.createUser(ctx, domain.User{
 		Name:              name,
 		Email:             email,
 		Image:             "https://api.dicebear.com/9.x/initials/svg?seed=" + url.QueryEscape(name),
@@ -238,7 +240,7 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		if name == "" {
 			name, _, _ = strings.Cut(email, "@")
 		}
-		user, err = s.users.Create(ctx, domain.User{
+		user, err = s.createUser(ctx, domain.User{
 			Name:            name,
 			Email:           email,
 			Image:           external.Picture,
@@ -260,6 +262,17 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		CreatedAt:       now,
 	})
 	if err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (s *AuthDomainService) createUser(ctx context.Context, user domain.User) (domain.User, error) {
+	user, err := s.users.Create(ctx, user)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if _, err := createOrganization(ctx, s.organizations, user.Name, user.Id, user.CreatedAt); err != nil {
 		return domain.User{}, err
 	}
 	return user, nil

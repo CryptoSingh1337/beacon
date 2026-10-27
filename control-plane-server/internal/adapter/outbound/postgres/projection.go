@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"time"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
 type AccessProjection struct {
@@ -69,4 +71,33 @@ type ScopedApiKeyProjection struct {
 type ScopeProjection struct {
 	ActionId uint64 `json:"action_id"`
 	Action   string `json:"action"`
+}
+
+type OrganizationWithRoleProjection struct {
+	Id        uint64                  `db:"id"`
+	Key       string                  `db:"key"`
+	Name      string                  `db:"name"`
+	Role      domain.OrganizationRole `db:"role"`
+	CreatedAt time.Time               `db:"created_at"`
+	UpdatedAt *time.Time              `db:"updated_at"`
+}
+
+type OrganizationMemberWithUserProjection struct {
+	UserId   uint64                  `db:"user_id"`
+	Name     string                  `db:"name"`
+	Email    string                  `db:"email"`
+	Image    string                  `db:"image"`
+	Role     domain.OrganizationRole `db:"role"`
+	JoinedAt time.Time               `db:"joined_at"`
+}
+
+type PendingOrganizationInvitationProjection struct {
+	Id             uint64                  `db:"id"`
+	OrganizationId uint64                  `db:"organization_id"`
+	Organization   string                  `db:"organization"`
+	Email          string                  `db:"email"`
+	Role           domain.OrganizationRole `db:"role"`
+	InvitedBy      string                  `db:"invited_by"`
+	ExpiresAt      time.Time               `db:"expires_at"`
+	CreatedAt      time.Time               `db:"created_at"`
 }

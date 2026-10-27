@@ -1,0 +1,238 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+func newOrganizationMember(t *testing.T, pool *pgxpool.Pool, organizationId uint64, userId uint64, role domain.OrganizationRole) {
+	t.Helper()
+	member := domain.OrganizationMember{OrganizationId: organizationId, UserId: userId, Role: role, CreatedBy: userId, CreatedAt: time.Now().UTC()}
+	if _, err := NewOrganizationRepository(pool).CreateMember(context.Background(), member); err != nil {
+		t.Fatalf("CreateMember %d: %v", userId, err)
+	}
+}
+
+func TestOrganizationRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	bob := createUser(t, pool, "bob@example.com")
+	organizations := NewOrganizationRepository(pool)
+
+	created, err := organizations.Create(ctx, domain.Organization{Key: "acme", Name: "Acme", CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if found, err := organizations.FindByKey(ctx, "acme"); err != nil || found.Id != created.Id || found.Name != "Acme" {
+		t.Fatalf("FindByKey = %+v, %v, want organization %d", found, err, created.Id)
+	}
+	updated, err := organizations.Update(ctx, domain.Organization{Id: created.Id, Name: "Acme Inc", UpdatedBy: &bob.Id})
+	if err != nil || updated.Name != "Acme Inc" || *updated.UpdatedBy != bob.Id || updated.UpdatedAt == nil {
+		t.Fatalf("Update = %+v, %v, want the new name updated by bob", updated, err)
+	}
+
+	newOrganizationMember(t, pool, created.Id, alice.Id, domain.OWNER)
+	newOrganizationMember(t, pool, created.Id, bob.Id, domain.MEMBER)
+	duplicate := domain.OrganizationMember{OrganizationId: created.Id, UserId: bob.Id, Role: domain.ADMIN, CreatedBy: alice.Id, CreatedAt: time.Now().UTC()}
+	if _, err := organizations.CreateMember(ctx, duplicate); !errors.Is(err, domain.ErrAlreadyOrganizationMember) {
+		t.Fatalf("duplicate CreateMember err = %v, want %v", err, domain.ErrAlreadyOrganizationMember)
+	}
+	if err := organizations.CreateMemberIfAbsent(ctx, duplicate); err != nil {
+		t.Fatalf("CreateMemberIfAbsent: %v", err)
+	}
+	if member, err := organizations.FindMember(ctx, created.Id, bob.Id); err != nil || member.Role != domain.MEMBER {
+		t.Fatalf("FindMember = %+v, %v, want bob still a MEMBER", member, err)
+	}
+
+	byUser, err := organizations.FindByUser(ctx, bob.Id)
+	if err != nil || len(byUser) != 1 || byUser[0].Key != "acme" || byUser[0].Role != domain.MEMBER {
+		t.Fatalf("FindByUser = %+v, %v, want acme as MEMBER", byUser, err)
+	}
+	members, err := organizations.FindMembers(ctx, created.Id)
+	if err != nil || len(members) != 2 || members[0].UserId != alice.Id || members[0].Role != domain.OWNER || members[1].Email != "bob@example.com" {
+		t.Fatalf("FindMembers = %+v, %v, want alice the owner then bob", members, err)
+	}
+
+	if _, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.OWNER, alice.Id); err != nil {
+		t.Fatalf("SetMemberRole: %v", err)
+	}
+	if member, err := organizations.FindMemberWithUser(ctx, created.Id, bob.Id); err != nil || member.Role != domain.OWNER || member.Email != "bob@example.com" {
+		t.Fatalf("FindMemberWithUser = %+v, %v, want bob as OWNER", member, err)
+	}
+	err = NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
+		owners, err := organizations.LockOwners(ctx, created.Id)
+		if err != nil || len(owners) != 2 {
+			t.Fatalf("LockOwners = %+v, %v, want both owners", owners, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WithinTx: %v", err)
+	}
+
+	if err := organizations.DeleteMember(ctx, created.Id, bob.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteMember: %v", err)
+	}
+	if _, err := organizations.FindMember(ctx, created.Id, bob.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindMember after DeleteMember err = %v, want %v", err, domain.ErrNotFound)
+	}
+	newOrganizationMember(t, pool, created.Id, bob.Id, domain.ADMIN)
+
+	if err := organizations.DeleteMembers(ctx, created.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteMembers: %v", err)
+	}
+	if members, err := organizations.FindMembers(ctx, created.Id); err != nil || len(members) != 0 {
+		t.Fatalf("FindMembers after DeleteMembers = %+v, %v, want none", members, err)
+	}
+	if _, err := organizations.Delete(ctx, created.Id, alice.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, err := organizations.FindById(ctx, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := organizations.Delete(ctx, created.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestOrganizationInvitationRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	acme := newProject(t, pool, alice.Id, "acme").OrganizationId
+	globex := newProject(t, pool, alice.Id, "globex").OrganizationId
+	invitations := NewOrganizationInvitationRepository(pool)
+	now := time.Now().UTC()
+	invite := func(organizationId uint64, email string, tokenHash string) (domain.PendingOrganizationInvitation, error) {
+		return invitations.Create(ctx, domain.OrganizationInvitation{
+			OrganizationId: organizationId,
+			Email:          email,
+			Role:           domain.ADMIN,
+			TokenHash:      tokenHash,
+			ExpiresAt:      now.Add(time.Hour),
+			CreatedBy:      alice.Id,
+			CreatedAt:      now,
+		})
+	}
+
+	created, err := invite(acme, "bob@example.com", "hash-1")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if created.Organization != "acme" || created.Role != domain.ADMIN || created.InvitedBy != "Alice" {
+		t.Fatalf("created = %+v, want acme as ADMIN invited by Alice", created)
+	}
+	if _, err := invite(acme, "BOB@example.com", "hash-2"); !errors.Is(err, domain.ErrInvitationPending) {
+		t.Fatalf("second pending Create err = %v, want %v", err, domain.ErrInvitationPending)
+	}
+	if _, err := invite(globex, "bob@example.com", "hash-3"); err != nil {
+		t.Fatalf("Create in another organization: %v", err)
+	}
+
+	pending, err := invitations.FindPendingByOrganization(ctx, acme)
+	if err != nil || len(pending) != 1 || pending[0].Id != created.Id {
+		t.Fatalf("FindPendingByOrganization = %+v, %v, want invitation %d", pending, err, created.Id)
+	}
+	if found, err := invitations.FindPendingByTokenHash(ctx, "hash-1"); err != nil || found.Id != created.Id {
+		t.Fatalf("FindPendingByTokenHash = %+v, %v", found, err)
+	}
+	if _, err := invitations.Accept(ctx, created.Id, alice.Id, now); err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	if _, err := invitations.FindPendingByTokenHash(ctx, "hash-1"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindPendingByTokenHash after Accept err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	resent, err := invite(acme, "bob@example.com", "hash-4")
+	if err != nil {
+		t.Fatalf("Create after Accept: %v", err)
+	}
+	if err := invitations.DeletePendingByEmail(ctx, acme, "Bob@Example.com", alice.Id); err != nil {
+		t.Fatalf("DeletePendingByEmail: %v", err)
+	}
+	if _, err := invitations.Delete(ctx, acme, resent.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Delete after DeletePendingByEmail err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	if err := invitations.DeleteByOrganization(ctx, globex, alice.Id); err != nil {
+		t.Fatalf("DeleteByOrganization: %v", err)
+	}
+	if pending, err := invitations.FindPendingByOrganization(ctx, globex); err != nil || len(pending) != 0 {
+		t.Fatalf("FindPendingByOrganization after DeleteByOrganization = %+v, %v, want none", pending, err)
+	}
+}
+
+func TestFindProjectAccess_OrganizationRoles(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	bob := createUser(t, pool, "bob@example.com")
+	carol := createUser(t, pool, "carol@example.com")
+	dave := createUser(t, pool, "dave@example.com")
+	checkout := newProject(t, pool, alice.Id, "checkout")
+	addMember(t, pool, checkout.Id, alice.Id, builtInRole(t, pool, domain.ViewerRole).Id)
+	newOrganizationMember(t, pool, checkout.OrganizationId, bob.Id, domain.ADMIN)
+	newOrganizationMember(t, pool, checkout.OrganizationId, carol.Id, domain.MEMBER)
+	newOrganizationMember(t, pool, checkout.OrganizationId, dave.Id, domain.OWNER)
+	access := NewAccessRepository(pool)
+	projects := NewProjectRepository(pool)
+
+	for _, user := range []domain.User{bob, dave} {
+		got, err := access.FindProjectAccess(ctx, user.Id, checkout.Id)
+		if err != nil || !got.Owner || len(got.Roles) != 0 || len(got.Documents) != 0 {
+			t.Fatalf("%s FindProjectAccess = %+v, %v, want owner access without roles", user.Email, got, err)
+		}
+		listed, err := projects.FindByMember(ctx, user.Id)
+		if err != nil || len(listed) != 1 || listed[0].Id != checkout.Id {
+			t.Fatalf("%s FindByMember = %+v, %v, want checkout", user.Email, listed, err)
+		}
+	}
+	if got, err := access.FindAccess(ctx, bob.Id); err != nil || len(got) != 1 || got[0].ProjectKey != "checkout" || !got[0].Owner {
+		t.Fatalf("FindAccess = %+v, %v, want owner access on checkout", got, err)
+	}
+
+	if _, err := access.FindProjectAccess(ctx, carol.Id, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("organization MEMBER FindProjectAccess err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if listed, err := projects.FindByMember(ctx, carol.Id); err != nil || len(listed) != 0 {
+		t.Fatalf("organization MEMBER FindByMember = %+v, %v, want none", listed, err)
+	}
+	if got, err := access.FindProjectAccess(ctx, alice.Id, checkout.Id); err != nil || got.Owner || len(got.Roles) != 1 {
+		t.Fatalf("project VIEWER FindProjectAccess = %+v, %v, want viewer access", got, err)
+	}
+}
+
+func TestDeleteMembershipsInOrganization(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	viewer := builtInRole(t, pool, domain.ViewerRole).Id
+	checkout := newProject(t, pool, alice.Id, "checkout")
+	search := newProject(t, pool, alice.Id, "search")
+	inCheckout := addMember(t, pool, checkout.Id, alice.Id, viewer)
+	inSearch := addMember(t, pool, search.Id, alice.Id, viewer)
+	access := NewAccessRepository(pool)
+
+	if err := access.DeleteMembershipsInOrganization(ctx, checkout.OrganizationId, alice.Id, alice.Id); err != nil {
+		t.Fatalf("DeleteMembershipsInOrganization: %v", err)
+	}
+	if _, err := access.FindProjectMember(ctx, checkout.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("checkout membership err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if roles := liveRoleIds(memberRoles(t, pool, inCheckout.Id)); len(roles) != 0 {
+		t.Fatalf("checkout roles = %v, want none", roles)
+	}
+	if _, err := access.FindProjectMember(ctx, search.Id, alice.Id); err != nil {
+		t.Fatalf("search membership: %v, want it kept", err)
+	}
+	if roles := liveRoleIds(memberRoles(t, pool, inSearch.Id)); len(roles) != 1 {
+		t.Fatalf("search roles = %v, want the viewer role kept", roles)
+	}
+}

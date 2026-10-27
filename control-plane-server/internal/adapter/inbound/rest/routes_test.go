@@ -178,6 +178,96 @@ func TestRegisterRoutes_LeavingAProjectNeedsNoAction(t *testing.T) {
 	}
 }
 
+func TestRegisterRoutes_GuardsOrganizationRoutes(t *testing.T) {
+	actions := map[string]string{
+		"GET /organizations/:orgKey":                              domain.OrganizationRead,
+		"PUT /organizations/:orgKey":                              domain.OrganizationUpdate,
+		"DELETE /organizations/:orgKey":                           domain.OrganizationDelete,
+		"GET /organizations/:orgKey/members":                      domain.OrganizationRead,
+		"PUT /organizations/:orgKey/members/:userId":              domain.OrganizationMemberManage,
+		"DELETE /organizations/:orgKey/members/:userId":           domain.OrganizationMemberManage,
+		"POST /organizations/:orgKey/invitations":                 domain.OrganizationMemberManage,
+		"GET /organizations/:orgKey/invitations":                  domain.OrganizationMemberManage,
+		"DELETE /organizations/:orgKey/invitations/:invitationId": domain.OrganizationMemberManage,
+		"POST /organizations/:orgKey/projects":                    domain.ProjectCreate,
+		"GET /organizations/:orgKey/projects":                     domain.OrganizationRead,
+	}
+	authorization := &stubAuthorization{err: domain.ErrForbidden}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{OrganizationService: &stubOrganizations{}, AuthorizationService: authorization}, "X-API-Version")
+
+	guarded := 0
+	for _, route := range e.Router().Routes() {
+		name := route.Method + " " + route.Path
+		if !slices.Contains(route.Parameters, "orgKey") || name == "DELETE /organizations/:orgKey/members/me" {
+			continue
+		}
+		guarded++
+		t.Run(name, func(t *testing.T) {
+			action, ok := actions[name]
+			if !ok {
+				t.Fatalf("no action listed for %s", name)
+			}
+			authorization.orgQueries = nil
+			req := httptest.NewRequest(route.Method, route.Reverse("acme", 9), nil)
+			req.Header.Set("X-API-Version", "1.0")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+			}
+			want := domain.AuthorizeOrganizationQuery{UserId: 3, OrganizationId: 4, Action: action}
+			if !slices.Equal(authorization.orgQueries, []domain.AuthorizeOrganizationQuery{want}) {
+				t.Fatalf("queries = %+v, want [%+v]", authorization.orgQueries, want)
+			}
+		})
+	}
+	if guarded != len(actions) {
+		t.Fatalf("found %d routes with an orgKey, want %d", guarded, len(actions))
+	}
+}
+
+type stubOrganizationMembers struct{}
+
+func (s *stubOrganizationMembers) ListOrganizationMembers(_ context.Context, _ domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error) {
+	return nil, nil
+}
+
+func (s *stubOrganizationMembers) SetOrganizationMemberRole(_ context.Context, _ domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
+	return domain.OrganizationMemberWithUser{}, nil
+}
+
+func (s *stubOrganizationMembers) RemoveOrganizationMember(_ context.Context, _ domain.RemoveOrganizationMemberCommand) error {
+	return nil
+}
+
+func (s *stubOrganizationMembers) LeaveOrganization(_ context.Context, _ domain.LeaveOrganizationCommand) error {
+	return nil
+}
+
+func TestRegisterRoutes_LeavingAnOrganizationNeedsNoAction(t *testing.T) {
+	authorization := &stubAuthorization{err: domain.ErrForbidden}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization, OrganizationMemberService: &stubOrganizationMembers{}}, "X-API-Version")
+
+	req := httptest.NewRequest(http.MethodDelete, "/organizations/acme/members/me", nil)
+	req.Header.Set("X-API-Version", "1.0")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s, want %d", rec.Code, rec.Body.String(), http.StatusOK)
+	}
+	if len(authorization.orgQueries) != 0 {
+		t.Fatalf("queries = %+v, want no permission check", authorization.orgQueries)
+	}
+}
+
 func TestRegisterRoutes_ListsWithoutAProjectKey(t *testing.T) {
 	for _, path := range []string{"/projects/access", "/actions"} {
 		t.Run(path, func(t *testing.T) {

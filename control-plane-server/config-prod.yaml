@@ -49,3 +49,4 @@ mail:
   reset_password_url: ""
   forgot_password_url: ""
   accept_invitation_url: ""
+  accept_organization_invitation_url: ""

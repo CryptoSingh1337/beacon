@@ -30,3 +30,7 @@ func (s *AuthorizationApplicationService) GetProjectAccess(ctx context.Context, 
 func (s *AuthorizationApplicationService) ListActions(ctx context.Context) ([]domain.Action, error) {
 	return s.authorization.ListActions(ctx)
 }
+
+func (s *AuthorizationApplicationService) AuthorizeOrganization(ctx context.Context, query domain.AuthorizeOrganizationQuery) error {
+	return s.authorization.AuthorizeOrganization(ctx, query)
+}

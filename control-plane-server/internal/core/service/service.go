@@ -9,18 +9,21 @@ type Dependencies struct {
 }
 
 type Services struct {
-	Evaluator     *EvaluatorDomainService
-	Auth          *AuthDomainService
-	Authorization *AuthorizationDomainService
-	Project       *ProjectDomainService
-	Environment   *EnvironmentDomainService
-	Flag          *FlagDomainService
-	Invitation    *InvitationDomainService
-	Member        *MemberDomainService
-	Policy        *PolicyDomainService
-	Role          *RoleDomainService
-	ApiKey        *ApiKeyDomainService
-	UserApiKey    *UserApiKeyDomainService
+	Evaluator              *EvaluatorDomainService
+	Auth                   *AuthDomainService
+	Authorization          *AuthorizationDomainService
+	Project                *ProjectDomainService
+	Environment            *EnvironmentDomainService
+	Flag                   *FlagDomainService
+	Invitation             *InvitationDomainService
+	Member                 *MemberDomainService
+	Policy                 *PolicyDomainService
+	Role                   *RoleDomainService
+	ApiKey                 *ApiKeyDomainService
+	UserApiKey             *UserApiKeyDomainService
+	Organization           *OrganizationDomainService
+	OrganizationMember     *OrganizationMemberDomainService
+	OrganizationInvitation *OrganizationInvitationDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -30,11 +33,13 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserRepository,
 			deps.Repositories.UserIdentityRepository,
 			deps.Repositories.UserMetadataRepository,
+			deps.Repositories.OrganizationRepository,
 			deps.PasswordHasher,
 		),
 		Authorization: NewAuthorizationDomainService(
 			deps.Repositories.AccessRepository,
 			deps.Repositories.ActionRepository,
+			deps.Repositories.OrganizationRepository,
 		),
 		Project: NewProjectDomainService(
 			deps.Repositories.ProjectRepository,
@@ -57,6 +62,7 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserRepository,
 			deps.Repositories.RoleRepository,
 			deps.Repositories.AccessRepository,
+			deps.Repositories.OrganizationRepository,
 		),
 		Member: NewMemberDomainService(
 			deps.Repositories.AccessRepository,
@@ -75,5 +81,18 @@ func New(deps Dependencies) Services {
 			deps.Repositories.EnvironmentRepository,
 		),
 		UserApiKey: NewUserApiKeyDomainService(deps.Repositories.UserApiKeyRepository),
+		Organization: NewOrganizationDomainService(
+			deps.Repositories.OrganizationRepository,
+			deps.Repositories.OrganizationInvitationRepository,
+		),
+		OrganizationMember: NewOrganizationMemberDomainService(
+			deps.Repositories.OrganizationRepository,
+			deps.Repositories.AccessRepository,
+		),
+		OrganizationInvitation: NewOrganizationInvitationDomainService(
+			deps.Repositories.OrganizationInvitationRepository,
+			deps.Repositories.OrganizationRepository,
+			deps.Repositories.UserRepository,
+		),
 	}
 }

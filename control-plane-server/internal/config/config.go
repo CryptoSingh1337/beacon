@@ -56,15 +56,16 @@ type Config struct {
 		HealthCheckPeriod int64  `mapstructure:"health_check_period"`
 	} `mapstructure:"database"`
 	Mail struct {
-		Host                string `mapstructure:"host"`
-		Port                string `mapstructure:"port"`
-		Username            string `mapstructure:"username"`
-		Password            string `mapstructure:"password"`
-		From                string `mapstructure:"from"`
-		VerifyUrl           string `mapstructure:"verify_url"`
-		ResetPasswordUrl    string `mapstructure:"reset_password_url"`
-		ForgotPasswordUrl   string `mapstructure:"forgot_password_url"`
-		AcceptInvitationUrl string `mapstructure:"accept_invitation_url"`
+		Host                            string `mapstructure:"host"`
+		Port                            string `mapstructure:"port"`
+		Username                        string `mapstructure:"username"`
+		Password                        string `mapstructure:"password"`
+		From                            string `mapstructure:"from"`
+		VerifyUrl                       string `mapstructure:"verify_url"`
+		ResetPasswordUrl                string `mapstructure:"reset_password_url"`
+		ForgotPasswordUrl               string `mapstructure:"forgot_password_url"`
+		AcceptInvitationUrl             string `mapstructure:"accept_invitation_url"`
+		AcceptOrganizationInvitationUrl string `mapstructure:"accept_organization_invitation_url"`
 	} `mapstructure:"mail"`
 }
 
@@ -109,6 +110,7 @@ func validate(cfg *Config) error {
 		{"mail.reset_password_url", mail.ResetPasswordUrl != ""},
 		{"mail.forgot_password_url", mail.ForgotPasswordUrl != ""},
 		{"mail.accept_invitation_url", mail.AcceptInvitationUrl != ""},
+		{"mail.accept_organization_invitation_url", mail.AcceptOrganizationInvitationUrl != ""},
 	}
 	var missing []string
 	for _, r := range required {

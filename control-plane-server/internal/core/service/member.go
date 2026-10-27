@@ -87,11 +87,15 @@ func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveM
 	if err != nil {
 		return err
 	}
-	isOwner := func(userId uint64) bool {
-		return slices.ContainsFunc(owners, func(owner domain.ProjectMember) bool { return owner.UserId == userId })
-	}
-	if isOwner(command.MemberId) && command.UserId != command.MemberId && !isOwner(command.UserId) {
-		return fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
+	isOwner := slices.ContainsFunc(owners, func(owner domain.ProjectMember) bool { return owner.UserId == command.MemberId })
+	if isOwner && command.UserId != command.MemberId {
+		access, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
+		if err != nil {
+			return err
+		}
+		if !access.Owner {
+			return fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
+		}
 	}
 	if isLastOwner(owners, command.MemberId) {
 		return domain.ErrLastOwner

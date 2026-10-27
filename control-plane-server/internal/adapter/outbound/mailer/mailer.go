@@ -50,15 +50,16 @@ var (
 )
 
 type Config struct {
-	Host                string
-	Port                string
-	Username            string
-	Password            string
-	From                string
-	VerifyUrl           string
-	ResetPasswordUrl    string
-	ForgotPasswordUrl   string
-	AcceptInvitationUrl string
+	Host                            string
+	Port                            string
+	Username                        string
+	Password                        string
+	From                            string
+	VerifyUrl                       string
+	ResetPasswordUrl                string
+	ForgotPasswordUrl               string
+	AcceptInvitationUrl             string
+	AcceptOrganizationInvitationUrl string
 }
 
 type Mailer struct {
@@ -99,6 +100,19 @@ func invitationEmail(invitation domain.PendingInvitation) email {
 	return email{
 		Subject: "You're invited to a Beacon project",
 		Intro:   fmt.Sprintf("%s invited you to join the %s project on Beacon with the %s role.", invitation.InvitedBy, invitation.Project, invitation.Role),
+		Action:  "Accept invitation",
+		Footer:  "If you weren't expecting this invitation, you can ignore this email.",
+	}
+}
+
+func (m *Mailer) SendOrganizationInvitationEmail(_ context.Context, invitation domain.PendingOrganizationInvitation, token string) error {
+	return m.send(&mail.Address{Address: invitation.Email}, organizationInvitationEmail(invitation), tokenLink(m.cfg.AcceptOrganizationInvitationUrl, token))
+}
+
+func organizationInvitationEmail(invitation domain.PendingOrganizationInvitation) email {
+	return email{
+		Subject: "You're invited to a Beacon organization",
+		Intro:   fmt.Sprintf("%s invited you to join the %s organization on Beacon with the %s role.", invitation.InvitedBy, invitation.Organization, invitation.Role),
 		Action:  "Accept invitation",
 		Footer:  "If you weren't expecting this invitation, you can ignore this email.",
 	}

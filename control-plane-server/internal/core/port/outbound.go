@@ -8,19 +8,21 @@ import (
 )
 
 type Repositories struct {
-	UserRepository         UserRepository
-	UserIdentityRepository UserIdentityRepository
-	UserMetadataRepository UserMetadataRepository
-	ProjectRepository      ProjectRepository
-	EnvironmentRepository  EnvironmentRepository
-	FlagRepository         FlagRepository
-	ActionRepository       ActionRepository
-	PolicyRepository       PolicyRepository
-	RoleRepository         RoleRepository
-	AccessRepository       AccessRepository
-	InvitationRepository   InvitationRepository
-	ApiKeyRepository       ApiKeyRepository
-	UserApiKeyRepository   UserApiKeyRepository
+	UserRepository                   UserRepository
+	UserIdentityRepository           UserIdentityRepository
+	UserMetadataRepository           UserMetadataRepository
+	ProjectRepository                ProjectRepository
+	EnvironmentRepository            EnvironmentRepository
+	FlagRepository                   FlagRepository
+	ActionRepository                 ActionRepository
+	PolicyRepository                 PolicyRepository
+	RoleRepository                   RoleRepository
+	AccessRepository                 AccessRepository
+	InvitationRepository             InvitationRepository
+	ApiKeyRepository                 ApiKeyRepository
+	UserApiKeyRepository             UserApiKeyRepository
+	OrganizationRepository           OrganizationRepository
+	OrganizationInvitationRepository OrganizationInvitationRepository
 }
 
 type EvaluationEngine interface {
@@ -57,6 +59,7 @@ type ProjectRepository interface {
 	FindById(ctx context.Context, id uint64) (domain.Project, error)
 	FindByKey(ctx context.Context, key string) (domain.Project, error)
 	FindByMember(ctx context.Context, userId uint64) ([]domain.Project, error)
+	FindByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)
 }
@@ -122,6 +125,7 @@ type AccessRepository interface {
 	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
 	DeleteMember(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error
 	DeleteProjectMembers(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error
 }
 
 type InvitationRepository interface {
@@ -132,6 +136,34 @@ type InvitationRepository interface {
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
 	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type OrganizationRepository interface {
+	Create(ctx context.Context, organization domain.Organization) (domain.Organization, error)
+	FindById(ctx context.Context, id uint64) (domain.Organization, error)
+	FindByKey(ctx context.Context, key string) (domain.Organization, error)
+	FindByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithRole, error)
+	Update(ctx context.Context, organization domain.Organization) (domain.Organization, error)
+	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Organization, error)
+	CreateMember(ctx context.Context, member domain.OrganizationMember) (domain.OrganizationMember, error)
+	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error
+	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
+	FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error)
+	FindMembers(ctx context.Context, organizationId uint64) ([]domain.OrganizationMemberWithUser, error)
+	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
+	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMember, error)
+	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error
+	DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error
+}
+
+type OrganizationInvitationRepository interface {
+	Create(ctx context.Context, invitation domain.OrganizationInvitation) (domain.PendingOrganizationInvitation, error)
+	FindPendingByOrganization(ctx context.Context, organizationId uint64) ([]domain.PendingOrganizationInvitation, error)
+	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.OrganizationInvitation, error)
+	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.OrganizationInvitation, error)
+	Delete(ctx context.Context, organizationId uint64, id uint64, deletedBy uint64) (domain.OrganizationInvitation, error)
+	DeletePendingByEmail(ctx context.Context, organizationId uint64, email string, deletedBy uint64) error
+	DeleteByOrganization(ctx context.Context, organizationId uint64, deletedBy uint64) error
 }
 
 type ApiKeyRepository interface {
@@ -173,4 +205,5 @@ type Mailer interface {
 	SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordChangedEmail(ctx context.Context, user domain.User) error
 	SendInvitationEmail(ctx context.Context, invitation domain.PendingInvitation, token string) error
+	SendOrganizationInvitationEmail(ctx context.Context, invitation domain.PendingOrganizationInvitation, token string) error
 }

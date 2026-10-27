@@ -205,6 +205,17 @@ func TestRemoveMember(t *testing.T) {
 	}
 }
 
+func TestRemoveMember_ByOrganizationAdmin(t *testing.T) {
+	f := newMemberFixture(member(3, ownerRoleId), member(9, ownerRoleId))
+	f.access.accesses = map[uint64]domain.Access{5: {ProjectId: 5, Owner: true}}
+	if err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: 4, ProjectId: 5, MemberId: 9}); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if want := [][3]uint64{{5, 9, 4}}; !slices.Equal(f.access.deletedMembers, want) {
+		t.Fatalf("deleted = %v, want %v", f.access.deletedMembers, want)
+	}
+}
+
 func TestRemoveMember_Rejected(t *testing.T) {
 	tests := []struct {
 		name        string

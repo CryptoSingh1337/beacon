@@ -1,0 +1,97 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+type OrganizationMemberDomainService struct {
+	organizations port.OrganizationRepository
+	access        port.AccessRepository
+}
+
+func NewOrganizationMemberDomainService(organizations port.OrganizationRepository, access port.AccessRepository) *OrganizationMemberDomainService {
+	return &OrganizationMemberDomainService{organizations: organizations, access: access}
+}
+
+func (s *OrganizationMemberDomainService) List(ctx context.Context, query domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error) {
+	return s.organizations.FindMembers(ctx, query.OrganizationId)
+}
+
+func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
+	if err := validateOrganizationRole(command.Role); err != nil {
+		return domain.OrganizationMemberWithUser{}, err
+	}
+	member, err := s.organizations.FindMember(ctx, command.OrganizationId, command.MemberId)
+	if err != nil {
+		return domain.OrganizationMemberWithUser{}, err
+	}
+	if member.Role == domain.OWNER || command.Role == domain.OWNER {
+		if err := checkOrganizationOwner(ctx, s.organizations, command.OrganizationId, command.UserId, "only owners can grant or change the owner role"); err != nil {
+			return domain.OrganizationMemberWithUser{}, err
+		}
+	}
+	if member.Role == domain.OWNER && command.Role != domain.OWNER {
+		if err := s.checkNotLastOwner(ctx, command.OrganizationId, command.MemberId); err != nil {
+			return domain.OrganizationMemberWithUser{}, err
+		}
+	}
+	if _, err := s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, command.Role, command.UserId); err != nil {
+		return domain.OrganizationMemberWithUser{}, err
+	}
+	return s.organizations.FindMemberWithUser(ctx, command.OrganizationId, command.MemberId)
+}
+
+func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error {
+	member, err := s.organizations.FindMember(ctx, command.OrganizationId, command.MemberId)
+	if err != nil {
+		return err
+	}
+	if member.Role == domain.OWNER {
+		if command.UserId != command.MemberId {
+			if err := checkOrganizationOwner(ctx, s.organizations, command.OrganizationId, command.UserId, "only owners can remove an owner"); err != nil {
+				return err
+			}
+		}
+		if err := s.checkNotLastOwner(ctx, command.OrganizationId, command.MemberId); err != nil {
+			return err
+		}
+	}
+	if err := s.organizations.DeleteMember(ctx, command.OrganizationId, command.MemberId, command.UserId); err != nil {
+		return err
+	}
+	return s.access.DeleteMembershipsInOrganization(ctx, command.OrganizationId, command.MemberId, command.UserId)
+}
+
+func (s *OrganizationMemberDomainService) Leave(ctx context.Context, command domain.LeaveOrganizationCommand) error {
+	organization, err := s.organizations.FindByKey(ctx, command.OrganizationKey)
+	if err != nil {
+		return err
+	}
+	return s.Remove(ctx, domain.RemoveOrganizationMemberCommand{UserId: command.UserId, OrganizationId: organization.Id, MemberId: command.UserId})
+}
+
+func (s *OrganizationMemberDomainService) checkNotLastOwner(ctx context.Context, organizationId uint64, memberId uint64) error {
+	owners, err := s.organizations.LockOwners(ctx, organizationId)
+	if err != nil {
+		return err
+	}
+	if len(owners) == 1 && owners[0].UserId == memberId {
+		return domain.ErrLastOrganizationOwner
+	}
+	return nil
+}
+
+func checkOrganizationOwner(ctx context.Context, organizations port.OrganizationRepository, organizationId uint64, userId uint64, reason string) error {
+	caller, err := organizations.FindMember(ctx, organizationId, userId)
+	if err != nil {
+		return err
+	}
+	if caller.Role != domain.OWNER {
+		return fmt.Errorf("%w: %s", domain.ErrForbidden, reason)
+	}
+	return nil
+}

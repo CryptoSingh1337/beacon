@@ -7,18 +7,21 @@ import (
 )
 
 type Services struct {
-	EvaluatorService     EvaluatorService
-	AuthService          AuthService
-	AuthorizationService AuthorizationService
-	ProjectService       ProjectService
-	EnvironmentService   EnvironmentService
-	FlagService          FlagService
-	InvitationService    InvitationService
-	MemberService        MemberService
-	PolicyService        PolicyService
-	RoleService          RoleService
-	ApiKeyService        ApiKeyService
-	UserApiKeyService    UserApiKeyService
+	EvaluatorService              EvaluatorService
+	AuthService                   AuthService
+	AuthorizationService          AuthorizationService
+	ProjectService                ProjectService
+	EnvironmentService            EnvironmentService
+	FlagService                   FlagService
+	InvitationService             InvitationService
+	MemberService                 MemberService
+	PolicyService                 PolicyService
+	RoleService                   RoleService
+	ApiKeyService                 ApiKeyService
+	UserApiKeyService             UserApiKeyService
+	OrganizationService           OrganizationService
+	OrganizationMemberService     OrganizationMemberService
+	OrganizationInvitationService OrganizationInvitationService
 }
 
 type EvaluatorService interface {
@@ -40,6 +43,7 @@ type AuthService interface {
 
 type AuthorizationService interface {
 	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
+	AuthorizeOrganization(ctx context.Context, query domain.AuthorizeOrganizationQuery) error
 	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error)
 	GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.Access, error)
 	ListActions(ctx context.Context) ([]domain.Action, error)
@@ -48,6 +52,7 @@ type AuthorizationService interface {
 type ProjectService interface {
 	CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error)
 	ListProjects(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error)
+	ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error)
 	GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error)
 	UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error)
 	DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error
@@ -110,4 +115,26 @@ type UserApiKeyService interface {
 	CreateUserApiKey(ctx context.Context, command domain.CreateUserApiKeyCommand) (domain.UserApiKey, string, error)
 	ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) ([]domain.UserApiKey, error)
 	RevokeUserApiKey(ctx context.Context, command domain.RevokeUserApiKeyCommand) error
+}
+
+type OrganizationService interface {
+	CreateOrganization(ctx context.Context, command domain.CreateOrganizationCommand) (domain.Organization, error)
+	ListOrganizations(ctx context.Context, query domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error)
+	GetOrganization(ctx context.Context, query domain.GetOrganizationQuery) (domain.Organization, error)
+	UpdateOrganization(ctx context.Context, command domain.UpdateOrganizationCommand) (domain.Organization, error)
+	DeleteOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error
+}
+
+type OrganizationMemberService interface {
+	ListOrganizationMembers(ctx context.Context, query domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error)
+	SetOrganizationMemberRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error)
+	RemoveOrganizationMember(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error
+	LeaveOrganization(ctx context.Context, command domain.LeaveOrganizationCommand) error
+}
+
+type OrganizationInvitationService interface {
+	InviteOrganizationMember(ctx context.Context, command domain.InviteOrganizationMemberCommand) (domain.PendingOrganizationInvitation, bool, error)
+	ListOrganizationInvitations(ctx context.Context, query domain.ListOrganizationInvitationsQuery) ([]domain.PendingOrganizationInvitation, error)
+	RevokeOrganizationInvitation(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error
+	AcceptOrganizationInvitation(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error)
 }

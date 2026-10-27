@@ -31,6 +31,10 @@ func (s *ProjectApplicationService) ListProjects(ctx context.Context, query doma
 	return s.projects.List(ctx, query)
 }
 
+func (s *ProjectApplicationService) ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
+	return s.projects.ListInOrganization(ctx, query)
+}
+
 func (s *ProjectApplicationService) GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
 	return s.projects.Get(ctx, query)
 }

@@ -36,9 +36,10 @@ type SignOutAllCommand struct {
 }
 
 type CreateProjectCommand struct {
-	UserId      uint64
-	Name        string
-	Description *string
+	UserId         uint64
+	OrganizationId uint64
+	Name           string
+	Description    *string
 }
 
 type UpdateProjectCommand struct {
@@ -238,4 +239,57 @@ type CreateUserApiKeyCommand struct {
 type RevokeUserApiKeyCommand struct {
 	UserId   uint64
 	ApiKeyId uint64
+}
+
+type CreateOrganizationCommand struct {
+	UserId uint64
+	Name   string
+}
+
+type UpdateOrganizationCommand struct {
+	UserId         uint64
+	OrganizationId uint64
+	Name           string
+}
+
+type DeleteOrganizationCommand struct {
+	UserId         uint64
+	OrganizationId uint64
+}
+
+type SetOrganizationMemberRoleCommand struct {
+	UserId         uint64
+	OrganizationId uint64
+	MemberId       uint64
+	Role           OrganizationRole
+}
+
+type RemoveOrganizationMemberCommand struct {
+	UserId         uint64
+	OrganizationId uint64
+	MemberId       uint64
+}
+
+type LeaveOrganizationCommand struct {
+	UserId          uint64
+	OrganizationKey string
+}
+
+type InviteOrganizationMemberCommand struct {
+	UserId         uint64
+	OrganizationId uint64
+	Email          string
+	Role           OrganizationRole
+}
+
+type RevokeOrganizationInvitationCommand struct {
+	UserId         uint64
+	OrganizationId uint64
+	InvitationId   uint64
+}
+
+type AcceptOrganizationInvitationCommand struct {
+	UserId uint64
+	Email  string
+	Token  string
 }

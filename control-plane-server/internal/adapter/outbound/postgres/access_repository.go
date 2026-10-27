@@ -24,8 +24,8 @@ const memberSelect = `
 	WHERE pm.project_id = $1 AND NOT pm.is_deleted`
 
 const accessSelect = `
-	SELECT pm.project_id, pr.key AS project_key, pm.policy,
-		EXISTS (
+	SELECT pr.id AS project_id, pr.key AS project_key, pm.policy,
+		om.role IN ($3, $4) OR EXISTS (
 			SELECT 1 FROM member_roles mr
 			JOIN roles r ON r.id = mr.role_id AND NOT r.is_deleted
 			WHERE mr.member_id = pm.id AND NOT mr.is_deleted AND r.project_id IS NULL AND r.name = $2
@@ -44,9 +44,10 @@ const accessSelect = `
 			JOIN policies p ON p.id = rp.policy_id AND NOT p.is_deleted
 			WHERE mr.member_id = pm.id AND NOT mr.is_deleted
 		) AS documents
-	FROM project_members pm
-	JOIN projects pr ON pr.id = pm.project_id AND NOT pr.is_deleted
-	WHERE pm.user_id = $1 AND NOT pm.is_deleted`
+	FROM projects pr
+	JOIN organization_members om ON om.organization_id = pr.organization_id AND om.user_id = $1 AND NOT om.is_deleted
+	LEFT JOIN project_members pm ON pm.project_id = pr.id AND pm.user_id = $1 AND NOT pm.is_deleted
+	WHERE NOT pr.is_deleted AND (pm.id IS NOT NULL OR om.role IN ($3, $4))`
 
 type AccessRepository struct {
 	pool *pgxpool.Pool
@@ -57,11 +58,11 @@ func NewAccessRepository(pool *pgxpool.Pool) *AccessRepository {
 }
 
 func (r *AccessRepository) FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error) {
-	return queryAll(ctx, r.pool, toAccessDomain, accessSelect+` ORDER BY pm.project_id`, userId, domain.OwnerRole)
+	return queryAll(ctx, r.pool, toAccessDomain, accessSelect+` ORDER BY pr.id`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN)
 }
 
 func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error) {
-	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pm.project_id = $3`, userId, domain.OwnerRole, projectId)
+	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.id = $5`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectId)
 }
 
 func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error) {
@@ -135,6 +136,20 @@ func (r *AccessRepository) DeleteMember(ctx context.Context, projectId uint64, u
 		UPDATE member_roles SET is_deleted = TRUE, updated_by = $3
 		WHERE member_id IN (SELECT id FROM deleted) AND NOT is_deleted`,
 		projectId, userId, deletedBy,
+	)
+}
+
+func (r *AccessRepository) DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error {
+	return exec(ctx, r.pool, `
+		WITH deleted AS (
+			UPDATE project_members SET is_deleted = TRUE, updated_by = $3
+			WHERE user_id = $2 AND NOT is_deleted
+				AND project_id IN (SELECT id FROM projects WHERE organization_id = $1)
+			RETURNING id
+		)
+		UPDATE member_roles SET is_deleted = TRUE, updated_by = $3
+		WHERE member_id IN (SELECT id FROM deleted) AND NOT is_deleted`,
+		organizationId, userId, deletedBy,
 	)
 }
 

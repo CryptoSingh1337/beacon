@@ -28,6 +28,7 @@ type fakeAccess struct {
 	locked          bool
 	deletedMembers  [][3]uint64
 	deletedProjects []uint64
+	leftProjects    [][3]uint64
 }
 
 func (f *fakeAccess) addMember(projectId uint64, userId uint64, roleIds ...uint64) domain.ProjectMember {
@@ -51,11 +52,14 @@ func (f *fakeAccess) FindAccess(_ context.Context, userId uint64) ([]domain.Acce
 
 func (f *fakeAccess) FindProjectAccess(_ context.Context, userId uint64, projectId uint64) (domain.Access, error) {
 	f.accessArgs = [2]uint64{userId, projectId}
-	access, member := f.accesses[projectId]
-	if !member {
-		return domain.Access{}, domain.ErrNotFound
+	if access, ok := f.accesses[projectId]; ok {
+		return access, nil
 	}
-	return access, nil
+	member, err := f.FindProjectMember(context.Background(), projectId, userId)
+	if err != nil {
+		return domain.Access{}, err
+	}
+	return domain.Access{ProjectId: projectId, Owner: slices.Contains(f.memberRoles[member.Id], ownerRoleId)}, nil
 }
 
 func (f *fakeAccess) FindMembers(context.Context, uint64) ([]domain.Member, error) {
@@ -128,6 +132,11 @@ func (f *fakeAccess) DeleteMember(_ context.Context, projectId uint64, userId ui
 	return nil
 }
 
+func (f *fakeAccess) DeleteMembershipsInOrganization(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) error {
+	f.leftProjects = append(f.leftProjects, [3]uint64{organizationId, userId, deletedBy})
+	return nil
+}
+
 func (f *fakeAccess) DeleteProjectMembers(_ context.Context, projectId uint64, _ uint64) error {
 	f.deletedProjects = append(f.deletedProjects, projectId)
 	return nil
@@ -157,7 +166,7 @@ func TestAuthorize(t *testing.T) {
 			access := &fakeAccess{accesses: tt.accesses}
 			query := domain.AuthorizeQuery{UserId: 1, ProjectId: 2, Action: tt.action, Resource: tt.resource}
 
-			err := NewAuthorizationDomainService(access, fakeActions{}).Authorize(context.Background(), query)
+			err := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations()).Authorize(context.Background(), query)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("Authorize = %v, want %v", err, tt.want)
 			}
@@ -171,7 +180,7 @@ func TestAuthorize(t *testing.T) {
 func TestGetProjectAccess(t *testing.T) {
 	viewer := domain.Access{ProjectId: 2, Roles: []string{domain.ViewerRole}, Documents: []domain.PolicyDocument{viewerDocument()}}
 	access := &fakeAccess{accesses: map[uint64]domain.Access{2: viewer, 7: {ProjectId: 7, Owner: true}}}
-	svc := NewAuthorizationDomainService(access, fakeActions{})
+	svc := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations())
 
 	got, err := svc.GetProjectAccess(context.Background(), domain.GetProjectAccessQuery{UserId: 1, ProjectId: 2})
 	if err != nil || !reflect.DeepEqual(got, viewer) {
@@ -191,7 +200,7 @@ func TestListProjectAccess(t *testing.T) {
 	viewer := domain.Access{ProjectId: 7, ProjectKey: "search", Documents: []domain.PolicyDocument{viewerDocument()}}
 	access := &fakeAccess{accesses: map[uint64]domain.Access{4: denied, 7: viewer}}
 
-	got, err := NewAuthorizationDomainService(access, fakeActions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	got, err := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations()).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err != nil {
 		t.Fatalf("ListProjectAccess: %v", err)
 	}
@@ -207,7 +216,7 @@ func TestListProjectAccess_UnsupportedSchema(t *testing.T) {
 	stored := domain.Access{ProjectId: 7, ProjectKey: "search", Documents: []domain.PolicyDocument{{Schema: "v2", Statements: viewerDocument().Statements}}}
 	access := &fakeAccess{accesses: map[uint64]domain.Access{7: stored}}
 
-	_, err := NewAuthorizationDomainService(access, fakeActions{}).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
+	_, err := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations()).ListProjectAccess(context.Background(), domain.ListProjectAccessQuery{UserId: 1})
 	if err == nil || errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("err = %v, want an unsupported schema error", err)
 	}
@@ -215,8 +224,39 @@ func TestListProjectAccess_UnsupportedSchema(t *testing.T) {
 
 func TestListActions(t *testing.T) {
 	actions := fakeActions{{Id: 1, Name: domain.ProjectRead}, {Id: 13, Name: domain.EnvironmentRead}}
-	got, err := NewAuthorizationDomainService(&fakeAccess{}, actions).ListActions(context.Background())
+	got, err := NewAuthorizationDomainService(&fakeAccess{}, actions, newFakeOrganizations()).ListActions(context.Background())
 	if err != nil || !reflect.DeepEqual(got, []domain.Action(actions)) {
 		t.Fatalf("ListActions = %+v, %v, want %+v", got, err, actions)
+	}
+}
+
+func TestAuthorizeOrganization(t *testing.T) {
+	organizations := newFakeOrganizations()
+	organizations.addMember(4, 1, domain.OWNER)
+	organizations.addMember(4, 2, domain.ADMIN)
+	organizations.addMember(4, 3, domain.MEMBER)
+	svc := NewAuthorizationDomainService(&fakeAccess{}, fakeActions{}, organizations)
+
+	tests := []struct {
+		userId uint64
+		action string
+		want   error
+	}{
+		{1, domain.OrganizationDelete, nil},
+		{1, domain.ProjectCreate, nil},
+		{2, domain.OrganizationMemberManage, nil},
+		{2, domain.ProjectCreate, nil},
+		{2, domain.OrganizationDelete, domain.ErrForbidden},
+		{3, domain.OrganizationRead, nil},
+		{3, domain.OrganizationUpdate, domain.ErrForbidden},
+		{3, domain.ProjectCreate, domain.ErrForbidden},
+		{3, domain.ProjectRead, domain.ErrForbidden},
+		{9, domain.OrganizationRead, domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		err := svc.AuthorizeOrganization(context.Background(), domain.AuthorizeOrganizationQuery{UserId: tt.userId, OrganizationId: 4, Action: tt.action})
+		if !errors.Is(err, tt.want) || (tt.want == nil && err != nil) {
+			t.Fatalf("user %d %s = %v, want %v", tt.userId, tt.action, err, tt.want)
+		}
 	}
 }

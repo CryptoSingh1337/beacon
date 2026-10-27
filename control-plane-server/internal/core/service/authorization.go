@@ -2,18 +2,21 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
 type AuthorizationDomainService struct {
-	access  port.AccessRepository
-	actions port.ActionRepository
+	access        port.AccessRepository
+	actions       port.ActionRepository
+	organizations port.OrganizationRepository
 }
 
-func NewAuthorizationDomainService(access port.AccessRepository, actions port.ActionRepository) *AuthorizationDomainService {
-	return &AuthorizationDomainService{access: access, actions: actions}
+func NewAuthorizationDomainService(access port.AccessRepository, actions port.ActionRepository, organizations port.OrganizationRepository) *AuthorizationDomainService {
+	return &AuthorizationDomainService{access: access, actions: actions, organizations: organizations}
 }
 
 func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain.AuthorizeQuery) error {
@@ -22,6 +25,17 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 		return err
 	}
 	return decide(access, query.Action, query.Resource)
+}
+
+func (s *AuthorizationDomainService) AuthorizeOrganization(ctx context.Context, query domain.AuthorizeOrganizationQuery) error {
+	member, err := s.organizations.FindMember(ctx, query.OrganizationId, query.UserId)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(domain.OrganizationRoleActions[member.Role], query.Action) {
+		return fmt.Errorf("%w: %s", domain.ErrForbidden, query.Action)
+	}
+	return nil
 }
 
 func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error) {

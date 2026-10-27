@@ -43,8 +43,31 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	can := func(action string) echo.MiddlewareFunc {
 		return RequirePermission(services.ProjectService, services.EnvironmentService, services.AuthorizationService, action)
 	}
+	orgCan := func(action string) echo.MiddlewareFunc {
+		return RequireOrganizationPermission(services.OrganizationService, services.AuthorizationService, action)
+	}
+	organizations := handlers.NewOrganizationHandler(services.OrganizationService)
+	e.POST("/organizations", v1(organizations.Create))
+	e.GET("/organizations", v1(organizations.List))
+	e.GET("/organizations/:orgKey", v1(organizations.Get), orgCan(domain.OrganizationRead))
+	e.PUT("/organizations/:orgKey", v1(organizations.Update), orgCan(domain.OrganizationUpdate))
+	e.DELETE("/organizations/:orgKey", v1(organizations.Delete), orgCan(domain.OrganizationDelete))
+
+	organizationMembers := handlers.NewOrganizationMemberHandler(services.OrganizationMemberService)
+	e.GET("/organizations/:orgKey/members", v1(organizationMembers.List), orgCan(domain.OrganizationRead))
+	e.PUT("/organizations/:orgKey/members/:userId", v1(organizationMembers.SetRole), orgCan(domain.OrganizationMemberManage))
+	e.DELETE("/organizations/:orgKey/members/:userId", v1(organizationMembers.Remove), orgCan(domain.OrganizationMemberManage))
+	e.DELETE("/organizations/:orgKey/members/me", v1(organizationMembers.Leave))
+
+	organizationInvitations := handlers.NewOrganizationInvitationHandler(services.OrganizationInvitationService)
+	e.POST("/organizations/:orgKey/invitations", v1(organizationInvitations.Create), orgCan(domain.OrganizationMemberManage))
+	e.GET("/organizations/:orgKey/invitations", v1(organizationInvitations.List), orgCan(domain.OrganizationMemberManage))
+	e.DELETE("/organizations/:orgKey/invitations/:invitationId", v1(organizationInvitations.Delete), orgCan(domain.OrganizationMemberManage))
+	e.POST("/accept-organization-invitation", v1(organizationInvitations.Accept))
+
 	projects := handlers.NewProjectHandler(services.ProjectService)
-	e.POST("/projects", v1(projects.Create))
+	e.POST("/organizations/:orgKey/projects", v1(projects.Create), orgCan(domain.ProjectCreate))
+	e.GET("/organizations/:orgKey/projects", v1(projects.ListInOrganization), orgCan(domain.OrganizationRead))
 	e.GET("/projects", v1(projects.List))
 	e.GET("/projects/:projectKey", v1(projects.Get), can(domain.ProjectRead))
 	e.PUT("/projects/:projectKey", v1(projects.Update), can(domain.ProjectUpdate))

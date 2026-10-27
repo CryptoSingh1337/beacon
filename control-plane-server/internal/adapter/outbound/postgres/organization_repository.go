@@ -1,0 +1,146 @@
+package postgres
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+const organizationColumns = `id, key, name, is_deleted, created_by, updated_by, created_at, updated_at`
+
+const organizationMemberColumns = `id, organization_id, user_id, role, is_deleted, created_by, updated_by, created_at,
+	updated_at`
+
+const organizationMemberSelect = `
+	SELECT u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
+	FROM organization_members om
+	JOIN users u ON u.id = om.user_id
+	WHERE om.organization_id = $1 AND NOT om.is_deleted`
+
+type OrganizationRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewOrganizationRepository(pool *pgxpool.Pool) *OrganizationRepository {
+	return &OrganizationRepository{pool: pool}
+}
+
+func (r *OrganizationRepository) Create(ctx context.Context, organization domain.Organization) (domain.Organization, error) {
+	e := toOrganizationEntity(organization)
+	return queryOne(ctx, r.pool, toOrganizationDomain, `
+		INSERT INTO organizations (key, name, is_deleted, created_by, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING `+organizationColumns,
+		e.Key, e.Name, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *OrganizationRepository) FindById(ctx context.Context, id uint64) (domain.Organization, error) {
+	return queryOne(ctx, r.pool, toOrganizationDomain, `SELECT `+organizationColumns+` FROM organizations WHERE id = $1 AND NOT is_deleted`, id)
+}
+
+func (r *OrganizationRepository) FindByKey(ctx context.Context, key string) (domain.Organization, error) {
+	return queryOne(ctx, r.pool, toOrganizationDomain, `SELECT `+organizationColumns+` FROM organizations WHERE key = $1 AND NOT is_deleted`, key)
+}
+
+func (r *OrganizationRepository) FindByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithRole, error) {
+	return queryAll(ctx, r.pool, toOrganizationWithRoleDomain, `
+		SELECT o.id, o.key, o.name, om.role, o.created_at, o.updated_at
+		FROM organizations o
+		JOIN organization_members om ON om.organization_id = o.id AND om.user_id = $1 AND NOT om.is_deleted
+		WHERE NOT o.is_deleted
+		ORDER BY o.id`,
+		userId,
+	)
+}
+
+func (r *OrganizationRepository) Update(ctx context.Context, organization domain.Organization) (domain.Organization, error) {
+	e := toOrganizationEntity(organization)
+	return queryOne(ctx, r.pool, toOrganizationDomain, `
+		UPDATE organizations SET name = $2, updated_by = $3
+		WHERE id = $1 AND NOT is_deleted
+		RETURNING `+organizationColumns,
+		e.Id, e.Name, e.UpdatedBy,
+	)
+}
+
+func (r *OrganizationRepository) Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Organization, error) {
+	return queryOne(ctx, r.pool, toOrganizationDomain, `
+		UPDATE organizations SET is_deleted = TRUE, updated_by = $2
+		WHERE id = $1 AND NOT is_deleted
+		RETURNING `+organizationColumns,
+		id, deletedBy,
+	)
+}
+
+func (r *OrganizationRepository) CreateMember(ctx context.Context, member domain.OrganizationMember) (domain.OrganizationMember, error) {
+	e := toOrganizationMemberEntity(member)
+	return queryOne(ctx, r.pool, toOrganizationMemberDomain, `
+		INSERT INTO organization_members (organization_id, user_id, role, is_deleted, created_by, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING `+organizationMemberColumns,
+		e.OrganizationId, e.UserId, e.Role, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *OrganizationRepository) CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error {
+	e := toOrganizationMemberEntity(member)
+	return exec(ctx, r.pool, `
+		INSERT INTO organization_members (organization_id, user_id, role, is_deleted, created_by, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (organization_id, user_id) WHERE NOT is_deleted DO NOTHING`,
+		e.OrganizationId, e.UserId, e.Role, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
+	)
+}
+
+func (r *OrganizationRepository) FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error) {
+	return queryOne(ctx, r.pool, toOrganizationMemberDomain, `
+		SELECT `+organizationMemberColumns+` FROM organization_members
+		WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted`,
+		organizationId, userId,
+	)
+}
+
+func (r *OrganizationRepository) FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error) {
+	return queryOne(ctx, r.pool, toOrganizationMemberWithUserDomain, organizationMemberSelect+` AND om.user_id = $2`, organizationId, userId)
+}
+
+func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId uint64) ([]domain.OrganizationMemberWithUser, error) {
+	return queryAll(ctx, r.pool, toOrganizationMemberWithUserDomain, organizationMemberSelect+` ORDER BY om.id`, organizationId)
+}
+
+func (r *OrganizationRepository) LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
+	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
+		SELECT `+organizationMemberColumns+` FROM organization_members
+		WHERE organization_id = $1 AND role = $2 AND NOT is_deleted
+		FOR UPDATE`,
+		organizationId, domain.OWNER,
+	)
+}
+
+func (r *OrganizationRepository) SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMember, error) {
+	return queryOne(ctx, r.pool, toOrganizationMemberDomain, `
+		UPDATE organization_members SET role = $3, updated_by = $4
+		WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted
+		RETURNING `+organizationMemberColumns,
+		organizationId, userId, role, updatedBy,
+	)
+}
+
+func (r *OrganizationRepository) DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error {
+	return exec(ctx, r.pool, `
+		UPDATE organization_members SET is_deleted = TRUE, updated_by = $3
+		WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted`,
+		organizationId, userId, deletedBy,
+	)
+}
+
+func (r *OrganizationRepository) DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error {
+	return exec(ctx, r.pool, `
+		UPDATE organization_members SET is_deleted = TRUE, updated_by = $2
+		WHERE organization_id = $1 AND NOT is_deleted`,
+		organizationId, deletedBy,
+	)
+}

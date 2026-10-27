@@ -1,8 +1,8 @@
 # Control plane server
 
-The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per project,
-stores users, projects, environments, flags and API keys in PostgreSQL, and evaluates rules with the
-[evaluation engine](../evaluation-engine/README.md).
+The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per
+organization and project, stores users, organizations, projects, environments, flags and API keys in PostgreSQL, and
+evaluates rules with the [evaluation engine](../evaluation-engine/README.md).
 
 ## Quick start
 
@@ -56,29 +56,30 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
   `config-prod.yaml` leaves these empty, so they come from the environment in production.
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup, secrets included.
 
-| Key                                  | Description                                                       |
-|--------------------------------------|-------------------------------------------------------------------|
-| `api.server.addr`, `api.server.port` | Address and port to listen on                                     |
-| `api.debug_mode`                     | Debug-level logging                                               |
-| `api.log_file`                       | Also append logs to this file as JSON lines                       |
-| `api.whitelisted_path`               | Paths that don't need an access token                             |
-| `api.version_header`                 | Header that selects the API version                               |
-| `api.jwt.issuer`, `api.jwt.audience` | `iss` and `aud` of issued tokens                                  |
-| `api.jwt.<type>.secrets`             | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
-| `api.jwt.<type>.exp`                 | Lifetime in seconds                                               |
-| `api.oauth.google.client_id`         | Google OAuth client that ID tokens must be issued for             |
-| `database.url`                       | PostgreSQL connection URL                                         |
-| `database.max_conns`, `.min_conns`   | Pool size limits                                                  |
-| `database.max_conn_lifetime`         | Seconds before a connection is replaced                           |
-| `database.max_conn_idle_time`        | Seconds before an idle connection is closed                       |
-| `database.health_check_period`       | Seconds between health checks of idle connections                 |
-| `mail.host`, `mail.port`             | SMTP server                                                       |
-| `mail.username`, `mail.password`     | SMTP credentials, if the server needs them                        |
-| `mail.from`                          | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
-| `mail.verify_url`                    | Client page for email verification links (`?token=` appended)     |
-| `mail.reset_password_url`            | Client page for password reset links (`?token=` appended)         |
-| `mail.forgot_password_url`           | Client page the "password changed" email links to                 |
-| `mail.accept_invitation_url`         | Client page for invitation links (`?token=` appended)             |
+| Key                                       | Description                                                       |
+|-------------------------------------------|-------------------------------------------------------------------|
+| `api.server.addr`, `api.server.port`      | Address and port to listen on                                     |
+| `api.debug_mode`                          | Debug-level logging                                               |
+| `api.log_file`                            | Also append logs to this file as JSON lines                       |
+| `api.whitelisted_path`                    | Paths that don't need an access token                             |
+| `api.version_header`                      | Header that selects the API version                               |
+| `api.jwt.issuer`, `api.jwt.audience`      | `iss` and `aud` of issued tokens                                  |
+| `api.jwt.<type>.secrets`                  | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
+| `api.jwt.<type>.exp`                      | Lifetime in seconds                                               |
+| `api.oauth.google.client_id`              | Google OAuth client that ID tokens must be issued for             |
+| `database.url`                            | PostgreSQL connection URL                                         |
+| `database.max_conns`, `.min_conns`        | Pool size limits                                                  |
+| `database.max_conn_lifetime`              | Seconds before a connection is replaced                           |
+| `database.max_conn_idle_time`             | Seconds before an idle connection is closed                       |
+| `database.health_check_period`            | Seconds between health checks of idle connections                 |
+| `mail.host`, `mail.port`                  | SMTP server                                                       |
+| `mail.username`, `mail.password`          | SMTP credentials, if the server needs them                        |
+| `mail.from`                               | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
+| `mail.verify_url`                         | Client page for email verification links (`?token=` appended)     |
+| `mail.reset_password_url`                 | Client page for password reset links (`?token=` appended)         |
+| `mail.forgot_password_url`                | Client page the "password changed" email links to                 |
+| `mail.accept_invitation_url`              | Client page for invitation links (`?token=` appended)             |
+| `mail.accept_organization_invitation_url` | Client page for organization invitations (`?token=` appended)     |
 
 `<type>` is `access_token`, `refresh_token`, `email_verification` or `password_reset`. A pool setting that is missing or
 `0` keeps the pgx default. In an environment variable, separate secrets with commas and no spaces
@@ -198,8 +199,9 @@ A password account can't sign in until its email is verified.
 - The client gets an ID token from [Google Identity Services](https://developers.google.com/identity/gsi/web) and
   posts it. The server checks its signature, issuer, audience (`api.oauth.google.client_id`) and expiry against
   Google's published keys.
-- The first Google sign-in creates a user, or links to the account with the same email. Linking to an unverified
-  account removes its password, so whoever registered the email first can't keep access.
+- The first Google sign-in creates a user with a [personal organization](#organizations), or links to the account with
+  the same email. Linking to an unverified account removes its password, so whoever registered the email first can't
+  keep access.
 
 #### Sign-in protection
 
@@ -223,21 +225,74 @@ direct client can't spoof it. The Nuxt server forwards the browser's IP this way
 The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `internal/core/service/auth.go`, and
 `authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.
 
+### Organizations
+
+An organization owns projects. Its members each hold one fixed role: `OWNER`, `ADMIN` or `MEMBER`.
+
+| Route                                                     | Body                  | Action                       | Success                                                                  |
+|-----------------------------------------------------------|-----------------------|------------------------------|--------------------------------------------------------------------------|
+| `POST /organizations`                                     | `{name}`              |                              | `201` with the organization; the creator is its `OWNER`                  |
+| `GET /organizations`                                      |                       |                              | `200` with the user's organizations by `id`, each with the user's `role` |
+| `GET /organizations/:orgKey`                              |                       | `organization:read`          | `200` with the organization                                              |
+| `PUT /organizations/:orgKey`                              | `{name}`              | `organization:update`        | `200` with the organization                                              |
+| `DELETE /organizations/:orgKey`                           |                       | `organization:delete`        | `200` with no data                                                       |
+| `POST /organizations/:orgKey/projects`                    | `{name, description}` | `project:create`             | `201` with the project; the creator is its `OWNER`                       |
+| `GET /organizations/:orgKey/projects`                     |                       | `organization:read`          | `200` with the organization's projects the user may read                 |
+| `GET /organizations/:orgKey/members`                      |                       | `organization:read`          | `200` with the members, in the order they joined                         |
+| `PUT /organizations/:orgKey/members/:userId`              | `{role}`              | `organization_member:manage` | `200` with the member                                                    |
+| `DELETE /organizations/:orgKey/members/:userId`           |                       | `organization_member:manage` | `200` with no data                                                       |
+| `DELETE /organizations/:orgKey/members/me`                |                       |                              | `200` with no data; the user leaves                                      |
+| `POST /organizations/:orgKey/invitations`                 | `{email, role}`       | `organization_member:manage` | `201` with the invitation and `email_sent`                               |
+| `GET /organizations/:orgKey/invitations`                  |                       | `organization_member:manage` | `200` with pending invitations, expired ones included                    |
+| `DELETE /organizations/:orgKey/invitations/:invitationId` |                       | `organization_member:manage` | `200` with no data                                                       |
+| `POST /accept-organization-invitation`                    | `{token}`             |                              | `200` with the organization                                              |
+
+| Status | When                                                                                                                                                                 |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, `role` missing or not `OWNER`, `ADMIN` or `MEMBER`, an invalid email, `token` missing, or a non-numeric id      |
+| `403`  | The user's role doesn't allow the action, an admin grants, changes or removes `OWNER` or invites as `OWNER`, or the user accepts an invitation sent to another email |
+| `404`  | The user isn't a member of the organization, or the organization, member or invitation doesn't exist, or the invitation was revoked or accepted, or has expired      |
+| `409`  | The email belongs to a member, another invitation to it was created at the same moment, the user accepting is already a member, or the change would leave no `OWNER` |
+
+- An organization is `{id, key, name, created_at, updated_at}`.
+- A member is `{user_id, name, email, image, role, joined_at}`; `:userId` is its `user_id`.
+- An invitation is `{id, organization_id, email, role, invited_by, expires_at, created_at}`.
+- A `key` is generated like a [project key](#projects-and-environments) and never changes. `role` is passed by name.
+- Signing up, and a first Google sign-in that creates the user, also create a personal organization named after them,
+  with them as `OWNER`, in the same transaction. It is an ordinary organization.
+- Owners and admins act as `OWNER` on every project in the organization without being its members (see
+  [Authorization](#authorization)). Members reach only the projects they're members of.
+- Every project member is a member of the project's organization: accepting a project invitation also adds the invitee
+  as a `MEMBER` if they aren't one.
+- Only an `OWNER` grants, changes or removes `OWNER`, or invites as `OWNER`. What each role may do otherwise is in
+  [Organization roles](#organization-roles).
+- An organization always keeps an `OWNER`. Leaving, removal or a role change that would drop the last one answers
+  `409`; it first locks the owner rows (`OrganizationRepository.LockOwners`), so two owners can't both leave.
+- Leaving or being removed also removes the user from every project in the organization
+  (`AccessRepository.DeleteMembershipsInOrganization`), even as a project's last `OWNER`.
+- Invitations work like [project invitations](#invitations): the email links to
+  `mail.accept_organization_invitation_url?token=<token>`, the token expires after 7 days, inviting the same email again
+  resends, and the invitee accepts while signed in with the invited email.
+- Deleting an organization deletes its projects as deleting a project does, then its members and pending invitations,
+  in one transaction.
+
 ### Projects and environments
 
-| Route                                                      | Body                  | Action               | Success                                            |
-|------------------------------------------------------------|-----------------------|----------------------|----------------------------------------------------|
-| `POST /projects`                                           | `{name, description}` |                      | `201` with the project; the creator is its `OWNER` |
-| `GET /projects`                                            |                       |                      | `200` with every project the user may read         |
-| `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                             |
-| `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                             |
-| `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                                 |
-| `GET /projects/access`                                     |                       |                      | `200` with the user's access on each project       |
-| `GET /projects/:projectKey/access`                         |                       | `project:read`       | `200` with the user's access on the project        |
-| `POST /projects/:projectKey/environments`                  | `{name, description}` | `environment:create` | `201` with the environment                         |
-| `GET /projects/:projectKey/environments`                   |                       | `project:read`       | `200` with the project's environments              |
-| `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}` | `environment:update` | `200` with the environment                         |
-| `DELETE /projects/:projectKey/environments/:environmentId` |                       | `environment:delete` | `200` with no data                                 |
+A project is created in an organization with `POST /organizations/:orgKey/projects`
+(see [Organizations](#organizations)).
+
+| Route                                                      | Body                  | Action               | Success                                      |
+|------------------------------------------------------------|-----------------------|----------------------|----------------------------------------------|
+| `GET /projects`                                            |                       |                      | `200` with every project the user may read   |
+| `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                       |
+| `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                       |
+| `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                           |
+| `GET /projects/access`                                     |                       |                      | `200` with the user's access on each project |
+| `GET /projects/:projectKey/access`                         |                       | `project:read`       | `200` with the user's access on the project  |
+| `POST /projects/:projectKey/environments`                  | `{name, description}` | `environment:create` | `201` with the environment                   |
+| `GET /projects/:projectKey/environments`                   |                       | `project:read`       | `200` with the project's environments        |
+| `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}` | `environment:update` | `200` with the environment                   |
+| `DELETE /projects/:projectKey/environments/:environmentId` |                       | `environment:delete` | `200` with no data                           |
 
 | Status | When                                                                                 |
 |--------|--------------------------------------------------------------------------------------|
@@ -246,7 +301,8 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 | `404`  | The user isn't a member of the project, or the project or environment doesn't exist  |
 | `409`  | The project already has an environment with that key                                 |
 
-- A project is `{id, key, name, description, created_at, updated_at}`. `description` is optional.
+- A project is `{id, key, name, description, organization_id, created_at, updated_at}`. `description` is optional.
+  `GET /projects` lists projects across every organization the user belongs to.
 - `GET /projects` and `GET /projects/access` leave out projects where `decide` refuses the user `project:read`, so a
   member can't list a project they can't open.
 - A project `key` is a random UUID v4 encoded as unpadded base64url: 22 characters of `A-Z a-z 0-9 - _`. It is unique
@@ -329,7 +385,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - Inviting an email that already has a pending invitation revokes it and creates a new one with a new link, role and
   expiry. That is how to resend.
 - The invitee accepts while signed in with the invited email, so a new user signs up with it first. Accepting makes
-  them a member with the role, with the inviter as `created_by`, and works once.
+  them a member with the role, with the inviter as `created_by`, and works once. It also makes them a `MEMBER` of the
+  project's organization if they aren't one.
 - Revoking soft-deletes a pending invitation.
 
 ### Members
@@ -365,7 +422,8 @@ curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   in place. `joined_at` is when they became a member and never changes.
 - A project always keeps an `OWNER`. Dropping `OWNER` from a member or removing one first locks the project's owner
   rows (`AccessRepository.LockProjectOwners`, `SELECT ... FOR UPDATE`), so two owners demoting each other can't both
-  succeed.
+  succeed. Removal from the [organization](#organizations) is the exception: its owners and admins still own the
+  project.
 - The inline policy applies to that member only, in addition to their roles. It names this project's resources only;
   `DELETE .../policy` clears it.
 - Removing a member soft-deletes their membership and roles. Removing an owner needs an owner, except that a member can
@@ -503,6 +561,8 @@ the next request without signing in again.
 - **Policies** are documents of `ALLOW` and `DENY` statements over actions and resources (see [Policies](#policies)).
 - **Scope** comes from where a policy is attached, not from what it names: a request in a project weighs only the
   statements reachable from the user's membership in that project. A project's policies may name only that project.
+- **Organizations**: an `OWNER` or `ADMIN` of the project's organization is an owner of the project without being its
+  member. Organization routes use [fixed roles](#organization-roles) instead of policies.
 
 | Built-in role | Built-in policy | Grants                                                                                                                         |
 |---------------|-----------------|--------------------------------------------------------------------------------------------------------------------------------|
@@ -512,9 +572,10 @@ the next request without signing in again.
 
 A request is decided in this order (`decide` in `internal/core/service/policy.go`):
 
-1. Not a member of the project: `404`, so non-members can't tell whether it exists.
-2. The user holds the built-in `OWNER` role: allowed, whatever any `DENY` says, so the last owner can always manage
-   the project.
+1. Neither a member of the project nor an `OWNER` or `ADMIN` of its organization: `404`, so others can't tell whether
+   it exists.
+2. The user holds the built-in `OWNER` role, or is an `OWNER` or `ADMIN` of the project's organization: allowed,
+   whatever any `DENY` says, so an owner can always manage the project.
 3. An action outside the catalog, such as the owner-only `role:manage`, `policy:manage` and `member:manage`: `403`. No
    policy can grant one, not even `*`.
 4. A `DENY` statement matching the action and resource: `403`. It beats every `ALLOW`.
@@ -569,7 +630,9 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
     "flag:create", "flag:update"], "resources": ["project/*"]}]}}
 ```
 
-- `owner` is `true` when the user holds `OWNER`; an owner may do everything, whatever the statements say.
+- `owner` is `true` when the user holds `OWNER` or is an `OWNER` or `ADMIN` of the project's organization; an owner may
+  do everything, whatever the statements say. An organization owner or admin who isn't a project member has no
+  `roles` or `statements`.
 - `roles` names the user's roles, and `statements` holds every statement from their roles' policies and inline policy.
   Clients evaluate them as in [Authorization](#authorization), with resources built from the project and environment
   keys.
@@ -589,6 +652,25 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 - Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
   its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise. The exception is
   `DELETE /projects/:projectKey/members/me`, which needs only membership, so any member can leave.
+- `rest/routes.go` wraps the `RequireOrganizationPermission` middleware as `orgCan(action)`. It looks the organization
+  up by `:orgKey`, answering `404` if it's missing, checks the role with `AuthorizationService.AuthorizeOrganization`,
+  and puts the organization in the request context for `ContextOrganization`.
+- Every route with `:orgKey` must name its action with `orgCan(...)`, or `TestRegisterRoutes_GuardsOrganizationRoutes`
+  fails. The exception is `DELETE /organizations/:orgKey/members/me`, so any member can leave.
+
+### Organization roles
+
+Organization routes check the member's role against `OrganizationRoleActions` in `internal/core/domain/domain.go`:
+
+| Role     | Actions                                                                                                           |
+|----------|-------------------------------------------------------------------------------------------------------------------|
+| `OWNER`  | `organization:read`, `organization:update`, `organization:delete`, `organization_member:manage`, `project:create` |
+| `ADMIN`  | Every `OWNER` action except `organization:delete`                                                                 |
+| `MEMBER` | `organization:read`                                                                                               |
+
+- A non-member gets `404`, and a role without the action `403 permission denied: <action>`.
+- These actions aren't in the catalog, so `GET /actions` doesn't list them and no policy can grant them.
+- The owner-only rules on members and invitations are in [Organizations](#organizations).
 
 ## Logging
 

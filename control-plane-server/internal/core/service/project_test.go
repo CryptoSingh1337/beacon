@@ -51,6 +51,16 @@ func (f *fakeProjects) FindByMember(_ context.Context, _ uint64) ([]domain.Proje
 	return projects, nil
 }
 
+func (f *fakeProjects) FindByOrganization(_ context.Context, organizationId uint64) ([]domain.Project, error) {
+	projects := []domain.Project{}
+	for _, id := range slices.Sorted(maps.Keys(f.projects)) {
+		if project := f.projects[id]; project.OrganizationId == organizationId && !project.IsDeleted {
+			projects = append(projects, project)
+		}
+	}
+	return projects, nil
+}
+
 func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
 	stored, err := f.FindById(ctx, project.Id)
 	if err != nil {
@@ -230,11 +240,11 @@ func newProjectFixture(roles *fakeRoles) projectFixture {
 
 func TestCreateProject(t *testing.T) {
 	f := newProjectFixture(builtInRoles())
-	project, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "  Checkout ", Description: new("Payments")})
+	project, err := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, OrganizationId: 4, Name: "  Checkout ", Description: new("Payments")})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if project.Id == 0 || project.Name != "Checkout" || *project.Description != "Payments" || project.CreatedBy != 3 || !project.CreatedAt.Equal(now) {
+	if project.Id == 0 || project.Name != "Checkout" || *project.Description != "Payments" || project.OrganizationId != 4 || project.CreatedBy != 3 || !project.CreatedAt.Equal(now) {
 		t.Fatalf("project = %+v, want the trimmed name created by user 3", project)
 	}
 	if key, err := base64.RawURLEncoding.DecodeString(project.Key); err != nil || len(key) != 16 {
@@ -266,6 +276,20 @@ func TestListProjects(t *testing.T) {
 	got, err := f.svc.List(context.Background(), domain.ListProjectsQuery{UserId: 1})
 	if err != nil || !reflect.DeepEqual(got, []domain.Project{{Id: 3, Key: "checkout"}}) {
 		t.Fatalf("List = %+v, %v, want only checkout", got, err)
+	}
+}
+
+func TestListOrganizationProjects(t *testing.T) {
+	f := newProjectFixture(builtInRoles())
+	f.projects.projects = map[uint64]domain.Project{3: {Id: 3, Key: "checkout", OrganizationId: 4}, 4: {Id: 4, Key: "billing", OrganizationId: 6}}
+	f.access.accesses = map[uint64]domain.Access{
+		3: {ProjectId: 3, ProjectKey: "checkout", Owner: true},
+		4: {ProjectId: 4, ProjectKey: "billing", Owner: true},
+	}
+
+	got, err := f.svc.ListInOrganization(context.Background(), domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4})
+	if err != nil || !reflect.DeepEqual(got, []domain.Project{{Id: 3, Key: "checkout", OrganizationId: 4}}) {
+		t.Fatalf("ListInOrganization = %+v, %v, want only checkout", got, err)
 	}
 }
 
@@ -352,5 +376,26 @@ func TestDeleteProject(t *testing.T) {
 	err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})
 	if !errors.Is(err, domain.ErrNotFound) || len(f.access.deletedProjects) != 1 {
 		t.Fatalf("second Delete = %v with %d member deletes, want %v and no new delete", err, len(f.access.deletedProjects), domain.ErrNotFound)
+	}
+}
+
+func TestDeleteProjectsByOrganization(t *testing.T) {
+	f := newProjectFixture(builtInRoles())
+	f.projects.projects = map[uint64]domain.Project{
+		3: {Id: 3, OrganizationId: 4},
+		4: {Id: 4, OrganizationId: 4},
+		5: {Id: 5, OrganizationId: 6},
+	}
+
+	if err := f.svc.DeleteByOrganization(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: 4}); err != nil {
+		t.Fatalf("DeleteByOrganization: %v", err)
+	}
+	for id, wantDeleted := range map[uint64]bool{3: true, 4: true, 5: false} {
+		if f.projects.projects[id].IsDeleted != wantDeleted {
+			t.Fatalf("project %d deleted = %v, want %v", id, f.projects.projects[id].IsDeleted, wantDeleted)
+		}
+	}
+	if !slices.Equal(f.access.deletedProjects, []uint64{3, 4}) || !slices.Equal(f.flags.deletedProjects, []uint64{3, 4}) {
+		t.Fatalf("deleted members of %v and flags of %v, want [3 4]", f.access.deletedProjects, f.flags.deletedProjects)
 	}
 }

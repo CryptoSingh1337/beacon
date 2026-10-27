@@ -16,12 +16,13 @@ type ProjectRequest struct {
 }
 
 type ProjectResponse struct {
-	Id          uint64     `json:"id"`
-	Key         string     `json:"key"`
-	Name        string     `json:"name"`
-	Description *string    `json:"description"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   *time.Time `json:"updated_at"`
+	Id             uint64     `json:"id"`
+	Key            string     `json:"key"`
+	Name           string     `json:"name"`
+	Description    *string    `json:"description"`
+	OrganizationId uint64     `json:"organization_id"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      *time.Time `json:"updated_at"`
 }
 
 type ProjectHandler struct {
@@ -37,6 +38,10 @@ func (h *ProjectHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	organization, err := ContextOrganization(c)
+	if err != nil {
+		return err
+	}
 	var req ProjectRequest
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody
@@ -45,7 +50,7 @@ func (h *ProjectHandler) Create(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
 	}
 
-	command := domain.CreateProjectCommand{UserId: user.Id, Name: req.Name, Description: req.Description}
+	command := domain.CreateProjectCommand{UserId: user.Id, OrganizationId: organization.Id, Name: req.Name, Description: req.Description}
 	project, err := h.projects.CreateProject(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -61,6 +66,29 @@ func (h *ProjectHandler) List(c *echo.Context) error {
 	}
 
 	projects, err := h.projects.ListProjects(c.Request().Context(), domain.ListProjectsQuery{UserId: user.Id})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]ProjectResponse, 0, len(projects))
+	for _, project := range projects {
+		responses = append(responses, newProjectResponse(project))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
+}
+
+func (h *ProjectHandler) ListInOrganization(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	organization, err := ContextOrganization(c)
+	if err != nil {
+		return err
+	}
+
+	query := domain.ListOrganizationProjectsQuery{UserId: user.Id, OrganizationId: organization.Id}
+	projects, err := h.projects.ListOrganizationProjects(c.Request().Context(), query)
 	if err != nil {
 		return err
 	}
@@ -135,11 +163,12 @@ func ContextProject(c *echo.Context) (domain.Project, error) {
 
 func newProjectResponse(project domain.Project) ProjectResponse {
 	return ProjectResponse{
-		Id:          project.Id,
-		Key:         project.Key,
-		Name:        project.Name,
-		Description: project.Description,
-		CreatedAt:   project.CreatedAt,
-		UpdatedAt:   project.UpdatedAt,
+		Id:             project.Id,
+		Key:            project.Key,
+		Name:           project.Name,
+		Description:    project.Description,
+		OrganizationId: project.OrganizationId,
+		CreatedAt:      project.CreatedAt,
+		UpdatedAt:      project.UpdatedAt,
 	}
 }

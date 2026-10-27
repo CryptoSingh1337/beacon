@@ -17,16 +17,17 @@ import (
 const invitationLifetime = 7 * 24 * time.Hour
 
 type InvitationDomainService struct {
-	invitations port.InvitationRepository
-	projects    port.ProjectRepository
-	users       port.UserRepository
-	roles       port.RoleRepository
-	access      port.AccessRepository
-	now         func() time.Time
+	invitations   port.InvitationRepository
+	projects      port.ProjectRepository
+	users         port.UserRepository
+	roles         port.RoleRepository
+	access        port.AccessRepository
+	organizations port.OrganizationRepository
+	now           func() time.Time
 }
 
-func NewInvitationDomainService(invitations port.InvitationRepository, projects port.ProjectRepository, users port.UserRepository, roles port.RoleRepository, access port.AccessRepository) *InvitationDomainService {
-	return &InvitationDomainService{invitations: invitations, projects: projects, users: users, roles: roles, access: access, now: time.Now}
+func NewInvitationDomainService(invitations port.InvitationRepository, projects port.ProjectRepository, users port.UserRepository, roles port.RoleRepository, access port.AccessRepository, organizations port.OrganizationRepository) *InvitationDomainService {
+	return &InvitationDomainService{invitations: invitations, projects: projects, users: users, roles: roles, access: access, organizations: organizations, now: time.Now}
 }
 
 func (s *InvitationDomainService) Invite(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, string, error) {
@@ -116,7 +117,21 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 	if err := s.access.SetMemberRoles(ctx, member.Id, []uint64{invitation.RoleId}, invitation.CreatedBy, now); err != nil {
 		return domain.Project{}, err
 	}
-	return s.projects.FindById(ctx, invitation.ProjectId)
+	project, err := s.projects.FindById(ctx, invitation.ProjectId)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	err = s.organizations.CreateMemberIfAbsent(ctx, domain.OrganizationMember{
+		OrganizationId: project.OrganizationId,
+		UserId:         command.UserId,
+		Role:           domain.MEMBER,
+		CreatedBy:      invitation.CreatedBy,
+		CreatedAt:      now,
+	})
+	if err != nil {
+		return domain.Project{}, err
+	}
+	return project, nil
 }
 
 func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId uint64, email string) error {

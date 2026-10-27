@@ -148,27 +148,41 @@ func (f *fakeHasher) Compare(hash string, password string) error {
 }
 
 type authFixture struct {
-	svc        *AuthDomainService
-	users      *fakeUsers
-	identities *fakeIdentities
-	metadata   *fakeMetadata
-	hasher     *fakeHasher
+	svc           *AuthDomainService
+	users         *fakeUsers
+	identities    *fakeIdentities
+	metadata      *fakeMetadata
+	organizations *fakeOrganizations
+	hasher        *fakeHasher
 }
 
 func newAuthFixture(users ...domain.User) authFixture {
 	f := authFixture{
-		users:      &fakeUsers{users: map[uint64]domain.User{}},
-		identities: &fakeIdentities{},
-		metadata:   &fakeMetadata{rows: map[metadataKey]domain.UserMetadata{}},
-		hasher:     &fakeHasher{},
+		users:         &fakeUsers{users: map[uint64]domain.User{}},
+		identities:    &fakeIdentities{},
+		metadata:      &fakeMetadata{rows: map[metadataKey]domain.UserMetadata{}},
+		organizations: newFakeOrganizations(),
+		hasher:        &fakeHasher{},
 	}
 	for _, user := range users {
 		f.users.users[user.Id] = user
 		f.users.nextId = max(f.users.nextId, user.Id)
 	}
-	f.svc = NewAuthDomainService(f.users, f.identities, f.metadata, f.hasher)
+	f.svc = NewAuthDomainService(f.users, f.identities, f.metadata, f.organizations, f.hasher)
 	f.svc.now = func() time.Time { return now }
 	return f
+}
+
+func (f authFixture) checkPersonalOrganization(t *testing.T, user domain.User) {
+	t.Helper()
+	organization, err := f.organizations.FindById(context.Background(), 1)
+	if err != nil || len(f.organizations.organizations) != 1 || organization.Name != user.Name || organization.CreatedBy != user.Id {
+		t.Fatalf("organizations = %+v, want one named %q created by user %d", f.organizations.organizations, user.Name, user.Id)
+	}
+	owner, err := f.organizations.FindMember(context.Background(), organization.Id, user.Id)
+	if err != nil || owner.Role != domain.OWNER {
+		t.Fatalf("member = %+v, %v, want user %d as OWNER", owner, err, user.Id)
+	}
 }
 
 func passwordUser(id uint64, email string, password string) domain.User {
@@ -197,6 +211,7 @@ func TestRegister(t *testing.T) {
 	if user.EmailVerifiedAt != nil {
 		t.Fatalf("email verified at = %v, want nil", user.EmailVerifiedAt)
 	}
+	f.checkPersonalOrganization(t, user)
 }
 
 func TestRegister_Invalid(t *testing.T) {
@@ -449,6 +464,7 @@ func TestResolveExternalIdentity_NewUser(t *testing.T) {
 	if len(f.identities.identities) != 1 || f.identities.identities[0].UserId != user.Id || f.identities.identities[0].ProviderSubject != "google-123" {
 		t.Fatalf("identities = %+v", f.identities.identities)
 	}
+	f.checkPersonalOrganization(t, user)
 }
 
 func TestResolveExternalIdentity_NameFallsBackToEmail(t *testing.T) {
@@ -475,8 +491,8 @@ func TestResolveExternalIdentity_ExistingIdentity(t *testing.T) {
 	if user.Id != 7 {
 		t.Fatalf("user id = %d, want 7", user.Id)
 	}
-	if len(f.users.users) != 1 || len(f.identities.identities) != 1 {
-		t.Fatalf("users = %d, identities = %d, want 1 and 1", len(f.users.users), len(f.identities.identities))
+	if len(f.users.users) != 1 || len(f.identities.identities) != 1 || len(f.organizations.organizations) != 0 {
+		t.Fatalf("users = %d, identities = %d, organizations = %d, want 1, 1 and 0", len(f.users.users), len(f.identities.identities), len(f.organizations.organizations))
 	}
 }
 

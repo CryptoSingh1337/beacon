@@ -45,11 +45,12 @@ func (s *ProjectDomainService) Create(ctx context.Context, command domain.Create
 	}
 	now := s.now()
 	project, err := s.projects.Create(ctx, domain.Project{
-		Key:         newProjectKey(),
-		Name:        name,
-		Description: command.Description,
-		CreatedBy:   command.UserId,
-		CreatedAt:   now,
+		Key:            newKey(),
+		Name:           name,
+		Description:    command.Description,
+		OrganizationId: command.OrganizationId,
+		CreatedBy:      command.UserId,
+		CreatedAt:      now,
 	})
 	if err != nil {
 		return domain.Project{}, err
@@ -88,6 +89,16 @@ func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjec
 	}
 	return slices.DeleteFunc(projects, func(project domain.Project) bool {
 		return !slices.ContainsFunc(accesses, func(access domain.Access) bool { return access.ProjectId == project.Id })
+	}), nil
+}
+
+func (s *ProjectDomainService) ListInOrganization(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
+	projects, err := s.List(ctx, domain.ListProjectsQuery{UserId: query.UserId})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(projects, func(project domain.Project) bool {
+		return project.OrganizationId != query.OrganizationId
 	}), nil
 }
 
@@ -133,7 +144,20 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId)
 }
 
-func newProjectKey() string {
+func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error {
+	projects, err := s.projects.FindByOrganization(ctx, command.OrganizationId)
+	if err != nil {
+		return err
+	}
+	for _, project := range projects {
+		if err := s.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func newKey() string {
 	id := uuid.NewV4()
 	return base64.RawURLEncoding.EncodeToString(id[:])
 }
