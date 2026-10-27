@@ -17,7 +17,7 @@ func NewPolicyApplicationService(policies *service.PolicyDomainService, transact
 	return &PolicyApplicationService{policies: policies, transactor: transactor}
 }
 
-func (s *PolicyApplicationService) ListPolicies(ctx context.Context, query domain.ListPoliciesQuery) ([]domain.Policy, error) {
+func (s *PolicyApplicationService) ListPolicies(ctx context.Context, query domain.ListPoliciesQuery) (domain.Page[domain.Policy], error) {
 	return s.policies.List(ctx, query)
 }
 

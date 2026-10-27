@@ -25,6 +25,11 @@ type EnvironmentResponse struct {
 	UpdatedAt   *time.Time `json:"updated_at"`
 }
 
+type ListEnvironmentsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type EnvironmentHandler struct {
 	environments port.EnvironmentService
 }
@@ -65,16 +70,25 @@ func (h *EnvironmentHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	environments, err := h.environments.ListEnvironments(c.Request().Context(), domain.ListEnvironmentsQuery{ProjectId: project.Id})
+	req := ListEnvironmentsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]EnvironmentResponse, 0, len(environments))
-	for _, environment := range environments {
+	environments, err := h.environments.ListEnvironments(c.Request().Context(), domain.ListEnvironmentsQuery{ProjectId: project.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]EnvironmentResponse, 0, len(environments.Items))
+	for _, environment := range environments.Items {
 		responses = append(responses, newEnvironmentResponse(environment))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[EnvironmentResponse]{Items: responses, NextCursor: environments.NextCursor}})
 }
 
 func (h *EnvironmentHandler) Update(c *echo.Context) error {

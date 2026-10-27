@@ -27,9 +27,9 @@ func (s *stubOrganizations) CreateOrganization(_ context.Context, command domain
 	return s.organization(4, command.Name)
 }
 
-func (s *stubOrganizations) ListOrganizations(_ context.Context, query domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error) {
+func (s *stubOrganizations) ListOrganizations(_ context.Context, query domain.ListOrganizationsQuery) (domain.Page[domain.OrganizationWithRole], error) {
 	s.called, s.list = true, query
-	return s.organizations, s.err
+	return domain.Page[domain.OrganizationWithRole]{Items: s.organizations}, s.err
 }
 
 func (s *stubOrganizations) GetOrganization(_ context.Context, _ domain.GetOrganizationQuery) (domain.Organization, error) {
@@ -88,14 +88,14 @@ func TestListOrganizations(t *testing.T) {
 		{Id: 4, Key: "acme", Name: "Acme", Role: domain.OWNER},
 		{Id: 6, Key: "globex", Name: "Globex", Role: domain.MEMBER},
 	}}
-	status, _, res := serveOrganizations[[]map[string]any](t, organizations, http.MethodGet, "/organizations", "")
+	status, _, res := serveOrganizations[page](t, organizations, http.MethodGet, "/organizations", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if organizations.list != (domain.ListOrganizationsQuery{UserId: 1}) {
+	if organizations.list != (domain.ListOrganizationsQuery{UserId: 1, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", organizations.list)
 	}
-	if len(res.Data) != 2 || res.Data[0]["key"] != "acme" || res.Data[0]["role"] != "OWNER" || res.Data[1]["role"] != "MEMBER" {
+	if len(res.Data.Items) != 2 || res.Data.Items[0]["key"] != "acme" || res.Data.Items[0]["role"] != "OWNER" || res.Data.Items[1]["role"] != "MEMBER" {
 		t.Fatalf("data = %v", res.Data)
 	}
 }

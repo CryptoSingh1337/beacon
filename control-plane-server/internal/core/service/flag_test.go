@@ -30,8 +30,8 @@ func (f *fakeFlags) Create(_ context.Context, flag domain.Flag) (domain.Flag, er
 	return flag, nil
 }
 
-func (f *fakeFlags) FindByEnvironment(_ context.Context, _ uint64) ([]domain.Flag, error) {
-	return nil, nil
+func (f *fakeFlags) FindByEnvironment(context.Context, uint64, domain.PageRequest) (domain.Page[domain.Flag], error) {
+	return domain.Page[domain.Flag]{}, nil
 }
 
 func (f *fakeFlags) FindById(_ context.Context, environmentId uint64, id uint64) (domain.Flag, error) {

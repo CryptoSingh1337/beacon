@@ -28,7 +28,7 @@ func (s *ApiKeyApplicationService) CreateApiKey(ctx context.Context, command dom
 	return apiKey, key, err
 }
 
-func (s *ApiKeyApplicationService) ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) ([]domain.ScopedApiKey, error) {
+func (s *ApiKeyApplicationService) ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) (domain.Page[domain.ScopedApiKey], error) {
 	return s.apiKeys.List(ctx, query)
 }
 

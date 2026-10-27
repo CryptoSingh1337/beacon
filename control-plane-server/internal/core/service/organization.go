@@ -27,8 +27,8 @@ func (s *OrganizationDomainService) Create(ctx context.Context, command domain.C
 	return createOrganization(ctx, s.organizations, name, command.UserId, s.now())
 }
 
-func (s *OrganizationDomainService) List(ctx context.Context, query domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error) {
-	return s.organizations.FindByUser(ctx, query.UserId)
+func (s *OrganizationDomainService) List(ctx context.Context, query domain.ListOrganizationsQuery) (domain.Page[domain.OrganizationWithRole], error) {
+	return s.organizations.FindByUser(ctx, query.UserId, query.Page)
 }
 
 func (s *OrganizationDomainService) Get(ctx context.Context, query domain.GetOrganizationQuery) (domain.Organization, error) {

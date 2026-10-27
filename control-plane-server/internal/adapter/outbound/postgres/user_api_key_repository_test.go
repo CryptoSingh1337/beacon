@@ -26,7 +26,7 @@ func TestUserApiKeyRepository(t *testing.T) {
 		return key
 	}
 
-	if keys, err := apiKeys.FindByUser(ctx, alice.Id); err != nil || keys == nil || len(keys) != 0 {
+	if keys, err := items(apiKeys.FindByUser(ctx, alice.Id, firstPage)); err != nil || keys == nil || len(keys) != 0 {
 		t.Fatalf("empty list = %+v, %v", keys, err)
 	}
 	expiresAt := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
@@ -39,7 +39,7 @@ func TestUserApiKeyRepository(t *testing.T) {
 	expired := create(alice.Id, "expired-hash", &past)
 	noExpiry := create(alice.Id, "no-expiry-hash", nil)
 	bobKey := create(bob.Id, "bob-hash", nil)
-	if keys, err := apiKeys.FindByUser(ctx, alice.Id); err != nil || len(keys) != 3 ||
+	if keys, err := items(apiKeys.FindByUser(ctx, alice.Id, firstPage)); err != nil || len(keys) != 3 ||
 		keys[0].Id != first.Id || keys[1].Id != expired.Id || keys[2].Id != noExpiry.Id || keys[2].ExpiresAt != nil {
 		t.Fatalf("FindByUser = %+v, %v; want only Alice's keys, including expired", keys, err)
 	}
@@ -58,10 +58,10 @@ func TestUserApiKeyRepository(t *testing.T) {
 			t.Fatalf("revoke %d: %v, want not found", id, err)
 		}
 	}
-	if keys, err := apiKeys.FindByUser(ctx, alice.Id); err != nil || len(keys) != 2 || keys[0].Id != expired.Id {
+	if keys, err := items(apiKeys.FindByUser(ctx, alice.Id, firstPage)); err != nil || len(keys) != 2 || keys[0].Id != expired.Id {
 		t.Fatalf("list after revoke = %+v, %v", keys, err)
 	}
-	if keys, err := apiKeys.FindByUser(ctx, bob.Id); err != nil || len(keys) != 1 || keys[0].Id != bobKey.Id {
+	if keys, err := items(apiKeys.FindByUser(ctx, bob.Id, firstPage)); err != nil || len(keys) != 1 || keys[0].Id != bobKey.Id {
 		t.Fatalf("Bob's keys = %+v, %v", keys, err)
 	}
 }

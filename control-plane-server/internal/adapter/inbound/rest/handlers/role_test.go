@@ -34,9 +34,9 @@ type stubRoles struct {
 	delete domain.DeleteRoleCommand
 }
 
-func (s *stubRoles) ListRoles(_ context.Context, query domain.ListRolesQuery) ([]domain.RoleWithPolicies, error) {
+func (s *stubRoles) ListRoles(_ context.Context, query domain.ListRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
 	s.called, s.list = true, query
-	return s.roles, s.err
+	return domain.Page[domain.RoleWithPolicies]{Items: s.roles}, s.err
 }
 
 func (s *stubRoles) CreateRole(_ context.Context, command domain.CreateRoleCommand) (domain.RoleWithPolicies, error) {
@@ -87,24 +87,24 @@ func checkReleaseManager(t *testing.T, data map[string]any) {
 func TestListRoles(t *testing.T) {
 	owner := domain.RoleWithPolicies{Id: 1, Name: domain.OwnerRole, Policies: []domain.PolicyRef{}}
 	roles := &stubRoles{roles: []domain.RoleWithPolicies{owner, releaseManager}}
-	status, _, res := serveRoles[[]map[string]any](t, roles, http.MethodGet, "/projects/checkout/roles", "")
+	status, _, res := serveRoles[page](t, roles, http.MethodGet, "/projects/checkout/roles", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if roles.list != (domain.ListRolesQuery{ProjectId: 5}) {
+	if roles.list != (domain.ListRolesQuery{ProjectId: 5, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", roles.list)
 	}
-	if len(res.Data) != 2 {
+	if len(res.Data.Items) != 2 {
 		t.Fatalf("data = %v, want two roles", res.Data)
 	}
-	if res.Data[0]["name"] != domain.OwnerRole || res.Data[0]["project_id"] != nil || !reflect.DeepEqual(res.Data[0]["policies"], []any{}) {
-		t.Fatalf("built-in role = %v, want OWNER with no project and no policies", res.Data[0])
+	if res.Data.Items[0]["name"] != domain.OwnerRole || res.Data.Items[0]["project_id"] != nil || !reflect.DeepEqual(res.Data.Items[0]["policies"], []any{}) {
+		t.Fatalf("built-in role = %v, want OWNER with no project and no policies", res.Data.Items[0])
 	}
-	checkReleaseManager(t, res.Data[1])
+	checkReleaseManager(t, res.Data.Items[1])
 
 	_, body, _ := serveRoles[any](t, &stubRoles{}, http.MethodGet, "/projects/checkout/roles", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

@@ -107,6 +107,25 @@ func queryAll[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E
 	return result, translate(err)
 }
 
+func queryPage[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(E) D, cursorOf func(E) uint64, page domain.PageRequest, sql string, args ...any) (domain.Page[D], error) {
+	rows, _ := conn(ctx, pool).Query(ctx, sql, args...)
+	entities, err := pgx.CollectRows(rows, pgx.RowToStructByName[E])
+	if err != nil {
+		return domain.Page[D]{}, translate(err)
+	}
+	var result domain.Page[D]
+	if len(entities) > page.Limit {
+		entities = entities[:page.Limit]
+		cursor := cursorOf(entities[page.Limit-1])
+		result.NextCursor = &cursor
+	}
+	result.Items = make([]D, 0, len(entities))
+	for _, entity := range entities {
+		result.Items = append(result.Items, toDomain(entity))
+	}
+	return result, nil
+}
+
 func exec(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) error {
 	_, err := conn(ctx, pool).Exec(ctx, sql, args...)
 	return translate(err)

@@ -42,7 +42,7 @@ func TestRoleRepository_BuiltIns(t *testing.T) {
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	full, editor, viewer := builtInPolicy(t, pool, "Full access"), builtInPolicy(t, pool, "Editor access"), builtInPolicy(t, pool, "Viewer access")
 
-	roles, err := NewRoleRepository(pool).FindByProject(ctx, checkout.Id)
+	roles, err := items(NewRoleRepository(pool).FindByProject(ctx, checkout.Id, firstPage))
 	if err != nil || len(roles) != 3 {
 		t.Fatalf("FindByProject = %+v, %v, want the three built-in roles", roles, err)
 	}
@@ -139,7 +139,7 @@ func TestRoleRepository(t *testing.T) {
 	if _, err := roles.FindById(ctx, search.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindById through another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	listed, err := roles.FindByProject(ctx, checkout.Id)
+	listed, err := items(roles.FindByProject(ctx, checkout.Id, firstPage))
 	if err != nil || len(listed) != 4 || listed[3].Id != created.Id {
 		t.Fatalf("FindByProject = %+v, %v, want the built-ins and Release manager, by id", listed, err)
 	}
@@ -191,7 +191,7 @@ func TestRoleRepository_Delete(t *testing.T) {
 	if err := roles.DeleteByProject(ctx, checkout.Id, alice.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
-	if listed, err := roles.FindByProject(ctx, checkout.Id); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {
+	if listed, err := items(roles.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {
 		t.Fatalf("FindByProject after DeleteByProject = %+v, %v, want only the built-ins", listed, err)
 	}
 	if rows := rolePolicies(t, pool, auditor.Id); len(rows) != 1 || !rows[0].IsDeleted {

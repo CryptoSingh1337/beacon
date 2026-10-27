@@ -41,14 +41,16 @@ func (r *InvitationRepository) Create(ctx context.Context, invitation domain.Inv
 	)
 }
 
-func (r *InvitationRepository) FindPendingByProject(ctx context.Context, projectId uint64) ([]domain.PendingInvitation, error) {
-	return queryAll(ctx, r.pool, toPendingInvitationDomain, `
+func (r *InvitationRepository) FindPendingByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.PendingInvitation], error) {
+	return queryPage(ctx, r.pool, toPendingInvitationDomain, func(p PendingInvitationProjection) uint64 { return p.Id }, page, `
 		WITH pending AS (
 			SELECT `+invitationColumns+` FROM invitations
-			WHERE project_id = $1 AND accepted_at IS NULL AND NOT is_deleted
+			WHERE project_id = $1 AND id > $2 AND accepted_at IS NULL AND NOT is_deleted
+			ORDER BY id
+			LIMIT $3
 		)`+pendingInvitationSelect+`
 		ORDER BY i.id`,
-		projectId,
+		projectId, page.Cursor, page.Limit+1,
 	)
 }
 

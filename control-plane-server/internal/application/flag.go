@@ -19,7 +19,7 @@ func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.
 	return s.flags.Create(ctx, command)
 }
 
-func (s *FlagApplicationService) ListFlags(ctx context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error) {
+func (s *FlagApplicationService) ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
 	return s.flags.List(ctx, query)
 }
 

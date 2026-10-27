@@ -32,6 +32,7 @@ type PendingInvitationProjection struct {
 }
 
 type MemberProjection struct {
+	MemberId uint64                `db:"member_id"`
 	UserId   uint64                `db:"user_id"`
 	Name     string                `db:"name"`
 	Email    string                `db:"email"`
@@ -74,6 +75,7 @@ type ScopeProjection struct {
 }
 
 type OrganizationWithRoleProjection struct {
+	MemberId  uint64                  `db:"member_id"`
 	Id        uint64                  `db:"id"`
 	Key       string                  `db:"key"`
 	Name      string                  `db:"name"`
@@ -83,6 +85,7 @@ type OrganizationWithRoleProjection struct {
 }
 
 type OrganizationMemberWithUserProjection struct {
+	MemberId uint64                  `db:"member_id"`
 	UserId   uint64                  `db:"user_id"`
 	Name     string                  `db:"name"`
 	Email    string                  `db:"email"`

@@ -35,6 +35,11 @@ type InviteResponse struct {
 	EmailSent bool `json:"email_sent"`
 }
 
+type ListInvitationsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type InvitationHandler struct {
 	invitations port.InvitationService
 }
@@ -75,16 +80,25 @@ func (h *InvitationHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	invitations, err := h.invitations.ListInvitations(c.Request().Context(), domain.ListInvitationsQuery{ProjectId: project.Id})
+	req := ListInvitationsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]InvitationResponse, 0, len(invitations))
-	for _, invitation := range invitations {
+	invitations, err := h.invitations.ListInvitations(c.Request().Context(), domain.ListInvitationsQuery{ProjectId: project.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]InvitationResponse, 0, len(invitations.Items))
+	for _, invitation := range invitations.Items {
 		responses = append(responses, newInvitationResponse(invitation))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[InvitationResponse]{Items: responses, NextCursor: invitations.NextCursor}})
 }
 
 func (h *InvitationHandler) Delete(c *echo.Context) error {

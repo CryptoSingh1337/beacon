@@ -31,6 +31,11 @@ type RoleResponse struct {
 	UpdatedAt   *time.Time          `json:"updated_at"`
 }
 
+type ListRolesRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type RoleHandler struct {
 	roles port.RoleService
 }
@@ -45,16 +50,25 @@ func (h *RoleHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	roles, err := h.roles.ListRoles(c.Request().Context(), domain.ListRolesQuery{ProjectId: project.Id})
+	req := ListRolesRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]RoleResponse, 0, len(roles))
-	for _, role := range roles {
+	roles, err := h.roles.ListRoles(c.Request().Context(), domain.ListRolesQuery{ProjectId: project.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]RoleResponse, 0, len(roles.Items))
+	for _, role := range roles.Items {
 		responses = append(responses, newRoleResponse(role))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[RoleResponse]{Items: responses, NextCursor: roles.NextCursor}})
 }
 
 func (h *RoleHandler) Create(c *echo.Context) error {

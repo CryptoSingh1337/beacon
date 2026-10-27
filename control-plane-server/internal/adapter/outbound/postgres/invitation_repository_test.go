@@ -79,18 +79,18 @@ func TestInvitationRepository(t *testing.T) {
 		t.Fatalf("Create after Accept: %v, want the email free again", err)
 	}
 
-	pending, err := invitations.FindPendingByProject(ctx, checkout.Id)
+	pending, err := items(invitations.FindPendingByProject(ctx, checkout.Id, firstPage))
 	if err != nil || len(pending) != 2 || pending[0].Id != carol.Id || pending[1].Email != "bob@example.com" {
 		t.Fatalf("FindPendingByProject = %+v, %v, want carol and the new bob invitation", pending, err)
 	}
-	if none, err := invitations.FindPendingByProject(ctx, 999); err != nil || none == nil || len(none) != 0 {
+	if none, err := items(invitations.FindPendingByProject(ctx, 999, firstPage)); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("FindPendingByProject without invitations = %#v, %v, want an empty slice", none, err)
 	}
 
 	if err := invitations.DeletePendingByEmail(ctx, checkout.Id, "Bob@Example.com", user.Id); err != nil {
 		t.Fatalf("DeletePendingByEmail: %v", err)
 	}
-	if pending, _ := invitations.FindPendingByProject(ctx, checkout.Id); len(pending) != 1 || pending[0].Id != carol.Id {
+	if pending, _ := items(invitations.FindPendingByProject(ctx, checkout.Id, firstPage)); len(pending) != 1 || pending[0].Id != carol.Id {
 		t.Fatalf("FindPendingByProject after DeletePendingByEmail = %+v, want only carol", pending)
 	}
 
@@ -111,7 +111,7 @@ func TestInvitationRepository(t *testing.T) {
 	if err := invitations.DeleteByProject(ctx, search.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
-	if pending, _ := invitations.FindPendingByProject(ctx, search.Id); len(pending) != 0 {
+	if pending, _ := items(invitations.FindPendingByProject(ctx, search.Id, firstPage)); len(pending) != 0 {
 		t.Fatalf("FindPendingByProject after DeleteByProject = %+v, want none", pending)
 	}
 	if _, err := invitations.FindPendingByTokenHash(ctx, "hash-bob-search"); !errors.Is(err, domain.ErrNotFound) {

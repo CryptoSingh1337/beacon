@@ -50,8 +50,25 @@ func (f *fakeAccess) FindAccess(_ context.Context, userId uint64) ([]domain.Acce
 	return accesses, nil
 }
 
-func (f *fakeAccess) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64) ([]domain.Access, error) {
+func (f *fakeAccess) FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
 	accesses, err := f.FindAccess(ctx, userId)
+	result := domain.Page[domain.Access]{Items: []domain.Access{}}
+	for _, access := range accesses {
+		if access.ProjectId <= page.Cursor {
+			continue
+		}
+		if len(result.Items) == page.Limit {
+			cursor := result.Items[page.Limit-1].ProjectId
+			result.NextCursor = &cursor
+			break
+		}
+		result.Items = append(result.Items, access)
+	}
+	return result, err
+}
+
+func (f *fakeAccess) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
+	accesses, err := f.FindAccessPage(ctx, userId, page)
 	f.accessArgs = [2]uint64{userId, organizationId}
 	return accesses, err
 }
@@ -68,8 +85,8 @@ func (f *fakeAccess) FindProjectAccess(_ context.Context, userId uint64, project
 	return domain.Access{ProjectId: projectId, Owner: slices.Contains(f.memberRoles[member.Id], ownerRoleId)}, nil
 }
 
-func (f *fakeAccess) FindMembers(context.Context, uint64) ([]domain.Member, error) {
-	return nil, nil
+func (f *fakeAccess) FindMembers(context.Context, uint64, domain.PageRequest) (domain.Page[domain.Member], error) {
+	return domain.Page[domain.Member]{}, nil
 }
 
 func (f *fakeAccess) FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error) {

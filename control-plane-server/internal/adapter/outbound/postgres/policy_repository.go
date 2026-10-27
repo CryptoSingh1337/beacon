@@ -22,8 +22,11 @@ func NewPolicyRepository(pool *pgxpool.Pool) *PolicyRepository {
 	return &PolicyRepository{pool: pool}
 }
 
-func (r *PolicyRepository) FindByProject(ctx context.Context, projectId uint64) ([]domain.Policy, error) {
-	return queryAll(ctx, r.pool, toPolicyDomain, visiblePolicies+` ORDER BY id`, projectId)
+func (r *PolicyRepository) FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Policy], error) {
+	return queryPage(ctx, r.pool, toPolicyDomain, func(e PolicyEntity) uint64 { return e.Id }, page,
+		visiblePolicies+` AND id > $2 ORDER BY id LIMIT $3`,
+		projectId, page.Cursor, page.Limit+1,
+	)
 }
 
 func (r *PolicyRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error) {

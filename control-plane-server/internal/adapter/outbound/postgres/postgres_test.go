@@ -3,7 +3,9 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -41,6 +43,12 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("resetting: %v", err)
 	}
 	return pool
+}
+
+var firstPage = domain.PageRequest{Limit: domain.MaxPageLimit}
+
+func items[T any](page domain.Page[T], err error) ([]T, error) {
+	return page.Items, err
 }
 
 func newUser(email string) domain.User {
@@ -210,4 +218,147 @@ func TestTransactor_RollsBack(t *testing.T) {
 	if _, err := users.FindByEmail(ctx, "alice@example.com"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("after rollback err = %v, want %v", err, domain.ErrNotFound)
 	}
+}
+
+func walkPages[T any](t *testing.T, name string, find func(domain.PageRequest) (domain.Page[T], error), id func(T) uint64) []uint64 {
+	t.Helper()
+	all, err := find(firstPage)
+	if err != nil || all.NextCursor != nil || len(all.Items) < 3 {
+		t.Fatalf("%s first page = %d items, next cursor %v, %v; want 3 or more and no next cursor", name, len(all.Items), all.NextCursor, err)
+	}
+	var want []uint64
+	for _, item := range all.Items {
+		want = append(want, id(item))
+	}
+	var got []uint64
+	page := domain.PageRequest{Limit: 2}
+	for len(got) <= len(want) {
+		result, err := find(page)
+		if err != nil {
+			t.Fatalf("%s %+v: %v", name, page, err)
+		}
+		for _, item := range result.Items {
+			got = append(got, id(item))
+		}
+		if result.NextCursor == nil {
+			break
+		}
+		if len(result.Items) != page.Limit {
+			t.Fatalf("%s %+v = %d items with a next cursor, want %d", name, page, len(result.Items), page.Limit)
+		}
+		page.Cursor = *result.NextCursor
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s pages = %v, want %v", name, got, want)
+	}
+	return want
+}
+
+func TestListPages(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	alice := createUser(t, pool, "alice@example.com")
+	bob := createUser(t, pool, "bob@example.com")
+	carol := createUser(t, pool, "carol@example.com")
+	checkout := newProject(t, pool, alice.Id, "checkout")
+	search := newProject(t, pool, alice.Id, "search")
+	billing := newProject(t, pool, alice.Id, "billing")
+	for _, name := range []string{"cart", "payments"} {
+		project := domain.Project{Key: name, Name: name, OrganizationId: checkout.OrganizationId, CreatedBy: alice.Id, CreatedAt: now}
+		if _, err := NewProjectRepository(pool).Create(ctx, project); err != nil {
+			t.Fatalf("Create %s: %v", name, err)
+		}
+	}
+	newOrganizationMember(t, pool, billing.OrganizationId, alice.Id, domain.OWNER)
+	newOrganizationMember(t, pool, checkout.OrganizationId, carol.Id, domain.OWNER)
+	newOrganizationMember(t, pool, checkout.OrganizationId, alice.Id, domain.OWNER)
+	newOrganizationMember(t, pool, checkout.OrganizationId, bob.Id, domain.MEMBER)
+	newOrganizationMember(t, pool, search.OrganizationId, alice.Id, domain.OWNER)
+
+	owner := builtInRole(t, pool, domain.OwnerRole)
+	addMember(t, pool, checkout.Id, carol.Id, owner.Id)
+	addMember(t, pool, checkout.Id, alice.Id, owner.Id)
+	addMember(t, pool, checkout.Id, bob.Id, owner.Id)
+	newRole(t, pool, checkout.Id, alice.Id, "Release managers")
+	newPolicy(t, pool, checkout.Id, alice.Id, "Releases", document(statement(domain.ALLOW, []string{domain.FlagUpdate}, "project/checkout")))
+
+	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	newEnvironment(t, pool, alice.Id, checkout.Id, "staging")
+	newEnvironment(t, pool, alice.Id, checkout.Id, "development")
+	for i := range 3 {
+		key := fmt.Sprintf("key-%d", i)
+		flag := domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.BOOLEAN, Value: "true", StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now}
+		if _, err := NewFlagRepository(pool).Create(ctx, flag); err != nil {
+			t.Fatalf("Create flag: %v", err)
+		}
+		email := fmt.Sprintf("invitee-%d@example.com", i)
+		invitation := domain.Invitation{ProjectId: checkout.Id, Email: email, RoleId: owner.Id, TokenHash: "project-" + key, ExpiresAt: now.Add(time.Hour), CreatedBy: alice.Id, CreatedAt: now}
+		if _, err := NewInvitationRepository(pool).Create(ctx, invitation); err != nil {
+			t.Fatalf("Create invitation: %v", err)
+		}
+		organizationInvitation := domain.OrganizationInvitation{OrganizationId: checkout.OrganizationId, Email: email, Role: domain.MEMBER, TokenHash: "organization-" + key, ExpiresAt: now.Add(time.Hour), CreatedBy: alice.Id, CreatedAt: now}
+		if _, err := NewOrganizationInvitationRepository(pool).Create(ctx, organizationInvitation); err != nil {
+			t.Fatalf("Create organization invitation: %v", err)
+		}
+		apiKey := domain.ApiKey{Name: key, KeyHash: "project-" + key, KeyPrefix: fmt.Sprintf("bcn_%d", i), ProjectId: checkout.Id, CreatedBy: alice.Id, CreatedAt: now}
+		if _, err := NewApiKeyRepository(pool).Create(ctx, apiKey); err != nil {
+			t.Fatalf("Create API key: %v", err)
+		}
+		userApiKey := domain.UserApiKey{UserId: alice.Id, Name: key, KeyHash: "user-" + key, KeyPrefix: fmt.Sprintf("bcn_u_%d", i), CreatedAt: now}
+		if _, err := NewUserApiKeyRepository(pool).Create(ctx, userApiKey); err != nil {
+			t.Fatalf("Create personal API key: %v", err)
+		}
+	}
+
+	access := NewAccessRepository(pool)
+	organizations := NewOrganizationRepository(pool)
+	walkPages(t, "FindAccessPage", func(page domain.PageRequest) (domain.Page[domain.Access], error) {
+		return access.FindAccessPage(ctx, alice.Id, page)
+	}, func(access domain.Access) uint64 { return access.ProjectId })
+	walkPages(t, "FindOrganizationAccess", func(page domain.PageRequest) (domain.Page[domain.Access], error) {
+		return access.FindOrganizationAccess(ctx, alice.Id, checkout.OrganizationId, page)
+	}, func(access domain.Access) uint64 { return access.ProjectId })
+	joined := walkPages(t, "FindByUser", func(page domain.PageRequest) (domain.Page[domain.OrganizationWithRole], error) {
+		return organizations.FindByUser(ctx, alice.Id, page)
+	}, func(organization domain.OrganizationWithRole) uint64 { return organization.Id })
+	if !slices.Equal(joined, []uint64{billing.OrganizationId, checkout.OrganizationId, search.OrganizationId}) {
+		t.Fatalf("FindByUser = %v, want alice's organizations in join order", joined)
+	}
+	joined = walkPages(t, "organization FindMembers", func(page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error) {
+		return organizations.FindMembers(ctx, checkout.OrganizationId, page)
+	}, func(member domain.OrganizationMemberWithUser) uint64 { return member.UserId })
+	if !slices.Equal(joined, []uint64{carol.Id, alice.Id, bob.Id}) {
+		t.Fatalf("organization FindMembers = %v, want carol, alice and bob in join order", joined)
+	}
+	joined = walkPages(t, "project FindMembers", func(page domain.PageRequest) (domain.Page[domain.Member], error) {
+		return access.FindMembers(ctx, checkout.Id, page)
+	}, func(member domain.Member) uint64 { return member.UserId })
+	if !slices.Equal(joined, []uint64{carol.Id, alice.Id, bob.Id}) {
+		t.Fatalf("project FindMembers = %v, want carol, alice and bob in join order", joined)
+	}
+	walkPages(t, "FindPendingByOrganization", func(page domain.PageRequest) (domain.Page[domain.PendingOrganizationInvitation], error) {
+		return NewOrganizationInvitationRepository(pool).FindPendingByOrganization(ctx, checkout.OrganizationId, page)
+	}, func(invitation domain.PendingOrganizationInvitation) uint64 { return invitation.Id })
+	walkPages(t, "FindPageByProject", func(page domain.PageRequest) (domain.Page[domain.Environment], error) {
+		return NewEnvironmentRepository(pool).FindPageByProject(ctx, checkout.Id, page)
+	}, func(environment domain.Environment) uint64 { return environment.Id })
+	walkPages(t, "FindByEnvironment", func(page domain.PageRequest) (domain.Page[domain.Flag], error) {
+		return NewFlagRepository(pool).FindByEnvironment(ctx, production.Id, page)
+	}, func(flag domain.Flag) uint64 { return flag.Id })
+	walkPages(t, "FindPendingByProject", func(page domain.PageRequest) (domain.Page[domain.PendingInvitation], error) {
+		return NewInvitationRepository(pool).FindPendingByProject(ctx, checkout.Id, page)
+	}, func(invitation domain.PendingInvitation) uint64 { return invitation.Id })
+	walkPages(t, "role FindByProject", func(page domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error) {
+		return NewRoleRepository(pool).FindByProject(ctx, checkout.Id, page)
+	}, func(role domain.RoleWithPolicies) uint64 { return role.Id })
+	walkPages(t, "policy FindByProject", func(page domain.PageRequest) (domain.Page[domain.Policy], error) {
+		return NewPolicyRepository(pool).FindByProject(ctx, checkout.Id, page)
+	}, func(policy domain.Policy) uint64 { return policy.Id })
+	walkPages(t, "API key FindByProject", func(page domain.PageRequest) (domain.Page[domain.ScopedApiKey], error) {
+		return NewApiKeyRepository(pool).FindByProject(ctx, checkout.Id, page)
+	}, func(apiKey domain.ScopedApiKey) uint64 { return apiKey.Id })
+	walkPages(t, "personal API key FindByUser", func(page domain.PageRequest) (domain.Page[domain.UserApiKey], error) {
+		return NewUserApiKeyRepository(pool).FindByUser(ctx, alice.Id, page)
+	}, func(apiKey domain.UserApiKey) uint64 { return apiKey.Id })
 }

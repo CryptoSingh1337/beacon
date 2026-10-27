@@ -37,6 +37,16 @@ func (r *EnvironmentRepository) FindByProject(ctx context.Context, projectId uin
 	)
 }
 
+func (r *EnvironmentRepository) FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error) {
+	return queryPage(ctx, r.pool, toEnvironmentDomain, func(e EnvironmentEntity) uint64 { return e.Id }, page, `
+		SELECT `+environmentColumns+` FROM environments
+		WHERE project_id = $1 AND id > $2 AND NOT is_deleted
+		ORDER BY id
+		LIMIT $3`,
+		projectId, page.Cursor, page.Limit+1,
+	)
+}
+
 func (r *EnvironmentRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error) {
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `
 		SELECT `+environmentColumns+` FROM environments

@@ -29,11 +29,12 @@ func (r *UserApiKeyRepository) Create(ctx context.Context, apiKey domain.UserApi
 	)
 }
 
-func (r *UserApiKeyRepository) FindByUser(ctx context.Context, userId uint64) ([]domain.UserApiKey, error) {
-	return queryAll(ctx, r.pool, toUserApiKeyDomain, `
+func (r *UserApiKeyRepository) FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.UserApiKey], error) {
+	return queryPage(ctx, r.pool, toUserApiKeyDomain, func(e UserApiKeyEntity) uint64 { return e.Id }, page, `
 		SELECT `+userApiKeyColumns+` FROM user_api_keys
-		WHERE user_id = $1 AND NOT is_deleted
-		ORDER BY id`, userId,
+		WHERE user_id = $1 AND id > $2 AND NOT is_deleted
+		ORDER BY id
+		LIMIT $3`, userId, page.Cursor, page.Limit+1,
 	)
 }
 

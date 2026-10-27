@@ -56,9 +56,9 @@ type stubPolicies struct {
 	delete   domain.DeletePolicyCommand
 }
 
-func (s *stubPolicies) ListPolicies(_ context.Context, query domain.ListPoliciesQuery) ([]domain.Policy, error) {
+func (s *stubPolicies) ListPolicies(_ context.Context, query domain.ListPoliciesQuery) (domain.Page[domain.Policy], error) {
 	s.called, s.list = true, query
-	return s.policies, s.err
+	return domain.Page[domain.Policy]{Items: s.policies}, s.err
 }
 
 func (s *stubPolicies) CreatePolicy(_ context.Context, command domain.CreatePolicyCommand) (domain.Policy, error) {
@@ -113,24 +113,24 @@ func checkRelease(t *testing.T, data map[string]any) {
 func TestListPolicies(t *testing.T) {
 	builtIn := domain.Policy{Id: 1, Name: "Full access", Document: fullAccess, Version: 1}
 	policies := &stubPolicies{policies: []domain.Policy{builtIn, release}}
-	status, _, res := servePolicies[[]map[string]any](t, policies, http.MethodGet, "/projects/checkout/policies", "")
+	status, _, res := servePolicies[page](t, policies, http.MethodGet, "/projects/checkout/policies", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if policies.list != (domain.ListPoliciesQuery{ProjectId: 5}) {
+	if policies.list != (domain.ListPoliciesQuery{ProjectId: 5, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", policies.list)
 	}
-	if len(res.Data) != 2 {
+	if len(res.Data.Items) != 2 {
 		t.Fatalf("data = %v, want two policies", res.Data)
 	}
-	if res.Data[0]["id"] != float64(1) || res.Data[0]["project_id"] != nil || res.Data[0]["description"] != nil {
-		t.Fatalf("built-in policy = %v, want id 1 with no project or description", res.Data[0])
+	if res.Data.Items[0]["id"] != float64(1) || res.Data.Items[0]["project_id"] != nil || res.Data.Items[0]["description"] != nil {
+		t.Fatalf("built-in policy = %v, want id 1 with no project or description", res.Data.Items[0])
 	}
-	checkRelease(t, res.Data[1])
+	checkRelease(t, res.Data.Items[1])
 
 	_, body, _ := servePolicies[any](t, &stubPolicies{}, http.MethodGet, "/projects/checkout/policies", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

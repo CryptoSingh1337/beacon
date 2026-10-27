@@ -123,14 +123,14 @@ func (f *fakeRoles) withPolicies(role domain.Role) domain.RoleWithPolicies {
 	return domain.RoleWithPolicies{Id: role.Id, ProjectId: role.ProjectId, Name: role.Name, Description: role.Description, Policies: policies}
 }
 
-func (f *fakeRoles) FindByProject(_ context.Context, projectId uint64) ([]domain.RoleWithPolicies, error) {
+func (f *fakeRoles) FindByProject(_ context.Context, projectId uint64, _ domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error) {
 	var roles []domain.RoleWithPolicies
 	for _, role := range f.roles {
 		if f.visible(role, projectId) {
 			roles = append(roles, f.withPolicies(role))
 		}
 	}
-	return roles, nil
+	return domain.Page[domain.RoleWithPolicies]{Items: roles}, nil
 }
 
 func (f *fakeRoles) FindById(_ context.Context, projectId uint64, id uint64) (domain.RoleWithPolicies, error) {
@@ -269,15 +269,20 @@ func TestCreateProject(t *testing.T) {
 
 func TestListProjects(t *testing.T) {
 	f := newProjectFixture(builtInRoles())
-	f.projects.projects = map[uint64]domain.Project{3: {Id: 3, Key: "checkout"}, 4: {Id: 4, Key: "billing"}}
+	f.projects.projects = map[uint64]domain.Project{3: {Id: 3, Key: "checkout"}, 4: {Id: 4, Key: "billing"}, 5: {Id: 5, Key: "search"}}
 	f.access.accesses = map[uint64]domain.Access{
 		3: {ProjectId: 3, ProjectKey: "checkout", Documents: []domain.PolicyDocument{viewerDocument()}},
 		4: {ProjectId: 4, ProjectKey: "billing", Documents: []domain.PolicyDocument{viewerDocument(), document(statement(domain.DENY, domain.ProjectRead, "project/billing"))}},
+		5: {ProjectId: 5, ProjectKey: "search", Documents: []domain.PolicyDocument{viewerDocument()}},
 	}
 
-	got, err := f.svc.List(context.Background(), domain.ListProjectsQuery{UserId: 1})
-	if err != nil || !reflect.DeepEqual(got, []domain.Project{{Id: 3, Key: "checkout"}}) {
-		t.Fatalf("List = %+v, %v, want only checkout", got, err)
+	got, err := f.svc.List(context.Background(), domain.ListProjectsQuery{UserId: 1, Page: domain.PageRequest{Limit: 2}})
+	if err != nil || !reflect.DeepEqual(got.Items, []domain.Project{{Id: 3, Key: "checkout"}}) || got.NextCursor == nil || *got.NextCursor != 4 {
+		t.Fatalf("List = %+v, %v, want only checkout and a cursor past billing", got, err)
+	}
+	got, err = f.svc.List(context.Background(), domain.ListProjectsQuery{UserId: 1, Page: domain.PageRequest{Cursor: 4, Limit: 2}})
+	if err != nil || !reflect.DeepEqual(got.Items, []domain.Project{{Id: 5, Key: "search"}}) || got.NextCursor != nil {
+		t.Fatalf("List = %+v, %v, want search on the last page", got, err)
 	}
 }
 
@@ -288,8 +293,8 @@ func TestListOrganizationProjects(t *testing.T) {
 		3: {ProjectId: 3, ProjectKey: "checkout", Owner: true},
 	}
 
-	got, err := f.svc.ListInOrganization(context.Background(), domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4})
-	if err != nil || !reflect.DeepEqual(got, []domain.Project{{Id: 3, Key: "checkout", OrganizationId: 4}}) {
+	got, err := f.svc.ListInOrganization(context.Background(), domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4, Page: domain.PageRequest{Limit: 50}})
+	if err != nil || !reflect.DeepEqual(got.Items, []domain.Project{{Id: 3, Key: "checkout", OrganizationId: 4}}) || got.NextCursor != nil {
 		t.Fatalf("ListInOrganization = %+v, %v, want only checkout", got, err)
 	}
 	if f.access.accessArgs != [2]uint64{1, 4} {

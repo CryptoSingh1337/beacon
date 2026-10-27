@@ -30,14 +30,14 @@ func (s *stubProjects) CreateProject(_ context.Context, command domain.CreatePro
 	return s.project(5, command.Name, command.Description)
 }
 
-func (s *stubProjects) ListProjects(_ context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
+func (s *stubProjects) ListProjects(_ context.Context, query domain.ListProjectsQuery) (domain.Page[domain.Project], error) {
 	s.called, s.list = true, query
-	return s.projects, s.err
+	return domain.Page[domain.Project]{Items: s.projects}, s.err
 }
 
-func (s *stubProjects) ListOrganizationProjects(_ context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
+func (s *stubProjects) ListOrganizationProjects(_ context.Context, query domain.ListOrganizationProjectsQuery) (domain.Page[domain.Project], error) {
 	s.called, s.listIn = true, query
-	return s.projects, s.err
+	return domain.Page[domain.Project]{Items: s.projects}, s.err
 }
 
 func (s *stubProjects) GetProject(_ context.Context, _ domain.GetProjectQuery) (domain.Project, error) {
@@ -91,33 +91,33 @@ func TestCreateProject(t *testing.T) {
 
 func TestListProjects(t *testing.T) {
 	projects := &stubProjects{projects: []domain.Project{{Id: 1, Name: "Checkout"}, {Id: 2, Name: "Search"}}}
-	status, _, res := serveProjects[[]map[string]any](t, projects, http.MethodGet, "/projects", "")
+	status, _, res := serveProjects[page](t, projects, http.MethodGet, "/projects", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if projects.list != (domain.ListProjectsQuery{UserId: 1}) {
+	if projects.list != (domain.ListProjectsQuery{UserId: 1, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", projects.list)
 	}
-	if len(res.Data) != 2 || res.Data[0]["name"] != "Checkout" || res.Data[1]["name"] != "Search" {
+	if len(res.Data.Items) != 2 || res.Data.Items[0]["name"] != "Checkout" || res.Data.Items[1]["name"] != "Search" {
 		t.Fatalf("data = %v", res.Data)
 	}
 
-	_, body, _ := serveProjects[[]map[string]any](t, &stubProjects{}, http.MethodGet, "/projects", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	_, body, _ := serveProjects[page](t, &stubProjects{}, http.MethodGet, "/projects", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 
 func TestListOrganizationProjects(t *testing.T) {
 	projects := &stubProjects{projects: []domain.Project{{Id: 1, Name: "Checkout", OrganizationId: 4}}}
-	status, _, res := serveProjects[[]map[string]any](t, projects, http.MethodGet, "/organizations/acme/projects", "")
+	status, _, res := serveProjects[page](t, projects, http.MethodGet, "/organizations/acme/projects", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if projects.listIn != (domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4}) {
+	if projects.listIn != (domain.ListOrganizationProjectsQuery{UserId: 1, OrganizationId: 4, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", projects.listIn)
 	}
-	if len(res.Data) != 1 || res.Data[0]["name"] != "Checkout" || res.Data[0]["organization_id"] != float64(4) {
+	if len(res.Data.Items) != 1 || res.Data.Items[0]["name"] != "Checkout" || res.Data.Items[0]["organization_id"] != float64(4) {
 		t.Fatalf("data = %v", res.Data)
 	}
 }

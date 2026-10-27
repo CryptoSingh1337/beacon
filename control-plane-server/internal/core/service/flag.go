@@ -59,8 +59,8 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	return s.flags.Create(ctx, flag)
 }
 
-func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error) {
-	return s.flags.FindByEnvironment(ctx, query.EnvironmentId)
+func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
+	return s.flags.FindByEnvironment(ctx, query.EnvironmentId, query.Page)
 }
 
 func (s *FlagDomainService) Get(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error) {

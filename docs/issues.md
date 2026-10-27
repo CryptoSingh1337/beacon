@@ -15,24 +15,23 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-022 · List endpoints and pages load every row at once
+### ISS-022 · Client lists load every row at once and break on paged list routes
 
-**Type:** Gap · **Area:** server/lists · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
+**Type:** Gap · **Area:** client/lists · **Severity:** Critical · **Status:** In progress · **Found:** 2026-10-27
 
-- **Problem:** No list route pages its results: each repository query returns every row, ordered by `id`, with no
-  `LIMIT`, and the client renders the whole list from one `useQuery`.
-- **Where:** The `GET` list routes in `internal/adapter/inbound/rest/routes.go` (projects, environments, flags, members,
-  invitations, roles, policies, API keys, `/me/api-keys`), their `FindBy*` and `FindMembers` methods in
-  `internal/adapter/outbound/postgres/`, and the client composables and pages that list them (`flags.vue`,
-  `members.vue`, `access.vue`, `api-keys.vue`, `environments.vue`, the dashboard layout, `UserApiKeys.vue`).
-- **Impact:** Response size, query time and render time grow with every flag, member or key; a large project slows
-  every visit to its pages.
-- **Fix:** Keyset pagination on `id` with a capped `limit` and a next cursor in the response on the server; on the
-  client, composables return infinite query options and pages call Pinia Colada's `useInfiniteQuery`, loading the next
-  page on scroll.
-- **Notes:** Planned as `FEAT-001` in `docs/roadmap.md`, which holds its scope and open questions. Pickers that need
-  every item: roles in `InvitationModal`, environments in several modals and `AppSearch`. Installed `@pinia/colada`
-  1.4.8 has `useInfiniteQuery`; see https://pinia-colada.esm.dev/guide/infinite-queries.html.
+- **Problem:** The control plane pages every list route as `{"data": {"items", "next_cursor"}}`, but the client still
+  expects each list as one array and renders it from one `useQuery`.
+- **Where:** The list proxies in `server/api/**/index.get.ts`, the list composables in `app/composables/`, and their
+  readers: the dashboard layout, `flags.vue`, `members.vue`, `access.vue`, `api-keys.vue`, `environments.vue`, the
+  organization pages, `UserApiKeys.vue`, `AppSearch` and the role, policy and environment pickers.
+- **Impact:** Every signed-in page fails from the dashboard layout's organizations and projects on, so the client is
+  unusable until it reads pages.
+- **Fix:** Composables return infinite query options and list pages call `useInfiniteQuery`; pickers and lookups
+  (organizations, projects, environments, roles, policies) follow every page; members pages rely on the server's `409`
+  for the last owner.
+- **Notes:** The server part is done in the `FEAT-001` server round (`docs/roadmap.md`); its client round resolves
+  this. Installed `@pinia/colada` 1.4.8 has `useInfiniteQuery`; see
+  https://pinia-colada.esm.dev/guide/infinite-queries.html.
 
 ## Resolved
 

@@ -50,12 +50,12 @@ func (s *stubProjects) CreateProject(_ context.Context, _ domain.CreateProjectCo
 	return domain.Project{}, s.err
 }
 
-func (s *stubProjects) ListProjects(_ context.Context, _ domain.ListProjectsQuery) ([]domain.Project, error) {
-	return nil, s.err
+func (s *stubProjects) ListProjects(_ context.Context, _ domain.ListProjectsQuery) (domain.Page[domain.Project], error) {
+	return domain.Page[domain.Project]{}, s.err
 }
 
-func (s *stubProjects) ListOrganizationProjects(_ context.Context, _ domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
-	return nil, s.err
+func (s *stubProjects) ListOrganizationProjects(_ context.Context, _ domain.ListOrganizationProjectsQuery) (domain.Page[domain.Project], error) {
+	return domain.Page[domain.Project]{}, s.err
 }
 
 func (s *stubProjects) GetProject(_ context.Context, query domain.GetProjectQuery) (domain.Project, error) {
@@ -80,8 +80,8 @@ func (s *stubOrganizations) CreateOrganization(_ context.Context, _ domain.Creat
 	return domain.Organization{}, s.err
 }
 
-func (s *stubOrganizations) ListOrganizations(_ context.Context, _ domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error) {
-	return nil, s.err
+func (s *stubOrganizations) ListOrganizations(_ context.Context, _ domain.ListOrganizationsQuery) (domain.Page[domain.OrganizationWithRole], error) {
+	return domain.Page[domain.OrganizationWithRole]{}, s.err
 }
 
 func (s *stubOrganizations) GetOrganization(_ context.Context, query domain.GetOrganizationQuery) (domain.Organization, error) {
@@ -103,8 +103,8 @@ func (s *stubEnvironments) CreateEnvironment(_ context.Context, _ domain.CreateE
 	return domain.Environment{}, nil
 }
 
-func (s *stubEnvironments) ListEnvironments(_ context.Context, _ domain.ListEnvironmentsQuery) ([]domain.Environment, error) {
-	return nil, nil
+func (s *stubEnvironments) ListEnvironments(_ context.Context, _ domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error) {
+	return domain.Page[domain.Environment]{}, nil
 }
 
 func (s *stubEnvironments) GetEnvironment(_ context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error) {

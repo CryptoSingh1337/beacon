@@ -29,8 +29,8 @@ func (f *fakeApiKeys) AddScope(_ context.Context, scope domain.ApiKeyScope) (dom
 	return scope, nil
 }
 
-func (f *fakeApiKeys) FindByProject(context.Context, uint64) ([]domain.ScopedApiKey, error) {
-	return nil, nil
+func (f *fakeApiKeys) FindByProject(context.Context, uint64, domain.PageRequest) (domain.Page[domain.ScopedApiKey], error) {
+	return domain.Page[domain.ScopedApiKey]{}, nil
 }
 
 func (f *fakeApiKeys) FindById(_ context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error) {

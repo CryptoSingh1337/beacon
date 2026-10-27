@@ -9,7 +9,10 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-var errInvalidBody = echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+var (
+	errInvalidBody = echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	errInvalidPage = echo.NewHTTPError(http.StatusBadRequest, "invalid cursor or limit")
+)
 
 func statusFor(err error) int {
 	switch {

@@ -19,7 +19,7 @@ func (s *UserApiKeyApplicationService) CreateUserApiKey(ctx context.Context, com
 	return s.apiKeys.Create(ctx, command)
 }
 
-func (s *UserApiKeyApplicationService) ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) ([]domain.UserApiKey, error) {
+func (s *UserApiKeyApplicationService) ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) (domain.Page[domain.UserApiKey], error) {
 	return s.apiKeys.List(ctx, query)
 }
 

@@ -38,8 +38,8 @@ func (f *fakeOrganizationInvitations) Create(_ context.Context, invitation domai
 	}, nil
 }
 
-func (f *fakeOrganizationInvitations) FindPendingByOrganization(context.Context, uint64) ([]domain.PendingOrganizationInvitation, error) {
-	return nil, nil
+func (f *fakeOrganizationInvitations) FindPendingByOrganization(context.Context, uint64, domain.PageRequest) (domain.Page[domain.PendingOrganizationInvitation], error) {
+	return domain.Page[domain.PendingOrganizationInvitation]{}, nil
 }
 
 func (f *fakeOrganizationInvitations) FindPendingByTokenHash(_ context.Context, tokenHash string) (domain.OrganizationInvitation, error) {

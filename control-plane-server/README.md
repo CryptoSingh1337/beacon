@@ -98,6 +98,35 @@ Conventions that hold for every route:
 - Emails are sent after the database work commits. A failed send is logged and the request still succeeds.
 - Every response has `Cache-Control: no-store`, so nothing, including a one-time API key secret, is cached.
 
+### Lists
+
+Every list route except `GET /actions` and `GET /projects/access` returns one page at a time:
+
+```sh
+curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor=50&limit=50' \
+  -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+```json
+{"data": {"items": [{"id": 51, "key": "new-checkout", ...}], "next_cursor": 100}}
+```
+
+| Query    | Meaning                                                                                       |
+|----------|-----------------------------------------------------------------------------------------------|
+| `cursor` | The previous page's `next_cursor`. Omitted, the list starts from the beginning                |
+| `limit`  | Items per page, 1 to 100 (`MaxPageLimit`). Omitted, 50 (`DefaultPageLimit`), both in `domain` |
+
+| Status | When                                                                                                                       |
+|--------|----------------------------------------------------------------------------------------------------------------------------|
+| `400`  | `cursor` isn't a non-negative integer or `limit` isn't an integer (`invalid cursor or limit`), or `limit` is outside 1–100 |
+
+- `next_cursor` is `null` on the last page. Pass it back as `cursor` as it is: some lists page by an id the response
+  doesn't hold.
+- Pages keep each list's order: by `id`, except organizations and members, which follow the order users joined.
+- Paging is by keyset, so a row added or deleted between two requests never shifts the rest into a repeat or a gap.
+- `GET /projects` and `GET /organizations/:orgKey/projects` drop the projects the user can't read after reading a page,
+  so a page can hold fewer than `limit` items, even none, while `next_cursor` is set. Only `null` means the end.
+
 ### Evaluate
 
 `POST /evaluate` compiles a rule and evaluates it against `data`:
@@ -229,23 +258,23 @@ The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `inter
 
 An organization owns projects. Its members each hold one fixed role: `OWNER`, `ADMIN` or `MEMBER`.
 
-| Route                                                     | Body                  | Action                       | Success                                                                  |
-|-----------------------------------------------------------|-----------------------|------------------------------|--------------------------------------------------------------------------|
-| `POST /organizations`                                     | `{name}`              |                              | `201` with the organization; the creator is its `OWNER`                  |
-| `GET /organizations`                                      |                       |                              | `200` with the user's organizations in join order, with their `role`     |
-| `GET /organizations/:orgKey`                              |                       | `organization:read`          | `200` with the organization                                              |
-| `PUT /organizations/:orgKey`                              | `{name}`              | `organization:update`        | `200` with the organization                                              |
-| `DELETE /organizations/:orgKey`                           |                       | `organization:delete`        | `200` with no data                                                       |
-| `POST /organizations/:orgKey/projects`                    | `{name, description}` | `project:create`             | `201` with the project; the creator is its `OWNER`                       |
-| `GET /organizations/:orgKey/projects`                     |                       | `organization:read`          | `200` with the organization's projects the user may read                 |
-| `GET /organizations/:orgKey/members`                      |                       | `organization:read`          | `200` with the members, in the order they joined                         |
-| `PUT /organizations/:orgKey/members/:userId`              | `{role}`              | `organization_member:manage` | `200` with the member                                                    |
-| `DELETE /organizations/:orgKey/members/:userId`           |                       | `organization_member:manage` | `200` with no data                                                       |
-| `DELETE /organizations/:orgKey/members/me`                |                       | `organization:read`          | `200` with no data; the user leaves                                      |
-| `POST /organizations/:orgKey/invitations`                 | `{email, role}`       | `organization_member:manage` | `201` with the invitation and `email_sent`                               |
-| `GET /organizations/:orgKey/invitations`                  |                       | `organization_member:manage` | `200` with pending invitations, expired ones included                    |
-| `DELETE /organizations/:orgKey/invitations/:invitationId` |                       | `organization_member:manage` | `200` with no data                                                       |
-| `POST /accept-organization-invitation`                    | `{token}`             |                              | `200` with the organization                                              |
+| Route                                                     | Body                  | Action                       | Success                                                                        |
+|-----------------------------------------------------------|-----------------------|------------------------------|--------------------------------------------------------------------------------|
+| `POST /organizations`                                     | `{name}`              |                              | `201` with the organization; the creator is its `OWNER`                        |
+| `GET /organizations`                                      |                       |                              | `200` with a page of the user's organizations in join order, with their `role` |
+| `GET /organizations/:orgKey`                              |                       | `organization:read`          | `200` with the organization                                                    |
+| `PUT /organizations/:orgKey`                              | `{name}`              | `organization:update`        | `200` with the organization                                                    |
+| `DELETE /organizations/:orgKey`                           |                       | `organization:delete`        | `200` with no data                                                             |
+| `POST /organizations/:orgKey/projects`                    | `{name, description}` | `project:create`             | `201` with the project; the creator is its `OWNER`                             |
+| `GET /organizations/:orgKey/projects`                     |                       | `organization:read`          | `200` with a page of the organization's projects the user may read             |
+| `GET /organizations/:orgKey/members`                      |                       | `organization:read`          | `200` with a page of the members, in the order they joined                     |
+| `PUT /organizations/:orgKey/members/:userId`              | `{role}`              | `organization_member:manage` | `200` with the member                                                          |
+| `DELETE /organizations/:orgKey/members/:userId`           |                       | `organization_member:manage` | `200` with no data                                                             |
+| `DELETE /organizations/:orgKey/members/me`                |                       | `organization:read`          | `200` with no data; the user leaves                                            |
+| `POST /organizations/:orgKey/invitations`                 | `{email, role}`       | `organization_member:manage` | `201` with the invitation and `email_sent`                                     |
+| `GET /organizations/:orgKey/invitations`                  |                       | `organization_member:manage` | `200` with a page of pending invitations, expired ones included                |
+| `DELETE /organizations/:orgKey/invitations/:invitationId` |                       | `organization_member:manage` | `200` with no data                                                             |
+| `POST /accept-organization-invitation`                    | `{token}`             |                              | `200` with the organization                                                    |
 
 | Status | When                                                                                                                                                                 |
 |--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -282,18 +311,18 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 A project is created in an organization with `POST /organizations/:orgKey/projects`
 (see [Organizations](#organizations)).
 
-| Route                                                      | Body                  | Action               | Success                                      |
-|------------------------------------------------------------|-----------------------|----------------------|----------------------------------------------|
-| `GET /projects`                                            |                       |                      | `200` with every project the user may read   |
-| `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                       |
-| `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                       |
-| `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                           |
-| `GET /projects/access`                                     |                       |                      | `200` with the user's access on each project |
-| `GET /projects/:projectKey/access`                         |                       | `project:read`       | `200` with the user's access on the project  |
-| `POST /projects/:projectKey/environments`                  | `{name, description}` | `environment:create` | `201` with the environment                   |
-| `GET /projects/:projectKey/environments`                   |                       | `project:read`       | `200` with the project's environments        |
-| `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}` | `environment:update` | `200` with the environment                   |
-| `DELETE /projects/:projectKey/environments/:environmentId` |                       | `environment:delete` | `200` with no data                           |
+| Route                                                      | Body                  | Action               | Success                                             |
+|------------------------------------------------------------|-----------------------|----------------------|-----------------------------------------------------|
+| `GET /projects`                                            |                       |                      | `200` with a page of the projects the user may read |
+| `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                              |
+| `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                              |
+| `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                                  |
+| `GET /projects/access`                                     |                       |                      | `200` with the user's access on each project        |
+| `GET /projects/:projectKey/access`                         |                       | `project:read`       | `200` with the user's access on the project         |
+| `POST /projects/:projectKey/environments`                  | `{name, description}` | `environment:create` | `201` with the environment                          |
+| `GET /projects/:projectKey/environments`                   |                       | `project:read`       | `200` with a page of the project's environments     |
+| `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}` | `environment:update` | `200` with the environment                          |
+| `DELETE /projects/:projectKey/environments/:environmentId` |                       | `environment:delete` | `200` with no data                                  |
 
 | Status | When                                                                                 |
 |--------|--------------------------------------------------------------------------------------|
@@ -320,14 +349,14 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 
 A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
 
-| Route                                                                    | Body                                                                             | Action             | Success                                     |
-|--------------------------------------------------------------------------|----------------------------------------------------------------------------------|--------------------|---------------------------------------------|
-| `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, expression, value, starts_at, ends_at}` | `flag:create`      | `201` with the flag                         |
-| `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                                  | `environment:read` | `200` with the environment's flags, by `id` |
-| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                                  | `environment:read` | `200` with the flag                         |
-| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, expression, value, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                         |
-| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`  | `{enabled}`                                                                      | `flag:update`      | `200` with the flag                         |
-| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                                  | `flag:delete`      | `200` with no data                          |
+| Route                                                                    | Body                                                                             | Action             | Success                                               |
+|--------------------------------------------------------------------------|----------------------------------------------------------------------------------|--------------------|-------------------------------------------------------|
+| `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, expression, value, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                   |
+| `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                                  | `environment:read` | `200` with a page of the environment's flags, by `id` |
+| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                                  | `environment:read` | `200` with the flag                                   |
+| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, expression, value, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                                   |
+| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`  | `{enabled}`                                                                      | `flag:update`      | `200` with the flag                                   |
+| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                                  | `flag:delete`      | `200` with no data                                    |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
@@ -362,12 +391,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 
 ### Invitations
 
-| Route                                                    | Body               | Action          | Success                                               |
-|----------------------------------------------------------|--------------------|-----------------|-------------------------------------------------------|
-| `POST /projects/:projectKey/invitations`                 | `{email, role_id}` | `member:invite` | `201` with the invitation and `email_sent`            |
-| `GET /projects/:projectKey/invitations`                  |                    | `member:invite` | `200` with pending invitations, expired ones included |
-| `DELETE /projects/:projectKey/invitations/:invitationId` |                    | `member:invite` | `200` with no data                                    |
-| `POST /accept-invitation`                                | `{token}`          |                 | `200` with the project                                |
+| Route                                                    | Body               | Action          | Success                                                         |
+|----------------------------------------------------------|--------------------|-----------------|-----------------------------------------------------------------|
+| `POST /projects/:projectKey/invitations`                 | `{email, role_id}` | `member:invite` | `201` with the invitation and `email_sent`                      |
+| `GET /projects/:projectKey/invitations`                  |                    | `member:invite` | `200` with a page of pending invitations, expired ones included |
+| `DELETE /projects/:projectKey/invitations/:invitationId` |                    | `member:invite` | `200` with no data                                              |
+| `POST /accept-invitation`                                | `{token}`          |                 | `200` with the project                                          |
 
 | Status | When                                                                                                                                                     |
 |--------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -394,14 +423,14 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 
 A project's members hold one or more roles on it and, optionally, an inline policy of their own.
 
-| Route                                                 | Body         | Action          | Success                                          |
-|-------------------------------------------------------|--------------|-----------------|--------------------------------------------------|
-| `GET /projects/:projectKey/members`                   |              | `project:read`  | `200` with the members, in the order they joined |
-| `PUT /projects/:projectKey/members/:userId/roles`     | `{role_ids}` | `member:manage` | `200` with the member                            |
-| `PUT /projects/:projectKey/members/:userId/policy`    | `{document}` | `member:manage` | `200` with the member                            |
-| `DELETE /projects/:projectKey/members/:userId/policy` |              | `member:manage` | `200` with the member                            |
-| `DELETE /projects/:projectKey/members/:userId`        |              | `member:remove` | `200` with no data                               |
-| `DELETE /projects/:projectKey/members/me`             |              |                 | `200` with no data; the user leaves the project  |
+| Route                                                 | Body         | Action          | Success                                                    |
+|-------------------------------------------------------|--------------|-----------------|------------------------------------------------------------|
+| `GET /projects/:projectKey/members`                   |              | `project:read`  | `200` with a page of the members, in the order they joined |
+| `PUT /projects/:projectKey/members/:userId/roles`     | `{role_ids}` | `member:manage` | `200` with the member                                      |
+| `PUT /projects/:projectKey/members/:userId/policy`    | `{document}` | `member:manage` | `200` with the member                                      |
+| `DELETE /projects/:projectKey/members/:userId/policy` |              | `member:manage` | `200` with the member                                      |
+| `DELETE /projects/:projectKey/members/:userId`        |              | `member:remove` | `200` with no data                                         |
+| `DELETE /projects/:projectKey/members/me`             |              |                 | `200` with no data; the user leaves the project            |
 
 ```sh
 curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
@@ -436,12 +465,12 @@ curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 A role is a named set of policies that members hold. The built-in roles `OWNER`, `EDITOR` and `VIEWER` exist in every
 project and are read-only; a project adds its own.
 
-| Route                                        | Body                              | Action         | Success                                     |
-|----------------------------------------------|-----------------------------------|----------------|---------------------------------------------|
-| `GET /projects/:projectKey/roles`            |                                   | `project:read` | `200` with the built-in and project's roles |
-| `POST /projects/:projectKey/roles`           | `{name, description, policy_ids}` | `role:manage`  | `201` with the role                         |
-| `PUT /projects/:projectKey/roles/:roleId`    | `{name, description, policy_ids}` | `role:manage`  | `200` with the role                         |
-| `DELETE /projects/:projectKey/roles/:roleId` |                                   | `role:manage`  | `200` with no data                          |
+| Route                                        | Body                              | Action         | Success                                               |
+|----------------------------------------------|-----------------------------------|----------------|-------------------------------------------------------|
+| `GET /projects/:projectKey/roles`            |                                   | `project:read` | `200` with a page of the built-in and project's roles |
+| `POST /projects/:projectKey/roles`           | `{name, description, policy_ids}` | `role:manage`  | `201` with the role                                   |
+| `PUT /projects/:projectKey/roles/:roleId`    | `{name, description, policy_ids}` | `role:manage`  | `200` with the role                                   |
+| `DELETE /projects/:projectKey/roles/:roleId` |                                   | `role:manage`  | `200` with no data                                    |
 
 | Status | When                                                                                                                                                     |
 |--------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -461,12 +490,12 @@ project and are read-only; a project adds its own.
 A policy is a [policy document](#policy-documents) with a name. The built-in policies `Full access`, `Editor access`
 and `Viewer access` exist in every project and are read-only; a project adds its own.
 
-| Route                                             | Body                                     | Action          | Success                                        |
-|---------------------------------------------------|------------------------------------------|-----------------|------------------------------------------------|
-| `GET /projects/:projectKey/policies`              |                                          | `project:read`  | `200` with the built-in and project's policies |
-| `POST /projects/:projectKey/policies`             | `{name, description, document}`          | `policy:manage` | `201` with the policy                          |
-| `PUT /projects/:projectKey/policies/:policyId`    | `{version, name, description, document}` | `policy:manage` | `200` with the policy                          |
-| `DELETE /projects/:projectKey/policies/:policyId` |                                          | `policy:manage` | `200` with no data                             |
+| Route                                             | Body                                     | Action          | Success                                                  |
+|---------------------------------------------------|------------------------------------------|-----------------|----------------------------------------------------------|
+| `GET /projects/:projectKey/policies`              |                                          | `project:read`  | `200` with a page of the built-in and project's policies |
+| `POST /projects/:projectKey/policies`             | `{name, description, document}`          | `policy:manage` | `201` with the policy                                    |
+| `PUT /projects/:projectKey/policies/:policyId`    | `{version, name, description, document}` | `policy:manage` | `200` with the policy                                    |
+| `DELETE /projects/:projectKey/policies/:policyId` |                                          | `policy:manage` | `200` with no data                                       |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
@@ -494,11 +523,11 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
 Personal API keys belong to a user, not a project. Every signed-in user can manage their own keys without a project
 permission. API key authentication is not implemented: these routes manage keys for future automation only.
 
-| Route                           | Body                 | Action | Success                                                    |
-|---------------------------------|----------------------|--------|------------------------------------------------------------|
-| `POST /me/api-keys`             | `{name, expires_at}` |        | `201` with the key and its secret `key`                    |
-| `GET /me/api-keys`              |                      |        | `200` with the user's keys, expired ones included, by `id` |
-| `DELETE /me/api-keys/:apiKeyId` |                      |        | `200` with no data                                         |
+| Route                           | Body                 | Action | Success                                                              |
+|---------------------------------|----------------------|--------|----------------------------------------------------------------------|
+| `POST /me/api-keys`             | `{name, expires_at}` |        | `201` with the key and its secret `key`                              |
+| `GET /me/api-keys`              |                      |        | `200` with a page of the user's keys, expired ones included, by `id` |
+| `DELETE /me/api-keys/:apiKeyId` |                      |        | `200` with no data                                                   |
 
 | Status | When                                                                                                                |
 |--------|---------------------------------------------------------------------------------------------------------------------|
@@ -520,11 +549,11 @@ permission. API key authentication is not implemented: these routes manage keys 
 
 A project's API keys are for services. Each key is scoped to the actions it may use.
 
-| Route                                             | Body                             | Action           | Success                                             |
-|---------------------------------------------------|----------------------------------|------------------|-----------------------------------------------------|
-| `POST /projects/:projectKey/api-keys`             | `{name, action_ids, expires_at}` | `api_key:create` | `201` with the key and its secret `key`             |
-| `GET /projects/:projectKey/api-keys`              |                                  | `api_key:read`   | `200` with the keys, expired ones included, by `id` |
-| `DELETE /projects/:projectKey/api-keys/:apiKeyId` |                                  | `api_key:revoke` | `200` with no data                                  |
+| Route                                             | Body                             | Action           | Success                                                       |
+|---------------------------------------------------|----------------------------------|------------------|---------------------------------------------------------------|
+| `POST /projects/:projectKey/api-keys`             | `{name, action_ids, expires_at}` | `api_key:create` | `201` with the key and its secret `key`                       |
+| `GET /projects/:projectKey/api-keys`              |                                  | `api_key:read`   | `200` with a page of the keys, expired ones included, by `id` |
+| `DELETE /projects/:projectKey/api-keys/:apiKeyId` |                                  | `api_key:revoke` | `200` with no data                                            |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
@@ -743,9 +772,11 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
 
 1. Define its interface in `internal/core/port/outbound.go`, using `domain` types only.
 2. Implement it in `internal/adapter/outbound/<technology>/`, such as `postgres/`:
-   - Use `queryOne` for one row, `queryAll` for many (it returns an empty slice, never `nil`) and `exec` for no rows.
-     They join an open transaction through `conn(ctx, pool)` and turn driver errors such as `pgx.ErrNoRows` into
-     `domain` errors through `translate`.
+   - Use `queryOne` for one row, `queryAll` for many (it returns an empty slice, never `nil`), `queryPage` for a page
+     of a [list](#lists) and `exec` for no rows. They join an open transaction through `conn(ctx, pool)` and turn
+     driver errors such as `pgx.ErrNoRows` into `domain` errors through `translate`.
+   - A list query selects rows after `page.Cursor` in keyset order with `LIMIT page.Limit + 1`. `queryPage` drops the
+     extra row and takes `NextCursor` from the last row it keeps, through the `cursorOf` function it's given.
    - To report a unique constraint as a `domain` error, add the index name and error to `uniqueErrors` in `postgres.go`.
 3. Add a field to `service.Dependencies` and pass it to the services that use it in `service.New`.
 4. Construct it in `cmd/init.go`. If it holds a resource such as a pool, close it with a `defer` in `App.Run`, which

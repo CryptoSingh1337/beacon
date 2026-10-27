@@ -31,12 +31,13 @@ func (r *FlagRepository) Create(ctx context.Context, flag domain.Flag) (domain.F
 	)
 }
 
-func (r *FlagRepository) FindByEnvironment(ctx context.Context, environmentId uint64) ([]domain.Flag, error) {
-	return queryAll(ctx, r.pool, toFlagDomain, `
+func (r *FlagRepository) FindByEnvironment(ctx context.Context, environmentId uint64, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
 		SELECT `+flagColumns+` FROM flags
-		WHERE environment_id = $1 AND NOT is_deleted
-		ORDER BY id`,
-		environmentId,
+		WHERE environment_id = $1 AND id > $2 AND NOT is_deleted
+		ORDER BY id
+		LIMIT $3`,
+		environmentId, page.Cursor, page.Limit+1,
 	)
 }
 

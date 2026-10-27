@@ -35,8 +35,8 @@ func NewPolicyDomainService(policies port.PolicyRepository) *PolicyDomainService
 	return &PolicyDomainService{policies: policies, now: time.Now}
 }
 
-func (s *PolicyDomainService) List(ctx context.Context, query domain.ListPoliciesQuery) ([]domain.Policy, error) {
-	return s.policies.FindByProject(ctx, query.ProjectId)
+func (s *PolicyDomainService) List(ctx context.Context, query domain.ListPoliciesQuery) (domain.Page[domain.Policy], error) {
+	return s.policies.FindByProject(ctx, query.ProjectId, query.Page)
 }
 
 func (s *PolicyDomainService) Create(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error) {

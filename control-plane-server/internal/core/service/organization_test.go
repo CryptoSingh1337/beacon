@@ -54,7 +54,7 @@ func (f *fakeOrganizations) FindByKey(_ context.Context, key string) (domain.Org
 	return domain.Organization{}, domain.ErrNotFound
 }
 
-func (f *fakeOrganizations) FindByUser(_ context.Context, userId uint64) ([]domain.OrganizationWithRole, error) {
+func (f *fakeOrganizations) FindByUser(_ context.Context, userId uint64, _ domain.PageRequest) (domain.Page[domain.OrganizationWithRole], error) {
 	organizations := []domain.OrganizationWithRole{}
 	for _, member := range f.members {
 		if !member.IsDeleted && member.UserId == userId {
@@ -62,7 +62,7 @@ func (f *fakeOrganizations) FindByUser(_ context.Context, userId uint64) ([]doma
 			organizations = append(organizations, domain.OrganizationWithRole{Id: organization.Id, Key: organization.Key, Name: organization.Name, Role: member.Role})
 		}
 	}
-	return organizations, nil
+	return domain.Page[domain.OrganizationWithRole]{Items: organizations}, nil
 }
 
 func (f *fakeOrganizations) Update(ctx context.Context, organization domain.Organization) (domain.Organization, error) {
@@ -110,8 +110,8 @@ func (f *fakeOrganizations) FindMember(_ context.Context, organizationId uint64,
 	return domain.OrganizationMember{}, domain.ErrNotFound
 }
 
-func (f *fakeOrganizations) FindMembers(context.Context, uint64) ([]domain.OrganizationMemberWithUser, error) {
-	return nil, nil
+func (f *fakeOrganizations) FindMembers(context.Context, uint64, domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error) {
+	return domain.Page[domain.OrganizationMemberWithUser]{}, nil
 }
 
 func (f *fakeOrganizations) LockOwners(_ context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {

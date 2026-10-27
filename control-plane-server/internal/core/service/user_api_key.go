@@ -49,8 +49,8 @@ func (s *UserApiKeyDomainService) Create(ctx context.Context, command domain.Cre
 	return apiKey, key, nil
 }
 
-func (s *UserApiKeyDomainService) List(ctx context.Context, query domain.ListUserApiKeysQuery) ([]domain.UserApiKey, error) {
-	return s.apiKeys.FindByUser(ctx, query.UserId)
+func (s *UserApiKeyDomainService) List(ctx context.Context, query domain.ListUserApiKeysQuery) (domain.Page[domain.UserApiKey], error) {
+	return s.apiKeys.FindByUser(ctx, query.UserId, query.Page)
 }
 
 func (s *UserApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeUserApiKeyCommand) error {

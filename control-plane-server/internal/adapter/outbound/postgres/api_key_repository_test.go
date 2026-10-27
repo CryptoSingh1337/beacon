@@ -87,7 +87,7 @@ func TestApiKeyRepository(t *testing.T) {
 		t.Fatalf("FindById in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	listed, err := apiKeys.FindByProject(ctx, checkout.Id)
+	listed, err := items(apiKeys.FindByProject(ctx, checkout.Id, firstPage))
 	if err != nil || len(listed) != 2 || listed[0].Id != ci.Id || listed[1].Id != sdk.Id {
 		t.Fatalf("FindByProject = %+v, %v, want ci and sdk", listed, err)
 	}
@@ -112,10 +112,10 @@ func TestApiKeyRepository(t *testing.T) {
 	if err := apiKeys.DeleteByProject(ctx, checkout.Id, alice.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
-	if listed, err := apiKeys.FindByProject(ctx, checkout.Id); err != nil || len(listed) != 0 {
+	if listed, err := items(apiKeys.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 0 {
 		t.Fatalf("FindByProject after DeleteByProject = %+v, %v, want none", listed, err)
 	}
-	if listed, err := apiKeys.FindByProject(ctx, search.Id); err != nil || len(listed) != 1 {
+	if listed, err := items(apiKeys.FindByProject(ctx, search.Id, firstPage)); err != nil || len(listed) != 1 {
 		t.Fatalf("FindByProject of another project = %+v, %v, want its key kept", listed, err)
 	}
 }

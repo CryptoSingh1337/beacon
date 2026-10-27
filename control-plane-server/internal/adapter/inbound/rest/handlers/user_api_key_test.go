@@ -27,9 +27,9 @@ func (s *stubUserApiKeys) CreateUserApiKey(_ context.Context, command domain.Cre
 	return domain.UserApiKey{Id: 7, UserId: command.UserId, Name: command.Name, KeyHash: "secret-hash", KeyPrefix: "bcn_u_abcd", ExpiresAt: command.ExpiresAt, CreatedAt: time.Date(2026, 10, 24, 0, 0, 0, 0, time.UTC)}, "bcn_u_abcdefghijklmnopqrstuvwxyz", s.err
 }
 
-func (s *stubUserApiKeys) ListUserApiKeys(_ context.Context, query domain.ListUserApiKeysQuery) ([]domain.UserApiKey, error) {
+func (s *stubUserApiKeys) ListUserApiKeys(_ context.Context, query domain.ListUserApiKeysQuery) (domain.Page[domain.UserApiKey], error) {
 	s.called, s.list = true, query
-	return s.apiKeys, s.err
+	return domain.Page[domain.UserApiKey]{Items: s.apiKeys}, s.err
 }
 
 func (s *stubUserApiKeys) RevokeUserApiKey(_ context.Context, command domain.RevokeUserApiKeyCommand) error {
@@ -65,15 +65,15 @@ func TestCreateUserApiKey(t *testing.T) {
 
 func TestListUserApiKeys(t *testing.T) {
 	apiKeys := &stubUserApiKeys{apiKeys: []domain.UserApiKey{{Id: 7, Name: "ci", KeyHash: "secret-hash"}}}
-	status, body, res := serveUserApiKeys[[]map[string]any](t, apiKeys, http.MethodGet, "/me/api-keys?user_id=99", "")
-	if status != http.StatusOK || len(res.Data) != 1 || res.Data[0]["name"] != "ci" || apiKeys.list.UserId != 1 {
+	status, body, res := serveUserApiKeys[page](t, apiKeys, http.MethodGet, "/me/api-keys?user_id=99", "")
+	if status != http.StatusOK || len(res.Data.Items) != 1 || res.Data.Items[0]["name"] != "ci" || apiKeys.list != (domain.ListUserApiKeysQuery{UserId: 1, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("List = %d, %s; query = %+v", status, body, apiKeys.list)
 	}
-	if _, exists := res.Data[0]["key"]; exists || strings.Contains(body, "secret-hash") || strings.Contains(body, "key_hash") {
+	if _, exists := res.Data.Items[0]["key"]; exists || strings.Contains(body, "secret-hash") || strings.Contains(body, "key_hash") {
 		t.Fatalf("list leaked secret: %s", body)
 	}
 	_, body, _ = serveUserApiKeys[any](t, &stubUserApiKeys{}, http.MethodGet, "/me/api-keys", "")
-	if !strings.Contains(body, `"data":[]`) {
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
 		t.Fatalf("empty list = %s", body)
 	}
 }

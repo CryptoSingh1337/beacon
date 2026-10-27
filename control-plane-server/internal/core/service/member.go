@@ -21,8 +21,8 @@ func NewMemberDomainService(access port.AccessRepository, roles port.RoleReposit
 	return &MemberDomainService{access: access, roles: roles, projects: projects, now: time.Now}
 }
 
-func (s *MemberDomainService) List(ctx context.Context, query domain.ListMembersQuery) ([]domain.Member, error) {
-	return s.access.FindMembers(ctx, query.ProjectId)
+func (s *MemberDomainService) List(ctx context.Context, query domain.ListMembersQuery) (domain.Page[domain.Member], error) {
+	return s.access.FindMembers(ctx, query.ProjectId, query.Page)
 }
 
 func (s *MemberDomainService) SetRoles(ctx context.Context, command domain.SetMemberRolesCommand) (domain.Member, error) {

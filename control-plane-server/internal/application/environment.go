@@ -21,7 +21,7 @@ func (s *EnvironmentApplicationService) CreateEnvironment(ctx context.Context, c
 	return s.environments.Create(ctx, command)
 }
 
-func (s *EnvironmentApplicationService) ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error) {
+func (s *EnvironmentApplicationService) ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error) {
 	return s.environments.List(ctx, query)
 }
 

@@ -17,7 +17,7 @@ func NewOrganizationMemberApplicationService(members *service.OrganizationMember
 	return &OrganizationMemberApplicationService{members: members, transactor: transactor}
 }
 
-func (s *OrganizationMemberApplicationService) ListOrganizationMembers(ctx context.Context, query domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error) {
+func (s *OrganizationMemberApplicationService) ListOrganizationMembers(ctx context.Context, query domain.ListOrganizationMembersQuery) (domain.Page[domain.OrganizationMemberWithUser], error) {
 	return s.members.List(ctx, query)
 }
 

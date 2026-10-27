@@ -51,8 +51,8 @@ type AuthorizationService interface {
 
 type ProjectService interface {
 	CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error)
-	ListProjects(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error)
-	ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error)
+	ListProjects(ctx context.Context, query domain.ListProjectsQuery) (domain.Page[domain.Project], error)
+	ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) (domain.Page[domain.Project], error)
 	GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error)
 	UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error)
 	DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error
@@ -60,7 +60,7 @@ type ProjectService interface {
 
 type EnvironmentService interface {
 	CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error)
-	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error)
+	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error)
 	GetEnvironment(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error)
 	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
 	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
@@ -68,7 +68,7 @@ type EnvironmentService interface {
 
 type FlagService interface {
 	CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error)
-	ListFlags(ctx context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error)
+	ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error)
 	GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error)
 	UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error)
 	ToggleFlag(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error)
@@ -77,13 +77,13 @@ type FlagService interface {
 
 type InvitationService interface {
 	InviteMember(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, bool, error)
-	ListInvitations(ctx context.Context, query domain.ListInvitationsQuery) ([]domain.PendingInvitation, error)
+	ListInvitations(ctx context.Context, query domain.ListInvitationsQuery) (domain.Page[domain.PendingInvitation], error)
 	RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error
 	AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error)
 }
 
 type MemberService interface {
-	ListMembers(ctx context.Context, query domain.ListMembersQuery) ([]domain.Member, error)
+	ListMembers(ctx context.Context, query domain.ListMembersQuery) (domain.Page[domain.Member], error)
 	SetMemberRoles(ctx context.Context, command domain.SetMemberRolesCommand) (domain.Member, error)
 	SetMemberPolicy(ctx context.Context, command domain.SetMemberPolicyCommand) (domain.Member, error)
 	RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error)
@@ -92,14 +92,14 @@ type MemberService interface {
 }
 
 type PolicyService interface {
-	ListPolicies(ctx context.Context, query domain.ListPoliciesQuery) ([]domain.Policy, error)
+	ListPolicies(ctx context.Context, query domain.ListPoliciesQuery) (domain.Page[domain.Policy], error)
 	CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error)
 	UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error)
 	DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error
 }
 
 type RoleService interface {
-	ListRoles(ctx context.Context, query domain.ListRolesQuery) ([]domain.RoleWithPolicies, error)
+	ListRoles(ctx context.Context, query domain.ListRolesQuery) (domain.Page[domain.RoleWithPolicies], error)
 	CreateRole(ctx context.Context, command domain.CreateRoleCommand) (domain.RoleWithPolicies, error)
 	UpdateRole(ctx context.Context, command domain.UpdateRoleCommand) (domain.RoleWithPolicies, error)
 	DeleteRole(ctx context.Context, command domain.DeleteRoleCommand) error
@@ -107,26 +107,26 @@ type RoleService interface {
 
 type ApiKeyService interface {
 	CreateApiKey(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error)
-	ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) ([]domain.ScopedApiKey, error)
+	ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) (domain.Page[domain.ScopedApiKey], error)
 	RevokeApiKey(ctx context.Context, command domain.RevokeApiKeyCommand) error
 }
 
 type UserApiKeyService interface {
 	CreateUserApiKey(ctx context.Context, command domain.CreateUserApiKeyCommand) (domain.UserApiKey, string, error)
-	ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) ([]domain.UserApiKey, error)
+	ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) (domain.Page[domain.UserApiKey], error)
 	RevokeUserApiKey(ctx context.Context, command domain.RevokeUserApiKeyCommand) error
 }
 
 type OrganizationService interface {
 	CreateOrganization(ctx context.Context, command domain.CreateOrganizationCommand) (domain.Organization, error)
-	ListOrganizations(ctx context.Context, query domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error)
+	ListOrganizations(ctx context.Context, query domain.ListOrganizationsQuery) (domain.Page[domain.OrganizationWithRole], error)
 	GetOrganization(ctx context.Context, query domain.GetOrganizationQuery) (domain.Organization, error)
 	UpdateOrganization(ctx context.Context, command domain.UpdateOrganizationCommand) (domain.Organization, error)
 	DeleteOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error
 }
 
 type OrganizationMemberService interface {
-	ListOrganizationMembers(ctx context.Context, query domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error)
+	ListOrganizationMembers(ctx context.Context, query domain.ListOrganizationMembersQuery) (domain.Page[domain.OrganizationMemberWithUser], error)
 	SetOrganizationMemberRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error)
 	RemoveOrganizationMember(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error
 	LeaveOrganization(ctx context.Context, command domain.LeaveOrganizationCommand) error
@@ -134,7 +134,7 @@ type OrganizationMemberService interface {
 
 type OrganizationInvitationService interface {
 	InviteOrganizationMember(ctx context.Context, command domain.InviteOrganizationMemberCommand) (domain.PendingOrganizationInvitation, bool, error)
-	ListOrganizationInvitations(ctx context.Context, query domain.ListOrganizationInvitationsQuery) ([]domain.PendingOrganizationInvitation, error)
+	ListOrganizationInvitations(ctx context.Context, query domain.ListOrganizationInvitationsQuery) (domain.Page[domain.PendingOrganizationInvitation], error)
 	RevokeOrganizationInvitation(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error
 	AcceptOrganizationInvitation(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error)
 }

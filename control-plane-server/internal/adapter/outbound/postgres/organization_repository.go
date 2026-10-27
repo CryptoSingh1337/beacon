@@ -14,7 +14,7 @@ const organizationMemberColumns = `id, organization_id, user_id, role, is_delete
 	updated_at`
 
 const organizationMemberSelect = `
-	SELECT u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
+	SELECT om.id AS member_id, u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
 	FROM organization_members om
 	JOIN users u ON u.id = om.user_id
 	WHERE om.organization_id = $1 AND NOT om.is_deleted`
@@ -45,14 +45,15 @@ func (r *OrganizationRepository) FindByKey(ctx context.Context, key string) (dom
 	return queryOne(ctx, r.pool, toOrganizationDomain, `SELECT `+organizationColumns+` FROM organizations WHERE key = $1 AND NOT is_deleted`, key)
 }
 
-func (r *OrganizationRepository) FindByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithRole, error) {
-	return queryAll(ctx, r.pool, toOrganizationWithRoleDomain, `
-		SELECT o.id, o.key, o.name, om.role, o.created_at, o.updated_at
+func (r *OrganizationRepository) FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationWithRole], error) {
+	return queryPage(ctx, r.pool, toOrganizationWithRoleDomain, func(p OrganizationWithRoleProjection) uint64 { return p.MemberId }, page, `
+		SELECT om.id AS member_id, o.id, o.key, o.name, om.role, o.created_at, o.updated_at
 		FROM organizations o
 		JOIN organization_members om ON om.organization_id = o.id AND om.user_id = $1 AND NOT om.is_deleted
-		WHERE NOT o.is_deleted
-		ORDER BY om.id`,
-		userId,
+		WHERE om.id > $2 AND NOT o.is_deleted
+		ORDER BY om.id
+		LIMIT $3`,
+		userId, page.Cursor, page.Limit+1,
 	)
 }
 
@@ -102,8 +103,11 @@ func (r *OrganizationRepository) FindMember(ctx context.Context, organizationId 
 	)
 }
 
-func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId uint64) ([]domain.OrganizationMemberWithUser, error) {
-	return queryAll(ctx, r.pool, toOrganizationMemberWithUserDomain, organizationMemberSelect+` ORDER BY om.id`, organizationId)
+func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error) {
+	return queryPage(ctx, r.pool, toOrganizationMemberWithUserDomain, func(p OrganizationMemberWithUserProjection) uint64 { return p.MemberId }, page,
+		organizationMemberSelect+` AND om.id > $2 ORDER BY om.id LIMIT $3`,
+		organizationId, page.Cursor, page.Limit+1,
+	)
 }
 
 func (r *OrganizationRepository) LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
@@ -120,9 +124,9 @@ func (r *OrganizationRepository) SetMemberRole(ctx context.Context, organization
 		WITH om AS (
 			UPDATE organization_members SET role = $3, updated_by = $4
 			WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted
-			RETURNING user_id, role, created_at
+			RETURNING id, user_id, role, created_at
 		)
-		SELECT u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
+		SELECT om.id AS member_id, u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
 		FROM om
 		JOIN users u ON u.id = om.user_id`,
 		organizationId, userId, role, updatedBy,

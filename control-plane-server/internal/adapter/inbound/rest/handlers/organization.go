@@ -27,6 +27,11 @@ type OrganizationWithRoleResponse struct {
 	Role domain.OrganizationRole `json:"role"`
 }
 
+type ListOrganizationsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type OrganizationHandler struct {
 	organizations port.OrganizationService
 }
@@ -63,13 +68,22 @@ func (h *OrganizationHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	organizations, err := h.organizations.ListOrganizations(c.Request().Context(), domain.ListOrganizationsQuery{UserId: user.Id})
+	req := ListOrganizationsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]OrganizationWithRoleResponse, 0, len(organizations))
-	for _, organization := range organizations {
+	organizations, err := h.organizations.ListOrganizations(c.Request().Context(), domain.ListOrganizationsQuery{UserId: user.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]OrganizationWithRoleResponse, 0, len(organizations.Items))
+	for _, organization := range organizations.Items {
 		responses = append(responses, OrganizationWithRoleResponse{
 			OrganizationResponse: OrganizationResponse{
 				Id:        organization.Id,
@@ -81,7 +95,7 @@ func (h *OrganizationHandler) List(c *echo.Context) error {
 			Role: organization.Role,
 		})
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[OrganizationWithRoleResponse]{Items: responses, NextCursor: organizations.NextCursor}})
 }
 
 func (h *OrganizationHandler) Get(c *echo.Context) error {

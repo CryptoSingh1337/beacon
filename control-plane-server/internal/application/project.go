@@ -27,11 +27,11 @@ func (s *ProjectApplicationService) CreateProject(ctx context.Context, command d
 	return project, err
 }
 
-func (s *ProjectApplicationService) ListProjects(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
+func (s *ProjectApplicationService) ListProjects(ctx context.Context, query domain.ListProjectsQuery) (domain.Page[domain.Project], error) {
 	return s.projects.List(ctx, query)
 }
 
-func (s *ProjectApplicationService) ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
+func (s *ProjectApplicationService) ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) (domain.Page[domain.Project], error) {
 	return s.projects.ListInOrganization(ctx, query)
 }
 

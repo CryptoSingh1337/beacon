@@ -26,7 +26,7 @@ func TestPolicyRepository_BuiltIns(t *testing.T) {
 	alice := createUser(t, pool, "alice@example.com")
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 
-	policies, err := NewPolicyRepository(pool).FindByProject(ctx, checkout.Id)
+	policies, err := items(NewPolicyRepository(pool).FindByProject(ctx, checkout.Id, firstPage))
 	if err != nil || len(policies) != 3 {
 		t.Fatalf("FindByProject = %+v, %v, want the three built-in policies", policies, err)
 	}
@@ -78,7 +78,7 @@ func TestPolicyRepository(t *testing.T) {
 		t.Fatalf("FindById of a built-in = %+v, %v, want it visible from any project", builtIn, err)
 	}
 
-	listed, err := policies.FindByProject(ctx, checkout.Id)
+	listed, err := items(policies.FindByProject(ctx, checkout.Id, firstPage))
 	if err != nil || len(listed) != 4 || listed[3].Id != created.Id {
 		t.Fatalf("FindByProject = %+v, %v, want the built-ins and Release, by id", listed, err)
 	}
@@ -159,7 +159,7 @@ func TestPolicyRepository_Delete(t *testing.T) {
 	if err := policies.DeleteByProject(ctx, checkout.Id, alice.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
-	if listed, err := policies.FindByProject(ctx, checkout.Id); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {
+	if listed, err := items(policies.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {
 		t.Fatalf("FindByProject after DeleteByProject = %+v, %v, want only the built-ins", listed, err)
 	}
 	if _, err := policies.FindById(ctx, checkout.Id, audit.Id); !errors.Is(err, domain.ErrNotFound) {

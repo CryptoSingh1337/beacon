@@ -59,8 +59,8 @@ func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, comman
 	return invitation, token, nil
 }
 
-func (s *OrganizationInvitationDomainService) List(ctx context.Context, query domain.ListOrganizationInvitationsQuery) ([]domain.PendingOrganizationInvitation, error) {
-	return s.invitations.FindPendingByOrganization(ctx, query.OrganizationId)
+func (s *OrganizationInvitationDomainService) List(ctx context.Context, query domain.ListOrganizationInvitationsQuery) (domain.Page[domain.PendingOrganizationInvitation], error) {
+	return s.invitations.FindPendingByOrganization(ctx, query.OrganizationId, query.Page)
 }
 
 func (s *OrganizationInvitationDomainService) Revoke(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error {

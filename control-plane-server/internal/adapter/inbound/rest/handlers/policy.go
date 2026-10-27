@@ -47,6 +47,11 @@ type PolicyResponse struct {
 	UpdatedAt   *time.Time         `json:"updated_at"`
 }
 
+type ListPoliciesRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type PolicyHandler struct {
 	policies port.PolicyService
 }
@@ -61,16 +66,25 @@ func (h *PolicyHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	policies, err := h.policies.ListPolicies(c.Request().Context(), domain.ListPoliciesQuery{ProjectId: project.Id})
+	req := ListPoliciesRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]PolicyResponse, 0, len(policies))
-	for _, policy := range policies {
+	policies, err := h.policies.ListPolicies(c.Request().Context(), domain.ListPoliciesQuery{ProjectId: project.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]PolicyResponse, 0, len(policies.Items))
+	for _, policy := range policies.Items {
 		responses = append(responses, newPolicyResponse(policy))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[PolicyResponse]{Items: responses, NextCursor: policies.NextCursor}})
 }
 
 func (h *PolicyHandler) Create(c *echo.Context) error {

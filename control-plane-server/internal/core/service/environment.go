@@ -39,8 +39,8 @@ func (s *EnvironmentDomainService) Create(ctx context.Context, command domain.Cr
 	})
 }
 
-func (s *EnvironmentDomainService) List(ctx context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error) {
-	return s.environments.FindByProject(ctx, query.ProjectId)
+func (s *EnvironmentDomainService) List(ctx context.Context, query domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error) {
+	return s.environments.FindPageByProject(ctx, query.ProjectId, query.Page)
 }
 
 func (s *EnvironmentDomainService) Get(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error) {

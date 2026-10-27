@@ -44,7 +44,7 @@ func TestFlagRepository(t *testing.T) {
 		t.Fatalf("duplicate Create err = %v, want %v", err, domain.ErrFlagKeyTaken)
 	}
 
-	found, err := flags.FindByEnvironment(ctx, production.Id)
+	found, err := items(flags.FindByEnvironment(ctx, production.Id, firstPage))
 	if err != nil || len(found) != 2 || found[0].Key != "dark" || found[1].Key != "checkout" {
 		t.Fatalf("FindByEnvironment = %+v, %v, want dark and checkout in id order", found, err)
 	}
@@ -112,20 +112,20 @@ func TestFlagRepository(t *testing.T) {
 	if err := flags.DeleteByEnvironment(ctx, production.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByEnvironment: %v", err)
 	}
-	if found, _ := flags.FindByEnvironment(ctx, production.Id); len(found) != 0 {
+	if found, _ := items(flags.FindByEnvironment(ctx, production.Id, firstPage)); len(found) != 0 {
 		t.Fatalf("FindByEnvironment after DeleteByEnvironment = %+v, want none", found)
 	}
-	if found, _ := flags.FindByEnvironment(ctx, staging.Id); len(found) != 1 {
+	if found, _ := items(flags.FindByEnvironment(ctx, staging.Id, firstPage)); len(found) != 1 {
 		t.Fatalf("staging FindByEnvironment = %+v, want its flag untouched", found)
 	}
 
 	if err := flags.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
-	if found, _ := flags.FindByEnvironment(ctx, staging.Id); len(found) != 0 {
+	if found, _ := items(flags.FindByEnvironment(ctx, staging.Id, firstPage)); len(found) != 0 {
 		t.Fatalf("staging FindByEnvironment after DeleteByProject = %+v, want none", found)
 	}
-	if found, _ := flags.FindByEnvironment(ctx, elsewhere.Id); len(found) != 1 {
+	if found, _ := items(flags.FindByEnvironment(ctx, elsewhere.Id, firstPage)); len(found) != 1 {
 		t.Fatalf("other project FindByEnvironment = %+v, want its flag untouched", found)
 	}
 }

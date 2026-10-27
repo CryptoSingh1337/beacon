@@ -71,8 +71,8 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 	return scoped, key, nil
 }
 
-func (s *ApiKeyDomainService) List(ctx context.Context, query domain.ListApiKeysQuery) ([]domain.ScopedApiKey, error) {
-	return s.apiKeys.FindByProject(ctx, query.ProjectId)
+func (s *ApiKeyDomainService) List(ctx context.Context, query domain.ListApiKeysQuery) (domain.Page[domain.ScopedApiKey], error) {
+	return s.apiKeys.FindByProject(ctx, query.ProjectId, query.Page)
 }
 
 func (s *ApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeApiKeyCommand) error {

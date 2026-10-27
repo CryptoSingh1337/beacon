@@ -292,11 +292,11 @@ func TestAccessRepository_FindMembers(t *testing.T) {
 		Roles:  []domain.RoleRef{{Id: viewer.Id, Name: domain.ViewerRole}, {Id: release.Id, Name: "Release manager"}},
 		Policy: &inline,
 	}
-	members, err := access.FindMembers(ctx, checkout.Id)
+	members, err := items(access.FindMembers(ctx, checkout.Id, firstPage))
 	if err != nil || !sameMembers(members, []domain.Member{aliceWant, bobWant}) {
 		t.Fatalf("FindMembers = %+v, %v, want alice and bob in the order they joined", members, err)
 	}
-	if none, err := access.FindMembers(ctx, 999); err != nil || none == nil || len(none) != 0 {
+	if none, err := items(access.FindMembers(ctx, 999, firstPage)); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("FindMembers without members = %#v, %v, want an empty slice", none, err)
 	}
 
@@ -526,7 +526,7 @@ func TestAccessRepository_DeleteMembers(t *testing.T) {
 	if err := access.DeleteProjectMembers(ctx, checkout.Id, alice.Id); err != nil {
 		t.Fatalf("DeleteProjectMembers: %v", err)
 	}
-	if members, err := access.FindMembers(ctx, checkout.Id); err != nil || len(members) != 0 {
+	if members, err := items(access.FindMembers(ctx, checkout.Id, firstPage)); err != nil || len(members) != 0 {
 		t.Fatalf("FindMembers after DeleteProjectMembers = %+v, %v, want none", members, err)
 	}
 	if live := liveRoleIds(memberRoles(t, pool, aliceCheckout.Id)); len(live) != 0 {

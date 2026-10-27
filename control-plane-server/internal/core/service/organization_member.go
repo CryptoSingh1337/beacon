@@ -17,8 +17,8 @@ func NewOrganizationMemberDomainService(organizations port.OrganizationRepositor
 	return &OrganizationMemberDomainService{organizations: organizations, access: access}
 }
 
-func (s *OrganizationMemberDomainService) List(ctx context.Context, query domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error) {
-	return s.organizations.FindMembers(ctx, query.OrganizationId)
+func (s *OrganizationMemberDomainService) List(ctx context.Context, query domain.ListOrganizationMembersQuery) (domain.Page[domain.OrganizationMemberWithUser], error) {
+	return s.organizations.FindMembers(ctx, query.OrganizationId, query.Page)
 }
 
 func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {

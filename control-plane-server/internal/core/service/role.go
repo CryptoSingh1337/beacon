@@ -21,8 +21,8 @@ func NewRoleDomainService(roles port.RoleRepository, policies port.PolicyReposit
 	return &RoleDomainService{roles: roles, policies: policies, now: time.Now}
 }
 
-func (s *RoleDomainService) List(ctx context.Context, query domain.ListRolesQuery) ([]domain.RoleWithPolicies, error) {
-	return s.roles.FindByProject(ctx, query.ProjectId)
+func (s *RoleDomainService) List(ctx context.Context, query domain.ListRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
+	return s.roles.FindByProject(ctx, query.ProjectId, query.Page)
 }
 
 func (s *RoleDomainService) Create(ctx context.Context, command domain.CreateRoleCommand) (domain.RoleWithPolicies, error) {

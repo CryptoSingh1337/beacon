@@ -16,6 +16,7 @@ type stubFlags struct {
 	err    error
 	called bool
 	flags  []domain.Flag
+	next   *uint64
 	create domain.CreateFlagCommand
 	list   domain.ListFlagsQuery
 	get    domain.GetFlagQuery
@@ -29,9 +30,9 @@ func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagComma
 	return s.flag(9, command.EnvironmentId, command.Key, command.Value)
 }
 
-func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) ([]domain.Flag, error) {
+func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
 	s.called, s.list = true, query
-	return s.flags, s.err
+	return domain.Page[domain.Flag]{Items: s.flags, NextCursor: s.next}, s.err
 }
 
 func (s *stubFlags) GetFlag(_ context.Context, query domain.GetFlagQuery) (domain.Flag, error) {
@@ -98,18 +99,22 @@ func TestCreateFlag(t *testing.T) {
 }
 
 func TestListFlags(t *testing.T) {
-	flags := &stubFlags{flags: []domain.Flag{{Id: 9, EnvironmentId: 4, Key: "dark", Type: domain.NUMBER, Value: "4.5"}}}
-	status, _, res := serveFlags[[]map[string]any](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags", "")
+	next := uint64(9)
+	flags := &stubFlags{flags: []domain.Flag{{Id: 9, EnvironmentId: 4, Key: "dark", Type: domain.NUMBER, Value: "4.5"}}, next: &next}
+	status, _, res := serveFlags[page](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if flags.list != (domain.ListFlagsQuery{EnvironmentId: 4}) || len(res.Data) != 1 || res.Data[0]["key"] != "dark" || res.Data[0]["value"] != 4.5 {
+	if flags.list != (domain.ListFlagsQuery{EnvironmentId: 4, Page: domain.PageRequest{Limit: 50}}) || len(res.Data.Items) != 1 || res.Data.Items[0]["key"] != "dark" || res.Data.Items[0]["value"] != 4.5 {
 		t.Fatalf("query = %+v, data = %v", flags.list, res.Data)
 	}
+	if res.Data.NextCursor == nil || *res.Data.NextCursor != 9 {
+		t.Fatalf("next_cursor = %v, want 9", res.Data.NextCursor)
+	}
 
-	_, body, _ := serveFlags[[]map[string]any](t, &stubFlags{}, http.MethodGet, "/projects/checkout/environments/4/flags", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	_, body, _ := serveFlags[page](t, &stubFlags{}, http.MethodGet, "/projects/checkout/environments/4/flags", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

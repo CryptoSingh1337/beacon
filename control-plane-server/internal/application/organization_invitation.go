@@ -37,7 +37,7 @@ func (s *OrganizationInvitationApplicationService) InviteOrganizationMember(ctx 
 	return invitation, true, nil
 }
 
-func (s *OrganizationInvitationApplicationService) ListOrganizationInvitations(ctx context.Context, query domain.ListOrganizationInvitationsQuery) ([]domain.PendingOrganizationInvitation, error) {
+func (s *OrganizationInvitationApplicationService) ListOrganizationInvitations(ctx context.Context, query domain.ListOrganizationInvitationsQuery) (domain.Page[domain.PendingOrganizationInvitation], error) {
 	return s.invitations.List(ctx, query)
 }
 

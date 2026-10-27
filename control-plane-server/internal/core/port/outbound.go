@@ -67,6 +67,7 @@ type ProjectRepository interface {
 type EnvironmentRepository interface {
 	Create(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
+	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
@@ -75,7 +76,7 @@ type EnvironmentRepository interface {
 
 type FlagRepository interface {
 	Create(ctx context.Context, flag domain.Flag) (domain.Flag, error)
-	FindByEnvironment(ctx context.Context, environmentId uint64) ([]domain.Flag, error)
+	FindByEnvironment(ctx context.Context, environmentId uint64, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error)
@@ -89,7 +90,7 @@ type ActionRepository interface {
 }
 
 type PolicyRepository interface {
-	FindByProject(ctx context.Context, projectId uint64) ([]domain.Policy, error)
+	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Policy], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error)
 	FindByName(ctx context.Context, projectId uint64, name string) (domain.Policy, error)
 	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
@@ -100,7 +101,7 @@ type PolicyRepository interface {
 }
 
 type RoleRepository interface {
-	FindByProject(ctx context.Context, projectId uint64) ([]domain.RoleWithPolicies, error)
+	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.RoleWithPolicies, error)
 	FindByName(ctx context.Context, projectId uint64, name string) (domain.Role, error)
 	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Role, error)
@@ -115,9 +116,10 @@ type RoleRepository interface {
 
 type AccessRepository interface {
 	FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error)
+	FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error)
-	FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64) ([]domain.Access, error)
-	FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error)
+	FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
+	FindMembers(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Member], error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
 	FindProjectMember(ctx context.Context, projectId uint64, userId uint64) (domain.ProjectMember, error)
 	CreateMember(ctx context.Context, member domain.ProjectMember) (domain.ProjectMember, error)
@@ -131,7 +133,7 @@ type AccessRepository interface {
 
 type InvitationRepository interface {
 	Create(ctx context.Context, invitation domain.Invitation) (domain.PendingInvitation, error)
-	FindPendingByProject(ctx context.Context, projectId uint64) ([]domain.PendingInvitation, error)
+	FindPendingByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.PendingInvitation], error)
 	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.Invitation, error)
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
@@ -143,13 +145,13 @@ type OrganizationRepository interface {
 	Create(ctx context.Context, organization domain.Organization) (domain.Organization, error)
 	FindById(ctx context.Context, id uint64) (domain.Organization, error)
 	FindByKey(ctx context.Context, key string) (domain.Organization, error)
-	FindByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithRole, error)
+	FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationWithRole], error)
 	Update(ctx context.Context, organization domain.Organization) (domain.Organization, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Organization, error)
 	CreateMember(ctx context.Context, member domain.OrganizationMember) error
 	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error
 	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
-	FindMembers(ctx context.Context, organizationId uint64) ([]domain.OrganizationMemberWithUser, error)
+	FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error)
 	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
 	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error
@@ -158,7 +160,7 @@ type OrganizationRepository interface {
 
 type OrganizationInvitationRepository interface {
 	Create(ctx context.Context, invitation domain.OrganizationInvitation) (domain.PendingOrganizationInvitation, error)
-	FindPendingByOrganization(ctx context.Context, organizationId uint64) ([]domain.PendingOrganizationInvitation, error)
+	FindPendingByOrganization(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.PendingOrganizationInvitation], error)
 	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.OrganizationInvitation, error)
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.OrganizationInvitation, error)
 	Delete(ctx context.Context, organizationId uint64, id uint64, deletedBy uint64) (domain.OrganizationInvitation, error)
@@ -169,7 +171,7 @@ type OrganizationInvitationRepository interface {
 type ApiKeyRepository interface {
 	Create(ctx context.Context, apiKey domain.ApiKey) (domain.ApiKey, error)
 	AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error)
-	FindByProject(ctx context.Context, projectId uint64) ([]domain.ScopedApiKey, error)
+	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ScopedApiKey], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
@@ -177,7 +179,7 @@ type ApiKeyRepository interface {
 
 type UserApiKeyRepository interface {
 	Create(ctx context.Context, apiKey domain.UserApiKey) (domain.UserApiKey, error)
-	FindByUser(ctx context.Context, userId uint64) ([]domain.UserApiKey, error)
+	FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.UserApiKey], error)
 	Delete(ctx context.Context, userId uint64, id uint64) (domain.UserApiKey, error)
 }
 

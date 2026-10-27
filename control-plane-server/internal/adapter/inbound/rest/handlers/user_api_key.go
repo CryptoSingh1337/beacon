@@ -29,6 +29,11 @@ type CreatedUserApiKeyResponse struct {
 	Key string `json:"key"`
 }
 
+type ListUserApiKeysRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type UserApiKeyHandler struct {
 	apiKeys port.UserApiKeyService
 }
@@ -62,15 +67,23 @@ func (h *UserApiKeyHandler) List(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	apiKeys, err := h.apiKeys.ListUserApiKeys(c.Request().Context(), domain.ListUserApiKeysQuery{UserId: user.Id})
+	req := ListUserApiKeysRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
-	responses := make([]UserApiKeyResponse, 0, len(apiKeys))
-	for _, apiKey := range apiKeys {
+	apiKeys, err := h.apiKeys.ListUserApiKeys(c.Request().Context(), domain.ListUserApiKeysQuery{UserId: user.Id, Page: page})
+	if err != nil {
+		return err
+	}
+	responses := make([]UserApiKeyResponse, 0, len(apiKeys.Items))
+	for _, apiKey := range apiKeys.Items {
 		responses = append(responses, newUserApiKeyResponse(apiKey))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[UserApiKeyResponse]{Items: responses, NextCursor: apiKeys.NextCursor}})
 }
 
 func (h *UserApiKeyHandler) Delete(c *echo.Context) error {

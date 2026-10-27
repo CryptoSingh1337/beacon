@@ -39,6 +39,11 @@ func (f *fakeEnvironments) FindByProject(_ context.Context, projectId uint64) ([
 	return environments, nil
 }
 
+func (f *fakeEnvironments) FindPageByProject(ctx context.Context, projectId uint64, _ domain.PageRequest) (domain.Page[domain.Environment], error) {
+	environments, err := f.FindByProject(ctx, projectId)
+	return domain.Page[domain.Environment]{Items: environments}, err
+}
+
 func (f *fakeEnvironments) FindById(_ context.Context, projectId uint64, id uint64) (domain.Environment, error) {
 	stored, ok := f.environments[id]
 	if !ok || stored.IsDeleted || stored.ProjectId != projectId {

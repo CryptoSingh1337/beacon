@@ -25,6 +25,16 @@ type ProjectResponse struct {
 	UpdatedAt      *time.Time `json:"updated_at"`
 }
 
+type ListProjectsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
+type ListOrganizationProjectsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type ProjectHandler struct {
 	projects port.ProjectService
 }
@@ -65,16 +75,25 @@ func (h *ProjectHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	projects, err := h.projects.ListProjects(c.Request().Context(), domain.ListProjectsQuery{UserId: user.Id})
+	req := ListProjectsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]ProjectResponse, 0, len(projects))
-	for _, project := range projects {
+	projects, err := h.projects.ListProjects(c.Request().Context(), domain.ListProjectsQuery{UserId: user.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]ProjectResponse, 0, len(projects.Items))
+	for _, project := range projects.Items {
 		responses = append(responses, newProjectResponse(project))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[ProjectResponse]{Items: responses, NextCursor: projects.NextCursor}})
 }
 
 func (h *ProjectHandler) ListInOrganization(c *echo.Context) error {
@@ -87,17 +106,26 @@ func (h *ProjectHandler) ListInOrganization(c *echo.Context) error {
 		return err
 	}
 
-	query := domain.ListOrganizationProjectsQuery{UserId: user.Id, OrganizationId: organization.Id}
+	req := ListOrganizationProjectsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+
+	query := domain.ListOrganizationProjectsQuery{UserId: user.Id, OrganizationId: organization.Id, Page: page}
 	projects, err := h.projects.ListOrganizationProjects(c.Request().Context(), query)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]ProjectResponse, 0, len(projects))
-	for _, project := range projects {
+	responses := make([]ProjectResponse, 0, len(projects.Items))
+	for _, project := range projects.Items {
 		responses = append(responses, newProjectResponse(project))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[ProjectResponse]{Items: responses, NextCursor: projects.NextCursor}})
 }
 
 func (h *ProjectHandler) Get(c *echo.Context) error {

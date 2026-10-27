@@ -1,5 +1,10 @@
 package domain
 
+type PageRequest struct {
+	Cursor uint64
+	Limit  int
+}
+
 type SignInQuery struct {
 	Email    string
 	Password string
@@ -36,6 +41,7 @@ type GetProjectAccessQuery struct {
 
 type ListProjectsQuery struct {
 	UserId uint64
+	Page   PageRequest
 }
 
 type GetProjectQuery struct {
@@ -44,6 +50,7 @@ type GetProjectQuery struct {
 
 type ListEnvironmentsQuery struct {
 	ProjectId uint64
+	Page      PageRequest
 }
 
 type GetEnvironmentQuery struct {
@@ -53,6 +60,7 @@ type GetEnvironmentQuery struct {
 
 type ListFlagsQuery struct {
 	EnvironmentId uint64
+	Page          PageRequest
 }
 
 type GetFlagQuery struct {
@@ -62,26 +70,32 @@ type GetFlagQuery struct {
 
 type ListInvitationsQuery struct {
 	ProjectId uint64
+	Page      PageRequest
 }
 
 type ListMembersQuery struct {
 	ProjectId uint64
+	Page      PageRequest
 }
 
 type ListPoliciesQuery struct {
 	ProjectId uint64
+	Page      PageRequest
 }
 
 type ListRolesQuery struct {
 	ProjectId uint64
+	Page      PageRequest
 }
 
 type ListApiKeysQuery struct {
 	ProjectId uint64
+	Page      PageRequest
 }
 
 type ListUserApiKeysQuery struct {
 	UserId uint64
+	Page   PageRequest
 }
 
 type AuthorizeOrganizationQuery struct {
@@ -92,6 +106,7 @@ type AuthorizeOrganizationQuery struct {
 
 type ListOrganizationsQuery struct {
 	UserId uint64
+	Page   PageRequest
 }
 
 type GetOrganizationQuery struct {
@@ -101,12 +116,15 @@ type GetOrganizationQuery struct {
 type ListOrganizationProjectsQuery struct {
 	UserId         uint64
 	OrganizationId uint64
+	Page           PageRequest
 }
 
 type ListOrganizationMembersQuery struct {
 	OrganizationId uint64
+	Page           PageRequest
 }
 
 type ListOrganizationInvitationsQuery struct {
 	OrganizationId uint64
+	Page           PageRequest
 }

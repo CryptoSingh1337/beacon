@@ -33,8 +33,11 @@ func NewRoleRepository(pool *pgxpool.Pool) *RoleRepository {
 	return &RoleRepository{pool: pool}
 }
 
-func (r *RoleRepository) FindByProject(ctx context.Context, projectId uint64) ([]domain.RoleWithPolicies, error) {
-	return queryAll(ctx, r.pool, toRoleWithPoliciesDomain, roleWithPoliciesSelect+` ORDER BY r.id`, projectId)
+func (r *RoleRepository) FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error) {
+	return queryPage(ctx, r.pool, toRoleWithPoliciesDomain, func(p RoleWithPoliciesProjection) uint64 { return p.Id }, page,
+		roleWithPoliciesSelect+` AND r.id > $2 ORDER BY r.id LIMIT $3`,
+		projectId, page.Cursor, page.Limit+1,
+	)
 }
 
 func (r *RoleRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.RoleWithPolicies, error) {

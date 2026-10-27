@@ -39,9 +39,9 @@ func (s *stubOrganizationInvitations) InviteOrganizationMember(_ context.Context
 	return invitation, !s.emailFailed, nil
 }
 
-func (s *stubOrganizationInvitations) ListOrganizationInvitations(_ context.Context, query domain.ListOrganizationInvitationsQuery) ([]domain.PendingOrganizationInvitation, error) {
+func (s *stubOrganizationInvitations) ListOrganizationInvitations(_ context.Context, query domain.ListOrganizationInvitationsQuery) (domain.Page[domain.PendingOrganizationInvitation], error) {
 	s.called, s.list = true, query
-	return s.invitations, s.err
+	return domain.Page[domain.PendingOrganizationInvitation]{Items: s.invitations}, s.err
 }
 
 func (s *stubOrganizationInvitations) RevokeOrganizationInvitation(_ context.Context, command domain.RevokeOrganizationInvitationCommand) error {
@@ -90,14 +90,14 @@ func TestCreateOrganizationInvitation(t *testing.T) {
 
 func TestListOrganizationInvitations(t *testing.T) {
 	invitations := &stubOrganizationInvitations{invitations: []domain.PendingOrganizationInvitation{{Id: 1, Email: "bob@example.com", Role: domain.MEMBER}}}
-	status, _, res := serveOrganizationInvitations[[]map[string]any](t, invitations, http.MethodGet, "/organizations/acme/invitations", "")
+	status, _, res := serveOrganizationInvitations[page](t, invitations, http.MethodGet, "/organizations/acme/invitations", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if invitations.list != (domain.ListOrganizationInvitationsQuery{OrganizationId: 4}) {
+	if invitations.list != (domain.ListOrganizationInvitationsQuery{OrganizationId: 4, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", invitations.list)
 	}
-	if len(res.Data) != 1 || res.Data[0]["email"] != "bob@example.com" || res.Data[0]["role"] != "MEMBER" {
+	if len(res.Data.Items) != 1 || res.Data.Items[0]["email"] != "bob@example.com" || res.Data.Items[0]["role"] != "MEMBER" {
 		t.Fatalf("data = %v", res.Data)
 	}
 }

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"time"
 )
@@ -133,6 +134,23 @@ func ParentResource(resource string) string {
 		return ""
 	}
 	return strings.Join(segments[:len(segments)-2], "/")
+}
+
+const (
+	DefaultPageLimit = 50
+	MaxPageLimit     = 100
+)
+
+type Page[T any] struct {
+	Items      []T
+	NextCursor *uint64
+}
+
+func NewPageRequest(cursor uint64, limit int) (PageRequest, error) {
+	if limit < 1 || limit > MaxPageLimit {
+		return PageRequest{}, fmt.Errorf("%w: limit must be between 1 and %d", ErrInvalidInput, MaxPageLimit)
+	}
+	return PageRequest{Cursor: cursor, Limit: limit}, nil
 }
 
 type User struct {

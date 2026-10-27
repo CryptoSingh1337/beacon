@@ -17,7 +17,7 @@ func NewRoleApplicationService(roles *service.RoleDomainService, transactor port
 	return &RoleApplicationService{roles: roles, transactor: transactor}
 }
 
-func (s *RoleApplicationService) ListRoles(ctx context.Context, query domain.ListRolesQuery) ([]domain.RoleWithPolicies, error) {
+func (s *RoleApplicationService) ListRoles(ctx context.Context, query domain.ListRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
 	return s.roles.List(ctx, query)
 }
 

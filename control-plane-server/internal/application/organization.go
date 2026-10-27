@@ -28,7 +28,7 @@ func (s *OrganizationApplicationService) CreateOrganization(ctx context.Context,
 	return organization, err
 }
 
-func (s *OrganizationApplicationService) ListOrganizations(ctx context.Context, query domain.ListOrganizationsQuery) ([]domain.OrganizationWithRole, error) {
+func (s *OrganizationApplicationService) ListOrganizations(ctx context.Context, query domain.ListOrganizationsQuery) (domain.Page[domain.OrganizationWithRole], error) {
 	return s.organizations.List(ctx, query)
 }
 

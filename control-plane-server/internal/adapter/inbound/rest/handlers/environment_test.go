@@ -27,9 +27,9 @@ func (s *stubEnvironments) CreateEnvironment(_ context.Context, command domain.C
 	return s.environment(9, command.ProjectId, command.Name)
 }
 
-func (s *stubEnvironments) ListEnvironments(_ context.Context, query domain.ListEnvironmentsQuery) ([]domain.Environment, error) {
+func (s *stubEnvironments) ListEnvironments(_ context.Context, query domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error) {
 	s.called, s.list = true, query
-	return s.environments, s.err
+	return domain.Page[domain.Environment]{Items: s.environments}, s.err
 }
 
 func (s *stubEnvironments) GetEnvironment(_ context.Context, _ domain.GetEnvironmentQuery) (domain.Environment, error) {
@@ -82,17 +82,17 @@ func TestCreateEnvironment(t *testing.T) {
 
 func TestListEnvironments(t *testing.T) {
 	environments := &stubEnvironments{environments: []domain.Environment{{Id: 9, ProjectId: 5, Key: "production"}}}
-	status, _, res := serveEnvironments[[]map[string]any](t, environments, http.MethodGet, "/projects/checkout/environments", "")
+	status, _, res := serveEnvironments[page](t, environments, http.MethodGet, "/projects/checkout/environments", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if environments.list != (domain.ListEnvironmentsQuery{ProjectId: 5}) || len(res.Data) != 1 || res.Data[0]["key"] != "production" {
+	if environments.list != (domain.ListEnvironmentsQuery{ProjectId: 5, Page: domain.PageRequest{Limit: 50}}) || len(res.Data.Items) != 1 || res.Data.Items[0]["key"] != "production" {
 		t.Fatalf("query = %+v, data = %v", environments.list, res.Data)
 	}
 
-	_, body, _ := serveEnvironments[[]map[string]any](t, &stubEnvironments{}, http.MethodGet, "/projects/checkout/environments", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	_, body, _ := serveEnvironments[page](t, &stubEnvironments{}, http.MethodGet, "/projects/checkout/environments", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

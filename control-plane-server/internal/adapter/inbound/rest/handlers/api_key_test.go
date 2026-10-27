@@ -43,9 +43,9 @@ func (s *stubApiKeys) CreateApiKey(_ context.Context, command domain.CreateApiKe
 	return apiKey, "bcn_9f2cabcdefghijklmnopqrstuv", nil
 }
 
-func (s *stubApiKeys) ListApiKeys(_ context.Context, query domain.ListApiKeysQuery) ([]domain.ScopedApiKey, error) {
+func (s *stubApiKeys) ListApiKeys(_ context.Context, query domain.ListApiKeysQuery) (domain.Page[domain.ScopedApiKey], error) {
 	s.called, s.list = true, query
-	return s.apiKeys, s.err
+	return domain.Page[domain.ScopedApiKey]{Items: s.apiKeys}, s.err
 }
 
 func (s *stubApiKeys) RevokeApiKey(_ context.Context, command domain.RevokeApiKeyCommand) error {
@@ -96,26 +96,26 @@ func TestCreateApiKey(t *testing.T) {
 
 func TestListApiKeys(t *testing.T) {
 	apiKeys := &stubApiKeys{apiKeys: []domain.ScopedApiKey{{Id: 1, Name: "ci"}, {Id: 2, Name: "checkout-api"}}}
-	status, _, res := serveApiKeys[[]map[string]any](t, apiKeys, http.MethodGet, "/projects/checkout/api-keys", "")
+	status, _, res := serveApiKeys[page](t, apiKeys, http.MethodGet, "/projects/checkout/api-keys", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if apiKeys.list != (domain.ListApiKeysQuery{ProjectId: 5}) {
+	if apiKeys.list != (domain.ListApiKeysQuery{ProjectId: 5, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", apiKeys.list)
 	}
-	if len(res.Data) != 2 || res.Data[0]["name"] != "ci" || res.Data[1]["name"] != "checkout-api" {
+	if len(res.Data.Items) != 2 || res.Data.Items[0]["name"] != "ci" || res.Data.Items[1]["name"] != "checkout-api" {
 		t.Fatalf("data = %v", res.Data)
 	}
-	if _, ok := res.Data[0]["key"]; ok {
+	if _, ok := res.Data.Items[0]["key"]; ok {
 		t.Fatalf("data = %v, want no key in the list", res.Data)
 	}
-	if !reflect.DeepEqual(res.Data[0]["scopes"], []any{}) {
-		t.Fatalf("scopes = %v, want an empty array", res.Data[0]["scopes"])
+	if !reflect.DeepEqual(res.Data.Items[0]["scopes"], []any{}) {
+		t.Fatalf("scopes = %v, want an empty array", res.Data.Items[0]["scopes"])
 	}
 
-	_, body, _ := serveApiKeys[[]map[string]any](t, &stubApiKeys{}, http.MethodGet, "/projects/checkout/api-keys", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	_, body, _ := serveApiKeys[page](t, &stubApiKeys{}, http.MethodGet, "/projects/checkout/api-keys", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

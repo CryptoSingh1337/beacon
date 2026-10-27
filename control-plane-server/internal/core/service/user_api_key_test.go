@@ -27,9 +27,9 @@ func (f *fakeUserApiKeys) Create(_ context.Context, apiKey domain.UserApiKey) (d
 	return apiKey, nil
 }
 
-func (f *fakeUserApiKeys) FindByUser(_ context.Context, userId uint64) ([]domain.UserApiKey, error) {
+func (f *fakeUserApiKeys) FindByUser(_ context.Context, userId uint64, _ domain.PageRequest) (domain.Page[domain.UserApiKey], error) {
 	f.listedUserId = userId
-	return f.apiKeys, f.err
+	return domain.Page[domain.UserApiKey]{Items: f.apiKeys}, f.err
 }
 
 func (f *fakeUserApiKeys) Delete(_ context.Context, userId uint64, id uint64) (domain.UserApiKey, error) {

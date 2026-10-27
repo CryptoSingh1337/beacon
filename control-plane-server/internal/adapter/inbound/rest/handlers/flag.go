@@ -55,6 +55,11 @@ type FlagResponse struct {
 	UpdatedAt       *time.Time      `json:"updated_at"`
 }
 
+type ListFlagsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type FlagHandler struct {
 	flags port.FlagService
 }
@@ -107,16 +112,25 @@ func (h *FlagHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	flags, err := h.flags.ListFlags(c.Request().Context(), domain.ListFlagsQuery{EnvironmentId: environment.Id})
+	req := ListFlagsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]FlagResponse, 0, len(flags))
-	for _, flag := range flags {
+	flags, err := h.flags.ListFlags(c.Request().Context(), domain.ListFlagsQuery{EnvironmentId: environment.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]FlagResponse, 0, len(flags.Items))
+	for _, flag := range flags.Items {
 		responses = append(responses, newFlagResponse(flag))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[FlagResponse]{Items: responses, NextCursor: flags.NextCursor}})
 }
 
 func (h *FlagHandler) Get(c *echo.Context) error {

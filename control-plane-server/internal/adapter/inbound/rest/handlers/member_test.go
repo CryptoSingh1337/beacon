@@ -41,9 +41,9 @@ var bob = domain.Member{
 	JoinedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
 }
 
-func (s *stubMembers) ListMembers(_ context.Context, query domain.ListMembersQuery) ([]domain.Member, error) {
+func (s *stubMembers) ListMembers(_ context.Context, query domain.ListMembersQuery) (domain.Page[domain.Member], error) {
 	s.called, s.list = true, query
-	return s.members, s.err
+	return domain.Page[domain.Member]{Items: s.members}, s.err
 }
 
 func (s *stubMembers) SetMemberRoles(_ context.Context, command domain.SetMemberRolesCommand) (domain.Member, error) {
@@ -110,25 +110,25 @@ func checkBob(t *testing.T, data map[string]any) {
 
 func TestListMembers(t *testing.T) {
 	members := &stubMembers{members: []domain.Member{bob, {UserId: 3, Name: "Alice", Roles: []domain.RoleRef{{Id: 1, Name: domain.OwnerRole}}}}}
-	status, _, res := serveMembers[[]map[string]any](t, members, http.MethodGet, "/projects/checkout/members", "")
+	status, _, res := serveMembers[page](t, members, http.MethodGet, "/projects/checkout/members", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if members.list != (domain.ListMembersQuery{ProjectId: 5}) {
+	if members.list != (domain.ListMembersQuery{ProjectId: 5, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", members.list)
 	}
-	if len(res.Data) != 2 {
+	if len(res.Data.Items) != 2 {
 		t.Fatalf("data = %v, want two members", res.Data)
 	}
-	checkBob(t, res.Data[0])
+	checkBob(t, res.Data.Items[0])
 	wantRoles := []any{map[string]any{"id": float64(1), "name": domain.OwnerRole}}
-	if res.Data[1]["user_id"] != float64(3) || !reflect.DeepEqual(res.Data[1]["roles"], wantRoles) || res.Data[1]["policy"] != nil {
-		t.Fatalf("second member = %v, want user 3 as OWNER with no policy", res.Data[1])
+	if res.Data.Items[1]["user_id"] != float64(3) || !reflect.DeepEqual(res.Data.Items[1]["roles"], wantRoles) || res.Data.Items[1]["policy"] != nil {
+		t.Fatalf("second member = %v, want user 3 as OWNER with no policy", res.Data.Items[1])
 	}
 
 	_, body, _ := serveMembers[any](t, &stubMembers{}, http.MethodGet, "/projects/checkout/members", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

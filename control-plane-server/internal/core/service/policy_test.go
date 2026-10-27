@@ -34,14 +34,14 @@ func (f *fakePolicies) visible(policy domain.Policy, projectId uint64) bool {
 	return !policy.IsDeleted && (policy.ProjectId == nil || *policy.ProjectId == projectId)
 }
 
-func (f *fakePolicies) FindByProject(_ context.Context, projectId uint64) ([]domain.Policy, error) {
+func (f *fakePolicies) FindByProject(_ context.Context, projectId uint64, _ domain.PageRequest) (domain.Page[domain.Policy], error) {
 	var policies []domain.Policy
 	for _, policy := range f.policies {
 		if f.visible(policy, projectId) {
 			policies = append(policies, policy)
 		}
 	}
-	return policies, nil
+	return domain.Page[domain.Policy]{Items: policies}, nil
 }
 
 func (f *fakePolicies) FindById(_ context.Context, projectId uint64, id uint64) (domain.Policy, error) {
@@ -346,7 +346,7 @@ func TestListPolicies(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	var ids []uint64
-	for _, policy := range policies {
+	for _, policy := range policies.Items {
 		ids = append(ids, policy.Id)
 	}
 	if !slices.Equal(ids, []uint64{1, 2, 3, 10}) {

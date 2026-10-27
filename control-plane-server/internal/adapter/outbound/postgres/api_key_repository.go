@@ -54,10 +54,12 @@ func (r *ApiKeyRepository) AddScope(ctx context.Context, scope domain.ApiKeyScop
 	)
 }
 
-func (r *ApiKeyRepository) FindByProject(ctx context.Context, projectId uint64) ([]domain.ScopedApiKey, error) {
-	return queryAll(ctx, r.pool, toScopedApiKeyDomain, scopedApiKeySelect+`
-		ORDER BY k.id`,
-		projectId,
+func (r *ApiKeyRepository) FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ScopedApiKey], error) {
+	return queryPage(ctx, r.pool, toScopedApiKeyDomain, func(p ScopedApiKeyProjection) uint64 { return p.Id }, page, scopedApiKeySelect+`
+		AND k.id > $2
+		ORDER BY k.id
+		LIMIT $3`,
+		projectId, page.Cursor, page.Limit+1,
 	)
 }
 

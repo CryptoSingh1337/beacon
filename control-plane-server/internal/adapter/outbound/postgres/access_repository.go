@@ -12,7 +12,7 @@ import (
 const projectMemberColumns = `id, project_id, user_id, policy, is_deleted, created_by, updated_by, created_at, updated_at`
 
 const memberSelect = `
-	SELECT u.id AS user_id, u.name, u.email, u.image, pm.policy, pm.created_at AS joined_at,
+	SELECT pm.id AS member_id, u.id AS user_id, u.name, u.email, u.image, pm.policy, pm.created_at AS joined_at,
 		(
 			SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.id), '[]')
 			FROM member_roles mr
@@ -61,16 +61,29 @@ func (r *AccessRepository) FindAccess(ctx context.Context, userId uint64) ([]dom
 	return queryAll(ctx, r.pool, toAccessDomain, accessSelect+` ORDER BY pr.id`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN)
 }
 
+func (r *AccessRepository) FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
+	return queryPage(ctx, r.pool, toAccessDomain, func(p AccessProjection) uint64 { return p.ProjectId }, page,
+		accessSelect+` AND pr.id > $5 ORDER BY pr.id LIMIT $6`,
+		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, page.Cursor, page.Limit+1,
+	)
+}
+
 func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error) {
 	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.id = $5`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectId)
 }
 
-func (r *AccessRepository) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64) ([]domain.Access, error) {
-	return queryAll(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.organization_id = $5 ORDER BY pr.id`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, organizationId)
+func (r *AccessRepository) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
+	return queryPage(ctx, r.pool, toAccessDomain, func(p AccessProjection) uint64 { return p.ProjectId }, page,
+		accessSelect+` AND pr.organization_id = $5 AND pr.id > $6 ORDER BY pr.id LIMIT $7`,
+		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, organizationId, page.Cursor, page.Limit+1,
+	)
 }
 
-func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64) ([]domain.Member, error) {
-	return queryAll(ctx, r.pool, toMemberDomain, memberSelect+` ORDER BY pm.id`, projectId)
+func (r *AccessRepository) FindMembers(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Member], error) {
+	return queryPage(ctx, r.pool, toMemberDomain, func(p MemberProjection) uint64 { return p.MemberId }, page,
+		memberSelect+` AND pm.id > $2 ORDER BY pm.id LIMIT $3`,
+		projectId, page.Cursor, page.Limit+1,
+	)
 }
 
 func (r *AccessRepository) FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error) {

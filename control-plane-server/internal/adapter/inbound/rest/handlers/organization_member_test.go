@@ -21,9 +21,9 @@ type stubOrganizationMembers struct {
 	leave   domain.LeaveOrganizationCommand
 }
 
-func (s *stubOrganizationMembers) ListOrganizationMembers(_ context.Context, query domain.ListOrganizationMembersQuery) ([]domain.OrganizationMemberWithUser, error) {
+func (s *stubOrganizationMembers) ListOrganizationMembers(_ context.Context, query domain.ListOrganizationMembersQuery) (domain.Page[domain.OrganizationMemberWithUser], error) {
 	s.called, s.list = true, query
-	return s.members, s.err
+	return domain.Page[domain.OrganizationMemberWithUser]{Items: s.members}, s.err
 }
 
 func (s *stubOrganizationMembers) SetOrganizationMemberRole(_ context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
@@ -60,14 +60,14 @@ func TestListOrganizationMembers(t *testing.T) {
 		{UserId: 1, Name: "Alice", Role: domain.OWNER},
 		{UserId: 9, Name: "Bob", Role: domain.MEMBER},
 	}}
-	status, _, res := serveOrganizationMembers[[]map[string]any](t, members, http.MethodGet, "/organizations/acme/members", "")
+	status, _, res := serveOrganizationMembers[page](t, members, http.MethodGet, "/organizations/acme/members", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if members.list != (domain.ListOrganizationMembersQuery{OrganizationId: 4}) {
+	if members.list != (domain.ListOrganizationMembersQuery{OrganizationId: 4, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", members.list)
 	}
-	if len(res.Data) != 2 || res.Data[0]["user_id"] != float64(1) || res.Data[0]["role"] != "OWNER" || res.Data[1]["name"] != "Bob" {
+	if len(res.Data.Items) != 2 || res.Data.Items[0]["user_id"] != float64(1) || res.Data.Items[0]["role"] != "OWNER" || res.Data.Items[1]["name"] != "Bob" {
 		t.Fatalf("data = %v", res.Data)
 	}
 }

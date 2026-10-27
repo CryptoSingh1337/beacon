@@ -43,9 +43,9 @@ func (s *stubInvitations) InviteMember(_ context.Context, command domain.InviteM
 	return invitation, !s.emailFailed, nil
 }
 
-func (s *stubInvitations) ListInvitations(_ context.Context, query domain.ListInvitationsQuery) ([]domain.PendingInvitation, error) {
+func (s *stubInvitations) ListInvitations(_ context.Context, query domain.ListInvitationsQuery) (domain.Page[domain.PendingInvitation], error) {
 	s.called, s.list = true, query
-	return s.invitations, s.err
+	return domain.Page[domain.PendingInvitation]{Items: s.invitations}, s.err
 }
 
 func (s *stubInvitations) RevokeInvitation(_ context.Context, command domain.RevokeInvitationCommand) error {
@@ -106,23 +106,23 @@ func TestCreateInvitation(t *testing.T) {
 
 func TestListInvitations(t *testing.T) {
 	invitations := &stubInvitations{invitations: []domain.PendingInvitation{{Id: 1, Email: "bob@example.com"}, {Id: 2, Email: "carol@example.com"}}}
-	status, _, res := serveInvitations[[]map[string]any](t, invitations, http.MethodGet, "/projects/checkout/invitations", "")
+	status, _, res := serveInvitations[page](t, invitations, http.MethodGet, "/projects/checkout/invitations", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if invitations.list != (domain.ListInvitationsQuery{ProjectId: 5}) {
+	if invitations.list != (domain.ListInvitationsQuery{ProjectId: 5, Page: domain.PageRequest{Limit: 50}}) {
 		t.Fatalf("query = %+v", invitations.list)
 	}
-	if len(res.Data) != 2 || res.Data[0]["email"] != "bob@example.com" || res.Data[1]["email"] != "carol@example.com" {
+	if len(res.Data.Items) != 2 || res.Data.Items[0]["email"] != "bob@example.com" || res.Data.Items[1]["email"] != "carol@example.com" {
 		t.Fatalf("data = %v", res.Data)
 	}
-	if _, ok := res.Data[0]["email_sent"]; ok {
+	if _, ok := res.Data.Items[0]["email_sent"]; ok {
 		t.Fatalf("data = %v, want no email_sent in the list", res.Data)
 	}
 
-	_, body, _ := serveInvitations[[]map[string]any](t, &stubInvitations{}, http.MethodGet, "/projects/checkout/invitations", "")
-	if !strings.Contains(body, `"data":[]`) {
-		t.Fatalf("body = %s, want an empty data array", body)
+	_, body, _ := serveInvitations[page](t, &stubInvitations{}, http.MethodGet, "/projects/checkout/invitations", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
 	}
 }
 

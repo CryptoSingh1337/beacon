@@ -133,8 +133,8 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 
 type stubMembers struct{}
 
-func (s *stubMembers) ListMembers(_ context.Context, _ domain.ListMembersQuery) ([]domain.Member, error) {
-	return nil, nil
+func (s *stubMembers) ListMembers(_ context.Context, _ domain.ListMembersQuery) (domain.Page[domain.Member], error) {
+	return domain.Page[domain.Member]{}, nil
 }
 
 func (s *stubMembers) SetMemberRoles(_ context.Context, _ domain.SetMemberRolesCommand) (domain.Member, error) {

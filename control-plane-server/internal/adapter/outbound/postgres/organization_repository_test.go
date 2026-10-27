@@ -37,7 +37,7 @@ func TestFindByUser_JoinOrder(t *testing.T) {
 	newOrganizationMember(t, pool, personal.Id, bob.Id, domain.OWNER)
 	newOrganizationMember(t, pool, older.Id, bob.Id, domain.MEMBER)
 
-	byUser, err := organizations.FindByUser(ctx, bob.Id)
+	byUser, err := items(organizations.FindByUser(ctx, bob.Id, firstPage))
 	if err != nil || len(byUser) != 2 || byUser[0].Id != personal.Id || byUser[1].Id != older.Id {
 		t.Fatalf("FindByUser = %+v, %v, want bob's own organization, then the older one joined later", byUser, err)
 	}
@@ -75,11 +75,11 @@ func TestOrganizationRepository(t *testing.T) {
 		t.Fatalf("FindMember = %+v, %v, want bob still a MEMBER", member, err)
 	}
 
-	byUser, err := organizations.FindByUser(ctx, bob.Id)
+	byUser, err := items(organizations.FindByUser(ctx, bob.Id, firstPage))
 	if err != nil || len(byUser) != 1 || byUser[0].Key != "acme" || byUser[0].Role != domain.MEMBER {
 		t.Fatalf("FindByUser = %+v, %v, want acme as MEMBER", byUser, err)
 	}
-	members, err := organizations.FindMembers(ctx, created.Id)
+	members, err := items(organizations.FindMembers(ctx, created.Id, firstPage))
 	if err != nil || len(members) != 2 || members[0].UserId != alice.Id || members[0].Role != domain.OWNER || members[1].Email != "bob@example.com" {
 		t.Fatalf("FindMembers = %+v, %v, want alice the owner then bob", members, err)
 	}
@@ -112,7 +112,7 @@ func TestOrganizationRepository(t *testing.T) {
 	if err := organizations.DeleteMembers(ctx, created.Id, alice.Id); err != nil {
 		t.Fatalf("DeleteMembers: %v", err)
 	}
-	if members, err := organizations.FindMembers(ctx, created.Id); err != nil || len(members) != 0 {
+	if members, err := items(organizations.FindMembers(ctx, created.Id, firstPage)); err != nil || len(members) != 0 {
 		t.Fatalf("FindMembers after DeleteMembers = %+v, %v, want none", members, err)
 	}
 	if _, err := organizations.Delete(ctx, created.Id, alice.Id); err != nil {
@@ -160,7 +160,7 @@ func TestOrganizationInvitationRepository(t *testing.T) {
 		t.Fatalf("Create in another organization: %v", err)
 	}
 
-	pending, err := invitations.FindPendingByOrganization(ctx, acme)
+	pending, err := items(invitations.FindPendingByOrganization(ctx, acme, firstPage))
 	if err != nil || len(pending) != 1 || pending[0].Id != created.Id {
 		t.Fatalf("FindPendingByOrganization = %+v, %v, want invitation %d", pending, err, created.Id)
 	}
@@ -188,7 +188,7 @@ func TestOrganizationInvitationRepository(t *testing.T) {
 	if err := invitations.DeleteByOrganization(ctx, globex, alice.Id); err != nil {
 		t.Fatalf("DeleteByOrganization: %v", err)
 	}
-	if pending, err := invitations.FindPendingByOrganization(ctx, globex); err != nil || len(pending) != 0 {
+	if pending, err := items(invitations.FindPendingByOrganization(ctx, globex, firstPage)); err != nil || len(pending) != 0 {
 		t.Fatalf("FindPendingByOrganization after DeleteByOrganization = %+v, %v, want none", pending, err)
 	}
 }
@@ -214,12 +214,12 @@ func TestFindProjectAccess_OrganizationRoles(t *testing.T) {
 		if err != nil || !got.Owner || len(got.Roles) != 0 || len(got.Documents) != 0 {
 			t.Fatalf("%s FindProjectAccess = %+v, %v, want owner access without roles", user.Email, got, err)
 		}
-		listed, err := access.FindOrganizationAccess(ctx, user.Id, checkout.OrganizationId)
+		listed, err := items(access.FindOrganizationAccess(ctx, user.Id, checkout.OrganizationId, firstPage))
 		if err != nil || len(listed) != 1 || listed[0].ProjectId != checkout.Id || !listed[0].Owner {
 			t.Fatalf("%s FindOrganizationAccess = %+v, %v, want owner access on checkout", user.Email, listed, err)
 		}
 	}
-	if listed, err := access.FindOrganizationAccess(ctx, alice.Id, checkout.OrganizationId); err != nil || len(listed) != 1 || listed[0].ProjectId != checkout.Id {
+	if listed, err := items(access.FindOrganizationAccess(ctx, alice.Id, checkout.OrganizationId, firstPage)); err != nil || len(listed) != 1 || listed[0].ProjectId != checkout.Id {
 		t.Fatalf("FindOrganizationAccess = %+v, %v, want only checkout", listed, err)
 	}
 	if got, err := access.FindAccess(ctx, bob.Id); err != nil || len(got) != 1 || got[0].ProjectKey != "checkout" || !got[0].Owner {
@@ -229,7 +229,7 @@ func TestFindProjectAccess_OrganizationRoles(t *testing.T) {
 	if _, err := access.FindProjectAccess(ctx, carol.Id, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("organization MEMBER FindProjectAccess err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if listed, err := access.FindOrganizationAccess(ctx, carol.Id, checkout.OrganizationId); err != nil || len(listed) != 0 {
+	if listed, err := items(access.FindOrganizationAccess(ctx, carol.Id, checkout.OrganizationId, firstPage)); err != nil || len(listed) != 0 {
 		t.Fatalf("organization MEMBER FindOrganizationAccess = %+v, %v, want none", listed, err)
 	}
 	if got, err := access.FindProjectAccess(ctx, alice.Id, checkout.Id); err != nil || got.Owner || len(got.Roles) != 1 {

@@ -38,7 +38,7 @@ func TestListRoles(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	var ids []uint64
-	for _, role := range roles {
+	for _, role := range roles.Items {
 		ids = append(ids, role.Id)
 	}
 	if !slices.Equal(ids, []uint64{ownerRoleId, editorRoleId, viewerRoleId, releaseRoleId}) {

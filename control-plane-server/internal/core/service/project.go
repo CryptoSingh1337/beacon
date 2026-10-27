@@ -73,18 +73,18 @@ func (s *ProjectDomainService) Create(ctx context.Context, command domain.Create
 	return project, nil
 }
 
-func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjectsQuery) ([]domain.Project, error) {
-	accesses, err := s.access.FindAccess(ctx, query.UserId)
+func (s *ProjectDomainService) List(ctx context.Context, query domain.ListProjectsQuery) (domain.Page[domain.Project], error) {
+	accesses, err := s.access.FindAccessPage(ctx, query.UserId, query.Page)
 	if err != nil {
-		return nil, err
+		return domain.Page[domain.Project]{}, err
 	}
 	return s.readableProjects(ctx, accesses)
 }
 
-func (s *ProjectDomainService) ListInOrganization(ctx context.Context, query domain.ListOrganizationProjectsQuery) ([]domain.Project, error) {
-	accesses, err := s.access.FindOrganizationAccess(ctx, query.UserId, query.OrganizationId)
+func (s *ProjectDomainService) ListInOrganization(ctx context.Context, query domain.ListOrganizationProjectsQuery) (domain.Page[domain.Project], error) {
+	accesses, err := s.access.FindOrganizationAccess(ctx, query.UserId, query.OrganizationId, query.Page)
 	if err != nil {
-		return nil, err
+		return domain.Page[domain.Project]{}, err
 	}
 	return s.readableProjects(ctx, accesses)
 }
@@ -144,16 +144,20 @@ func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command
 	return nil
 }
 
-func (s *ProjectDomainService) readableProjects(ctx context.Context, accesses []domain.Access) ([]domain.Project, error) {
-	accesses, err := readable(accesses)
+func (s *ProjectDomainService) readableProjects(ctx context.Context, page domain.Page[domain.Access]) (domain.Page[domain.Project], error) {
+	accesses, err := readable(page.Items)
 	if err != nil {
-		return nil, err
+		return domain.Page[domain.Project]{}, err
 	}
 	ids := make([]uint64, 0, len(accesses))
 	for _, access := range accesses {
 		ids = append(ids, access.ProjectId)
 	}
-	return s.projects.FindByIds(ctx, ids)
+	projects, err := s.projects.FindByIds(ctx, ids)
+	if err != nil {
+		return domain.Page[domain.Project]{}, err
+	}
+	return domain.Page[domain.Project]{Items: projects, NextCursor: page.NextCursor}, nil
 }
 
 func newKey() string {

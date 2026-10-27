@@ -34,6 +34,11 @@ type MemberResponse struct {
 	JoinedAt time.Time           `json:"joined_at"`
 }
 
+type ListMembersRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type MemberHandler struct {
 	members port.MemberService
 }
@@ -48,16 +53,25 @@ func (h *MemberHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	members, err := h.members.ListMembers(c.Request().Context(), domain.ListMembersQuery{ProjectId: project.Id})
+	req := ListMembersRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
 		return err
 	}
 
-	responses := make([]MemberResponse, 0, len(members))
-	for _, member := range members {
+	members, err := h.members.ListMembers(c.Request().Context(), domain.ListMembersQuery{ProjectId: project.Id, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]MemberResponse, 0, len(members.Items))
+	for _, member := range members.Items {
 		responses = append(responses, newMemberResponse(member))
 	}
-	return c.JSON(http.StatusOK, Response{Data: responses})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[MemberResponse]{Items: responses, NextCursor: members.NextCursor}})
 }
 
 func (h *MemberHandler) SetRoles(c *echo.Context) error {
