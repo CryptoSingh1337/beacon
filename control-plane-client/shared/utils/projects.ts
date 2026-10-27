@@ -11,7 +11,7 @@ const description = z.string()
 
 const id = z.number().int().positive()
 
-export const projectKeyPattern = /^[\w-]{22}$/
+export const keyPattern = /^[\w-]{22}$/
 
 const actionPattern = /^(\*|[a-z_*]+:[a-z_*]+)$/
 
@@ -176,6 +176,7 @@ export interface Project {
   key: string
   name: string
   description: string | null
+  organization_id: number
   created_at: string
   updated_at: string | null
 }

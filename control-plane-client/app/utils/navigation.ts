@@ -1,7 +1,15 @@
 export const appLinks = [
-  { label: 'All projects', icon: 'i-lucide-folders', to: '/dashboard', exact: true, kbds: ['g', 'p'] },
   { label: 'Account', icon: 'i-lucide-user', to: '/account', kbds: ['g', 'a'] }
 ]
+
+export function organizationSections(organizationKey: string) {
+  const base = `/organizations/${organizationKey}`
+  return [
+    { label: 'Projects', icon: 'i-lucide-folders', to: base, exact: true, kbds: ['g', 'p'] },
+    { label: 'Members', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
+    { label: 'Settings', icon: 'i-lucide-settings', to: `${base}/settings`, kbds: ['g', 's'] }
+  ]
+}
 
 export function projectSections(projectKey: string) {
   const base = `/projects/${projectKey}`

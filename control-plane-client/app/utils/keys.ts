@@ -1,3 +1,13 @@
+export const organizationsKey = ['organizations']
+
+export function organizationMembersKey(organizationKey: string) {
+  return ['organization-members', organizationKey]
+}
+
+export function organizationInvitationsKey(organizationKey: string) {
+  return ['organization-invitations', organizationKey]
+}
+
 export const projectsKey = ['projects']
 
 export const projectAccessKey = ['projects', 'access']

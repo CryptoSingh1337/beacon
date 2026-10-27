@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({
   layout: 'dashboard',
-  validate: route => projectKeyPattern.test(String(route.params.projectKey))
+  validate: route => keyPattern.test(String(route.params.projectKey))
 })
 
 const route = useRoute()

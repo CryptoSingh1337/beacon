@@ -1,8 +1,8 @@
 # Control plane client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
-login and password reset, and a signed-in app for projects, flags, environments, members, invitations, roles and
-policies, API keys and the user's account.
+login and password reset, and a signed-in app for organizations, projects, flags, environments, members, invitations,
+roles and policies, API keys and the user's account.
 
 ## Quick start
 
@@ -127,15 +127,22 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 
 Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with a sidebar:
 
-- **Header** has the logo, which links to `/dashboard`, the projects list, and the collapse button at the far end. The
-  rail shows only the collapse button.
-- **Project switcher** lists the user's projects with their roles in the current one. Switching keeps the current
+- **Header** has the logo, which links to `/dashboard`, and the collapse button at the far end. The rail shows only the
+  collapse button.
+- **Organization switcher** lists the user's organizations, with their role in the current one, and "New
+  organization". Switching keeps the current organization section.
+- **Project switcher** lists the current organization's projects with the user's roles in the current one, "All
+  projects" (the organization's projects page) and, for owners and admins, "New project". Switching keeps the current
   section.
-- **Search** (`app/components/AppSearch.vue`) lists the current project's sections and environments, every project, a
-  few actions and a theme switcher.
-- **Project sections** (Overview, Flags, Environments, Members, Access, API keys, Settings) appear inside a project.
-  They come from `projectSections` in `app/utils/navigation.ts`, which also feeds the breadcrumb, search and shortcuts.
-- **Footer** has All projects, Account, the user menu with "Sign out", and the theme button.
+- **Search** (`app/components/AppSearch.vue`) lists the current sections, the project's environments, the current
+  organization's projects, every organization, a few actions and a theme switcher.
+- **Sections** appear inside a project or an organization. They come from `projectSections` (Overview, Flags,
+  Environments, Members, Access, API keys, Settings) and `organizationSections` (Projects, Members, Settings) in
+  `app/utils/navigation.ts`, which also feed the breadcrumb, search and shortcuts.
+- **Footer** has Account, the user menu with "Sign out", and the theme button.
+
+The current organization is the open project's, else the one in the URL, else the last one used, else the first. The
+layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so `/dashboard` reopens it.
 
 The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
 Below `lg` it becomes a slideover opened from the navbar.
@@ -144,8 +151,8 @@ Below `lg` it becomes a slideover opened from the navbar.
 |---------------------------------------|------------------------------------------------------------------------------------|
 | Ctrl K / ⌘K                           | Open search                                                                        |
 | `[`                                   | Collapse or expand the sidebar                                                     |
-| `g` `p`                               | All projects                                                                       |
 | `g` `a`                               | Account                                                                            |
+| `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members or Settings                         |
 | `g` `o`, `f`, `e`, `m`, `r`, `k`, `s` | The project's Overview, Flags, Environments, Members, Access, API keys or Settings |
 
 Shortcuts don't fire while typing in a field.
@@ -173,19 +180,22 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                               | Loaded by                                                  | Holds                                                        |
-|-----------------------------------|------------------------------------------------------------|--------------------------------------------------------------|
-| `['projects']`                    | `app/layouts/dashboard.vue`                                | The user's projects                                          |
-| `['projects', 'access']`          | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project       |
-| `['environments', :key]`          | `app/pages/projects/[projectKey].vue`                      | The project's environments                                   |
-| `['flags', :key, :environmentId]` | `app/pages/projects/[projectKey]/flags.vue`                | An environment's flags, fetched only with `environment:read` |
-| `['members', :key]`               | `app/pages/projects/[projectKey]/members.vue`              | The project's members, their roles and inline policies       |
-| `['invitations', :key]`           | `app/pages/projects/[projectKey]/members.vue`              | Pending invitations, fetched only with `member:invite`       |
-| `['roles', :key]`                 | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                             |
-| `['policies', :key]`              | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                          |
-| `['api-keys', :key]`              | `app/pages/projects/[projectKey]/api-keys.vue`             | The project's API keys, fetched only with `api_key:read`     |
-| `['user-api-keys']`               | `app/components/UserApiKeys.vue` on `/account`             | The signed-in user's personal API keys                       |
-| `['actions']`                     | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes       |
+| Key                                  | Loaded by                                                  | Holds                                                        |
+|--------------------------------------|------------------------------------------------------------|--------------------------------------------------------------|
+| `['organizations']`                  | `app/layouts/dashboard.vue`                                | The user's organizations, each with their role               |
+| `['organization-members', :key]`     | `app/pages/organizations/[orgKey]/members.vue`             | The organization's members and their roles                   |
+| `['organization-invitations', :key]` | `app/pages/organizations/[orgKey]/members.vue`             | Pending invitations, fetched only by owners and admins       |
+| `['projects']`                       | `app/layouts/dashboard.vue`                                | The user's projects in every organization                    |
+| `['projects', 'access']`             | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project       |
+| `['environments', :key]`             | `app/pages/projects/[projectKey].vue`                      | The project's environments                                   |
+| `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags.vue`                | An environment's flags, fetched only with `environment:read` |
+| `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | The project's members, their roles and inline policies       |
+| `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pending invitations, fetched only with `member:invite`       |
+| `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                             |
+| `['policies', :key]`                 | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                          |
+| `['api-keys', :key]`                 | `app/pages/projects/[projectKey]/api-keys.vue`             | The project's API keys, fetched only with `api_key:read`     |
+| `['user-api-keys']`                  | `app/components/UserApiKeys.vue` on `/account`             | The signed-in user's personal API keys                       |
+| `['actions']`                        | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -200,24 +210,65 @@ refetches the access.
   tracks the component from the moment its setup calls `refresh()`.
 - **SSR errors stay in the query.** `ssrCatchError` keeps a server-side failure in the query's state so the page
   decides what to show; `app/plugins/fetch-error.ts` carries fetch errors to the browser in the payload as `NuxtError`s.
-- **The layout loads the project list**, because it renders the switcher and Vue renders the layout before the page's
-  setup finishes. On client navigation from another layout (such as `/login`), the page's setup runs first, so pages
-  that read the projects or access wait while they're pending.
+- **The layout loads the organizations and projects**, because it renders the switchers and Vue renders the layout
+  before the page's setup finishes. On client navigation from another layout (such as `/login`), the page's setup runs
+  first, so pages that read the organizations, projects or access wait while they're pending.
 - **`pages/projects/[projectKey].vue` is the parent of every project section.** It finds the project in the list
   (`404` if missing, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb, and
   passes `project` to the section, which renders only its content.
+- **`pages/organizations/[orgKey].vue` is the parent of every organization section.** It finds the organization in
+  the list (`404` if missing), waits for the projects and access, and passes `organization` to the section. The
+  Projects section filters `['projects']` by `organization_id` rather than loading the organization's projects again.
+- **`/dashboard` refetches `['organizations']`**, then opens the last organization used that's still in the list, or
+  the first. With none, it offers "New organization".
 - **Order around project changes.** After creating a project or accepting an invitation, wait for `['projects']` to
   refetch, then open the project. After deleting or leaving one, go to `/dashboard` first and invalidate after, so the
   project page never renders without its project.
+- **Order around organization changes.** After creating one, wait for `['organizations']`; after accepting an
+  invitation, for `['organizations']` and `['projects']`; then open it. After deleting or leaving one, go to
+  `/dashboard`, then invalidate only `['projects']`: invalidating `['organizations']` too would start a fetch that
+  supersedes the dashboard's refetch, and it would reopen the organization that's gone.
 - **Signing out clears every query**, so the next user on the tab never sees the last user's data.
 
 ### Errors
 
 - A query that fails while its page loads is a fatal error. A failed refetch of data already on screen keeps the data.
-- If the project list or access fails with nothing to show, the layout shows "Couldn't load your projects" with "Try
-  again" and keeps the response status.
+- If the organizations, project list or access fail with nothing to show, the layout shows "Couldn't load your
+  projects" with "Try again" and keeps the response status.
 - Other fatal errors render `app/error.vue`. Signed in, it shows inside the app shell with "Try again" (except on a
   `404`) and "Back to projects". Signed out, it's a plain error page.
+
+## Organizations
+
+Every project belongs to an organization, and the user works in one organization at a time (see
+[App shell](#app-shell)). Each organization has three sections under `/organizations/:orgKey`: Projects, Members and
+Settings.
+
+The user's role comes with each organization in `['organizations']`. `organizationCan(organization, action)` in
+`app/utils/organizations.ts` mirrors the server's
+[Organization roles](../control-plane-server/README.md#organization-roles):
+
+| Action                                                          | Needs          |
+|-----------------------------------------------------------------|----------------|
+| Open the organization, see its members, leave it                | Any role       |
+| "New project"                                                   | Owner or admin |
+| Edit the name in Settings                                       | Owner or admin |
+| See and manage invitations; change roles and remove members     | Owner or admin |
+| Invite as, change or remove an Owner, or resend an Owner invite | An owner       |
+| The Settings danger zone                                        | An owner       |
+
+- **Projects** lists the organization's projects the user can open. Members who aren't on any project are told an
+  owner or admin has to add them.
+- **Members** lists each member's role and when they joined. The ⋮ menu holds Change role, Remove, or "Leave
+  organization" on the user's own row. The last owner's row has no Remove or Leave, and dropping their Owner role shows
+  Beacon's `409` as a toast. Role changes also refetch `['organizations']` and `['projects']`, since the member may be
+  the user and an owner or admin owns every project.
+- **Invitations** work like [project invitations](#invitations), with the role picked from Owner, Admin and Member and
+  the link going to `/accept-organization-invitation?token=...`. That page answers like `/accept-invitation`, except
+  that `409` says "You're already a member of this organization".
+- **Settings** edits the name. Deleting the organization asks for its name and deletes its projects too.
+- Owners and admins of a project's organization are owners of the project without being its members: `owner` is true
+  in its access, and they don't appear on its Members page.
 
 ## Project access
 
@@ -327,7 +378,8 @@ Without `member:invite`, the page skips the invitations request and says the use
 
 The invitee opens `/accept-invitation`, which needs a signed-in user. A signed-out invitee goes to `/login` and comes
 back through the `redirect` cookie; someone without an account signs up with the invited email first. The page posts
-the token, and on success shows "You joined {project}" and opens the project. Otherwise:
+the token, and on success shows "You joined {project}" and opens the project. It also refetches `['organizations']`,
+since accepting adds the invitee to the project's organization. Otherwise:
 
 | Answer        | Shown                                                                                                |
 |---------------|------------------------------------------------------------------------------------------------------|
@@ -447,10 +499,12 @@ look:
 | `app/components/AppSearch.vue`             | The search palette                                                                |
 | `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
 | `app/components/DateTimeInput.vue`         | Date and time input with a calendar and a clear button; `v-model` is ISO 8601     |
-| `app/composables/useCreateProject.ts`      | Opens "New project", then the new project                                         |
+| `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                      |
+| `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
-| `app/utils/navigation.ts`                  | `projectSections`                                                                 |
-| `app/utils/avatar.ts`                      | `projectAvatar`, the square initials tile for a project                           |
+| `app/utils/navigation.ts`                  | `appLinks`, `projectSections` and `organizationSections`                          |
+| `app/utils/avatar.ts`                      | `tileAvatar`, the square initials tile for a project or organization              |
+| `app/utils/organizations.ts`               | `organizationCan`, `organizationRoleLabel`, and `organizationRoleItems` for forms |
 | `app/utils/keys.ts`                        | Query keys                                                                        |
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
@@ -472,10 +526,11 @@ look:
 
 ### Pages
 
-- **Header:** the navbar shows the page name, or `project › section` inside a project. The body starts with a
+- **Header:** the navbar shows the page name, or `project › section` inside a project and `organization › section`
+  inside an organization. The body starts with a
   `UPageHeader`: title, one line of description, at most one primary action.
-- **Width:** a centered `max-w-5xl` column. Settings and Account use `max-w-2xl`, header included, so the title lines
-  up with the forms.
+- **Width:** a centered `max-w-5xl` column. Settings pages and Account use `max-w-2xl`, header included, so the title
+  lines up with the forms.
 - **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no
   action sits at the bottom of a long scroll. Account's tabs are `profile`, `api-keys`, `password` and `sessions`;
   Access's are `roles` and `policies`. The tab lives in `?tab=`, set with `router.replace` so switching adds no
@@ -497,7 +552,7 @@ look:
 
 - Sentence case everywhere, with contractions.
 - Built-in roles are shown in Title Case through `roleLabel` ("Owner"), never as raw values; custom roles keep their
-  name.
+  name. Organization roles go through `organizationRoleLabel` ("Admin").
 - "New X" opens a form, "Create X" submits it, "Save changes" saves an edit.
 - Confirmation titles are questions naming the object ("Delete Staging?"); the confirm button repeats the verb
   ("Delete environment").

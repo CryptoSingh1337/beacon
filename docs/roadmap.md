@@ -19,15 +19,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 - **Resolves:** `ISS-022`.
 - **Open questions:** How pickers that need every item (roles, environments) get them: a search or "load more".
 
-### FEAT-009 · Organization pages
-
-**Area:** client · **Status:** Planned · **Added:** 2026-10-27
-
-- **Goal:** Users switch between their organizations and manage each one's projects, members and settings in the app.
-- **Scope:** An organization switcher above the project switcher, which then lists only that organization's projects,
-  and `/organizations/[orgKey]` pages for its projects, members, invitations and settings.
-- **Depends on:** `FEAT-007`.
-
 ### FEAT-002 · API key authentication
 
 **Area:** server · **Status:** Planned · **Added:** 2026-10-27
@@ -104,6 +95,7 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 ## Done
 
-| ID       | Title         | Date       |
-|----------|---------------|------------|
-| FEAT-007 | Organizations | 2026-10-27 |
+| ID       | Title              | Date       |
+|----------|--------------------|------------|
+| FEAT-009 | Organization pages | 2026-10-27 |
+| FEAT-007 | Organizations      | 2026-10-27 |

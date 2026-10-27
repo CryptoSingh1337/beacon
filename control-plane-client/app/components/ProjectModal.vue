@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
 
+const props = defineProps<{
+  organization: Organization
+}>()
+
 const emit = defineEmits<{
   close: [project?: Project]
 }>()
@@ -13,7 +17,7 @@ const state = reactive<Partial<ProjectInput>>({})
 const submitted = ref(false)
 
 const { mutate: create, isLoading } = useMutation({
-  mutation: createProject,
+  mutation: (body: ProjectInput) => createProject(props.organization.key, body),
   onSuccess: async (project) => {
     notifySuccess('Project created')
     await queryCache.invalidateQueries({ key: projectsKey })
@@ -30,7 +34,7 @@ function onSubmit(event: FormSubmitEvent<ProjectInput>) {
 <template>
   <UModal
     title="New project"
-    description="A project groups the environments for one product or service."
+    :description="`A project in ${organization.name} groups the environments for one product or service.`"
   >
     <template #body>
       <UForm

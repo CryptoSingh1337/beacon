@@ -19,7 +19,10 @@ const { mutate, error } = useMutation({
   mutation: acceptInvitation,
   onSuccess: async (project) => {
     notifySuccess(`You joined ${project.name}`)
-    await queryCache.invalidateQueries({ key: projectsKey })
+    await Promise.all([
+      queryCache.invalidateQueries({ key: organizationsKey }),
+      queryCache.invalidateQueries({ key: projectsKey })
+    ])
     await navigateTo(`/projects/${project.key}`, { replace: true })
   }
 })

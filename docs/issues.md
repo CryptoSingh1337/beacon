@@ -34,6 +34,19 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   every item: roles in `InvitationModal`, environments in several modals and `AppSearch`. Installed `@pinia/colada`
   1.4.8 has `useInfiniteQuery`; see https://pinia-colada.esm.dev/guide/infinite-queries.html.
 
+### ISS-023 · An organization owner or admin sees no role on projects they aren't a member of
+
+**Type:** Bug · **Area:** client/projects · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
+
+- **Problem:** An organization `OWNER` or `ADMIN` owns every project in it, but on a project they aren't a member of
+  the Overview's "Your roles" tile is empty and the project switcher has no role line. It should say they own it
+  through the organization.
+- **Repro:** As an organization admin, open a project in that organization that someone else created.
+- **Where:** `useProjectAccess().roles` in `app/composables/useProjects.ts`, which joins `access.roles`, empty for them
+  (`owner` is true); used by `pages/projects/[projectKey]/index.vue` and `app/layouts/dashboard.vue`.
+- **Impact:** Admins can't tell from the page why they have full access, or that they do.
+- **Fix:** Show "Owner" (or "Owner through the organization") when `owner` is true and `roles` is empty.
+
 ## Resolved
 
 | ID      | Title                                                                                  | Resolution | Date       |

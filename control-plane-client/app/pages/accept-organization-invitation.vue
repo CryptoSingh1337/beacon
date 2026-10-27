@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import type { ButtonProps } from '@nuxt/ui'
+
+useSeoMeta({ title: 'Accept invitation' })
+definePageMeta({
+  layout: 'dashboard'
+})
+
+const route = useRoute()
+const { user, clear } = useUserSession()
+const { notifySuccess } = useNotify()
+const { acceptOrganizationInvitation } = useOrganizationInvitations()
+const queryCache = useQueryCache()
+const token = typeof route.query.token === 'string' ? route.query.token : undefined
+
+const goToProjects: ButtonProps = { label: 'Go to projects', color: 'neutral', variant: 'subtle', to: '/dashboard' }
+
+const { mutate, error } = useMutation({
+  mutation: acceptOrganizationInvitation,
+  onSuccess: async (organization) => {
+    notifySuccess(`You joined ${organization.name}`)
+    await Promise.all([
+      queryCache.invalidateQueries({ key: organizationsKey }),
+      queryCache.invalidateQueries({ key: projectsKey })
+    ])
+    await navigateTo(`/organizations/${organization.key}`, { replace: true })
+  }
+})
+
+const failureContent = computed(() => {
+  if (!token) {
+    return { title: 'This invitation link is incomplete', description: 'Open the link from the email again, or ask for a new invitation.', actions: [goToProjects] }
+  }
+  if (!error.value) {
+    return undefined
+  }
+  switch (error.value.status) {
+    case 403:
+      return { title: 'This invitation is for another email address', description: `You're signed in as ${user.value?.email}. Sign in with the invited email to accept it.`, actions: [{ label: 'Switch account', icon: 'i-lucide-log-out', onClick: switchAccount }, goToProjects] }
+    case 404:
+      return { title: 'This invitation is no longer valid', description: 'It may have expired, been revoked or already been used. Ask for a new one.', actions: [goToProjects] }
+    case 409:
+      return { title: 'You\'re already a member of this organization', description: 'Find it in the organization switcher.', actions: [goToProjects] }
+    default:
+      return { title: 'We couldn\'t accept the invitation', description: error.value.data?.message, actions: [{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: accept }, goToProjects] }
+  }
+})
+
+function accept() {
+  if (token) {
+    mutate(token)
+  }
+}
+
+async function switchAccount() {
+  await clear()
+  await navigateTo({ path: route.path, query: route.query, force: true })
+}
+
+onMounted(accept)
+</script>
+
+<template>
+  <UDashboardPanel>
+    <template #header>
+      <UDashboardNavbar title="Accept invitation" />
+    </template>
+
+    <template #body>
+      <UEmpty
+        v-if="failureContent"
+        icon="i-lucide-mail-x"
+        :title="failureContent.title"
+        :description="failureContent.description"
+        :actions="failureContent.actions"
+        class="flex-1"
+      />
+
+      <UEmpty
+        v-else
+        title="Joining the organization"
+        description="Checking your invitation…"
+        role="status"
+        class="flex-1"
+      >
+        <template #leading>
+          <BeaconPulse />
+        </template>
+      </UEmpty>
+    </template>
+  </UDashboardPanel>
+</template>

@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import type { CommandPaletteGroup } from '@nuxt/ui'
 
-const { project } = defineProps<{
+const { organization, project, sections } = defineProps<{
+  organization?: OrganizationWithRole
   project?: Project
+  sections: ReturnType<typeof projectSections | typeof organizationSections>
 }>()
 
+const createOrganization = useCreateOrganization()
 const createProject = useCreateProject()
+const { organizationsQuery } = useOrganizations()
 const { projectsQuery } = useProjects()
 const { environmentsQuery } = useEnvironments()
+const { data: organizations } = useQuery(organizationsQuery())
 const { data: projects } = useQuery(projectsQuery())
 const { data: environments } = useQuery(() => ({ ...environmentsQuery(project?.key ?? ''), enabled: !!project }))
 
 const groups = computed<CommandPaletteGroup[]>(() => [
   {
-    id: 'project',
-    label: project?.name,
-    items: project ? projectSections(project.key) : []
+    id: 'sections',
+    label: project?.name ?? organization?.name,
+    items: sections
   },
   {
     id: 'environments',
@@ -32,18 +37,31 @@ const groups = computed<CommandPaletteGroup[]>(() => [
   {
     id: 'projects',
     label: 'Projects',
-    items: (projects.value ?? []).map(candidate => ({
+    items: (projects.value ?? [])
+      .filter(candidate => candidate.organization_id === organization?.id)
+      .map(candidate => ({
+        label: candidate.name,
+        suffix: candidate.description ?? undefined,
+        avatar: tileAvatar(candidate),
+        to: `/projects/${candidate.key}`
+      }))
+  },
+  {
+    id: 'organizations',
+    label: 'Organizations',
+    items: (organizations.value ?? []).map(candidate => ({
       label: candidate.name,
-      suffix: candidate.description ?? undefined,
-      avatar: projectAvatar(candidate),
-      to: `/projects/${candidate.key}`
+      suffix: organizationRoleLabel(candidate.role),
+      avatar: tileAvatar(candidate),
+      to: `/organizations/${candidate.key}`
     }))
   },
   {
     id: 'actions',
     label: 'Actions',
     items: [
-      { label: 'New project', icon: 'i-lucide-plus', onSelect: createProject },
+      ...(organization && organizationCan(organization, 'project:create') ? [{ label: 'New project', icon: 'i-lucide-plus', onSelect: () => createProject(organization) }] : []),
+      { label: 'New organization', icon: 'i-lucide-plus', onSelect: createOrganization },
       ...appLinks
     ]
   }
@@ -53,6 +71,6 @@ const groups = computed<CommandPaletteGroup[]>(() => [
 <template>
   <UDashboardSearch
     :groups="groups"
-    placeholder="Search projects, environments and actions"
+    placeholder="Search projects, organizations and actions"
   />
 </template>

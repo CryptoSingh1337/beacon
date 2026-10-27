@@ -3,42 +3,91 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 const route = useRoute()
 const { user, clear } = useUserSession()
+const { organizationsQuery } = useOrganizations()
 const { projectsQuery } = useProjects()
 const access = useProjectAccess()
+const lastOrganizationKey = useLastOrganizationKey()
+const createOrganization = useCreateOrganization()
 const createProject = useCreateProject()
 
-const { data: projects, error: projectsError, isPending, refresh, refetch } = useQuery(projectsQuery())
-if (isPending.value || access.isPending.value) {
-  await Promise.all([refresh(), access.refresh()])
+const { data: organizations, error: organizationsError, isPending: organizationsPending, refresh: refreshOrganizations, refetch: refetchOrganizations } = useQuery(organizationsQuery())
+const { data: projects, error: projectsError, isPending: projectsPending, refresh: refreshProjects, refetch: refetchProjects } = useQuery(projectsQuery())
+if (organizationsPending.value || projectsPending.value || access.isPending.value) {
+  await Promise.all([refreshOrganizations(), refreshProjects(), access.refresh()])
 }
-const error = computed(() => (!projects.value && projectsError.value) || (!access.data.value && access.error.value) || null)
+const error = computed(() => (!organizations.value && organizationsError.value) || (!projects.value && projectsError.value) || (!access.data.value && access.error.value) || null)
 if (error.value) {
   setResponseStatus(useRequestEvent()!, error.value.status)
 }
 
 function retry() {
-  return Promise.all([refetch(), access.refetch()])
+  return Promise.all([refetchOrganizations(), refetchProjects(), access.refetch()])
 }
 
 const collapsed = ref(false)
 const project = computed(() => projects.value?.find(candidate => candidate.key === route.params.projectKey))
 const roles = computed(() => project.value ? access.roles(project.value.id) : '')
-const sections = computed(() => project.value ? projectSections(project.value.key) : [])
 
-const projectItems = computed<DropdownMenuItem[][]>(() => [
+const organization = computed(() => {
+  if (project.value) {
+    return organizations.value?.find(candidate => candidate.id === project.value?.organization_id)
+  }
+  const key = route.params.orgKey ?? lastOrganizationKey.value
+  return organizations.value?.find(candidate => candidate.key === key) ?? organizations.value?.[0]
+})
+const onOrganizationPage = computed(() => !!organization.value && organization.value.key === route.params.orgKey)
+const organizationProjects = computed(() => (projects.value ?? []).filter(candidate => candidate.organization_id === organization.value?.id))
+
+watch(organization, (current) => {
+  if (current) {
+    lastOrganizationKey.value = current.key
+  }
+}, { immediate: true })
+
+const sections = computed(() => {
+  if (project.value) {
+    return projectSections(project.value.key)
+  }
+  if (onOrganizationPage.value && organization.value) {
+    return organizationSections(organization.value.key)
+  }
+  return []
+})
+
+const organizationItems = computed<DropdownMenuItem[][]>(() => [
   [
-    { label: 'Projects', type: 'label' },
-    ...(projects.value ?? []).map(candidate => ({
+    { label: 'Organizations', type: 'label' },
+    ...(organizations.value ?? []).map(candidate => ({
       label: candidate.name,
-      avatar: projectAvatar(candidate),
-      to: project.value ? route.path.replace(/^\/projects\/[^/]+/, `/projects/${candidate.key}`) : `/projects/${candidate.key}`
+      avatar: tileAvatar(candidate),
+      to: onOrganizationPage.value ? route.path.replace(/^\/organizations\/[^/]+/, `/organizations/${candidate.key}`) : `/organizations/${candidate.key}`
     }))
   ],
   [
-    { label: 'All projects', icon: 'i-lucide-folders', to: '/dashboard' },
-    { label: 'New project', icon: 'i-lucide-plus', onSelect: createProject }
+    { label: 'New organization', icon: 'i-lucide-plus', onSelect: createOrganization }
   ]
 ])
+
+const projectItems = computed<DropdownMenuItem[][]>(() => {
+  const current = organization.value
+  if (!current) {
+    return []
+  }
+  return [
+    [
+      { label: 'Projects', type: 'label' },
+      ...organizationProjects.value.map(candidate => ({
+        label: candidate.name,
+        avatar: tileAvatar(candidate),
+        to: project.value ? route.path.replace(/^\/projects\/[^/]+/, `/projects/${candidate.key}`) : `/projects/${candidate.key}`
+      }))
+    ],
+    [
+      { label: 'All projects', icon: 'i-lucide-folders', to: `/organizations/${current.key}` },
+      ...(organizationCan(current, 'project:create') ? [{ label: 'New project', icon: 'i-lucide-plus', onSelect: () => createProject(current) }] : [])
+    ]
+  ]
+})
 
 const userMenuItems = computed<DropdownMenuItem[][]>(() => [
   [{ label: user.value?.name, description: user.value?.email, avatar: { src: user.value?.image, alt: user.value?.name }, type: 'label' }],
@@ -72,7 +121,7 @@ defineShortcuts(computed(() => ({
         <ULink
           v-if="!rail"
           to="/dashboard"
-          aria-label="Projects"
+          aria-label="Home"
         >
           <AppLogo />
         </ULink>
@@ -82,6 +131,45 @@ defineShortcuts(computed(() => ({
 
       <template #default="{ collapsed: rail }">
         <UDropdownMenu
+          :items="organizationItems"
+          :content="{ align: 'start' }"
+          :ui="{ content: rail ? 'w-60' : 'w-(--reka-dropdown-menu-trigger-width)' }"
+        >
+          <UButton
+            color="neutral"
+            :variant="rail ? 'ghost' : 'outline'"
+            :block="!rail"
+            :square="rail"
+            :trailing-icon="rail ? undefined : 'i-lucide-chevrons-up-down'"
+            :aria-label="organization ? `Switch organization, current organization ${organization.name}` : 'Select an organization'"
+            class="data-[state=open]:bg-elevated"
+            :ui="{ trailingIcon: 'ms-auto text-dimmed' }"
+          >
+            <UAvatar
+              v-if="organization"
+              v-bind="tileAvatar(organization)"
+              :size="rail ? '2xs' : 'md'"
+            />
+            <UIcon
+              v-else
+              name="i-lucide-building-2"
+              class="size-5 text-muted"
+            />
+            <span
+              v-if="!rail"
+              class="min-w-0 text-start"
+            >
+              <span class="block truncate text-highlighted">{{ organization?.name ?? 'Select an organization' }}</span>
+              <span
+                v-if="organization"
+                class="block truncate font-mono text-[11px] font-normal text-muted"
+              >{{ organizationRoleLabel(organization.role) }}</span>
+            </span>
+          </UButton>
+        </UDropdownMenu>
+
+        <UDropdownMenu
+          v-if="organization"
           :items="projectItems"
           :content="{ align: 'start' }"
           :ui="{ content: rail ? 'w-60' : 'w-(--reka-dropdown-menu-trigger-width)' }"
@@ -98,7 +186,7 @@ defineShortcuts(computed(() => ({
           >
             <UAvatar
               v-if="project"
-              v-bind="projectAvatar(project)"
+              v-bind="tileAvatar(project)"
               :size="rail ? '2xs' : 'md'"
             />
             <UIcon
@@ -169,7 +257,11 @@ defineShortcuts(computed(() => ({
       </template>
     </UDashboardSidebar>
 
-    <AppSearch :project="project" />
+    <AppSearch
+      :organization="organization"
+      :project="project"
+      :sections="sections"
+    />
 
     <UDashboardPanel v-if="error">
       <template #header>

@@ -11,8 +11,8 @@ export function useProjects() {
     return { key: projectAccessKey, query: () => requestFetch('/api/projects/access') }
   }
 
-  function createProject(body: ProjectInput) {
-    return requestFetch('/api/projects', { method: 'POST', body, headers })
+  function createProject(organizationKey: string, body: ProjectInput) {
+    return requestFetch(`/api/organizations/${organizationKey}/projects`, { method: 'POST', body, headers })
   }
 
   function updateProject(projectKey: string, body: ProjectInput) {

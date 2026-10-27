@@ -1,0 +1,266 @@
+<script setup lang="ts">
+import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
+import { LazyConfirmModal, LazyOrganizationInvitationModal, LazyOrganizationMemberRoleModal } from '#components'
+
+const { organization } = defineProps<{
+  organization: OrganizationWithRole
+}>()
+
+useSeoMeta({ title: () => `Members · ${organization.name}` })
+
+const { notifySuccess, notifyFailure } = useNotify()
+const { organizationMembersQuery, removeOrganizationMember, leaveOrganization } = useOrganizationMembers()
+const { organizationInvitationsQuery, revokeOrganizationInvitation } = useOrganizationInvitations()
+const { user } = useUserSession()
+const queryCache = useQueryCache()
+const overlay = useOverlay()
+const invitationModal = overlay.create(LazyOrganizationInvitationModal)
+const memberRoleModal = overlay.create(LazyOrganizationMemberRoleModal)
+const confirmModal = overlay.create(LazyConfirmModal)
+
+const isOwner = computed(() => organization.role === 'OWNER')
+const canManage = computed(() => organizationCan(organization, 'organization_member:manage'))
+
+const { data: members, isPending: membersPending, refresh: refreshMembers } = useQuery(organizationMembersQuery(organization.key))
+const { data: invitations, isPending: invitationsPending, refresh: refreshInvitations } = useQuery({ ...organizationInvitationsQuery(organization.key), enabled: canManage })
+if (membersPending.value || (canManage.value && invitationsPending.value)) {
+  const [membersState, invitationsState] = await Promise.all([refreshMembers(), canManage.value ? refreshInvitations() : undefined])
+  const error = membersState.error ?? invitationsState?.error
+  if (error) {
+    throw createError({ status: error.status, statusText: 'Could not load the members', fatal: true })
+  }
+}
+
+const { mutate: remove } = useMutation({
+  mutation: (member: OrganizationMember) => isYou(member) ? leaveOrganization(organization.key) : removeOrganizationMember(organization.key, member.user_id),
+  onSuccess: async (_, member) => {
+    if (isYou(member)) {
+      notifySuccess(`You left ${organization.name}`)
+      await navigateTo('/dashboard')
+      await queryCache.invalidateQueries({ key: projectsKey })
+    } else {
+      notifySuccess('Member removed')
+      await queryCache.invalidateQueries({ key: organizationMembersKey(organization.key) })
+    }
+  },
+  onError: notifyFailure
+})
+
+const { mutate: revoke } = useMutation({
+  mutation: (invitation: OrganizationInvitation) => revokeOrganizationInvitation(organization.key, invitation.id),
+  onSuccess: () => {
+    notifySuccess('Invitation revoked')
+    return queryCache.invalidateQueries({ key: organizationInvitationsKey(organization.key) })
+  },
+  onError: notifyFailure
+})
+
+const memberColumns = computed<TableColumn<OrganizationMember>[]>(() => [
+  { accessorKey: 'name', header: 'Member', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'role', header: 'Role' },
+  { accessorKey: 'joined_at', header: 'Joined', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  ...(members.value?.some(member => memberActions(member).length) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+])
+
+const invitationColumns: TableColumn<OrganizationInvitation>[] = [
+  { accessorKey: 'email', header: 'Email' },
+  { accessorKey: 'role', header: 'Role' },
+  { accessorKey: 'invited_by', header: 'Invited by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'expires_at', header: 'Expires' },
+  { id: 'actions', meta: { class: { td: 'text-end' } } }
+]
+
+const ownerCount = computed(() => members.value?.filter(member => member.role === 'OWNER').length ?? 0)
+
+function isYou(member: OrganizationMember) {
+  return member.user_id === user.value?.id
+}
+
+function isLastOwner(member: OrganizationMember) {
+  return member.role === 'OWNER' && ownerCount.value === 1
+}
+
+function canChangeMember(member: OrganizationMember) {
+  return canManage.value && (isOwner.value || member.role !== 'OWNER')
+}
+
+function memberActions(member: OrganizationMember): DropdownMenuItem[] {
+  return [
+    ...(canChangeMember(member)
+      ? [{ label: 'Change role', icon: 'i-lucide-user-cog', onSelect: () => memberRoleModal.open({ organization, member }) }]
+      : []),
+    ...(!isLastOwner(member) && (isYou(member) || canChangeMember(member))
+      ? [{
+          label: isYou(member) ? 'Leave organization' : 'Remove',
+          icon: isYou(member) ? 'i-lucide-log-out' : 'i-lucide-user-minus',
+          color: 'error' as const,
+          onSelect: () => confirmRemoveMember(member)
+        }]
+      : [])
+  ]
+}
+
+function invitationActions(invitation: OrganizationInvitation): DropdownMenuItem[] {
+  return [
+    ...(invitation.role !== 'OWNER' || isOwner.value ? [{ label: 'Resend', icon: 'i-lucide-send', onSelect: () => openInvitationModal(invitation) }] : []),
+    { label: 'Revoke', icon: 'i-lucide-ban', color: 'error', onSelect: () => confirmRevokeInvitation(invitation) }
+  ]
+}
+
+function openInvitationModal(invitation?: OrganizationInvitation) {
+  invitationModal.open({ organization, invitation })
+}
+
+async function confirmRemoveMember(member: OrganizationMember) {
+  const confirmed = await confirmModal.open(isYou(member)
+    ? {
+        title: `Leave ${organization.name}?`,
+        description: 'You lose access to it and all of its projects right away. Someone has to invite you again.',
+        confirmLabel: 'Leave organization'
+      }
+    : {
+        title: `Remove ${member.name}?`,
+        description: `They lose access to ${organization.name} and all of its projects.`,
+        confirmLabel: 'Remove member'
+      })
+  if (confirmed) {
+    remove(member)
+  }
+}
+
+async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
+  const confirmed = await confirmModal.open({
+    title: `Revoke the invitation for ${invitation.email}?`,
+    description: 'The link in the email stops working.',
+    confirmLabel: 'Revoke'
+  })
+  if (confirmed) {
+    revoke(invitation)
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-1 flex-col gap-8">
+    <UPageHeader
+      title="Members"
+      :description="`People in ${organization.name}.`"
+    >
+      <template #links>
+        <UButton
+          v-if="canManage && invitations?.length && invitations?.length > 0"
+          label="Invite member"
+          icon="i-lucide-user-plus"
+          @click="openInvitationModal()"
+        />
+      </template>
+    </UPageHeader>
+
+    <UTable
+      :data="members"
+      :columns="memberColumns"
+    >
+      <template #name-cell="{ row }">
+        <UUser
+          :name="row.original.name"
+          :description="row.original.email"
+          :avatar="{ src: row.original.image, alt: row.original.name }"
+          :chip="isYou(row.original)"
+        />
+      </template>
+
+      <template #role-cell="{ row }">
+        <UBadge :label="organizationRoleLabel(row.original.role)" />
+      </template>
+
+      <template #joined_at-cell="{ row }">
+        <NuxtTime
+          :datetime="row.original.joined_at"
+          date-style="medium"
+          class="text-muted"
+        />
+      </template>
+
+      <template #actions-cell="{ row }">
+        <UDropdownMenu
+          v-if="memberActions(row.original).length"
+          :items="memberActions(row.original)"
+          :content="{ align: 'end' }"
+        >
+          <UButton
+            icon="i-lucide-ellipsis-vertical"
+            :aria-label="`Actions for ${row.original.name}`"
+            color="neutral"
+            variant="ghost"
+          />
+        </UDropdownMenu>
+      </template>
+    </UTable>
+
+    <section
+      v-if="canManage"
+      class="flex flex-col gap-3"
+    >
+      <h2 class="text-base font-semibold text-highlighted">
+        Pending invitations
+      </h2>
+
+      <UTable
+        v-if="invitations?.length"
+        :data="invitations"
+        :columns="invitationColumns"
+      >
+        <template #email-cell="{ row }">
+          <span class="font-medium text-highlighted">{{ row.original.email }}</span>
+        </template>
+
+        <template #role-cell="{ row }">
+          <UBadge :label="organizationRoleLabel(row.original.role)" />
+        </template>
+
+        <template #expires_at-cell="{ row }">
+          <UBadge
+            v-if="isExpired(row.original.expires_at)"
+            label="Expired"
+            color="error"
+          />
+          <NuxtTime
+            v-else
+            :datetime="row.original.expires_at"
+            relative
+            class="text-muted"
+          />
+        </template>
+
+        <template #actions-cell="{ row }">
+          <UDropdownMenu
+            :items="invitationActions(row.original)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis-vertical"
+              :aria-label="`Actions for ${row.original.email}`"
+              color="neutral"
+              variant="ghost"
+            />
+          </UDropdownMenu>
+        </template>
+      </UTable>
+
+      <UEmpty
+        v-else
+        icon="i-lucide-mail"
+        title="No pending invitations"
+        description="Invite people by email. The link works for 7 days."
+        :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+      />
+    </section>
+
+    <p
+      v-else
+      class="text-sm text-muted"
+    >
+      Only owners and admins can invite people to this organization.
+    </p>
+  </div>
+</template>

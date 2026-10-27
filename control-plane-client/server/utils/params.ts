@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const id = z.coerce.number().int().positive()
-const key = z.string().regex(projectKeyPattern)
+const key = z.string().regex(keyPattern)
 
 export const projectParamsSchema = z.object({
   projectKey: key
@@ -45,4 +45,18 @@ export const apiKeyParamsSchema = z.object({
 
 export const userApiKeyParamsSchema = z.object({
   apiKeyId: id
+})
+
+export const organizationParamsSchema = z.object({
+  orgKey: key
+})
+
+export const organizationMemberParamsSchema = z.object({
+  orgKey: key,
+  userId: id
+})
+
+export const organizationInvitationParamsSchema = z.object({
+  orgKey: key,
+  invitationId: id
 })
