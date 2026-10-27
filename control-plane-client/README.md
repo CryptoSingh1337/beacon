@@ -279,8 +279,8 @@ The user's role comes with each organization in `['organizations']`. `organizati
   owner or admin has to add them.
 - **Members** lists each member's role and when they joined. The ⋮ menu holds Change role, Remove, or "Leave
   organization" on the user's own row. Removing, demoting or leaving as the last owner shows Beacon's `409` as a toast,
-  since the page sees only the members loaded so far. Changing the user's own role also refetches `['organizations']` and `['projects']`, since
-  an owner or admin owns every project.
+  since the page sees only the members loaded so far. Changing the user's own role also refetches `['organizations']`
+  and `['projects']`, since an owner or admin owns every project.
 - **Invitations** work like [project invitations](#invitations), with the role picked from Owner, Admin and Member and
   the link going to `/accept-organization-invitation?token=...`. That page answers like `/accept-invitation`, except
   that `409` says "You're already a member of this organization".
@@ -379,8 +379,7 @@ The ⋮ menu holds what the user may do:
 - Role and policy changes also refetch `['projects', 'access']`, since the member may be the user.
 - A project keeps at least one owner. Removing, leaving or dropping `OWNER` as the last owner shows Beacon's `409`
   message as a toast; the page doesn't hide these, since it sees only the members loaded so far. The rules are in the
-  server's
-  [Members](../control-plane-server/README.md#members).
+  server's [Members](../control-plane-server/README.md#members).
 
 ## Invitations
 
