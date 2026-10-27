@@ -34,42 +34,29 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   every item: roles in `InvitationModal`, environments in several modals and `AppSearch`. Installed `@pinia/colada`
   1.4.8 has `useInfiniteQuery`; see https://pinia-colada.esm.dev/guide/infinite-queries.html.
 
-### ISS-024 · A first sign-in in a browser opens the lowest-id organization, not the user's personal one
-
-**Type:** Gap · **Area:** client/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
-
-- **Problem:** Without a `last-organization` cookie, `/dashboard` opens the first organization in `GET /organizations`,
-  which is ordered by `id`. A user invited to an older organization lands there instead of in their personal one.
-- **Where:** `lastOrganization` in `app/utils/organizations.ts`, used by `app/layouts/dashboard.vue` and
-  `app/pages/dashboard.vue`; `OrganizationRepository` orders the list by `o.id`, and nothing marks an organization as
-  personal.
-- **Impact:** On every new browser or device, or after cookies are cleared, a user who belongs to another organization
-  starts in it and has to switch.
-- **Fix:** Decide the default: record the user's personal or default organization in `user_metadata` and prefer it
-  over the first.
-
 ## Resolved
 
-| ID      | Title                                                                                  | Resolution | Date       |
-|---------|----------------------------------------------------------------------------------------|------------|------------|
-| ISS-023 | An organization owner or admin sees no role on projects they aren't a member of        | Fixed      | 2026-10-27 |
-| ISS-019 | Client POST routes reject any value containing `<` or `>`                              | Fixed      | 2026-10-27 |
-| ISS-001 | Project lists include projects the user is denied `project:read` on                    | Fixed      | 2026-10-27 |
-| ISS-020 | Edit modals keep a stale version after a `409`, so saving again fails                  | Fixed      | 2026-10-27 |
-| ISS-021 | Client offers "Leave project" only to members with `member:remove`                     | Fixed      | 2026-10-27 |
-| ISS-018 | Members without `member:remove` can't leave a project                                  | Fixed      | 2026-10-27 |
-| ISS-014 | Failed sign-in counter compares database time with app time                            | Fixed      | 2026-10-27 |
-| ISS-016 | Rolling back the flags migration fails when an API key holds a flag scope              | Fixed      | 2026-10-26 |
-| ISS-017 | Client uses the member and access API the policy engine replaced                       | Fixed      | 2026-10-25 |
-| ISS-015 | Environments page hides Edit and Delete from users with an environment role there      | Fixed      | 2026-10-25 |
-| ISS-012 | Client can't manage environment access and ignores it when showing actions             | Fixed      | 2026-10-25 |
-| ISS-013 | Each environment route must check the environment belongs to the project itself        | Fixed      | 2026-10-25 |
-| ISS-004 | No API for environment roles and overrides                                             | Fixed      | 2026-10-25 |
-| ISS-003 | Access endpoints ignore environment roles and overrides                                | Fixed      | 2026-10-25 |
-| ISS-002 | Environment overrides on project permissions have no effect                            | Fixed      | 2026-10-25 |
-| ISS-011 | Buttons inside page cards stretch to full width on large screens                       | Fixed      | 2026-10-25 |
-| ISS-008 | Project API key create response can be cached with its secret                          | Fixed      | 2026-10-24 |
-| ISS-010 | Passwords under 72 characters but over 72 bytes pass the client and fail on the server | Fixed      | 2026-10-24 |
-| ISS-009 | Names under 255 characters but over 255 bytes pass the client and fail on the server   | Fixed      | 2026-10-24 |
-| ISS-007 | Leaving the landing page right after it loads sends a signed-in user to `/login`       | Fixed      | 2026-10-24 |
-| ISS-005 | Client has no members list or member management                                        | Fixed      | 2026-10-24 |
+| ID      | Title                                                                                      | Resolution | Date       |
+|---------|--------------------------------------------------------------------------------------------|------------|------------|
+| ISS-024 | A first sign-in in a browser opens the lowest-id organization, not the user's personal one | Fixed      | 2026-10-27 |
+| ISS-023 | An organization owner or admin sees no role on projects they aren't a member of            | Fixed      | 2026-10-27 |
+| ISS-019 | Client POST routes reject any value containing `<` or `>`                                  | Fixed      | 2026-10-27 |
+| ISS-001 | Project lists include projects the user is denied `project:read` on                        | Fixed      | 2026-10-27 |
+| ISS-020 | Edit modals keep a stale version after a `409`, so saving again fails                      | Fixed      | 2026-10-27 |
+| ISS-021 | Client offers "Leave project" only to members with `member:remove`                         | Fixed      | 2026-10-27 |
+| ISS-018 | Members without `member:remove` can't leave a project                                      | Fixed      | 2026-10-27 |
+| ISS-014 | Failed sign-in counter compares database time with app time                                | Fixed      | 2026-10-27 |
+| ISS-016 | Rolling back the flags migration fails when an API key holds a flag scope                  | Fixed      | 2026-10-26 |
+| ISS-017 | Client uses the member and access API the policy engine replaced                           | Fixed      | 2026-10-25 |
+| ISS-015 | Environments page hides Edit and Delete from users with an environment role there          | Fixed      | 2026-10-25 |
+| ISS-012 | Client can't manage environment access and ignores it when showing actions                 | Fixed      | 2026-10-25 |
+| ISS-013 | Each environment route must check the environment belongs to the project itself            | Fixed      | 2026-10-25 |
+| ISS-004 | No API for environment roles and overrides                                                 | Fixed      | 2026-10-25 |
+| ISS-003 | Access endpoints ignore environment roles and overrides                                    | Fixed      | 2026-10-25 |
+| ISS-002 | Environment overrides on project permissions have no effect                                | Fixed      | 2026-10-25 |
+| ISS-011 | Buttons inside page cards stretch to full width on large screens                           | Fixed      | 2026-10-25 |
+| ISS-008 | Project API key create response can be cached with its secret                              | Fixed      | 2026-10-24 |
+| ISS-010 | Passwords under 72 characters but over 72 bytes pass the client and fail on the server     | Fixed      | 2026-10-24 |
+| ISS-009 | Names under 255 characters but over 255 bytes pass the client and fail on the server       | Fixed      | 2026-10-24 |
+| ISS-007 | Leaving the landing page right after it loads sends a signed-in user to `/login`           | Fixed      | 2026-10-24 |
+| ISS-005 | Client has no members list or member management                                            | Fixed      | 2026-10-24 |

@@ -19,6 +19,30 @@ func newOrganizationMember(t *testing.T, pool *pgxpool.Pool, organizationId uint
 	}
 }
 
+func TestFindByUser_JoinOrder(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	bob := createUser(t, pool, "bob@example.com")
+	organizations := NewOrganizationRepository(pool)
+
+	older, err := organizations.Create(ctx, domain.Organization{Key: "acme", Name: "Acme", CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create acme: %v", err)
+	}
+	personal, err := organizations.Create(ctx, domain.Organization{Key: "bob", Name: "Bob", CreatedBy: bob.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create bob: %v", err)
+	}
+	newOrganizationMember(t, pool, personal.Id, bob.Id, domain.OWNER)
+	newOrganizationMember(t, pool, older.Id, bob.Id, domain.MEMBER)
+
+	byUser, err := organizations.FindByUser(ctx, bob.Id)
+	if err != nil || len(byUser) != 2 || byUser[0].Id != personal.Id || byUser[1].Id != older.Id {
+		t.Fatalf("FindByUser = %+v, %v, want bob's own organization, then the older one joined later", byUser, err)
+	}
+}
+
 func TestOrganizationRepository(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)

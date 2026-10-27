@@ -51,7 +51,7 @@ func (r *OrganizationRepository) FindByUser(ctx context.Context, userId uint64) 
 		FROM organizations o
 		JOIN organization_members om ON om.organization_id = o.id AND om.user_id = $1 AND NOT om.is_deleted
 		WHERE NOT o.is_deleted
-		ORDER BY o.id`,
+		ORDER BY om.id`,
 		userId,
 	)
 }

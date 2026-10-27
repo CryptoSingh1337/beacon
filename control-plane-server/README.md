@@ -232,7 +232,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 | Route                                                     | Body                  | Action                       | Success                                                                  |
 |-----------------------------------------------------------|-----------------------|------------------------------|--------------------------------------------------------------------------|
 | `POST /organizations`                                     | `{name}`              |                              | `201` with the organization; the creator is its `OWNER`                  |
-| `GET /organizations`                                      |                       |                              | `200` with the user's organizations by `id`, each with the user's `role` |
+| `GET /organizations`                                      |                       |                              | `200` with the user's organizations in join order, with their `role`     |
 | `GET /organizations/:orgKey`                              |                       | `organization:read`          | `200` with the organization                                              |
 | `PUT /organizations/:orgKey`                              | `{name}`              | `organization:update`        | `200` with the organization                                              |
 | `DELETE /organizations/:orgKey`                           |                       | `organization:delete`        | `200` with no data                                                       |
@@ -259,7 +259,8 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 - An invitation is `{id, organization_id, email, role, invited_by, expires_at, created_at}`.
 - A `key` is generated like a [project key](#projects-and-environments) and never changes. `role` is passed by name.
 - Signing up, and a first Google sign-in that creates the user, also create a personal organization named after them,
-  with them as `OWNER`, in the same transaction. It is an ordinary organization.
+  with them as `OWNER`, in the same transaction. It is an ordinary organization, but as their first membership it comes
+  first in `GET /organizations`, which the client opens when it has no last-used organization.
 - Owners and admins act as `OWNER` on every project in the organization without being its members (see
   [Authorization](#authorization)). Members reach only the projects they're members of.
 - Every project member is a member of the project's organization: accepting a project invitation also adds the invitee
