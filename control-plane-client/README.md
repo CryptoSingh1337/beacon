@@ -141,8 +141,9 @@ Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with 
   `app/utils/navigation.ts`, which also feed the breadcrumb, search and shortcuts.
 - **Footer** has Account, the user menu with "Sign out", and the theme button.
 
-The current organization is the open project's, else the one in the URL, else the last one used, else the first. The
-layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so `/dashboard` reopens it.
+The current organization is the open project's, else the one in the URL, else the last one used, else the first
+(`lastOrganization`). The layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so
+`/dashboard` reopens it.
 
 The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
 Below `lg` it becomes a slideover opened from the navbar.
@@ -219,15 +220,15 @@ refetches the access.
 - **`pages/organizations/[orgKey].vue` is the parent of every organization section.** It finds the organization in
   the list (`404` if missing), waits for the projects and access, and passes `organization` to the section. The
   Projects section filters `['projects']` by `organization_id` rather than loading the organization's projects again.
-- **`/dashboard` refetches `['organizations']`**, then opens the last organization used that's still in the list, or
-  the first. With none, it offers "New organization".
+- **`/dashboard` opens the last organization used** that's still in `['organizations']`, or the first. With none, it
+  offers "New organization".
 - **Order around project changes.** After creating a project or accepting an invitation, wait for `['projects']` to
   refetch, then open the project. After deleting or leaving one, go to `/dashboard` first and invalidate after, so the
   project page never renders without its project.
 - **Order around organization changes.** After creating one, wait for `['organizations']`; after accepting an
-  invitation, for `['organizations']` and `['projects']`; then open it. After deleting or leaving one, go to
-  `/dashboard`, then invalidate only `['projects']`: invalidating `['organizations']` too would start a fetch that
-  supersedes the dashboard's refetch, and it would reopen the organization that's gone.
+  invitation, for `['organizations']` and `['projects']`; then open it. After deleting or leaving one, wait for both,
+  then go to `/dashboard`, so it opens an organization that still exists. Meanwhile `pages/organizations/[orgKey].vue`
+  renders no section, since its organization is gone.
 - **Signing out clears every query**, so the next user on the tab never sees the last user's data.
 
 ### Errors
@@ -261,8 +262,8 @@ The user's role comes with each organization in `['organizations']`. `organizati
   owner or admin has to add them.
 - **Members** lists each member's role and when they joined. The ⋮ menu holds Change role, Remove, or "Leave
   organization" on the user's own row. The last owner's row has no Remove or Leave, and dropping their Owner role shows
-  Beacon's `409` as a toast. Role changes also refetch `['organizations']` and `['projects']`, since the member may be
-  the user and an owner or admin owns every project.
+  Beacon's `409` as a toast. Changing the user's own role also refetches `['organizations']` and `['projects']`, since
+  an owner or admin owns every project.
 - **Invitations** work like [project invitations](#invitations), with the role picked from Owner, Admin and Member and
   the link going to `/accept-organization-invitation?token=...`. That page answers like `/accept-invitation`, except
   that `409` says "You're already a member of this organization".
@@ -504,7 +505,7 @@ look:
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
 | `app/utils/navigation.ts`                  | `appLinks`, `projectSections` and `organizationSections`                          |
 | `app/utils/avatar.ts`                      | `tileAvatar`, the square initials tile for a project or organization              |
-| `app/utils/organizations.ts`               | `organizationCan`, `organizationRoleLabel`, and `organizationRoleItems` for forms |
+| `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                 |
 | `app/utils/keys.ts`                        | Query keys                                                                        |
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |

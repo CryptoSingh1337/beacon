@@ -24,8 +24,12 @@ export function organizationRoleLabel(role: OrganizationRole) {
   return organizationRoleLabels[role]
 }
 
-export function organizationRoleItems(owner: boolean) {
+export function organizationRoleItems(organization: OrganizationWithRole) {
   return organizationRoles
-    .filter(role => role !== 'OWNER' || owner)
+    .filter(role => role !== 'OWNER' || organization.role === 'OWNER')
     .map(role => ({ value: role, label: organizationRoleLabels[role], description: organizationRoleDescriptions[role] }))
+}
+
+export function lastOrganization(organizations: OrganizationWithRole[] | undefined, lastKey: string | null) {
+  return organizations?.find(candidate => candidate.key === lastKey) ?? organizations?.[0]
 }

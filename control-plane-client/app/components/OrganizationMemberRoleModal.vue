@@ -12,13 +12,14 @@ const emit = defineEmits<{
 
 const { notifySuccess, notifyFailure } = useNotify()
 const { setOrganizationMemberRole } = useOrganizationMembers()
+const { user } = useUserSession()
 const queryCache = useQueryCache()
 
 const state = reactive<Partial<OrganizationMemberRoleInput>>({
   role: props.member.role
 })
 
-const roleItems = organizationRoleItems(props.organization.role === 'OWNER')
+const roleItems = organizationRoleItems(props.organization)
 
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: OrganizationMemberRoleInput) => setOrganizationMemberRole(props.organization.key, props.member.user_id, body),
@@ -26,8 +27,9 @@ const { mutate: save, isLoading } = useMutation({
     notifySuccess('Role updated')
     await Promise.all([
       queryCache.invalidateQueries({ key: organizationMembersKey(props.organization.key) }),
-      queryCache.invalidateQueries({ key: organizationsKey }),
-      queryCache.invalidateQueries({ key: projectsKey })
+      ...(props.member.user_id === user.value?.id
+        ? [queryCache.invalidateQueries({ key: organizationsKey }), queryCache.invalidateQueries({ key: projectsKey })]
+        : [])
     ])
     emit('close')
   },

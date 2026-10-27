@@ -7,13 +7,14 @@ definePageMeta({
 const createOrganization = useCreateOrganization()
 const lastOrganizationKey = useLastOrganizationKey()
 const { organizationsQuery } = useOrganizations()
-const { data: organizations, refetch } = useQuery(organizationsQuery())
-
-const { error } = await refetch()
-if (error) {
-  throw createError({ status: error.status, statusText: 'Could not load your organizations', fatal: true })
+const { data: organizations, isPending, refresh } = useQuery(organizationsQuery())
+if (isPending.value) {
+  const { error } = await refresh()
+  if (error) {
+    throw createError({ status: error.status, statusText: 'Could not load your organizations', fatal: true })
+  }
 }
-const organization = organizations.value?.find(candidate => candidate.key === lastOrganizationKey.value) ?? organizations.value?.[0]
+const organization = lastOrganization(organizations.value, lastOrganizationKey.value)
 if (organization) {
   await navigateTo(`/organizations/${organization.key}`, { replace: true })
 }
@@ -27,7 +28,6 @@ if (organization) {
 
     <template #body>
       <UEmpty
-        v-if="!organizations?.length"
         title="Create an organization"
         description="Organizations hold your projects and the people who work on them."
         :actions="[{ label: 'New organization', icon: 'i-lucide-plus', onClick: () => createOrganization() }]"

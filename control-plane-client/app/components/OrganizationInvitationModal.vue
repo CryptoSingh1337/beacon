@@ -20,7 +20,7 @@ const state = reactive<Partial<OrganizationInvitationInput>>({
 })
 const submitted = ref(false)
 
-const roleItems = organizationRoleItems(props.organization.role === 'OWNER')
+const roleItems = organizationRoleItems(props.organization)
 
 const { mutate: send, isLoading } = useMutation({
   mutation: (body: OrganizationInvitationInput) => createOrganizationInvitation(props.organization.key, body),

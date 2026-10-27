@@ -26,16 +26,15 @@ function retry() {
 
 const collapsed = ref(false)
 const project = computed(() => projects.value?.find(candidate => candidate.key === route.params.projectKey))
+const pageOrganization = computed(() => organizations.value?.find(candidate => candidate.key === route.params.orgKey))
 const roles = computed(() => project.value ? access.roles(project.value.id) : '')
 
 const organization = computed(() => {
   if (project.value) {
     return organizations.value?.find(candidate => candidate.id === project.value?.organization_id)
   }
-  const key = route.params.orgKey ?? lastOrganizationKey.value
-  return organizations.value?.find(candidate => candidate.key === key) ?? organizations.value?.[0]
+  return pageOrganization.value ?? lastOrganization(organizations.value, lastOrganizationKey.value)
 })
-const onOrganizationPage = computed(() => !!organization.value && organization.value.key === route.params.orgKey)
 const organizationProjects = computed(() => (projects.value ?? []).filter(candidate => candidate.organization_id === organization.value?.id))
 
 watch(organization, (current) => {
@@ -48,8 +47,8 @@ const sections = computed(() => {
   if (project.value) {
     return projectSections(project.value.key)
   }
-  if (onOrganizationPage.value && organization.value) {
-    return organizationSections(organization.value.key)
+  if (pageOrganization.value) {
+    return organizationSections(pageOrganization.value.key)
   }
   return []
 })
@@ -60,7 +59,7 @@ const organizationItems = computed<DropdownMenuItem[][]>(() => [
     ...(organizations.value ?? []).map(candidate => ({
       label: candidate.name,
       avatar: tileAvatar(candidate),
-      to: onOrganizationPage.value ? route.path.replace(/^\/organizations\/[^/]+/, `/organizations/${candidate.key}`) : `/organizations/${candidate.key}`
+      to: pageOrganization.value ? route.path.replace(/^\/organizations\/[^/]+/, `/organizations/${candidate.key}`) : `/organizations/${candidate.key}`
     }))
   ],
   [
@@ -260,6 +259,7 @@ defineShortcuts(computed(() => ({
     <AppSearch
       :organization="organization"
       :project="project"
+      :projects="organizationProjects"
       :sections="sections"
     />
 

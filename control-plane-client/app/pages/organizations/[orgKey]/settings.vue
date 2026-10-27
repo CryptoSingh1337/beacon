@@ -34,8 +34,11 @@ const { mutate: remove } = useMutation({
   mutation: () => deleteOrganization(organization.key),
   onSuccess: async () => {
     notifySuccess('Organization deleted')
+    await Promise.all([
+      queryCache.invalidateQueries({ key: organizationsKey }),
+      queryCache.invalidateQueries({ key: projectsKey })
+    ])
     await navigateTo('/dashboard')
-    await queryCache.invalidateQueries({ key: projectsKey })
   },
   onError: notifyFailure
 })

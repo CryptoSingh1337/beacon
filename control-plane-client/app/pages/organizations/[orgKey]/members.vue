@@ -36,8 +36,11 @@ const { mutate: remove } = useMutation({
   onSuccess: async (_, member) => {
     if (isYou(member)) {
       notifySuccess(`You left ${organization.name}`)
+      await Promise.all([
+        queryCache.invalidateQueries({ key: organizationsKey }),
+        queryCache.invalidateQueries({ key: projectsKey })
+      ])
       await navigateTo('/dashboard')
-      await queryCache.invalidateQueries({ key: projectsKey })
     } else {
       notifySuccess('Member removed')
       await queryCache.invalidateQueries({ key: organizationMembersKey(organization.key) })
@@ -148,7 +151,7 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
     >
       <template #links>
         <UButton
-          v-if="canManage && invitations?.length && invitations?.length > 0"
+          v-if="canManage && invitations?.length"
           label="Invite member"
           icon="i-lucide-user-plus"
           @click="openInvitationModal()"

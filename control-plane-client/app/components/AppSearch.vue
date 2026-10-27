@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import type { CommandPaletteGroup } from '@nuxt/ui'
 
-const { organization, project, sections } = defineProps<{
+const { organization, project, projects, sections } = defineProps<{
   organization?: OrganizationWithRole
   project?: Project
+  projects: Project[]
   sections: ReturnType<typeof projectSections | typeof organizationSections>
 }>()
 
 const createOrganization = useCreateOrganization()
 const createProject = useCreateProject()
 const { organizationsQuery } = useOrganizations()
-const { projectsQuery } = useProjects()
 const { environmentsQuery } = useEnvironments()
 const { data: organizations } = useQuery(organizationsQuery())
-const { data: projects } = useQuery(projectsQuery())
 const { data: environments } = useQuery(() => ({ ...environmentsQuery(project?.key ?? ''), enabled: !!project }))
 
 const groups = computed<CommandPaletteGroup[]>(() => [
@@ -37,14 +36,12 @@ const groups = computed<CommandPaletteGroup[]>(() => [
   {
     id: 'projects',
     label: 'Projects',
-    items: (projects.value ?? [])
-      .filter(candidate => candidate.organization_id === organization?.id)
-      .map(candidate => ({
-        label: candidate.name,
-        suffix: candidate.description ?? undefined,
-        avatar: tileAvatar(candidate),
-        to: `/projects/${candidate.key}`
-      }))
+    items: projects.map(candidate => ({
+      label: candidate.name,
+      suffix: candidate.description ?? undefined,
+      avatar: tileAvatar(candidate),
+      to: `/projects/${candidate.key}`
+    }))
   },
   {
     id: 'organizations',
