@@ -96,31 +96,38 @@ Load these helpers in the shell or a script in `$E2E`:
 
 `TOKEN`, `CLIENT_IP` and `API_VERSION` (set it to empty to omit the header) can be set for one call by prefixing it, as in `TOKEN= check ...`.
 
+The helpers read their arguments through an `args` array, never as positional parameters (a dollar sign followed by a digit), because the skill loader replaces those with the words of the skill's arguments. Keep it that way when editing them, here and anywhere else in this file. They need bash.
+
 ```sh
 API=http://localhost:18080
 
 api() {
-  local version=${API_VERSION-1.0}
-  curl -s -o "$E2E/body.json" -w '%{http_code}' -X "$1" "$API$2" \
+  local args=("$@") version=${API_VERSION-1.0}
+  curl -s -o "$E2E/body.json" -w '%{http_code}' -X "${args[0]}" "$API${args[1]}" \
     -H 'Content-Type: application/json' \
     -H "X-Forwarded-For: ${CLIENT_IP:-203.0.113.10}" \
     ${version:+-H "X-API-Version: $version"} \
     ${TOKEN:+-H "Authorization: Bearer $TOKEN"} \
-    ${3:+--data "$3"}
+    ${args[2]:+--data "${args[2]}"}
 }
 
 body() { cat "$E2E/body.json"; echo; }
 
-field() { node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).$1" < "$E2E/body.json"; }
-
-check() {
-  local name=$1 expected=$2 actual
-  shift 2
-  actual=$(api "$@")
-  if [ "$actual" = "$expected" ]; then echo "PASS $name"; else echo "FAIL $name: expected $expected, got $actual $(body)"; fi
+field() {
+  local args=("$@")
+  node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).${args[0]}" < "$E2E/body.json"
 }
 
-sql() { docker exec beacon-e2e-backend-db psql -U beacon -d beacon -tAc "$1"; }
+check() {
+  local args=("$@") actual
+  actual=$(api "${args[@]:2}")
+  if [ "$actual" = "${args[1]}" ]; then echo "PASS ${args[0]}"; else echo "FAIL ${args[0]}: expected ${args[1]}, got $actual $(body)"; fi
+}
+
+sql() {
+  local args=("$@")
+  docker exec beacon-e2e-backend-db psql -U beacon -d beacon -tAc "${args[0]}"
+}
 ```
 
 ## 6. Test users and tokens
