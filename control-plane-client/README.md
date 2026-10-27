@@ -278,8 +278,10 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 
 - `can(project, action, environmentKey?)`: whether the user may take the action on the project, or on one of its
   environments when `environmentKey` is given.
-- `owner(project.id)`: whether the user holds `OWNER`.
-- `roles(project.id)`: the user's role labels, joined with commas, such as "Editor, Release managers".
+- `owner(project.id)`: whether the user owns the project, by holding `OWNER` or as an owner or admin of its
+  organization.
+- `roles(project.id)`: the user's role labels, joined with commas, such as "Editor, Release managers". An owner who
+  doesn't hold `OWNER`, such as an organization owner or admin, gets "Owner" first.
 
 | Action                                     | Needs                                                             |
 |--------------------------------------------|-------------------------------------------------------------------|

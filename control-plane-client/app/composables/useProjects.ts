@@ -33,7 +33,9 @@ export function useProjectAccess() {
   const projects = computed(() => Object.fromEntries((query.data.value ?? []).map(access => [access.project_id, access])))
 
   function roles(projectId: number) {
-    return (projects.value[projectId]?.roles ?? []).map(roleLabel).join(', ')
+    const access = projects.value[projectId]
+    const names = access?.roles ?? []
+    return (access?.owner && !names.includes('OWNER') ? ['OWNER', ...names] : names).map(roleLabel).join(', ')
   }
 
   function owner(projectId: number) {

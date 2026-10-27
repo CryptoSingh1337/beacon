@@ -34,20 +34,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   every item: roles in `InvitationModal`, environments in several modals and `AppSearch`. Installed `@pinia/colada`
   1.4.8 has `useInfiniteQuery`; see https://pinia-colada.esm.dev/guide/infinite-queries.html.
 
-### ISS-023 · An organization owner or admin sees no role on projects they aren't a member of
-
-**Type:** Bug · **Area:** client/projects · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
-
-- **Problem:** An organization `OWNER` or `ADMIN` owns every project in it, but on a project they aren't a member of
-  the Overview's "Your roles" tile is empty, the project switcher has no role line, and the project's card on the
-  organization's Projects page has no role badge. It should say they own it through the organization.
-- **Repro:** As an organization admin, open a project in that organization that someone else created.
-- **Where:** `useProjectAccess().roles` in `app/composables/useProjects.ts`, which joins `access.roles`, empty for them
-  (`owner` is true); used by `pages/projects/[projectKey]/index.vue`, `pages/organizations/[orgKey]/index.vue` and
-  `app/layouts/dashboard.vue`.
-- **Impact:** Admins can't tell from the page why they have full access, or that they do.
-- **Fix:** Show "Owner" (or "Owner through the organization") when `owner` is true and `roles` is empty.
-
 ### ISS-024 · A first sign-in in a browser opens the lowest-id organization, not the user's personal one
 
 **Type:** Gap · **Area:** client/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-10-27
@@ -66,6 +52,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                  | Resolution | Date       |
 |---------|----------------------------------------------------------------------------------------|------------|------------|
+| ISS-023 | An organization owner or admin sees no role on projects they aren't a member of        | Fixed      | 2026-10-27 |
 | ISS-019 | Client POST routes reject any value containing `<` or `>`                              | Fixed      | 2026-10-27 |
 | ISS-001 | Project lists include projects the user is denied `project:read` on                    | Fixed      | 2026-10-27 |
 | ISS-020 | Edit modals keep a stale version after a `409`, so saving again fails                  | Fixed      | 2026-10-27 |
