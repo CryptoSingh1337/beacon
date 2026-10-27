@@ -100,7 +100,7 @@ func addMember(t *testing.T, pool *pgxpool.Pool, projectId uint64, userId uint64
 		t.Fatalf("FindById project: %v", err)
 	}
 	organizationMember := domain.OrganizationMember{OrganizationId: project.OrganizationId, UserId: userId, Role: domain.MEMBER, CreatedBy: userId, CreatedAt: time.Now().UTC()}
-	if err := NewOrganizationRepository(pool).CreateMemberIfAbsent(ctx, organizationMember); err != nil {
+	if _, err := NewOrganizationRepository(pool).CreateMemberIfAbsent(ctx, organizationMember); err != nil {
 		t.Fatalf("CreateMemberIfAbsent: %v", err)
 	}
 	return member

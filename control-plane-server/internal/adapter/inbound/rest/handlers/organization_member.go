@@ -44,7 +44,7 @@ func (h *OrganizationMemberHandler) List(c *echo.Context) error {
 
 	req := ListOrganizationMembersRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -79,7 +79,7 @@ func (h *OrganizationMemberHandler) SetRole(c *echo.Context) error {
 	}
 	var req OrganizationMemberRoleRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Role == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "role is required")

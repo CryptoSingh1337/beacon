@@ -58,7 +58,7 @@ func (h *OrganizationInvitationHandler) Create(c *echo.Context) error {
 	}
 	var req OrganizationInvitationRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Email == "" || req.Role == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "email and role are required")
@@ -82,7 +82,7 @@ func (h *OrganizationInvitationHandler) List(c *echo.Context) error {
 
 	req := ListOrganizationInvitationsRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -131,7 +131,7 @@ func (h *OrganizationInvitationHandler) Accept(c *echo.Context) error {
 	}
 	var req AcceptOrganizationInvitationRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Token == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "token is required")

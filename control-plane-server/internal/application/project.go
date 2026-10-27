@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -24,7 +25,11 @@ func (s *ProjectApplicationService) CreateProject(ctx context.Context, command d
 		project, err = s.projects.Create(ctx, command)
 		return err
 	})
-	return project, err
+	if err != nil {
+		return domain.Project{}, err
+	}
+	slog.InfoContext(ctx, "Created project", "project_id", project.Id, "project_key", project.Key, "organization_id", project.OrganizationId)
+	return project, nil
 }
 
 func (s *ProjectApplicationService) ListProjects(ctx context.Context, query domain.ListProjectsQuery) (domain.Page[domain.Project], error) {
@@ -40,11 +45,21 @@ func (s *ProjectApplicationService) GetProject(ctx context.Context, query domain
 }
 
 func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
-	return s.projects.Update(ctx, command)
+	project, err := s.projects.Update(ctx, command)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	slog.InfoContext(ctx, "Updated project", "project_id", project.Id)
+	return project, nil
 }
 
 func (s *ProjectApplicationService) DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error {
-	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		return s.projects.Delete(ctx, command)
 	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Deleted project", "project_id", command.ProjectId)
+	return nil
 }

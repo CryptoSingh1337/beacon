@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -22,15 +23,30 @@ func (s *PolicyApplicationService) ListPolicies(ctx context.Context, query domai
 }
 
 func (s *PolicyApplicationService) CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error) {
-	return s.policies.Create(ctx, command)
+	policy, err := s.policies.Create(ctx, command)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	slog.InfoContext(ctx, "Created policy", "project_id", command.ProjectId, "policy_id", policy.Id)
+	return policy, nil
 }
 
 func (s *PolicyApplicationService) UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error) {
-	return s.policies.Update(ctx, command)
+	policy, err := s.policies.Update(ctx, command)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	slog.InfoContext(ctx, "Updated policy", "project_id", command.ProjectId, "policy_id", policy.Id, "version", policy.Version)
+	return policy, nil
 }
 
 func (s *PolicyApplicationService) DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error {
-	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		return s.policies.Delete(ctx, command)
 	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Deleted policy", "project_id", command.ProjectId, "policy_id", command.PolicyId)
+	return nil
 }

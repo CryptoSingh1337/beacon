@@ -55,7 +55,7 @@ func (h *MemberHandler) List(c *echo.Context) error {
 
 	req := ListMembersRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -89,7 +89,7 @@ func (h *MemberHandler) SetRoles(c *echo.Context) error {
 	}
 	var req MemberRolesRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if len(req.RoleIds) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "role_ids is required")
@@ -119,7 +119,7 @@ func (h *MemberHandler) SetPolicy(c *echo.Context) error {
 	}
 	var req MemberPolicyRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if len(req.Document) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "document is required")

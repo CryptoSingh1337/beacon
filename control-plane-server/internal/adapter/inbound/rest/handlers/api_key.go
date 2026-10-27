@@ -62,7 +62,7 @@ func (h *ApiKeyHandler) Create(c *echo.Context) error {
 	}
 	var req ApiKeyRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" || len(req.ActionIds) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "name and action_ids are required")
@@ -85,7 +85,7 @@ func (h *ApiKeyHandler) List(c *echo.Context) error {
 
 	req := ListApiKeysRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {

@@ -130,8 +130,8 @@ func TestParse_Expired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
-	if _, _, err := New(testConfig()).ParseAccessToken(access); !errors.Is(err, domain.ErrInvalidToken) {
-		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidToken)
+	if _, _, err := New(testConfig()).ParseAccessToken(access); !errors.Is(err, domain.ErrInvalidToken) || !errors.Is(err, jwt.ErrTokenExpired) {
+		t.Fatalf("err = %v, want %v wrapping %v", err, domain.ErrInvalidToken, jwt.ErrTokenExpired)
 	}
 }
 
@@ -260,13 +260,14 @@ func TestRotation(t *testing.T) {
 		{"old token after the new secret is added", oldAccess, withAccessSecrets("new-secret", "old-secret"), nil},
 		{"new token", newAccess, withAccessSecrets("new-secret", "old-secret"), nil},
 		{"new token after the old secret is dropped", newAccess, withAccessSecrets("new-secret"), nil},
-		{"old token after the old secret is dropped", oldAccess, withAccessSecrets("new-secret"), domain.ErrInvalidToken},
-		{"token without kid", signWithKid(""), withAccessSecrets("old-secret"), domain.ErrInvalidToken},
-		{"token with unknown kid", signWithKid("unknown"), withAccessSecrets("old-secret"), domain.ErrInvalidToken},
+		{"old token after the old secret is dropped", oldAccess, withAccessSecrets("new-secret"), errUnknownSigningKey},
+		{"token without kid", signWithKid(""), withAccessSecrets("old-secret"), errUnknownSigningKey},
+		{"token with unknown kid", signWithKid("unknown"), withAccessSecrets("old-secret"), errUnknownSigningKey},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, _, err := tt.parser.ParseAccessToken(tt.token); !errors.Is(err, tt.want) {
+			_, _, err := tt.parser.ParseAccessToken(tt.token)
+			if !errors.Is(err, tt.want) || (tt.want != nil && !errors.Is(err, domain.ErrInvalidToken)) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
 		})

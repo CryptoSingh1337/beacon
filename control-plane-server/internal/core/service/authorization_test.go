@@ -155,9 +155,9 @@ func (f *fakeAccess) DeleteMember(_ context.Context, projectId uint64, userId ui
 	return nil
 }
 
-func (f *fakeAccess) DeleteMembershipsInOrganization(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) error {
+func (f *fakeAccess) DeleteMembershipsInOrganization(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error) {
 	f.leftProjects = append(f.leftProjects, [3]uint64{organizationId, userId, deletedBy})
-	return nil
+	return nil, nil
 }
 
 func (f *fakeAccess) DeleteProjectMembers(_ context.Context, projectId uint64, _ uint64) error {

@@ -18,7 +18,7 @@ func NewLogger(debug bool, logFile string) *slog.Logger {
 		level = slog.LevelDebug
 	}
 
-	var handler slog.Handler = NewConsoleHandler(os.Stdout, appName, level)
+	var handler slog.Handler = NewConsoleHandler(os.Stdout, appName, level, useColor(os.Stdout))
 	if logFile != "" {
 		util.MustFatal(os.MkdirAll(filepath.Dir(logFile), 0o755))
 		file := util.MustFatalWithReturn(os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644))
@@ -27,7 +27,7 @@ func NewLogger(debug bool, logFile string) *slog.Logger {
 		handler = slog.NewMultiHandler(handler, fileHandler)
 	}
 
-	logger := slog.New(handler)
+	logger := slog.New(ContextHandler{Handler: handler})
 	slog.SetDefault(logger)
 	return logger
 }

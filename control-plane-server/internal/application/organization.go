@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -25,7 +26,11 @@ func (s *OrganizationApplicationService) CreateOrganization(ctx context.Context,
 		organization, err = s.organizations.Create(ctx, command)
 		return err
 	})
-	return organization, err
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	slog.InfoContext(ctx, "Created organization", "organization_id", organization.Id, "organization_key", organization.Key)
+	return organization, nil
 }
 
 func (s *OrganizationApplicationService) ListOrganizations(ctx context.Context, query domain.ListOrganizationsQuery) (domain.Page[domain.OrganizationWithRole], error) {
@@ -37,14 +42,24 @@ func (s *OrganizationApplicationService) GetOrganization(ctx context.Context, qu
 }
 
 func (s *OrganizationApplicationService) UpdateOrganization(ctx context.Context, command domain.UpdateOrganizationCommand) (domain.Organization, error) {
-	return s.organizations.Update(ctx, command)
+	organization, err := s.organizations.Update(ctx, command)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	slog.InfoContext(ctx, "Updated organization", "organization_id", organization.Id)
+	return organization, nil
 }
 
 func (s *OrganizationApplicationService) DeleteOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error {
-	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.projects.DeleteByOrganization(ctx, command); err != nil {
 			return err
 		}
 		return s.organizations.Delete(ctx, command)
 	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Deleted organization", "organization_id", command.OrganizationId)
+	return nil
 }

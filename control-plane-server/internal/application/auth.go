@@ -35,12 +35,16 @@ func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.Sign
 	if err != nil {
 		return domain.User{}, err
 	}
+	slog.InfoContext(ctx, "Signed up", "user_id", user.Id)
 	s.sendVerificationEmail(ctx, user)
 	return user, nil
 }
 
 func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignInQuery) (string, string, error) {
 	user, err := s.auth.Authenticate(ctx, query.Email, query.Password)
+	if err != nil && user.Id != 0 {
+		slog.InfoContext(ctx, "Sign-in refused", "user_id", user.Id, "error", err)
+	}
 	if errors.Is(err, domain.ErrEmailNotVerified) {
 		s.sendVerificationEmail(ctx, user)
 		return "", "", fmt.Errorf("%w: check your inbox for the verification link", err)
@@ -48,6 +52,7 @@ func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignIn
 	if err != nil {
 		return "", "", err
 	}
+	slog.InfoContext(ctx, "Signed in", "user_id", user.Id, "method", "password")
 	return s.tokens.Issue(user.Id, user.Version)
 }
 
@@ -64,6 +69,7 @@ func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command d
 	if err != nil {
 		return "", "", err
 	}
+	slog.InfoContext(ctx, "Signed in", "user_id", user.Id, "method", "google")
 	return s.tokens.Issue(user.Id, user.Version)
 }
 
@@ -76,6 +82,7 @@ func (s *AuthApplicationService) RefreshToken(ctx context.Context, query domain.
 	if err != nil {
 		return "", "", err
 	}
+	slog.DebugContext(ctx, "Refreshed tokens", "user_id", user.Id)
 	return s.tokens.Issue(user.Id, user.Version)
 }
 
@@ -92,12 +99,18 @@ func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain
 	if err != nil {
 		return domain.User{}, err
 	}
-	return s.auth.VerifyEmail(ctx, email)
+	user, err := s.auth.VerifyEmail(ctx, email)
+	if err != nil {
+		return domain.User{}, err
+	}
+	slog.InfoContext(ctx, "Verified email", "user_id", user.Id)
+	return user, nil
 }
 
 func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command domain.ForgotPasswordCommand) error {
 	user, err := s.auth.FindPasswordAccount(ctx, command.Email)
 	if errors.Is(err, domain.ErrNotFound) {
+		slog.InfoContext(ctx, "No password account for password reset request")
 		return nil
 	}
 	if err != nil {
@@ -109,7 +122,9 @@ func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command dom
 	}
 	if err := s.mailer.SendPasswordResetEmail(ctx, user, token); err != nil {
 		slog.ErrorContext(ctx, "Failed to send password reset email", "user_id", user.Id, "error", err)
+		return nil
 	}
+	slog.InfoContext(ctx, "Sent password reset email", "user_id", user.Id)
 	return nil
 }
 
@@ -126,6 +141,7 @@ func (s *AuthApplicationService) ResetPassword(ctx context.Context, command doma
 	if err != nil {
 		return domain.User{}, err
 	}
+	slog.InfoContext(ctx, "Reset password", "user_id", user.Id)
 	s.sendPasswordChangedEmail(ctx, user)
 	return user, nil
 }
@@ -142,18 +158,25 @@ func (s *AuthApplicationService) ChangePassword(ctx context.Context, command dom
 	if err != nil {
 		return "", "", err
 	}
+	slog.InfoContext(ctx, "Changed password")
 	s.sendPasswordChangedEmail(ctx, user)
 	return s.tokens.Issue(user.Id, user.Version)
 }
 
 func (s *AuthApplicationService) SignOutAll(ctx context.Context, command domain.SignOutAllCommand) error {
-	return s.auth.RevokeSessions(ctx, command.UserId)
+	if err := s.auth.RevokeSessions(ctx, command.UserId); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Signed out every session")
+	return nil
 }
 
 func (s *AuthApplicationService) sendPasswordChangedEmail(ctx context.Context, user domain.User) {
 	if err := s.mailer.SendPasswordChangedEmail(ctx, user); err != nil {
 		slog.ErrorContext(ctx, "Failed to send password changed email", "user_id", user.Id, "error", err)
+		return
 	}
+	slog.InfoContext(ctx, "Sent password changed email", "user_id", user.Id)
 }
 
 func (s *AuthApplicationService) tokenUser(ctx context.Context, find func(context.Context, uint64) (domain.User, error), userId uint64, version uint64) (domain.User, error) {
@@ -162,7 +185,7 @@ func (s *AuthApplicationService) tokenUser(ctx context.Context, find func(contex
 		return domain.User{}, err
 	}
 	if user.Version != version {
-		return domain.User{}, domain.ErrInvalidToken
+		return domain.User{}, fmt.Errorf("%w: token was revoked", domain.ErrInvalidToken)
 	}
 	return user, nil
 }
@@ -175,8 +198,12 @@ func (s *AuthApplicationService) sendVerificationEmail(ctx context.Context, user
 
 func (s *AuthApplicationService) deliverVerificationEmail(ctx context.Context, user domain.User) error {
 	due, err := s.auth.VerificationEmailDue(ctx, user)
-	if err != nil || !due {
+	if err != nil {
 		return err
+	}
+	if !due {
+		slog.InfoContext(ctx, "Verification email not due", "user_id", user.Id)
+		return nil
 	}
 	token, expiresAt, err := s.tokens.IssueVerificationToken(user.Email)
 	if err != nil {
@@ -185,5 +212,6 @@ func (s *AuthApplicationService) deliverVerificationEmail(ctx context.Context, u
 	if err := s.mailer.SendVerificationEmail(ctx, user, token); err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "Sent verification email", "user_id", user.Id, "expires_at", expiresAt)
 	return s.auth.RecordVerificationEmail(ctx, user.Id, expiresAt)
 }

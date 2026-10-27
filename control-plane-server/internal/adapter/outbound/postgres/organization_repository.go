@@ -85,14 +85,16 @@ func (r *OrganizationRepository) CreateMember(ctx context.Context, member domain
 	)
 }
 
-func (r *OrganizationRepository) CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error {
+func (r *OrganizationRepository) CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) (bool, error) {
 	e := toOrganizationMemberEntity(member)
-	return exec(ctx, r.pool, `
+	ids, err := queryAll(ctx, r.pool, func(p IdProjection) uint64 { return p.Id }, `
 		INSERT INTO organization_members (organization_id, user_id, role, is_deleted, created_by, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (organization_id, user_id) WHERE NOT is_deleted DO NOTHING`,
+		ON CONFLICT (organization_id, user_id) WHERE NOT is_deleted DO NOTHING
+		RETURNING id`,
 		e.OrganizationId, e.UserId, e.Role, e.IsDeleted, e.CreatedBy, e.CreatedAt, e.UpdatedAt,
 	)
+	return len(ids) > 0, err
 }
 
 func (r *OrganizationRepository) FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error) {

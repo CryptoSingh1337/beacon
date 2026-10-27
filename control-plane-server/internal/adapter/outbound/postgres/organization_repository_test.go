@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -68,8 +69,8 @@ func TestOrganizationRepository(t *testing.T) {
 	if err := organizations.CreateMember(ctx, duplicate); !errors.Is(err, domain.ErrAlreadyOrganizationMember) {
 		t.Fatalf("duplicate CreateMember err = %v, want %v", err, domain.ErrAlreadyOrganizationMember)
 	}
-	if err := organizations.CreateMemberIfAbsent(ctx, duplicate); err != nil {
-		t.Fatalf("CreateMemberIfAbsent: %v", err)
+	if added, err := organizations.CreateMemberIfAbsent(ctx, duplicate); err != nil || added {
+		t.Fatalf("CreateMemberIfAbsent = %v, %v, want false for an existing member", added, err)
 	}
 	if member, err := organizations.FindMember(ctx, created.Id, bob.Id); err != nil || member.Role != domain.MEMBER {
 		t.Fatalf("FindMember = %+v, %v, want bob still a MEMBER", member, err)
@@ -178,8 +179,8 @@ func TestOrganizationInvitationRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create after Accept: %v", err)
 	}
-	if err := invitations.DeletePendingByEmail(ctx, acme, "Bob@Example.com", alice.Id); err != nil {
-		t.Fatalf("DeletePendingByEmail: %v", err)
+	if revoked, err := invitations.DeletePendingByEmail(ctx, acme, "Bob@Example.com", alice.Id); err != nil || !slices.Equal(revoked, []uint64{resent.Id}) {
+		t.Fatalf("DeletePendingByEmail = %v, %v, want [%d]", revoked, err, resent.Id)
 	}
 	if _, err := invitations.Delete(ctx, acme, resent.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Delete after DeletePendingByEmail err = %v, want %v", err, domain.ErrNotFound)
@@ -248,8 +249,8 @@ func TestDeleteMembershipsInOrganization(t *testing.T) {
 	inSearch := addMember(t, pool, search.Id, alice.Id, viewer)
 	access := NewAccessRepository(pool)
 
-	if err := access.DeleteMembershipsInOrganization(ctx, checkout.OrganizationId, alice.Id, alice.Id); err != nil {
-		t.Fatalf("DeleteMembershipsInOrganization: %v", err)
+	if projectIds, err := access.DeleteMembershipsInOrganization(ctx, checkout.OrganizationId, alice.Id, alice.Id); err != nil || !slices.Equal(projectIds, []uint64{checkout.Id}) {
+		t.Fatalf("DeleteMembershipsInOrganization = %v, %v, want [%d]", projectIds, err, checkout.Id)
 	}
 	if _, err := access.FindProjectMember(ctx, checkout.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("checkout membership err = %v, want %v", err, domain.ErrNotFound)

@@ -1,16 +1,23 @@
 package rest
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 )
 
 type stubAuthorization struct {
@@ -126,6 +133,56 @@ func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		c.Set("user", domain.User{Id: 3})
 		return next(c)
+	}
+}
+
+func TestLoggingMiddleware(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(logging.ContextHandler{Handler: slog.NewJSONHandler(&buf, nil)})
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(RequestIDMiddleware(), LoggingMiddleware(logger), middleware.Recover(), signedIn)
+	guard := RequirePermission(&stubProjects{}, &stubEnvironments{}, &stubAuthorization{err: domain.ErrForbidden}, domain.FlagDelete)
+	e.GET("/projects/:projectKey/environments/:environmentId", func(c *echo.Context) error { return nil }, guard)
+	e.GET("/panic", func(c *echo.Context) error { panic("boom") })
+
+	tests := []struct {
+		path   string
+		status int
+		want   map[string]any
+	}{
+		{"/projects/checkout/environments/9", http.StatusForbidden, map[string]any{
+			"level": "INFO", "action": domain.FlagDelete, "resource": "project/checkout/environment/production",
+			"error": "permission denied", "remote_ip": "192.0.2.1",
+		}},
+		{"/panic", http.StatusInternalServerError, map[string]any{"level": "ERROR", "error": "boom"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			buf.Reset()
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+
+			var line map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
+				t.Fatalf("log %q is not one JSON line: %v", buf.String(), err)
+			}
+			for key, want := range tt.want {
+				if line[key] != want {
+					t.Fatalf("%s = %v, want %v (line: %s)", key, line[key], want, buf.String())
+				}
+			}
+			request, _ := line[logging.HttpKey].(map[string]any)
+			if request["method"] != http.MethodGet || request["uri"] != tt.path || request["status"] != float64(tt.status) {
+				t.Fatalf("http = %v, want GET %s with status %d", request, tt.path, tt.status)
+			}
+			if requestId := rec.Header().Get(echo.HeaderXRequestID); requestId == "" || line["request_id"] != requestId {
+				t.Fatalf("request_id = %v, want the X-Request-Id header %q", line["request_id"], requestId)
+			}
+			if tt.path == "/panic" && !strings.Contains(fmt.Sprint(line["stack"]), "goroutine") {
+				t.Fatalf("stack = %v, want a goroutine trace", line["stack"])
+			}
+		})
 	}
 }
 

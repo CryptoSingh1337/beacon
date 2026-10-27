@@ -30,10 +30,12 @@ func (s *OrganizationInvitationApplicationService) InviteOrganizationMember(ctx 
 	if err != nil {
 		return domain.PendingOrganizationInvitation{}, false, err
 	}
+	slog.InfoContext(ctx, "Invited organization member", "organization_id", invitation.OrganizationId, "invitation_id", invitation.Id, "role", invitation.Role)
 	if err := s.mailer.SendOrganizationInvitationEmail(ctx, invitation, token); err != nil {
 		slog.ErrorContext(ctx, "Failed to send organization invitation email", "invitation_id", invitation.Id, "error", err)
 		return invitation, false, nil
 	}
+	slog.InfoContext(ctx, "Sent organization invitation email", "invitation_id", invitation.Id)
 	return invitation, true, nil
 }
 
@@ -42,7 +44,11 @@ func (s *OrganizationInvitationApplicationService) ListOrganizationInvitations(c
 }
 
 func (s *OrganizationInvitationApplicationService) RevokeOrganizationInvitation(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error {
-	return s.invitations.Revoke(ctx, command)
+	if err := s.invitations.Revoke(ctx, command); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Revoked organization invitation", "organization_id", command.OrganizationId, "invitation_id", command.InvitationId)
+	return nil
 }
 
 func (s *OrganizationInvitationApplicationService) AcceptOrganizationInvitation(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error) {
@@ -52,5 +58,9 @@ func (s *OrganizationInvitationApplicationService) AcceptOrganizationInvitation(
 		organization, err = s.invitations.Accept(ctx, command)
 		return err
 	})
-	return organization, err
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	slog.InfoContext(ctx, "Accepted organization invitation", "organization_id", organization.Id)
+	return organization, nil
 }

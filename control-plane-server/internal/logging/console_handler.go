@@ -14,26 +14,37 @@ import (
 	"unicode"
 )
 
-const loggerNameWidth = 40
+const (
+	loggerNameWidth = 40
+	stackKey        = "stack"
+	HttpKey         = "http"
+)
+
+const (
+	reset   = "\x1b[0m"
+	faint   = "\x1b[2m"
+	red     = "\x1b[31m"
+	green   = "\x1b[32m"
+	yellow  = "\x1b[33m"
+	magenta = "\x1b[35m"
+	cyan    = "\x1b[36m"
+)
 
 type ConsoleHandler struct {
 	w      io.Writer
 	mu     *sync.Mutex
 	level  slog.Leveler
+	color  bool
 	header string
 	attrs  string
 	groups string
 	names  *sync.Map
 }
 
-func NewConsoleHandler(w io.Writer, appName string, level slog.Leveler) *ConsoleHandler {
-	return &ConsoleHandler{
-		w:      w,
-		mu:     &sync.Mutex{},
-		level:  level,
-		header: fmt.Sprintf("%d --- [%s]", os.Getpid(), appName),
-		names:  &sync.Map{},
-	}
+func NewConsoleHandler(w io.Writer, appName string, level slog.Leveler, color bool) *ConsoleHandler {
+	h := &ConsoleHandler{w: w, mu: &sync.Mutex{}, level: level, color: color, names: &sync.Map{}}
+	h.header = h.paint(magenta, strconv.Itoa(os.Getpid())) + " " + h.paint(faint, "--- ["+appName+"]")
+	return h
 }
 
 func (h *ConsoleHandler) Enabled(_ context.Context, level slog.Level) bool {
@@ -41,20 +52,39 @@ func (h *ConsoleHandler) Enabled(_ context.Context, level slog.Level) bool {
 }
 
 func (h *ConsoleHandler) Handle(_ context.Context, r slog.Record) error {
-	var b strings.Builder
-	b.WriteString(r.Time.Format("2006-01-02T15:04:05.000Z07:00"))
-	fmt.Fprintf(&b, " %5s ", r.Level.String())
-	b.WriteString(h.header)
-	b.WriteByte(' ')
-	b.WriteString(h.loggerName(r.PC))
-	b.WriteString(" : ")
-	b.WriteString(r.Message)
-	b.WriteString(h.attrs)
+	message := r.Message
+	var attrs strings.Builder
+	attrs.WriteString(h.attrs)
+	var stack string
 	r.Attrs(func(a slog.Attr) bool {
-		appendAttr(&b, h.groups, a)
+		switch {
+		case h.groups == "" && a.Key == stackKey:
+			stack = a.Value.String()
+		case h.groups == "" && a.Key == HttpKey && a.Value.Kind() == slog.KindGroup:
+			message = h.requestSummary(a.Value.Group())
+		default:
+			h.appendAttr(&attrs, h.groups, a)
+		}
 		return true
 	})
+
+	var b strings.Builder
+	b.WriteString(h.paint(faint, r.Time.Format("2006-01-02T15:04:05.000Z07:00")))
+	b.WriteByte(' ')
+	b.WriteString(h.paint(levelColor(r.Level), fmt.Sprintf("%5s", r.Level.String())))
+	b.WriteByte(' ')
+	b.WriteString(h.header)
+	b.WriteByte(' ')
+	b.WriteString(h.paint(cyan, h.loggerName(r.PC)))
+	b.WriteString(h.paint(faint, " :"))
+	b.WriteByte(' ')
+	b.WriteString(message)
+	b.WriteString(attrs.String())
 	b.WriteByte('\n')
+	if stack != "" {
+		b.WriteString(strings.TrimRight(stack, "\n"))
+		b.WriteByte('\n')
+	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -66,11 +96,55 @@ func (h *ConsoleHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	var b strings.Builder
 	b.WriteString(h.attrs)
 	for _, a := range attrs {
-		appendAttr(&b, h.groups, a)
+		h.appendAttr(&b, h.groups, a)
 	}
 	clone := *h
 	clone.attrs = b.String()
 	return &clone
+}
+
+func (h *ConsoleHandler) requestSummary(attrs []slog.Attr) string {
+	values := make(map[string]slog.Value, len(attrs))
+	for _, a := range attrs {
+		values[a.Key] = a.Value.Resolve()
+	}
+	status := values["status"]
+	statusColor := ""
+	if status.Kind() == slog.KindInt64 {
+		statusColor = statusClassColor(status.Int64())
+	}
+	return fmt.Sprintf("%s %s → %s %s", values["method"], values["uri"], h.paint(statusColor, status.String()), values["latency"])
+}
+
+func (h *ConsoleHandler) paint(color string, s string) string {
+	if !h.color || color == "" {
+		return s
+	}
+	return color + s + reset
+}
+
+func levelColor(level slog.Level) string {
+	switch {
+	case level >= slog.LevelError:
+		return red
+	case level >= slog.LevelWarn:
+		return yellow
+	case level >= slog.LevelInfo:
+		return green
+	}
+	return faint
+}
+
+func statusClassColor(status int64) string {
+	switch {
+	case status >= 500:
+		return red
+	case status >= 400:
+		return yellow
+	case status >= 300:
+		return cyan
+	}
+	return green
 }
 
 func (h *ConsoleHandler) WithGroup(name string) slog.Handler {
@@ -143,7 +217,7 @@ func fitLoggerName(name string) string {
 	return name + strings.Repeat(" ", loggerNameWidth-len(name))
 }
 
-func appendAttr(b *strings.Builder, prefix string, a slog.Attr) {
+func (h *ConsoleHandler) appendAttr(b *strings.Builder, prefix string, a slog.Attr) {
 	a.Value = a.Value.Resolve()
 	if a.Equal(slog.Attr{}) {
 		return
@@ -153,15 +227,17 @@ func appendAttr(b *strings.Builder, prefix string, a slog.Attr) {
 			prefix += a.Key + "."
 		}
 		for _, ga := range a.Value.Group() {
-			appendAttr(b, prefix, ga)
+			h.appendAttr(b, prefix, ga)
 		}
 		return
 	}
 
+	keyColor := faint
+	if a.Key == "error" {
+		keyColor = red
+	}
 	b.WriteByte(' ')
-	b.WriteString(prefix)
-	b.WriteString(a.Key)
-	b.WriteByte('=')
+	b.WriteString(h.paint(keyColor, prefix+a.Key+"="))
 
 	var value string
 	if a.Value.Kind() == slog.KindTime {

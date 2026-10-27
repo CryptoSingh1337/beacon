@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -39,8 +40,12 @@ func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, comman
 	if err := s.checkNotMember(ctx, command.OrganizationId, email); err != nil {
 		return domain.PendingOrganizationInvitation{}, "", err
 	}
-	if err := s.invitations.DeletePendingByEmail(ctx, command.OrganizationId, email, command.UserId); err != nil {
+	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.OrganizationId, email, command.UserId)
+	if err != nil {
 		return domain.PendingOrganizationInvitation{}, "", err
+	}
+	if len(revoked) > 0 {
+		slog.InfoContext(ctx, "Revoking earlier pending organization invitation", "organization_id", command.OrganizationId, "invitation_ids", revoked)
 	}
 	token := rand.Text()
 	now := s.now()

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -28,7 +29,11 @@ func (s *RoleApplicationService) CreateRole(ctx context.Context, command domain.
 		role, err = s.roles.Create(ctx, command)
 		return err
 	})
-	return role, err
+	if err != nil {
+		return domain.RoleWithPolicies{}, err
+	}
+	slog.InfoContext(ctx, "Created role", "project_id", command.ProjectId, "role_id", role.Id, "policy_ids", command.PolicyIds)
+	return role, nil
 }
 
 func (s *RoleApplicationService) UpdateRole(ctx context.Context, command domain.UpdateRoleCommand) (domain.RoleWithPolicies, error) {
@@ -38,11 +43,20 @@ func (s *RoleApplicationService) UpdateRole(ctx context.Context, command domain.
 		role, err = s.roles.Update(ctx, command)
 		return err
 	})
-	return role, err
+	if err != nil {
+		return domain.RoleWithPolicies{}, err
+	}
+	slog.InfoContext(ctx, "Updated role", "project_id", command.ProjectId, "role_id", role.Id, "policy_ids", command.PolicyIds)
+	return role, nil
 }
 
 func (s *RoleApplicationService) DeleteRole(ctx context.Context, command domain.DeleteRoleCommand) error {
-	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		return s.roles.Delete(ctx, command)
 	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Deleted role", "project_id", command.ProjectId, "role_id", command.RoleId)
+	return nil
 }

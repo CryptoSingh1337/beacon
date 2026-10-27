@@ -128,7 +128,7 @@ type AccessRepository interface {
 	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
 	DeleteMember(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error
 	DeleteProjectMembers(ctx context.Context, projectId uint64, deletedBy uint64) error
-	DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error
+	DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error)
 }
 
 type InvitationRepository interface {
@@ -137,7 +137,7 @@ type InvitationRepository interface {
 	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.Invitation, error)
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
-	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) error
+	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) ([]uint64, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
@@ -149,7 +149,7 @@ type OrganizationRepository interface {
 	Update(ctx context.Context, organization domain.Organization) (domain.Organization, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Organization, error)
 	CreateMember(ctx context.Context, member domain.OrganizationMember) error
-	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error
+	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) (bool, error)
 	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
 	FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error)
 	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
@@ -164,7 +164,7 @@ type OrganizationInvitationRepository interface {
 	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.OrganizationInvitation, error)
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.OrganizationInvitation, error)
 	Delete(ctx context.Context, organizationId uint64, id uint64, deletedBy uint64) (domain.OrganizationInvitation, error)
-	DeletePendingByEmail(ctx context.Context, organizationId uint64, email string, deletedBy uint64) error
+	DeletePendingByEmail(ctx context.Context, organizationId uint64, email string, deletedBy uint64) ([]uint64, error)
 	DeleteByOrganization(ctx context.Context, organizationId uint64, deletedBy uint64) error
 }
 

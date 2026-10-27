@@ -68,7 +68,7 @@ func (h *PolicyHandler) List(c *echo.Context) error {
 
 	req := ListPoliciesRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -98,7 +98,7 @@ func (h *PolicyHandler) Create(c *echo.Context) error {
 	}
 	var req CreatePolicyRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" || len(req.Document) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "name and document are required")
@@ -139,7 +139,7 @@ func (h *PolicyHandler) Update(c *echo.Context) error {
 	}
 	var req UpdatePolicyRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Version == 0 || req.Name == "" || len(req.Document) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "version, name and document are required")

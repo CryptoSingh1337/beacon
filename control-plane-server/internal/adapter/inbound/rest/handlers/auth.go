@@ -73,7 +73,7 @@ func NewAuthHandler(auth port.AuthService) *AuthHandler {
 func (h *AuthHandler) SignUp(c *echo.Context) error {
 	var req SignUpRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" || req.Email == "" || req.Password == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name, email and password are required")
@@ -99,7 +99,7 @@ func (h *AuthHandler) CurrentUser(c *echo.Context) error {
 func (h *AuthHandler) SignIn(c *echo.Context) error {
 	var req SignInRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Email == "" || req.Password == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "email and password are required")
@@ -113,7 +113,7 @@ func (h *AuthHandler) SignIn(c *echo.Context) error {
 func (h *AuthHandler) SignInWithGoogle(c *echo.Context) error {
 	var req GoogleSignInRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.IdToken == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "id_token is required")
@@ -127,7 +127,7 @@ func (h *AuthHandler) SignInWithGoogle(c *echo.Context) error {
 func (h *AuthHandler) RefreshToken(c *echo.Context) error {
 	var req RefreshTokenRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.RefreshToken == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "refresh_token is required")
@@ -141,7 +141,7 @@ func (h *AuthHandler) RefreshToken(c *echo.Context) error {
 func (h *AuthHandler) VerifyEmail(c *echo.Context) error {
 	var req VerifyEmailRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Token == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "token is required")
@@ -159,7 +159,7 @@ func (h *AuthHandler) VerifyEmail(c *echo.Context) error {
 func (h *AuthHandler) ForgotPassword(c *echo.Context) error {
 	var req ForgotPasswordRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Email == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "email is required")
@@ -176,7 +176,7 @@ func (h *AuthHandler) ForgotPassword(c *echo.Context) error {
 func (h *AuthHandler) ResetPassword(c *echo.Context) error {
 	var req ResetPasswordRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Token == "" || req.Password == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "token and password are required")
@@ -198,7 +198,7 @@ func (h *AuthHandler) ChangePassword(c *echo.Context) error {
 	}
 	var req ChangePasswordRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.CurrentPassword == "" || req.NewPassword == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "current_password and new_password are required")

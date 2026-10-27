@@ -79,7 +79,7 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	}
 	var req CreateFlagRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Key == "" || req.Name == "" || req.Type == "" || len(req.Value) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "key, name, type and value are required")
@@ -114,7 +114,7 @@ func (h *FlagHandler) List(c *echo.Context) error {
 
 	req := ListFlagsRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -166,7 +166,7 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	}
 	var req UpdateFlagRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Version == 0 || req.Name == "" || len(req.Value) == 0 || req.StartsAt == nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "version, name, value and starts_at are required")
@@ -207,7 +207,7 @@ func (h *FlagHandler) Toggle(c *echo.Context) error {
 	}
 	var req ToggleFlagRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Enabled == nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "enabled is required")

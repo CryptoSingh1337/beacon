@@ -44,6 +44,12 @@ func NewApp() *App {
 		MaxConnIdleTime:   time.Duration(dbCfg.MaxConnIdleTime) * time.Second,
 		HealthCheckPeriod: time.Duration(dbCfg.HealthCheckPeriod) * time.Second,
 	}))
+	poolCfg := app.Pool.Config()
+	app.Logger.Info("Connected to database", "host", poolCfg.ConnConfig.Host, "port", poolCfg.ConnConfig.Port,
+		"database", poolCfg.ConnConfig.Database, "max_conns", poolCfg.MaxConns)
+	if app.Config.Api.OAuth.Google.ClientId == "" {
+		app.Logger.Warn("Google sign-in is disabled: api.oauth.google.client_id is empty")
+	}
 	jwtCfg := app.Config.Api.Jwt
 	tokens := tokenissuer.New(tokenissuer.Config{
 		Issuer:               jwtCfg.Issuer,
@@ -90,7 +96,7 @@ func NewApp() *App {
 func (app *App) Run(ctx context.Context) error {
 	defer app.Pool.Close()
 	addr := net.JoinHostPort(app.Config.Api.Server.Addr, app.Config.Api.Server.Port)
-	app.Logger.Info("Starting server", "addr", addr)
+	app.Logger.Info("Starting server", "addr", addr, "debug_mode", app.Config.Api.DebugMode, "log_file", app.Config.Api.LogFile)
 	sc := echo.StartConfig{Address: addr, HideBanner: true, HidePort: true, GracefulTimeout: 3 * time.Second}
 	return sc.Start(ctx, app.Server)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"net/url"
 	"strconv"
@@ -90,10 +91,12 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err := s.countSignInAttempt(ctx, user); err != nil {
+	attempts, err := s.countSignInAttempt(ctx, user)
+	if err != nil {
 		return domain.User{}, err
 	}
 	if err := s.hasher.Compare(*user.Password, password); err != nil {
+		slog.InfoContext(ctx, "Sign-in failed: wrong password", "user_id", user.Id, "attempts", attempts)
 		return domain.User{}, err
 	}
 	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
@@ -133,7 +136,7 @@ func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domai
 func (s *AuthDomainService) FindTokenUser(ctx context.Context, id uint64) (domain.User, error) {
 	user, err := s.users.FindById(ctx, id)
 	if errors.Is(err, domain.ErrNotFound) || (err == nil && user.IsDeleted) {
-		return domain.User{}, domain.ErrInvalidToken
+		return domain.User{}, fmt.Errorf("%w: user no longer exists", domain.ErrInvalidToken)
 	}
 	return user, err
 }
@@ -171,7 +174,7 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 	user.PasswordChangedAt = &now
 	updated, err := s.users.UpdatePassword(ctx, user)
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, domain.ErrInvalidToken
+		return domain.User{}, fmt.Errorf("%w: password was already changed", domain.ErrInvalidToken)
 	}
 	return updated, err
 }
@@ -214,7 +217,7 @@ func (s *AuthDomainService) RecordVerificationEmail(ctx context.Context, userId 
 func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (domain.User, error) {
 	user, err := s.users.FindByEmail(ctx, email)
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, domain.ErrInvalidToken
+		return domain.User{}, fmt.Errorf("%w: no user has this email", domain.ErrInvalidToken)
 	}
 	if err != nil || user.EmailVerifiedAt != nil {
 		return user, err
@@ -251,10 +254,16 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 			EmailVerifiedAt: &now,
 			CreatedAt:       now,
 		})
+		if err == nil {
+			slog.InfoContext(ctx, "Creating user from Google identity", "user_id", user.Id)
+		}
 	case err == nil && user.EmailVerifiedAt == nil:
 		user.Password = nil
 		user.EmailVerifiedAt = &now
 		user, err = s.users.UpdatePassword(ctx, user)
+		if err == nil {
+			slog.WarnContext(ctx, "Linking Google identity to an unverified account and removing its password", "user_id", user.Id)
+		}
 	}
 	if err != nil {
 		return domain.User{}, err
@@ -268,6 +277,7 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 	if err != nil {
 		return domain.User{}, err
 	}
+	slog.InfoContext(ctx, "Linking Google identity", "user_id", user.Id, "provider", external.Provider)
 	return user, nil
 }
 
@@ -282,7 +292,7 @@ func (s *AuthDomainService) createUser(ctx context.Context, user domain.User) (d
 	return user, nil
 }
 
-func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User) error {
+func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User) (int, error) {
 	now := s.now()
 	resetBefore := now.Add(-signInLockDuration)
 	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(resetBefore) {
@@ -290,16 +300,17 @@ func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.
 	}
 	metadata, err := s.metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, now, resetBefore)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	attempts, err := strconv.Atoi(metadata.Value)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if attempts > maxSignInAttempts {
-		return domain.ErrTooManyAttempts
+		slog.WarnContext(ctx, "Sign-in blocked: too many failed attempts", "user_id", user.Id, "attempts", attempts)
+		return attempts, domain.ErrTooManyAttempts
 	}
-	return nil
+	return attempts, nil
 }
 
 func (s *AuthDomainService) clearSignInAttempts(ctx context.Context, userId uint64) error {

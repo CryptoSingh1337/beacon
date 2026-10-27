@@ -183,17 +183,22 @@ func appliesToAny(action string, resources []string) bool {
 }
 
 func decide(access domain.Access, action string, resource string) error {
+	_, _, err := judge(access, action, resource)
+	return err
+}
+
+func judge(access domain.Access, action string, resource string) (string, *domain.Statement, error) {
 	if access.Owner {
-		return nil
+		return "owner", nil, nil
 	}
 	denied := fmt.Errorf("%w: %s", domain.ErrForbidden, action)
 	if _, catalogued := domain.ActionResourceTypes[action]; !catalogued {
-		return denied
+		return "action not in catalog", nil, denied
 	}
-	allowed := false
+	var allowedBy *domain.Statement
 	for _, document := range access.Documents {
 		if document.Schema != domain.PolicySchema {
-			return fmt.Errorf("unsupported policy schema %q", document.Schema)
+			return "unsupported policy schema", nil, fmt.Errorf("unsupported policy schema %q", document.Schema)
 		}
 		for _, statement := range document.Statements {
 			if !slices.ContainsFunc(statement.Actions, func(pattern string) bool { return matches(pattern, action) }) ||
@@ -201,15 +206,17 @@ func decide(access domain.Access, action string, resource string) error {
 				continue
 			}
 			if statement.Effect == domain.DENY {
-				return denied
+				return "matched DENY", &statement, denied
 			}
-			allowed = allowed || statement.Effect == domain.ALLOW
+			if allowedBy == nil && statement.Effect == domain.ALLOW {
+				allowedBy = &statement
+			}
 		}
 	}
-	if !allowed {
-		return denied
+	if allowedBy == nil {
+		return "no matching ALLOW", nil, denied
 	}
-	return nil
+	return "matched ALLOW", allowedBy, nil
 }
 
 func readable(accesses []domain.Access) ([]domain.Access, error) {

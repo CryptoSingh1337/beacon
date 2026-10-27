@@ -59,7 +59,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | Key                                       | Description                                                       |
 |-------------------------------------------|-------------------------------------------------------------------|
 | `api.server.addr`, `api.server.port`      | Address and port to listen on                                     |
-| `api.debug_mode`                          | Debug-level logging                                               |
+| `api.debug_mode`                          | Debug-level logging, every SQL query included                     |
 | `api.log_file`                            | Also append logs to this file as JSON lines                       |
 | `api.whitelisted_path`                    | Paths that don't need an access token                             |
 | `api.version_header`                      | Header that selects the API version                               |
@@ -92,9 +92,13 @@ Conventions that hold for every route:
 - Every route except `GET /healthz` needs `X-API-Version: 1.0`, or it answers `400 Unsupported API version`.
 - Bodies are JSON. A success puts its payload in `data`. Every error, including an unknown route or wrong method, is
   `{"error": {"message": "..."}}`. A `500` always says `internal server error`; the cause is in the log.
+- Every response has `X-Request-Id`, the `request_id` on that request's [log lines](#logging). A request that sends
+  one keeps it.
 - Routes need `Authorization: Bearer <access token>` unless they are in `api.whitelisted_path`.
 - `401` means "your session is over" to clients. Other failures, such as a wrong current password or a bad invitation,
   answer `400`, `403` or `404` instead.
+- A rejected token's message gives the reason after `invalid or expired token: `, such as `token is expired`,
+  `unknown signing key` or `token was revoked`.
 - Emails are sent after the database work commits. A failed send is logged and the request still succeeds.
 - Every response has `Cache-Control: no-store`, so nothing, including a one-time API key secret, is cached.
 
@@ -708,11 +712,45 @@ Console logs use the Spring Boot layout. The logger name is the calling function
 one letter per segment:
 
 ```
-2026-10-15T02:11:30.259+05:30  INFO 19896 --- [control-plane-server] g.C.b.c.i.a.i.rest.LoggingMiddleware     : Request method=POST uri=/evaluate status=200 latency=1.058ms
+2026-10-28T03:04:12.517+05:30  INFO 10460 --- [control-plane-server] cation.FlagApplicationService.DeleteFlag : Deleted flag environment_id=1 flag_id=1 request_id=knuaAGfETMHhEUrQItUFtsZgVQmWKvaZ user_id=1 action=flag:delete resource=project/R8ErnK0pT6GiKj_PCUj9yA/environment/production
+2026-10-28T03:04:12.518+05:30  INFO 10460 --- [control-plane-server] g.C.b.c.i.a.i.rest.LoggingMiddleware     : DELETE /projects/R8ErnK0pT6GiKj_PCUj9yA/environments/1/flags/1 → 200 9.2121ms remote_ip=127.0.0.1 request_id=knuaAGfETMHhEUrQItUFtsZgVQmWKvaZ user_id=1 action=flag:delete resource=project/R8ErnK0pT6GiKj_PCUj9yA/environment/production
 ```
 
-Every request is logged once, with `error=...` if it failed; server errors log at `ERROR`. When `api.log_file` is set,
-the same records also go to that file as JSON lines. `config-dev.yaml` leaves it unset.
+When `api.log_file` is set, the same records also go to that file as JSON lines. `config-dev.yaml` leaves it unset.
+
+- **Colors.** On a terminal the console uses Spring Boot's colors: a faint timestamp, the level in green, yellow or red
+  (`DEBUG` faint), a magenta pid and a cyan logger name. Field keys are faint, `error=` is red, and a request's status
+  is green, cyan, yellow or red by class. `NO_COLOR` turns colors off; `FORCE_COLOR` turns them on where stdout isn't a
+  terminal but renders them, such as an IDE console. Files, pipes and `docker logs` stay plain otherwise.
+- **Request line.** `LoggingMiddleware` logs every request once. Its `method`, `uri`, `status` and `latency` are in an
+  `http` group, which the console prints as the message, `DELETE /path → 200 9.2ms`, and the JSON file keeps as
+  fields. Then come `remote_ip` and `error=...` if it failed. Server errors log at `ERROR`. A bad body's error keeps
+  the decoder's reason, though the response says only `invalid request body`. A panic logs its value as `error` and its
+  stack on the lines below.
+- **Request attributes.** Every line logged during a request carries what is known about it: `request_id` (the
+  `X-Request-Id` header), `user_id` once the access token is verified, and on guarded routes the `action` and the
+  `resource` it was authorized on. Code adds them to the context with `logging.With`, and `logging.ContextHandler`
+  appends them, so a line logged with `slog.*Context(ctx, ...)` gets them.
+- **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
+  by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins
+  with the attempt count, the sign-in block (`WARN`), Google accounts created or linked (linking an unverified account
+  is a `WARN`, as it removes the password), password resets and changes, signing out everywhere, and every email sent,
+  skipped or failed.
+- **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
+  pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
+  removal from an organization taking the user out of its projects. These run inside the transaction, so they read
+  `Revoking ...`, `Adding ...`, `Removing ...`: a rollback can still undo them, and the request line says how it ended.
+- **Authorization.** Each `can(...)` and `orgCan(...)` check logs `Authorization decided` at `DEBUG` with `allowed` and
+  why: `owner`, `action not in catalog`, `matched DENY` or `matched ALLOW` with the statement's actions and resources,
+  `no matching ALLOW`, or not being a member. Project checks add the user's `roles`, organization checks their `role`.
+  `judge` in `internal/core/service/policy.go` gives the reason; `decide` keeps only the error.
+- **SQL.** With `api.debug_mode`, each query logs its SQL, duration and row count at `DEBUG`. A query taking
+  `slowQueryThreshold` (500 ms, in `internal/adapter/outbound/postgres/tracer.go`) or longer logs at `WARN` whatever
+  the level.
+- **Startup.** The server logs the database host, name and pool size, and warns when `api.oauth.google.client_id` is
+  empty, since Google sign-in can't succeed without it.
+- Lines name people and records by id, not by email, and hold no passwords, hashes, tokens, API key secrets or query
+  arguments. The exception is the configuration logged at startup outside `prod`.
 
 ## Architecture
 

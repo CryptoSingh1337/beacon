@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -18,6 +20,8 @@ const (
 	verificationTokenType  = "email_verification"
 	passwordResetTokenType = "password_reset"
 )
+
+var errUnknownSigningKey = errors.New("unknown signing key")
 
 type Config struct {
 	Issuer               string
@@ -148,7 +152,7 @@ func (i *Issuer) parseUser(token string, tokenType string, kind tokenKind) (uint
 	}
 	userId, err := strconv.ParseUint(c.Subject, 10, 64)
 	if err != nil {
-		return 0, 0, domain.ErrInvalidToken
+		return 0, 0, fmt.Errorf("%w: subject is not a user id", domain.ErrInvalidToken)
 	}
 	return userId, c.Version, nil
 }
@@ -160,7 +164,7 @@ func (i *Issuer) parse(token string, tokenType string, kind tokenKind) (claims, 
 			kid, _ := t.Header["kid"].(string)
 			secret, ok := kind.secrets[kid]
 			if !ok {
-				return nil, domain.ErrInvalidToken
+				return nil, errUnknownSigningKey
 			}
 			return secret, nil
 		},
@@ -170,8 +174,11 @@ func (i *Issuer) parse(token string, tokenType string, kind tokenKind) (claims, 
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(i.now),
 	)
-	if err != nil || c.TokenType != tokenType {
-		return claims{}, domain.ErrInvalidToken
+	if err != nil {
+		return claims{}, fmt.Errorf("%w: %w", domain.ErrInvalidToken, err)
+	}
+	if c.TokenType != tokenType {
+		return claims{}, fmt.Errorf("%w: not a %s token", domain.ErrInvalidToken, tokenType)
 	}
 	return c, nil
 }

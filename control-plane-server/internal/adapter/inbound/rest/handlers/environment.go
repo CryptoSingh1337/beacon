@@ -49,7 +49,7 @@ func (h *EnvironmentHandler) Create(c *echo.Context) error {
 	}
 	var req EnvironmentRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
@@ -72,7 +72,7 @@ func (h *EnvironmentHandler) List(c *echo.Context) error {
 
 	req := ListEnvironmentsRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -106,7 +106,7 @@ func (h *EnvironmentHandler) Update(c *echo.Context) error {
 	}
 	var req EnvironmentRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")

@@ -29,7 +29,7 @@ func NewEvaluatorHandler(evaluator port.EvaluatorService) *EvaluatorHandler {
 func (h *EvaluatorHandler) Evaluate(c *echo.Context) error {
 	var req EvaluateRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Rule == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "rule is required")

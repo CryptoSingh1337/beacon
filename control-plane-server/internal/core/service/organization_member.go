@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -60,7 +61,14 @@ func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command do
 	if err := s.organizations.DeleteMember(ctx, command.OrganizationId, command.MemberId, command.UserId); err != nil {
 		return err
 	}
-	return s.access.DeleteMembershipsInOrganization(ctx, command.OrganizationId, command.MemberId, command.UserId)
+	projectIds, err := s.access.DeleteMembershipsInOrganization(ctx, command.OrganizationId, command.MemberId, command.UserId)
+	if err != nil {
+		return err
+	}
+	if len(projectIds) > 0 {
+		slog.InfoContext(ctx, "Removing member from the organization's projects", "organization_id", command.OrganizationId, "member_id", command.MemberId, "project_ids", projectIds)
+	}
+	return nil
 }
 
 func (s *OrganizationMemberDomainService) Leave(ctx context.Context, command domain.LeaveOrganizationCommand) error {

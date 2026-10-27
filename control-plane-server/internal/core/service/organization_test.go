@@ -94,11 +94,11 @@ func (f *fakeOrganizations) CreateMember(ctx context.Context, member domain.Orga
 	return nil
 }
 
-func (f *fakeOrganizations) CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) error {
+func (f *fakeOrganizations) CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) (bool, error) {
 	if _, err := f.FindMember(ctx, member.OrganizationId, member.UserId); err == nil {
-		return nil
+		return false, nil
 	}
-	return f.CreateMember(ctx, member)
+	return true, f.CreateMember(ctx, member)
 }
 
 func (f *fakeOrganizations) FindMember(_ context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error) {

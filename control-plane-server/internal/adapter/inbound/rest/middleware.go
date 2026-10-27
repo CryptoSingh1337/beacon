@@ -13,6 +13,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 )
 
 func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
@@ -21,6 +22,7 @@ func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 		LogURI:      true,
 		LogStatus:   true,
 		LogLatency:  true,
+		LogRemoteIP: true,
 		HandleError: true,
 		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
 			level := slog.LevelInfo
@@ -28,18 +30,35 @@ func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 				level = slog.LevelError
 			}
 			attrs := []slog.Attr{
-				slog.String("method", v.Method),
-				slog.String("uri", v.URI),
-				slog.Int("status", v.Status),
-				slog.Duration("latency", v.Latency),
+				slog.Group(logging.HttpKey,
+					slog.String("method", v.Method),
+					slog.String("uri", v.URI),
+					slog.Int("status", v.Status),
+					slog.Duration("latency", v.Latency),
+				),
+				slog.String("remote_ip", v.RemoteIP),
 			}
-			if v.Error != nil {
+			if panicErr, ok := errors.AsType[*middleware.PanicStackError](v.Error); ok {
+				attrs = append(attrs, slog.String("error", panicErr.Err.Error()), slog.String("stack", string(panicErr.Stack)))
+			} else if v.Error != nil {
 				attrs = append(attrs, slog.String("error", v.Error.Error()))
 			}
 			logger.LogAttrs(c.Request().Context(), level, "Request", attrs...)
 			return nil
 		},
 	})
+}
+
+func RequestIDMiddleware() echo.MiddlewareFunc {
+	return middleware.RequestIDWithConfig(middleware.RequestIDConfig{
+		RequestIDHandler: func(c *echo.Context, requestId string) {
+			withLogAttrs(c, "request_id", requestId)
+		},
+	})
+}
+
+func withLogAttrs(c *echo.Context, args ...any) {
+	c.SetRequest(c.Request().WithContext(logging.With(c.Request().Context(), args...)))
 }
 
 func NoStoreMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
@@ -64,6 +83,14 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 		ParseTokenFunc: func(c *echo.Context, token string) (any, error) {
 			return auth.VerifyAccessToken(c.Request().Context(), domain.VerifyAccessTokenQuery{AccessToken: token})
 		},
+		SuccessHandler: func(c *echo.Context) error {
+			user, err := handlers.ContextUser(c)
+			if err != nil {
+				return err
+			}
+			withLogAttrs(c, "user_id", user.Id)
+			return nil
+		},
 		ErrorHandler: func(c *echo.Context, err error) error {
 			if errors.Is(err, echojwt.ErrJWTMissing) {
 				return echojwt.ErrJWTMissing
@@ -76,6 +103,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 func RequirePermission(projects port.ProjectService, environments port.EnvironmentService, authz port.AuthorizationService, action string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
+			withLogAttrs(c, "action", action)
 			user, err := handlers.ContextUser(c)
 			if err != nil {
 				return err
@@ -101,6 +129,7 @@ func RequirePermission(projects port.ProjectService, environments port.Environme
 				c.Set("environment", environment)
 				resource = domain.EnvironmentResource(project.Key, environment.Key)
 			}
+			withLogAttrs(c, "resource", resource)
 
 			query := domain.AuthorizeQuery{UserId: user.Id, ProjectId: project.Id, Action: action, Resource: resource}
 			if err := authz.Authorize(c.Request().Context(), query); err != nil {
@@ -115,6 +144,7 @@ func RequirePermission(projects port.ProjectService, environments port.Environme
 func RequireOrganizationPermission(organizations port.OrganizationService, authz port.AuthorizationService, action string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
+			withLogAttrs(c, "action", action)
 			user, err := handlers.ContextUser(c)
 			if err != nil {
 				return err

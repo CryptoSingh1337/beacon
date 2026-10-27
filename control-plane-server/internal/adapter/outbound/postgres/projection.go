@@ -19,6 +19,10 @@ type InUseProjection struct {
 	InUse bool `db:"in_use"`
 }
 
+type IdProjection struct {
+	Id uint64 `db:"id"`
+}
+
 type PendingInvitationProjection struct {
 	Id        uint64    `db:"id"`
 	ProjectId uint64    `db:"project_id"`

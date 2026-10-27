@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -75,7 +76,8 @@ func TestInvitationRepository(t *testing.T) {
 	if _, err := invitations.FindPendingByTokenHash(ctx, "hash-bob"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindPendingByTokenHash after Accept err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := invitations.Create(ctx, invite(checkout.Id, "bob@example.com", "hash-bob-3")); err != nil {
+	resent, err := invitations.Create(ctx, invite(checkout.Id, "bob@example.com", "hash-bob-3"))
+	if err != nil {
 		t.Fatalf("Create after Accept: %v, want the email free again", err)
 	}
 
@@ -87,8 +89,8 @@ func TestInvitationRepository(t *testing.T) {
 		t.Fatalf("FindPendingByProject without invitations = %#v, %v, want an empty slice", none, err)
 	}
 
-	if err := invitations.DeletePendingByEmail(ctx, checkout.Id, "Bob@Example.com", user.Id); err != nil {
-		t.Fatalf("DeletePendingByEmail: %v", err)
+	if revoked, err := invitations.DeletePendingByEmail(ctx, checkout.Id, "Bob@Example.com", user.Id); err != nil || !slices.Equal(revoked, []uint64{resent.Id}) {
+		t.Fatalf("DeletePendingByEmail = %v, %v, want [%d]", revoked, err, resent.Id)
 	}
 	if pending, _ := items(invitations.FindPendingByProject(ctx, checkout.Id, firstPage)); len(pending) != 1 || pending[0].Id != carol.Id {
 		t.Fatalf("FindPendingByProject after DeletePendingByEmail = %+v, want only carol", pending)

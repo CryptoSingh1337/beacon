@@ -49,7 +49,7 @@ func (h *UserApiKeyHandler) Create(c *echo.Context) error {
 	}
 	var req UserApiKeyRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
@@ -69,7 +69,7 @@ func (h *UserApiKeyHandler) List(c *echo.Context) error {
 	}
 	req := ListUserApiKeysRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {

@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -21,18 +23,32 @@ func NewAuthorizationDomainService(access port.AccessRepository, actions port.Ac
 
 func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain.AuthorizeQuery) error {
 	access, err := s.access.FindProjectAccess(ctx, query.UserId, query.ProjectId)
+	if errors.Is(err, domain.ErrNotFound) {
+		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "not a project member or organization owner or admin")
+	}
 	if err != nil {
 		return err
 	}
-	return decide(access, query.Action, query.Resource)
+	reason, statement, err := judge(access, query.Action, query.Resource)
+	args := []any{"allowed", err == nil, "reason", reason, "roles", access.Roles}
+	if statement != nil {
+		args = append(args, "statement_actions", statement.Actions, "statement_resources", statement.Resources)
+	}
+	slog.DebugContext(ctx, "Authorization decided", args...)
+	return err
 }
 
 func (s *AuthorizationDomainService) AuthorizeOrganization(ctx context.Context, query domain.AuthorizeOrganizationQuery) error {
 	member, err := s.organizations.FindMember(ctx, query.OrganizationId, query.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "not an organization member")
+	}
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(domain.OrganizationRoleActions[member.Role], query.Action) {
+	allowed := slices.Contains(domain.OrganizationRoleActions[member.Role], query.Action)
+	slog.DebugContext(ctx, "Authorization decided", "allowed", allowed, "role", member.Role)
+	if !allowed {
 		return fmt.Errorf("%w: %s", domain.ErrForbidden, query.Action)
 	}
 	return nil

@@ -71,14 +71,16 @@ func (f *fakeOrganizationInvitations) Delete(_ context.Context, organizationId u
 	return invitation, nil
 }
 
-func (f *fakeOrganizationInvitations) DeletePendingByEmail(_ context.Context, organizationId uint64, email string, deletedBy uint64) error {
+func (f *fakeOrganizationInvitations) DeletePendingByEmail(_ context.Context, organizationId uint64, email string, deletedBy uint64) ([]uint64, error) {
+	var revoked []uint64
 	for id, invitation := range f.invitations {
 		if pendingInOrganization(invitation) && invitation.OrganizationId == organizationId && strings.EqualFold(invitation.Email, email) {
 			invitation.IsDeleted, invitation.UpdatedBy = true, &deletedBy
 			f.invitations[id] = invitation
+			revoked = append(revoked, invitation.Id)
 		}
 	}
-	return nil
+	return revoked, nil
 }
 
 func (f *fakeOrganizationInvitations) DeleteByOrganization(_ context.Context, organizationId uint64, _ uint64) error {

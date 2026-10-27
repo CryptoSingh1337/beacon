@@ -30,10 +30,12 @@ func (s *InvitationApplicationService) InviteMember(ctx context.Context, command
 	if err != nil {
 		return domain.PendingInvitation{}, false, err
 	}
+	slog.InfoContext(ctx, "Invited member", "project_id", invitation.ProjectId, "invitation_id", invitation.Id, "role_id", invitation.RoleId)
 	if err := s.mailer.SendInvitationEmail(ctx, invitation, token); err != nil {
 		slog.ErrorContext(ctx, "Failed to send invitation email", "invitation_id", invitation.Id, "error", err)
 		return invitation, false, nil
 	}
+	slog.InfoContext(ctx, "Sent invitation email", "invitation_id", invitation.Id)
 	return invitation, true, nil
 }
 
@@ -42,7 +44,11 @@ func (s *InvitationApplicationService) ListInvitations(ctx context.Context, quer
 }
 
 func (s *InvitationApplicationService) RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error {
-	return s.invitations.Revoke(ctx, command)
+	if err := s.invitations.Revoke(ctx, command); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Revoked invitation", "project_id", command.ProjectId, "invitation_id", command.InvitationId)
+	return nil
 }
 
 func (s *InvitationApplicationService) AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error) {
@@ -52,5 +58,9 @@ func (s *InvitationApplicationService) AcceptInvitation(ctx context.Context, com
 		project, err = s.invitations.Accept(ctx, command)
 		return err
 	})
-	return project, err
+	if err != nil {
+		return domain.Project{}, err
+	}
+	slog.InfoContext(ctx, "Accepted invitation", "project_id", project.Id)
+	return project, nil
 }

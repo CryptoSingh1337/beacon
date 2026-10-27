@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -28,25 +29,49 @@ func (s *MemberApplicationService) SetMemberRoles(ctx context.Context, command d
 		member, err = s.members.SetRoles(ctx, command)
 		return err
 	})
-	return member, err
+	if err != nil {
+		return domain.Member{}, err
+	}
+	slog.InfoContext(ctx, "Set member roles", "project_id", command.ProjectId, "member_id", command.MemberId, "role_ids", command.RoleIds)
+	return member, nil
 }
 
 func (s *MemberApplicationService) SetMemberPolicy(ctx context.Context, command domain.SetMemberPolicyCommand) (domain.Member, error) {
-	return s.members.SetPolicy(ctx, command)
+	member, err := s.members.SetPolicy(ctx, command)
+	if err != nil {
+		return domain.Member{}, err
+	}
+	slog.InfoContext(ctx, "Set member policy", "project_id", command.ProjectId, "member_id", command.MemberId)
+	return member, nil
 }
 
 func (s *MemberApplicationService) RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error) {
-	return s.members.RemovePolicy(ctx, command)
+	member, err := s.members.RemovePolicy(ctx, command)
+	if err != nil {
+		return domain.Member{}, err
+	}
+	slog.InfoContext(ctx, "Removed member policy", "project_id", command.ProjectId, "member_id", command.MemberId)
+	return member, nil
 }
 
 func (s *MemberApplicationService) RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error {
-	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		return s.members.Remove(ctx, command)
 	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Removed member", "project_id", command.ProjectId, "member_id", command.MemberId)
+	return nil
 }
 
 func (s *MemberApplicationService) LeaveProject(ctx context.Context, command domain.LeaveProjectCommand) error {
-	return s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		return s.members.Leave(ctx, command)
 	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Left project", "project_key", command.ProjectKey)
+	return nil
 }

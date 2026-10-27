@@ -47,7 +47,7 @@ func (h *OrganizationHandler) Create(c *echo.Context) error {
 	}
 	var req OrganizationRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
@@ -70,7 +70,7 @@ func (h *OrganizationHandler) List(c *echo.Context) error {
 
 	req := ListOrganizationsRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -85,14 +85,12 @@ func (h *OrganizationHandler) List(c *echo.Context) error {
 	responses := make([]OrganizationWithRoleResponse, 0, len(organizations.Items))
 	for _, organization := range organizations.Items {
 		responses = append(responses, OrganizationWithRoleResponse{
-			OrganizationResponse: OrganizationResponse{
-				Id:        organization.Id,
-				Key:       organization.Key,
-				Name:      organization.Name,
-				CreatedAt: organization.CreatedAt,
-				UpdatedAt: organization.UpdatedAt,
-			},
-			Role: organization.Role,
+			Id:        organization.Id,
+			Key:       organization.Key,
+			Name:      organization.Name,
+			CreatedAt: organization.CreatedAt,
+			UpdatedAt: organization.UpdatedAt,
+			Role:      organization.Role,
 		})
 	}
 	return c.JSON(http.StatusOK, Response{Data: PageResponse[OrganizationWithRoleResponse]{Items: responses, NextCursor: organizations.NextCursor}})
@@ -118,7 +116,7 @@ func (h *OrganizationHandler) Update(c *echo.Context) error {
 	}
 	var req OrganizationRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")

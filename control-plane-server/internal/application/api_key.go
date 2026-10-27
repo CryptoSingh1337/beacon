@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -25,7 +26,11 @@ func (s *ApiKeyApplicationService) CreateApiKey(ctx context.Context, command dom
 		apiKey, key, err = s.apiKeys.Create(ctx, command)
 		return err
 	})
-	return apiKey, key, err
+	if err != nil {
+		return domain.ScopedApiKey{}, "", err
+	}
+	slog.InfoContext(ctx, "Created API key", "project_id", command.ProjectId, "api_key_id", apiKey.Id, "action_ids", command.ActionIds)
+	return apiKey, key, nil
 }
 
 func (s *ApiKeyApplicationService) ListApiKeys(ctx context.Context, query domain.ListApiKeysQuery) (domain.Page[domain.ScopedApiKey], error) {
@@ -33,5 +38,9 @@ func (s *ApiKeyApplicationService) ListApiKeys(ctx context.Context, query domain
 }
 
 func (s *ApiKeyApplicationService) RevokeApiKey(ctx context.Context, command domain.RevokeApiKeyCommand) error {
-	return s.apiKeys.Revoke(ctx, command)
+	if err := s.apiKeys.Revoke(ctx, command); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Revoked API key", "project_id", command.ProjectId, "api_key_id", command.ApiKeyId)
+	return nil
 }

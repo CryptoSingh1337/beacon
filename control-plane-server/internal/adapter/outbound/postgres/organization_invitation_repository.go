@@ -79,10 +79,11 @@ func (r *OrganizationInvitationRepository) Delete(ctx context.Context, organizat
 	)
 }
 
-func (r *OrganizationInvitationRepository) DeletePendingByEmail(ctx context.Context, organizationId uint64, email string, deletedBy uint64) error {
-	return exec(ctx, r.pool, `
+func (r *OrganizationInvitationRepository) DeletePendingByEmail(ctx context.Context, organizationId uint64, email string, deletedBy uint64) ([]uint64, error) {
+	return queryAll(ctx, r.pool, func(p IdProjection) uint64 { return p.Id }, `
 		UPDATE organization_invitations SET is_deleted = TRUE, updated_by = $3
-		WHERE organization_id = $1 AND lower(email) = lower($2) AND accepted_at IS NULL AND NOT is_deleted`,
+		WHERE organization_id = $1 AND lower(email) = lower($2) AND accepted_at IS NULL AND NOT is_deleted
+		RETURNING id`,
 		organizationId, email, deletedBy,
 	)
 }

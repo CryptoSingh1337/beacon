@@ -53,6 +53,7 @@ func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 	poolCfg.MaxConnLifetime = cmp.Or(cfg.MaxConnLifetime, poolCfg.MaxConnLifetime)
 	poolCfg.MaxConnIdleTime = cmp.Or(cfg.MaxConnIdleTime, poolCfg.MaxConnIdleTime)
 	poolCfg.HealthCheckPeriod = cmp.Or(cfg.HealthCheckPeriod, poolCfg.HealthCheckPeriod)
+	poolCfg.ConnConfig.Tracer = queryTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, err

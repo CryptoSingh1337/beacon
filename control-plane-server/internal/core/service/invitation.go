@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -54,8 +55,12 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	if err := s.invitations.DeletePendingByEmail(ctx, command.ProjectId, email, command.UserId); err != nil {
+	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.ProjectId, email, command.UserId)
+	if err != nil {
 		return domain.PendingInvitation{}, "", err
+	}
+	if len(revoked) > 0 {
+		slog.InfoContext(ctx, "Revoking earlier pending invitation", "project_id", command.ProjectId, "invitation_ids", revoked)
 	}
 	token := rand.Text()
 	now := s.now()
@@ -121,7 +126,7 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 	if err != nil {
 		return domain.Project{}, err
 	}
-	err = s.organizations.CreateMemberIfAbsent(ctx, domain.OrganizationMember{
+	added, err := s.organizations.CreateMemberIfAbsent(ctx, domain.OrganizationMember{
 		OrganizationId: project.OrganizationId,
 		UserId:         command.UserId,
 		Role:           domain.MEMBER,
@@ -130,6 +135,9 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 	})
 	if err != nil {
 		return domain.Project{}, err
+	}
+	if added {
+		slog.InfoContext(ctx, "Adding invitee to the project's organization", "organization_id", project.OrganizationId, "role", domain.MEMBER)
 	}
 	return project, nil
 }

@@ -54,7 +54,7 @@ func (h *ProjectHandler) Create(c *echo.Context) error {
 	}
 	var req ProjectRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
@@ -77,7 +77,7 @@ func (h *ProjectHandler) List(c *echo.Context) error {
 
 	req := ListProjectsRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -108,7 +108,7 @@ func (h *ProjectHandler) ListInOrganization(c *echo.Context) error {
 
 	req := ListOrganizationProjectsRequest{Limit: domain.DefaultPageLimit}
 	if err := echo.BindQueryParams(c, &req); err != nil {
-		return errInvalidPage
+		return errInvalidPage.Wrap(err)
 	}
 	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
 	if err != nil {
@@ -148,7 +148,7 @@ func (h *ProjectHandler) Update(c *echo.Context) error {
 	}
 	var req ProjectRequest
 	if err := c.Bind(&req); err != nil {
-		return errInvalidBody
+		return errInvalidBody.Wrap(err)
 	}
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")

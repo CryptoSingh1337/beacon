@@ -7,13 +7,15 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConsoleHandler_Format(t *testing.T) {
 	var buf bytes.Buffer
-	logger := slog.New(NewConsoleHandler(&buf, "control-plane-server", slog.LevelDebug))
+	logger := slog.New(NewConsoleHandler(&buf, "control-plane-server", slog.LevelDebug, false))
 
 	logger.Info("Request", "method", "POST", "status", 200)
 
@@ -32,7 +34,7 @@ func TestConsoleHandler_Format(t *testing.T) {
 
 func TestConsoleHandler_Levels(t *testing.T) {
 	var buf bytes.Buffer
-	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo))
+	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo, false))
 
 	logger.Debug("hidden")
 	logger.Warn("careful")
@@ -51,7 +53,7 @@ func TestConsoleHandler_Levels(t *testing.T) {
 
 func TestConsoleHandler_Attrs(t *testing.T) {
 	var buf bytes.Buffer
-	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo)).
+	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo, false)).
 		With("request_id", "abc").
 		WithGroup("rule")
 
@@ -65,6 +67,55 @@ func TestConsoleHandler_Attrs(t *testing.T) {
 	want := ` : evaluated request_id=abc rule.expression="Rider.age > 20" rule.error="type mismatch" rule.data.city=Bangalore rule.empty=""` + "\n"
 	if !strings.HasSuffix(buf.String(), want) {
 		t.Fatalf("line %q does not end with %q", buf.String(), want)
+	}
+}
+
+func TestConsoleHandler_Stack(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo, false))
+
+	logger.Error("Request", "status", 500, "stack", "goroutine 1 [running]:\nmain.main()\n")
+
+	out := buf.String()
+	if !strings.Contains(out, " : Request status=500\ngoroutine 1 [running]:\nmain.main()\n") || strings.HasSuffix(out, "\n\n") {
+		t.Fatalf("stack not written below the line: %q", out)
+	}
+}
+
+func TestConsoleHandler_Request(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo, false))
+
+	logger.Info("Request",
+		slog.Group(HttpKey, "method", "GET", "uri", "/projects?cursor=0", "status", 200, "latency", 9200*time.Microsecond),
+		"remote_ip", "::1",
+	)
+
+	want := " : GET /projects?cursor=0 → 200 9.2ms remote_ip=::1\n"
+	if !strings.HasSuffix(buf.String(), want) {
+		t.Fatalf("line %q does not end with %q", buf.String(), want)
+	}
+}
+
+func TestConsoleHandler_Color(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo, true))
+
+	logger.Warn("Request",
+		slog.Group(HttpKey, "method", "GET", "uri", "/me", "status", 404, "latency", time.Millisecond),
+		"error", "not found",
+	)
+
+	out := buf.String()
+	for _, want := range []string{
+		yellow + " WARN" + reset,
+		magenta + strconv.Itoa(os.Getpid()) + reset,
+		"GET /me → " + yellow + "404" + reset + " 1ms",
+		red + "error=" + reset + `"not found"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("line %q missing %q", out, want)
+		}
 	}
 }
 
