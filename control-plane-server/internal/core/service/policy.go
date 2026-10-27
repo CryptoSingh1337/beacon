@@ -200,16 +200,17 @@ func judge(access domain.Access, action string, resource string) (string, *domai
 		if document.Schema != domain.PolicySchema {
 			return "unsupported policy schema", nil, fmt.Errorf("unsupported policy schema %q", document.Schema)
 		}
-		for _, statement := range document.Statements {
+		for i := range document.Statements {
+			statement := &document.Statements[i]
 			if !slices.ContainsFunc(statement.Actions, func(pattern string) bool { return matches(pattern, action) }) ||
 				!slices.ContainsFunc(statement.Resources, func(pattern string) bool { return covers(pattern, resource) }) {
 				continue
 			}
 			if statement.Effect == domain.DENY {
-				return "matched DENY", &statement, denied
+				return "matched DENY", statement, denied
 			}
 			if allowedBy == nil && statement.Effect == domain.ALLOW {
-				allowedBy = &statement
+				allowedBy = statement
 			}
 		}
 	}

@@ -30,11 +30,13 @@ func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain
 		return err
 	}
 	reason, statement, err := judge(access, query.Action, query.Resource)
-	args := []any{"allowed", err == nil, "reason", reason, "roles", access.Roles}
-	if statement != nil {
-		args = append(args, "statement_actions", statement.Actions, "statement_resources", statement.Resources)
+	if slog.Default().Enabled(ctx, slog.LevelDebug) {
+		args := []any{"allowed", err == nil, "reason", reason, "roles", access.Roles}
+		if statement != nil {
+			args = append(args, "statement_actions", statement.Actions, "statement_resources", statement.Resources)
+		}
+		slog.DebugContext(ctx, "Authorization decided", args...)
 	}
-	slog.DebugContext(ctx, "Authorization decided", args...)
 	return err
 }
 

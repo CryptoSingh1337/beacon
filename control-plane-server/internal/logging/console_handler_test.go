@@ -74,7 +74,7 @@ func TestConsoleHandler_Stack(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(NewConsoleHandler(&buf, "app", slog.LevelInfo, false))
 
-	logger.Error("Request", "status", 500, "stack", "goroutine 1 [running]:\nmain.main()\n")
+	logger.Error("Request", "status", 500, StackKey, "goroutine 1 [running]:\nmain.main()\n")
 
 	out := buf.String()
 	if !strings.Contains(out, " : Request status=500\ngoroutine 1 [running]:\nmain.main()\n") || strings.HasSuffix(out, "\n\n") {

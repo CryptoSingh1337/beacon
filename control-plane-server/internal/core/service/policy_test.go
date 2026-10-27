@@ -319,6 +319,7 @@ func TestJudge_Reasons(t *testing.T) {
 	production := "project/k5/environment/production"
 	denyProduction := statement(domain.DENY, domain.FlagUpdate, "project/*/environment/production")
 	allowStaging := statement(domain.ALLOW, domain.FlagDelete, "project/*/environment/staging")
+	allowFlags := statement(domain.ALLOW, "flag:*", "project/*")
 	tests := []struct {
 		name      string
 		access    domain.Access
@@ -330,7 +331,7 @@ func TestJudge_Reasons(t *testing.T) {
 		{"owner-only action", domain.Access{Documents: []domain.PolicyDocument{fullDocument()}}, domain.RoleManage, "action not in catalog", nil},
 		{"deny", domain.Access{Documents: []domain.PolicyDocument{editorDocument(), document(denyProduction)}}, domain.FlagUpdate, "matched DENY", &denyProduction},
 		{"no allow", domain.Access{Documents: []domain.PolicyDocument{document(allowStaging)}}, domain.FlagDelete, "no matching ALLOW", nil},
-		{"allow", domain.Access{Documents: []domain.PolicyDocument{document(denyProduction), document(statement(domain.ALLOW, "flag:*", "project/*"))}}, domain.FlagDelete, "matched ALLOW", new(statement(domain.ALLOW, "flag:*", "project/*"))},
+		{"allow", domain.Access{Documents: []domain.PolicyDocument{document(denyProduction), document(allowFlags)}}, domain.FlagDelete, "matched ALLOW", &allowFlags},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

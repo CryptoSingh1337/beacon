@@ -102,7 +102,11 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
 		return domain.User{}, err
 	}
-	return user, s.checkAccess(user)
+	if err := s.checkAccess(user); err != nil {
+		slog.InfoContext(ctx, "Sign-in refused", "user_id", user.Id, "error", err)
+		return user, err
+	}
+	return user, nil
 }
 
 func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {

@@ -42,9 +42,6 @@ func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.Sign
 
 func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignInQuery) (string, string, error) {
 	user, err := s.auth.Authenticate(ctx, query.Email, query.Password)
-	if err != nil && user.Id != 0 {
-		slog.InfoContext(ctx, "Sign-in refused", "user_id", user.Id, "error", err)
-	}
 	if errors.Is(err, domain.ErrEmailNotVerified) {
 		s.sendVerificationEmail(ctx, user)
 		return "", "", fmt.Errorf("%w: check your inbox for the verification link", err)

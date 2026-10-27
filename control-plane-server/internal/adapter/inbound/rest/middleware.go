@@ -39,7 +39,7 @@ func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 				slog.String("remote_ip", v.RemoteIP),
 			}
 			if panicErr, ok := errors.AsType[*middleware.PanicStackError](v.Error); ok {
-				attrs = append(attrs, slog.String("error", panicErr.Err.Error()), slog.String("stack", string(panicErr.Stack)))
+				attrs = append(attrs, slog.String("error", panicErr.Err.Error()), slog.String(logging.StackKey, string(panicErr.Stack)))
 			} else if v.Error != nil {
 				attrs = append(attrs, slog.String("error", v.Error.Error()))
 			}
@@ -81,15 +81,12 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 			return slices.Contains(publicPaths, c.Request().URL.Path)
 		},
 		ParseTokenFunc: func(c *echo.Context, token string) (any, error) {
-			return auth.VerifyAccessToken(c.Request().Context(), domain.VerifyAccessTokenQuery{AccessToken: token})
-		},
-		SuccessHandler: func(c *echo.Context) error {
-			user, err := handlers.ContextUser(c)
+			user, err := auth.VerifyAccessToken(c.Request().Context(), domain.VerifyAccessTokenQuery{AccessToken: token})
 			if err != nil {
-				return err
+				return nil, err
 			}
 			withLogAttrs(c, "user_id", user.Id)
-			return nil
+			return user, nil
 		},
 		ErrorHandler: func(c *echo.Context, err error) error {
 			if errors.Is(err, echojwt.ErrJWTMissing) {

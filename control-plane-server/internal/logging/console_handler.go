@@ -16,7 +16,7 @@ import (
 
 const (
 	loggerNameWidth = 40
-	stackKey        = "stack"
+	StackKey        = "stack"
 	HttpKey         = "http"
 )
 
@@ -58,7 +58,7 @@ func (h *ConsoleHandler) Handle(_ context.Context, r slog.Record) error {
 	var stack string
 	r.Attrs(func(a slog.Attr) bool {
 		switch {
-		case h.groups == "" && a.Key == stackKey:
+		case h.groups == "" && a.Key == StackKey:
 			stack = a.Value.String()
 		case h.groups == "" && a.Key == HttpKey && a.Value.Kind() == slog.KindGroup:
 			message = h.requestSummary(a.Value.Group())
@@ -104,16 +104,24 @@ func (h *ConsoleHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 }
 
 func (h *ConsoleHandler) requestSummary(attrs []slog.Attr) string {
-	values := make(map[string]slog.Value, len(attrs))
+	var method, uri, status, latency slog.Value
 	for _, a := range attrs {
-		values[a.Key] = a.Value.Resolve()
+		switch a.Key {
+		case "method":
+			method = a.Value
+		case "uri":
+			uri = a.Value
+		case "status":
+			status = a.Value
+		case "latency":
+			latency = a.Value
+		}
 	}
-	status := values["status"]
 	statusColor := ""
 	if status.Kind() == slog.KindInt64 {
 		statusColor = statusClassColor(status.Int64())
 	}
-	return fmt.Sprintf("%s %s → %s %s", values["method"], values["uri"], h.paint(statusColor, status.String()), values["latency"])
+	return fmt.Sprintf("%s %s → %s %s", method, uri, h.paint(statusColor, status.String()), latency)
 }
 
 func (h *ConsoleHandler) paint(color string, s string) string {

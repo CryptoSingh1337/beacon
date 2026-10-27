@@ -179,8 +179,8 @@ func TestLoggingMiddleware(t *testing.T) {
 			if requestId := rec.Header().Get(echo.HeaderXRequestID); requestId == "" || line["request_id"] != requestId {
 				t.Fatalf("request_id = %v, want the X-Request-Id header %q", line["request_id"], requestId)
 			}
-			if tt.path == "/panic" && !strings.Contains(fmt.Sprint(line["stack"]), "goroutine") {
-				t.Fatalf("stack = %v, want a goroutine trace", line["stack"])
+			if tt.path == "/panic" && !strings.Contains(fmt.Sprint(line[logging.StackKey]), "goroutine") {
+				t.Fatalf("stack = %v, want a goroutine trace", line[logging.StackKey])
 			}
 		})
 	}
