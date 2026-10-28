@@ -12,6 +12,36 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
+func TestNewServer_AnswersCORSForConfiguredOriginsOnly(t *testing.T) {
+	tests := []struct {
+		name    string
+		allowed []string
+		origin  string
+		want    string
+	}{
+		{"allowed origin", []string{"https://app.example.com"}, "https://app.example.com", "https://app.example.com"},
+		{"other origin", []string{"https://app.example.com"}, "https://evil.example.com", ""},
+		{"no origins configured", nil, "https://app.example.com", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &config.Config{}
+			cfg.Api.WhitelistedPath = []string{"/healthz"}
+			cfg.Api.Cors.AllowedOrigins = tt.allowed
+			e := NewServer(cfg, port.Services{}, slog.New(slog.DiscardHandler))
+
+			req := httptest.NewRequest(http.MethodOptions, "/healthz", nil)
+			req.Header.Set("Origin", tt.origin)
+			req.Header.Set("Access-Control-Request-Method", http.MethodGet)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != tt.want {
+				t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestNewServer_LimitsRequestBodies(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Api.VersionHeader = "X-API-Version"

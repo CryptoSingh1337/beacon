@@ -2,7 +2,9 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -21,7 +23,10 @@ type Config struct {
 		LogFile         string   `mapstructure:"log_file"`
 		WhitelistedPath []string `mapstructure:"whitelisted_path"`
 		VersionHeader   string   `mapstructure:"version_header"`
-		Jwt             struct {
+		Cors            struct {
+			AllowedOrigins []string `mapstructure:"allowed_origins"`
+		} `mapstructure:"cors"`
+		Jwt struct {
 			Audience    string `mapstructure:"audience"`
 			Issuer      string `mapstructure:"issuer"`
 			AccessToken struct {
@@ -121,7 +126,18 @@ func validate(cfg *Config) error {
 	if len(missing) > 0 {
 		return errors.New("invalid configuration: missing or empty " + strings.Join(missing, ", "))
 	}
+	for _, origin := range cfg.Api.Cors.AllowedOrigins {
+		if !validOrigin(origin) {
+			return fmt.Errorf("invalid configuration: api.cors.allowed_origins (API_CORS_ALLOWED_ORIGINS) holds %q, "+
+				"which isn't an origin such as https://app.example.com", origin)
+		}
+	}
 	return nil
+}
+
+func validOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Scheme+"://"+u.Host == origin
 }
 
 func validSecrets(secrets []string) bool {

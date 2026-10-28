@@ -63,6 +63,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `api.log_file`                            | Also append logs to this file as JSON lines                       |
 | `api.whitelisted_path`                    | Paths that don't need an access token                             |
 | `api.version_header`                      | Header that selects the API version                               |
+| `api.cors.allowed_origins`                | Origins browsers may call the API from directly                   |
 | `api.jwt.issuer`, `api.jwt.audience`      | `iss` and `aud` of issued tokens                                  |
 | `api.jwt.<type>.secrets`                  | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
 | `api.jwt.<type>.exp`                      | Lifetime in seconds                                               |
@@ -82,8 +83,14 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `mail.accept_organization_invitation_url` | Client page for organization invitations (`?token=` appended)     |
 
 `<type>` is `access_token`, `refresh_token`, `email_verification` or `password_reset`. A pool setting that is missing or
-`0` keeps the pgx default. In an environment variable, separate secrets with commas and no spaces
-(`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so a secret can't contain a comma.
+`0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins, with commas
+and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
+
+`api.cors.allowed_origins` lists the exact origins, such as `https://app.example.com`, that get CORS headers: a scheme,
+host and optional port, with no path or trailing slash. The server refuses to start on anything else, `*` included.
+With none it sends no CORS headers, so browsers allow no cross-origin calls. The client needs none, since only the Nuxt
+server calls Beacon. `config-dev.yaml` allows `http://localhost:3000`; `config-prod.yaml` allows none, so set
+`API_CORS_ALLOWED_ORIGINS` only for a browser app that calls the API itself.
 
 ## API
 

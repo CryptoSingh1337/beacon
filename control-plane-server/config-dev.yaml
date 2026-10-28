@@ -32,6 +32,8 @@ api:
     - /forgot-password
     - /reset-password
   version_header: X-API-Version
+  cors:
+    allowed_origins: [http://localhost:3000]
 database:
   url: postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable
   max_conns: 10

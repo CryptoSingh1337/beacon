@@ -19,9 +19,9 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 	e.Logger = logger
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.IPExtractor = echo.ExtractIPFromXFFHeader()
-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins: []string{"http://localhost:3000"},
-	}))
+	if origins := cfg.Api.Cors.AllowedOrigins; len(origins) > 0 {
+		e.Use(middleware.CORSWithConfig(middleware.CORSConfig{AllowOrigins: origins}))
+	}
 	e.Use(rest.RequestIDMiddleware(), middleware.Secure(), rest.NoStoreMiddleware)
 	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
 	e.Use(rest.BodyLimitMiddleware(maxRequestBodyBytes))

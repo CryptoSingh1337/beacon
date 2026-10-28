@@ -32,6 +32,8 @@ api:
     - /forgot-password
     - /reset-password
   version_header: X-API-Version
+  cors:
+    allowed_origins: []
 database:
   url: ""
   max_conns: 10
