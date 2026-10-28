@@ -7,7 +7,7 @@ defineProps<{
 </script>
 
 <template>
-  <li class="group flex flex-col overflow-hidden rounded-2xl border border-default bg-default transition-colors hover:border-(--ui-border-accented)">
+  <li class="flex flex-col bg-default lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-0">
     <div
       aria-hidden="true"
       class="flex min-h-44 flex-1 items-center justify-center bg-muted/40 p-6"
@@ -23,7 +23,7 @@ defineProps<{
         />
         {{ title }}
       </h3>
-      <p class="mt-2 text-sm/6 text-pretty text-muted">
+      <p class="mt-2 max-w-2xl text-sm/6 text-pretty text-muted">
         {{ description }}
       </p>
     </div>

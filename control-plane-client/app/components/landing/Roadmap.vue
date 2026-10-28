@@ -1,15 +1,62 @@
 <script setup lang="ts">
-const milestones = [
-  { label: 'Rule language, compiler and evaluator', done: true },
-  { label: 'HTTP server with POST /evaluate', done: true },
-  { label: 'Flag and rule management API', done: false },
-  { label: 'SSE update stream', done: false },
-  { label: 'Service SDK', done: false }
+const today = [
+  'Rule language, compiler and evaluator',
+  'Projects and environments',
+  'Flags with types, rules and schedules',
+  'Roles, policies and invitations',
+  'Organizations',
+  'Email, password and Google sign-in',
+  'Project and personal API keys'
 ]
 
-const goExample = `import "github.com/CryptoSingh1337/beacon/evaluation-engine"
+const milestones = [{
+  version: 'v1',
+  title: 'Core flag management',
+  goal: 'Run real flags safely from the app, on a stack that deploys and is checked on every push.',
+  items: [
+    'CI and deployment',
+    'Targeting rules with fallback values',
+    'Flag testing',
+    'Context schema',
+    'Percentage and gradual rollouts',
+    'Flag version history',
+    'Flag promotion across environments',
+    'Account management',
+    'Flag search, tags and archive',
+    'Audit trail'
+  ]
+}, {
+  version: 'v2',
+  title: 'Teams, automation and billing',
+  goal: 'Scripts and AI tools work with Beacon, and larger teams get finer access, approvals and a Pro plan.',
+  items: [
+    'API key authentication',
+    'MCP server for AI tools',
+    'Segments',
+    'Per-flag permissions',
+    'Change requests and approvals',
+    'Webhooks and Slack notifications',
+    'Pro plan and billing',
+    'GitHub sign-in',
+    'Access explanations'
+  ]
+}, {
+  version: 'v3',
+  title: 'SDK and distribution',
+  goal: 'Services check flags in-process, every change reaches them over SSE, and Beacon learns which flags they use.',
+  items: [
+    'Live updates over SSE',
+    'Go SDK',
+    'Attribute discovery',
+    'Flag usage analytics'
+  ]
+}]
 
-engine := evaluation_engine.NewEngine()
+const nextItem = milestones[0]!.items[0]
+
+const goExample = `import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+
+engine := evalengine.NewEngine()
 
 ok, err := engine.Evaluate(
 \t\`Rider.city == "Bangalore" and Rider.age > 20\`,
@@ -19,24 +66,30 @@ ok, err := engine.Evaluate(
 )`
 
 const curlExample = `curl -X POST localhost:8080/evaluate \\
-  -H 'Content-Type: application/json' \\
-  -d '{
-    "rule": "Rider.city == \\"Bangalore\\" and Rider.age > 20",
-    "data": {"Rider": {"city": "Bangalore", "age": 40}}
-  }'`
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \\
+  -d '{"rule": "Rider.city == \\"Bangalore\\" and Rider.age > 20", "data": {"Rider": {"city": "Bangalore", "age": 40}}}'`
 
 const snippets = [{
   value: 'http',
   label: 'HTTP API',
   icon: 'i-lucide-terminal',
   language: 'shell' as const,
-  code: `$ cd control-plane-server && go run ./cmd
+  code: `$ cd control-plane-server
+$ docker compose up -d
+$ go run ./cmd/migrate -database_url 'postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable'
+$ GO_ENV=dev go run ./cmd
 
 $ ${curlExample}
 
-{"data": {"result": true}, "error": null}`,
+{"data": {"result": true}}`,
   copy: curlExample,
-  note: 'Start the server, then send the request from a second terminal.'
+  note: 'Needs Go 1.27+ and Docker. Send the request from a second terminal.',
+  steps: [
+    { title: 'Start PostgreSQL', text: '`docker compose up -d` runs it in Docker on port 5432.' },
+    { title: 'Apply the migrations', text: '`cmd/migrate` creates Beacon\'s tables.' },
+    { title: 'Start the server', text: 'The API listens on `localhost:8080`.' },
+    { title: 'Send a rule', text: '`POST /evaluate` checks the rule against the data and returns the result.' }
+  ]
 }, {
   value: 'go',
   label: 'Go library',
@@ -44,7 +97,12 @@ $ ${curlExample}
   language: 'go' as const,
   code: goExample,
   copy: goExample,
-  note: 'ok == true, err == nil'
+  note: 'ok == true, err == nil',
+  steps: [
+    { title: 'Import the engine', text: 'The package is `evaluation_engine`, so import it under a short alias.' },
+    { title: 'Create an engine', text: '`NewEngine` takes no options.' },
+    { title: 'Evaluate a rule', text: '`Evaluate` checks the rule against your data. Syntax errors, missing fields and type mismatches come back as `err`.' }
+  ]
 }]
 
 const selected = ref(snippets[0]!.value)
@@ -67,93 +125,179 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
 <template>
   <UPageSection
     id="roadmap"
-    orientation="horizontal"
     headline="Roadmap"
-    title="Building in the open."
-    description="The rule engine and the HTTP server work today, so you can try the rule language right now. Flag management, the live update stream and the SDK are next."
-    :ui="{ container: 'lg:items-start lg:gap-x-20' }"
+    title="Built in the open, in this order."
+    description="What runs today, and the three milestones that come next. Milestones ship one after another, and each lists its features in the order they'll be built."
   >
-    <template #body>
-      <ol class="relative space-y-5 before:absolute before:top-2 before:bottom-2 before:left-[9px] before:w-px before:bg-(--ui-border-accented)">
-        <li
-          v-for="milestone in milestones"
-          :key="milestone.label"
-          class="relative flex items-center gap-4"
-        >
-          <span
-            class="relative flex size-5 shrink-0 items-center justify-center rounded-full"
-            :class="milestone.done ? 'bg-primary text-inverted' : 'border border-dashed border-(--ui-border-accented) bg-default'"
-          >
-            <UIcon
-              v-if="milestone.done"
-              name="i-lucide-check"
-              class="size-3"
-            />
-          </span>
-
-          <span
-            class="flex-1 text-sm"
-            :class="milestone.done ? 'font-medium text-highlighted' : 'text-muted'"
-          >
-            {{ milestone.label }}
-          </span>
-
-          <UBadge
-            :label="milestone.done ? 'Done' : 'Planned'"
-            :color="milestone.done ? 'primary' : 'neutral'"
-            variant="subtle"
-            size="sm"
-          />
-        </li>
-      </ol>
-    </template>
-
     <template #links>
+      <UButton
+        :to="repoLinks.roadmap"
+        target="_blank"
+        label="Read the full roadmap"
+        color="neutral"
+        variant="outline"
+      />
+
       <UButton
         :to="repoLinks.issues"
         target="_blank"
         label="Follow progress on GitHub"
         icon="i-simple-icons-github"
         color="neutral"
-        variant="outline"
+        variant="ghost"
       />
     </template>
 
-    <div class="overflow-hidden rounded-2xl border border-default bg-default shadow-xl shadow-neutral-900/5 dark:shadow-black/40">
-      <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/60 py-2 ps-2 pe-3">
-        <UTabs
-          v-model="selected"
-          :items="snippets"
-          :content="false"
-          variant="link"
-          size="sm"
-          color="primary"
-          aria-label="Choose how to try the rule engine"
-        />
+    <div>
+      <div class="grid gap-y-14 sm:grid-cols-2 lg:grid-cols-4 lg:gap-y-0">
+        <div class="lg:row-span-2 lg:grid lg:grid-rows-subgrid">
+          <div class="relative border-t-2 border-primary pe-8 pt-6">
+            <span
+              aria-hidden="true"
+              class="absolute -top-1.5 left-0 size-2.5 rounded-full bg-primary"
+            />
+            <h3 class="text-lg font-semibold text-highlighted">
+              Available today
+            </h3>
+            <p class="mt-2 max-w-xs text-sm/6 text-muted">
+              Running in the app and the API now, ready to try.
+            </p>
+          </div>
 
-        <UButton
-          :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-          :aria-label="copied ? 'Copied' : 'Copy code'"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          @click="copy"
-        />
+          <ul class="mt-6 space-y-3 pe-8">
+            <li
+              v-for="item in today"
+              :key="item"
+              class="flex items-start gap-3 text-sm/5 text-highlighted"
+            >
+              <ToggleGlyph
+                on
+                class="mt-0.5"
+              />
+              {{ item }}
+            </li>
+          </ul>
+        </div>
+
+        <div
+          v-for="milestone in milestones"
+          :key="milestone.version"
+          class="lg:row-span-2 lg:grid lg:grid-rows-subgrid"
+        >
+          <div class="relative border-t-2 border-dashed border-accented pe-8 pt-6">
+            <span
+              aria-hidden="true"
+              class="absolute -top-1.5 left-0 size-2.5 rounded-full border-2 border-accented bg-default"
+            />
+            <h3 class="text-lg font-semibold text-highlighted">
+              <span class="me-2 font-mono text-base font-medium text-muted">{{ milestone.version }}</span>{{ milestone.title }}
+            </h3>
+            <p class="mt-2 max-w-xs text-sm/6 text-muted">
+              {{ milestone.goal }}
+            </p>
+          </div>
+
+          <ol
+            class="mt-6 space-y-3 pe-8"
+            :aria-label="`${milestone.version} features in build order`"
+          >
+            <li
+              v-for="item in milestone.items"
+              :key="item"
+              class="flex items-start gap-3 text-sm/5"
+              :class="item === nextItem ? 'font-medium text-highlighted' : 'text-muted'"
+            >
+              <ToggleGlyph
+                :on="false"
+                class="mt-0.5"
+              />
+              <span>
+                {{ item }}
+                <span
+                  v-if="item === nextItem"
+                  class="ms-1.5 font-mono text-[11px] font-medium text-primary"
+                >Next</span>
+              </span>
+            </li>
+          </ol>
+        </div>
       </div>
 
-      <pre class="min-h-72 p-5 font-mono text-[13px]/6 break-words whitespace-pre-wrap [tab-size:4]"><HighlightedCode
-        :key="snippet.value"
-        :code="snippet.code"
-        :language="snippet.language"
-      /></pre>
+      <div class="mt-20 grid gap-10 border-t border-default pt-16 lg:mt-24 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-x-20">
+        <div>
+          <h3 class="text-2xl font-semibold tracking-tight text-highlighted">
+            Try the rule engine now.
+          </h3>
+          <p class="mt-4 max-w-md text-base/7 text-pretty text-muted">
+            The rule engine and the HTTP API already work. Start the server and send it a rule, or call the engine straight from Go.
+          </p>
 
-      <p class="flex items-center gap-2 border-t border-default px-5 py-3 font-mono text-xs text-muted">
-        <UIcon
-          name="i-lucide-corner-down-right"
-          class="size-3.5 text-primary"
-        />
-        {{ snippet.note }}
-      </p>
+          <ol class="mt-8 max-w-md space-y-5">
+            <li
+              v-for="(step, index) in snippet.steps"
+              :key="step.title"
+              class="flex gap-4"
+            >
+              <span class="flex size-7 shrink-0 items-center justify-center rounded-lg border border-default bg-default font-mono text-xs font-medium text-primary">{{ index + 1 }}</span>
+
+              <div class="min-w-0">
+                <p class="font-medium text-highlighted">
+                  {{ step.title }}
+                </p>
+                <p class="mt-1 text-sm/6 text-pretty text-muted">
+                  <template
+                    v-for="(part, partIndex) in step.text.split('`')"
+                    :key="partIndex"
+                  >
+                    <code
+                      v-if="partIndex % 2"
+                      class="font-mono text-[13px] text-highlighted"
+                    >{{ part }}</code>
+                    <template v-else>
+                      {{ part }}
+                    </template>
+                  </template>
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="min-w-0 overflow-hidden rounded-2xl border border-default bg-default shadow-xl shadow-neutral-900/5 dark:shadow-black/40">
+          <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/60 px-3 py-2">
+            <UTabs
+              v-model="selected"
+              :items="snippets"
+              :content="false"
+              size="xs"
+              aria-label="Choose how to try the rule engine"
+            />
+
+            <UButton
+              :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+              :aria-label="copied ? 'Copied' : 'Copy code'"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              @click="copy"
+            />
+          </div>
+
+          <pre class="h-[29rem] overflow-y-auto p-5 font-mono text-[13px]/6 break-words whitespace-pre-wrap [tab-size:4] sm:h-[22rem]"><HighlightedCode
+            :key="snippet.value"
+            :code="snippet.code"
+            :language="snippet.language"
+          /></pre>
+
+          <p class="flex items-center gap-2 border-t border-default px-5 py-3 font-mono text-xs text-muted">
+            <UIcon
+              name="i-lucide-corner-down-right"
+              class="size-3.5 text-primary"
+            />
+            {{ snippet.note }}
+          </p>
+        </div>
+      </div>
     </div>
   </UPageSection>
 </template>

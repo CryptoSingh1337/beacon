@@ -52,20 +52,12 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Lint, type-check and test failures reach `master` unless someone runs them locally.
 - **Fix:** A root workflow that checks all three components (`FEAT-018`).
 
-### ISS-036 · Landing page roadmap shows the flag management API as not built
-
-**Type:** Bug · **Area:** client/landing · **Severity:** Low · **Status:** Open · **Found:** 2026-10-29
-
-- **Problem:** The landing page's roadmap marks "Flag and rule management API" as not done, though flags, rules and
-  schedules ship (root README, Status).
-- **Where:** `app/components/landing/Roadmap.vue`.
-- **Impact:** Visitors think Beacon can't manage flags yet.
-- **Fix:** Mark it done, and keep the list in step with the root README's Status table.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-037 | Landing page "Get started" links to a README heading that doesn't exist                    | Fixed                                          | 2026-10-29 |
+| ISS-036 | Landing page roadmap shows the flag management API as not built                            | Fixed                                          | 2026-10-29 |
 | ISS-034 | Client edits of roles, member roles and inline policies send no `version`                  | Fixed                                          | 2026-10-29 |
 | ISS-030 | Roles, member roles and inline policies are saved without a version check                  | Fixed                                          | 2026-10-29 |
 | ISS-033 | Pending invitations still work after the inviter loses access                              | Won't fix: owners maintain pending invitations | 2026-10-28 |

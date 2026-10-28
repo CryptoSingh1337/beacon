@@ -14,6 +14,6 @@
       :style="{ animationDelay: `${(ring - 1) * -2.5}s` }"
     />
 
-    <div class="absolute inset-x-0 bottom-0 h-40 bg-linear-to-b from-transparent to-(--ui-bg)" />
+    <div class="absolute inset-x-0 bottom-0 h-40 bg-linear-to-b from-transparent to-(--ui-bg-elevated) dark:to-(--ui-bg)" />
   </div>
 </template>

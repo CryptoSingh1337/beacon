@@ -220,7 +220,7 @@ pay for Pro.
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
 
-- **Goal:** Users sign up and sign in with GitHub, which the landing page already advertises.
+- **Goal:** Users sign up and sign in with GitHub.
 - **Scope:** GitHub OAuth beside Google sign-in, creating a user with a personal organization or linking to the account
   with the same verified email as Google sign-in does, and a GitHub button on the sign-in and sign-up pages.
 - **Open questions:** Whether Beacon or the Nuxt server exchanges GitHub's code, and whether users can link and unlink
