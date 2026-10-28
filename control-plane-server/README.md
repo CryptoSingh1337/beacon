@@ -426,16 +426,19 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 | `DELETE /projects/:projectKey/invitations/:invitationId` |                    | `member:invite` | `200` with no data                                              |
 | `POST /accept-invitation`                                | `{token}`          |                 | `200` with the project                                          |
 
-| Status | When                                                                                                                                                     |
-|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `email`, `role_id` or `token` missing, an invalid email, a role that is neither built-in nor the project's, or a non-numeric invitation id |
-| `403`  | The user isn't allowed `member:invite`, invites with `OWNER` without being an owner, or accepts an invitation sent to another email                      |
-| `404`  | The user isn't a member of the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                         |
-| `409`  | The email belongs to a project member, or another invitation to it was created at the same moment                                                        |
+| Status | When                                                                                                                                                                                                                                          |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `email`, `role_id` or `token` missing, an invalid email, a role that is neither built-in nor the project's, or a non-numeric invitation id                                                                                      |
+| `403`  | The user isn't allowed `member:invite`, invites with `OWNER` without being an owner or with a role granting more than they have (`permission denied: the role grants <action> on <resource>`), or accepts an invitation sent to another email |
+| `404`  | The user isn't a member of the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                                                                                                              |
+| `409`  | The email belongs to a project member, or another invitation to it was created at the same moment                                                                                                                                             |
 
 - An invitation is `{id, project_id, email, role_id, role, invited_by, expires_at, created_at}`. `role_id` is a role
   from `GET /projects/:projectKey/roles` and `role` its name; `invited_by` is the inviter's name.
-- Only an owner can invite with the built-in `OWNER` role. Anyone allowed `member:invite` can offer any other role.
+- Only an owner can invite with the built-in `OWNER` role. Anyone else can offer a role only if they are allowed
+  everything it grants, so an invitation can't give more than its inviter has or escape a `DENY` they are under. Each
+  catalog action the role allows is checked as for [API key](#api-keys) scopes: on `project/<key>`, or on
+  `project/<key>/environment/*` and each environment (`InvitationDomainService.checkGrantable`).
 - The email links to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters, stored only as its
   SHA-256, and expires after 7 days (`invitationLifetime` in `internal/core/service/invitation.go`).
 - If the email fails to send, the invitation is kept and the response has `email_sent: false`; nothing else records

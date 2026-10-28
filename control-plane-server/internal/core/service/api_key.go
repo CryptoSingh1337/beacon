@@ -108,14 +108,7 @@ func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.Cr
 	}
 	for _, actionId := range command.ActionIds {
 		action := names[actionId]
-		resources := []string{domain.ProjectResource(command.ProjectKey)}
-		if domain.ActionResourceTypes[action] == domain.ENVIRONMENT {
-			resources = []string{domain.EnvironmentResource(command.ProjectKey, "*")}
-			for _, environment := range environments {
-				resources = append(resources, domain.EnvironmentResource(command.ProjectKey, environment.Key))
-			}
-		}
-		for _, resource := range resources {
+		for _, resource := range actionResources(command.ProjectKey, action, environments) {
 			if err := decide(access, action, resource); err != nil {
 				return err
 			}

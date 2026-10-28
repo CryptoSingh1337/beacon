@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,15 +22,17 @@ const invitationLifetime = 7 * 24 * time.Hour
 type InvitationDomainService struct {
 	invitations   port.InvitationRepository
 	projects      port.ProjectRepository
+	environments  port.EnvironmentRepository
 	users         port.UserRepository
 	roles         port.RoleRepository
+	policies      port.PolicyRepository
 	access        port.AccessRepository
 	organizations port.OrganizationRepository
 	now           func() time.Time
 }
 
-func NewInvitationDomainService(invitations port.InvitationRepository, projects port.ProjectRepository, users port.UserRepository, roles port.RoleRepository, access port.AccessRepository, organizations port.OrganizationRepository) *InvitationDomainService {
-	return &InvitationDomainService{invitations: invitations, projects: projects, users: users, roles: roles, access: access, organizations: organizations, now: time.Now}
+func NewInvitationDomainService(invitations port.InvitationRepository, projects port.ProjectRepository, environments port.EnvironmentRepository, users port.UserRepository, roles port.RoleRepository, policies port.PolicyRepository, access port.AccessRepository, organizations port.OrganizationRepository) *InvitationDomainService {
+	return &InvitationDomainService{invitations: invitations, projects: projects, environments: environments, users: users, roles: roles, policies: policies, access: access, organizations: organizations, now: time.Now}
 }
 
 func (s *InvitationDomainService) Invite(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, string, error) {
@@ -43,14 +47,12 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if len(roles) == 0 {
 		return domain.PendingInvitation{}, "", fmt.Errorf("%w: unknown role %d", domain.ErrInvalidInput, command.RoleId)
 	}
-	if isOwnerRole(roles[0]) {
-		access, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
-		if err != nil {
-			return domain.PendingInvitation{}, "", err
-		}
-		if !access.Owner {
-			return domain.PendingInvitation{}, "", fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
-		}
+	inviter, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
+	if err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
+	if err := s.checkGrantable(ctx, inviter, roles[0]); err != nil {
+		return domain.PendingInvitation{}, "", err
 	}
 	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {
 		return domain.PendingInvitation{}, "", err
@@ -140,6 +142,54 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 		slog.InfoContext(ctx, "Adding invitee to the project's organization", "organization_id", project.OrganizationId, "role", domain.MEMBER)
 	}
 	return project, nil
+}
+
+func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter domain.Access, role domain.Role) error {
+	if inviter.Owner {
+		return nil
+	}
+	if isOwnerRole(role) {
+		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
+	}
+	withPolicies, err := s.roles.FindById(ctx, inviter.ProjectId, role.Id)
+	if err != nil {
+		return err
+	}
+	policyIds := make([]uint64, 0, len(withPolicies.Policies))
+	for _, policy := range withPolicies.Policies {
+		policyIds = append(policyIds, policy.Id)
+	}
+	policies, err := s.policies.FindByIdsForShare(ctx, inviter.ProjectId, policyIds)
+	if err != nil {
+		return err
+	}
+	granted := domain.Access{ProjectId: inviter.ProjectId, ProjectKey: inviter.ProjectKey}
+	for _, policy := range policies {
+		granted.Documents = append(granted.Documents, policy.Document)
+	}
+	environments, err := s.environments.FindByProject(ctx, inviter.ProjectId)
+	if err != nil {
+		return err
+	}
+	for _, action := range slices.Sorted(maps.Keys(domain.ActionResourceTypes)) {
+		for _, resource := range actionResources(inviter.ProjectKey, action, environments) {
+			err := decide(granted, action, resource)
+			if errors.Is(err, domain.ErrForbidden) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			err = decide(inviter, action, resource)
+			if errors.Is(err, domain.ErrForbidden) {
+				return fmt.Errorf("%w: the role grants %s on %s", domain.ErrForbidden, action, resource)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId uint64, email string) error {

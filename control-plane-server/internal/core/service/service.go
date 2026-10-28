@@ -59,8 +59,10 @@ func New(deps Dependencies) Services {
 		Invitation: NewInvitationDomainService(
 			deps.Repositories.InvitationRepository,
 			deps.Repositories.ProjectRepository,
+			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.UserRepository,
 			deps.Repositories.RoleRepository,
+			deps.Repositories.PolicyRepository,
 			deps.Repositories.AccessRepository,
 			deps.Repositories.OrganizationRepository,
 		),

@@ -82,6 +82,36 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
   Razorpay Checkout for upgrading, a past-due banner, and an upgrade prompt when a create hits a limit.
 - **Depends on:** `FEAT-008`, `FEAT-009`.
 
+### FEAT-011 · Access decision explanations
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-10-28
+
+- **Goal:** Owners see why a member is allowed or denied an action on a resource, and which role or inline policy
+  decided it.
+- **Scope:** An owner-only route that takes a member, an action and a resource and returns the decision, the reason
+  from `judge` and the deciding statement with its policy and role, and a checker on the project's access page.
+- **Open questions:** Whether members can check their own access, and whether a `403` names the deciding `DENY`.
+
+### FEAT-012 · Audit trail
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-10-28
+
+- **Goal:** Owners see who changed a project's access and settings, what changed and when.
+- **Scope:** An append-only record written in the same transaction as each change to members, roles, policies,
+  invitations, API keys, environments and the project, with a paged list route and a page in the project.
+- **Open questions:** Whether flag changes (beside `FEAT-005`'s versions), denied requests and organization changes are
+  recorded, and how long records are kept.
+
+### FEAT-013 · Flag-level resources
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-10-28
+
+- **Goal:** Policies grant or deny actions on individual flags, so a team can own its flags in a shared environment.
+- **Scope:** A `project/<key>/environment/<env>/flag/<flagKey>` resource with patterns such as `flag/checkout-*`, flag
+  routes authorized on it, and policy validation and the client matcher accepting it.
+- **Open questions:** How `flag:create` is checked before the flag exists, and whether listing an environment's flags
+  shows only those the member may read.
+
 ## Done
 
 | ID       | Title                                | Date       |

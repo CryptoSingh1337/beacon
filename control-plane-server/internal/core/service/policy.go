@@ -235,6 +235,17 @@ func readable(accesses []domain.Access) ([]domain.Access, error) {
 	return kept, nil
 }
 
+func actionResources(projectKey string, action string, environments []domain.Environment) []string {
+	if domain.ActionResourceTypes[action] != domain.ENVIRONMENT {
+		return []string{domain.ProjectResource(projectKey)}
+	}
+	resources := []string{domain.EnvironmentResource(projectKey, "*")}
+	for _, environment := range environments {
+		resources = append(resources, domain.EnvironmentResource(projectKey, environment.Key))
+	}
+	return resources
+}
+
 func covers(pattern string, resource string) bool {
 	for ; resource != ""; resource = domain.ParentResource(resource) {
 		if matches(pattern, resource) {

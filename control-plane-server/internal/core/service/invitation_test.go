@@ -84,6 +84,8 @@ func (f *fakeInvitations) DeleteByProject(_ context.Context, projectId uint64, _
 	return nil
 }
 
+const flagEditorRoleId uint64 = 23
+
 type invitationFixture struct {
 	svc           *InvitationDomainService
 	invitations   *fakeInvitations
@@ -94,18 +96,33 @@ type invitationFixture struct {
 func newInvitationFixture() invitationFixture {
 	f := invitationFixture{
 		invitations:   &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
-		access:        &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, Owner: true}}},
+		access:        &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, ProjectKey: "k5", Owner: true}}},
 		organizations: newFakeOrganizations(),
 	}
 	projects := &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Name: "Checkout", OrganizationId: 4}}}
+	environments := &fakeEnvironments{environments: map[uint64]domain.Environment{
+		1: {Id: 1, ProjectId: 5, Key: "production"},
+		2: {Id: 2, ProjectId: 5, Key: "staging"},
+	}}
 	users := &fakeUsers{users: map[uint64]domain.User{9: {Id: 9, Name: "Bob", Email: "bob@example.com"}}}
 	roles := builtInRoles()
 	roles.roles = append(roles.roles,
 		domain.Role{Id: releaseRoleId, ProjectId: new(uint64(5)), Name: "Release manager"},
 		domain.Role{Id: 21, ProjectId: new(uint64(6)), Name: "Auditor"},
 		domain.Role{Id: 22, ProjectId: new(uint64(5)), Name: "Retired", IsDeleted: true},
+		domain.Role{Id: flagEditorRoleId, ProjectId: new(uint64(5)), Name: "Flag editor"},
 	)
-	f.svc = NewInvitationDomainService(f.invitations, projects, users, roles, f.access, f.organizations)
+	roles.policies = map[uint64][]uint64{ownerRoleId: {1}, editorRoleId: {2}, viewerRoleId: {3}, releaseRoleId: {50}, flagEditorRoleId: {51}}
+	policies := builtInPolicies()
+	policies.policies = append(policies.policies,
+		domain.Policy{Id: 50, ProjectId: new(uint64(5)), Name: "Release", Document: document(domain.Statement{
+			Effect:    domain.ALLOW,
+			Actions:   []string{domain.EnvironmentRead, domain.FlagUpdate},
+			Resources: []string{"project/*/environment/production"},
+		})},
+		domain.Policy{Id: 51, ProjectId: new(uint64(5)), Name: "Flags", Document: document(statement(domain.ALLOW, domain.FlagUpdate, "project/*/environment/*"))},
+	)
+	f.svc = NewInvitationDomainService(f.invitations, projects, environments, users, roles, policies, f.access, f.organizations)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -128,7 +145,7 @@ func TestInvite(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newInvitationFixture()
-			f.access.accesses[5] = domain.Access{ProjectId: 5, Owner: tt.owner}
+			f.access.accesses[5] = domain.Access{ProjectId: 5, ProjectKey: "k5", Owner: tt.owner, Documents: []domain.PolicyDocument{editorDocument()}}
 			f.access.addMember(6, 9, editorRoleId)
 			f.addInvitation(domain.Invitation{Id: 1, ProjectId: 5, Email: "bob@example.com", TokenHash: "old"})
 
@@ -179,7 +196,7 @@ func TestInvite_Invalid(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newInvitationFixture()
-			f.access.accesses[5] = domain.Access{ProjectId: 5, Owner: tt.owner}
+			f.access.accesses[5] = domain.Access{ProjectId: 5, ProjectKey: "k5", Owner: tt.owner}
 			if tt.member {
 				f.access.addMember(5, 9, viewerRoleId)
 			}
@@ -189,6 +206,44 @@ func TestInvite_Invalid(t *testing.T) {
 			}
 			if len(f.invitations.invitations) != 0 {
 				t.Fatalf("created %d invitations, want none", len(f.invitations.invitations))
+			}
+		})
+	}
+}
+
+func TestInvite_RoleWithinTheInviterAccess(t *testing.T) {
+	tests := []struct {
+		name      string
+		roleId    uint64
+		documents []domain.PolicyDocument
+		want      error
+	}{
+		{"a role granting what the inviter holds", editorRoleId, []domain.PolicyDocument{editorDocument()}, nil},
+		{"a role granting less", viewerRoleId, []domain.PolicyDocument{editorDocument()}, nil},
+		{"a role granting an environment the inviter holds", releaseRoleId, []domain.PolicyDocument{document(domain.Statement{
+			Effect:    domain.ALLOW,
+			Actions:   []string{domain.EnvironmentRead, domain.FlagUpdate},
+			Resources: []string{"project/k5/environment/production"},
+		})}, nil},
+		{"a role granting every environment the inviter holds", flagEditorRoleId, []domain.PolicyDocument{document(statement(domain.ALLOW, domain.FlagUpdate, "project/k5/environment/*"))}, nil},
+		{"a role granting more", editorRoleId, []domain.PolicyDocument{viewerDocument()}, domain.ErrForbidden},
+		{"a role free of the inviter's DENY", editorRoleId, []domain.PolicyDocument{editorDocument(), document(statement(domain.DENY, domain.FlagUpdate, "project/*/environment/production"))}, domain.ErrForbidden},
+		{"a role granting every environment, the inviter each current one", flagEditorRoleId, []domain.PolicyDocument{document(domain.Statement{
+			Effect:    domain.ALLOW,
+			Actions:   []string{domain.FlagUpdate},
+			Resources: []string{"project/k5/environment/production", "project/k5/environment/staging"},
+		})}, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newInvitationFixture()
+			f.access.accesses[5] = domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: tt.documents}
+			_, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: "carol@example.com", RoleId: tt.roleId})
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if created := len(f.invitations.invitations); (tt.want == nil) != (created == 1) {
+				t.Fatalf("created %d invitations, want one only when allowed", created)
 			}
 		})
 	}

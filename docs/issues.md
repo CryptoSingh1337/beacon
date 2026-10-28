@@ -15,10 +15,53 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
+### ISS-030 · Roles, member roles and inline policies are saved without a version check
+
+**Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
+
+- **Problem:** `PUT /projects/:projectKey/policies/:policyId` must send the `version` it read, but `PUT .../roles/:roleId`,
+  `PUT .../members/:userId/roles` and `PUT .../members/:userId/policy` overwrite what's stored, so the later of two
+  concurrent edits silently wins.
+- **Where:** `UpdateRoleCommand`, `SetMemberRolesCommand` and `SetMemberPolicyCommand` in
+  `internal/core/domain/command.go`; `RoleRepository.Update`, `AccessRepository.SetMemberRoles` and
+  `AccessRepository.SetMemberPolicy` in `internal/adapter/outbound/postgres/`.
+- **Impact:** Only owners make these edits, so it takes two owners editing the same role or member at once; one change
+  is lost without a `409`.
+- **Fix:** Version roles and members as policies are, bumped in the same conditional `UPDATE`, after checking
+  `docs/data-model.jdl`.
+
+### ISS-031 · Each guarded request makes up to four queries before its handler runs
+
+**Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
+
+- **Problem:** `AuthMiddleware` loads the user to check the token's version, then `RequirePermission` loads the project,
+  the environment on environment routes, and the access row, each in its own query. The access query also aggregates
+  every role's policy documents as JSON on each request.
+- **Where:** `AuthMiddleware` and `RequirePermission` in `internal/adapter/inbound/rest/middleware.go`; `accessSelect`
+  in `internal/adapter/outbound/postgres/access_repository.go`.
+- **Impact:** Not measured. Latency and database load grow with traffic before any real work is done; only matters at a
+  scale Beacon isn't at yet.
+- **Fix:** Analyse with real traffic first. If it matters, find the project and environment by key inside the access
+  query so authorization is one round trip.
+- **Notes:** Don't cache access: reading it on every request is what makes a revocation apply to the next request.
+
+### ISS-032 · Invitation modal offers roles the inviter can't grant
+
+**Type:** Gap · **Area:** client/members · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
+
+- **Problem:** The role picker lists every role but `OWNER` to anyone with `member:invite`, while the server refuses a
+  role that grants more than the inviter has, so the inviter only finds out from the error toast after submitting.
+- **Where:** `roleItems` in `app/components/InvitationModal.vue`; the server rule is
+  `InvitationDomainService.checkGrantable`.
+- **Impact:** Non-owners with `member:invite` are offered roles they can't use. Owners aren't affected.
+- **Fix:** Hide roles the inviter can't grant, decided by the server rather than by evaluating role policies in the
+  client.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------|------------|
+| ISS-029 | Members with `member:invite` can invite with a role that grants more than they hold        | Fixed      | 2026-10-28 |
 | ISS-028 | HTTP server sets no write or idle timeout                                                  | Fixed      | 2026-10-28 |
 | ISS-027 | Startup logs the full config including JWT secrets and SMTP password                       | Fixed      | 2026-10-28 |
 | ISS-026 | CORS allowed origin is hardcoded to localhost and not configurable                         | Fixed      | 2026-10-28 |
