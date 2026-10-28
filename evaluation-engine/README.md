@@ -49,11 +49,11 @@ objects must be `map[string]any` as well. Arrays can be any Go slice or array, i
 Every error from `Evaluate` wraps one of these sentinel errors, so check for them with `errors.Is`. `Validate` returns
 only `ErrSyntax`.
 
-| Error                             | When                                                                                                                             |
-|-----------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `evalengine.ErrSyntax`            | The expression doesn't match the grammar. The message lists every syntax error found, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
-| `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                           |
-| `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                               |
+| Error                             | When                                                                                                                                                 |
+|-----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `evalengine.ErrSyntax`            | The expression doesn't match the grammar or is past a [size limit](#rule-language). The message says why, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
+| `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                                               |
+| `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                                                   |
 
 When `Evaluate` returns an error, the result is always `false`. Evaluation stops at the first error.
 
@@ -85,6 +85,11 @@ in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated
 
 The language does not support `!=`, ordering comparisons on strings, booleans, or comparing two identifiers.
 Booleans can be stored as strings and compared with `==`, as in `Rider.active == "true"`.
+
+A rule is at most 16 KiB (`maxExpressionLength`) and nests parentheses, `not(...)` included, at most 64 deep
+(`maxNestingDepth`), both in `internal/rules/compiler.go`. A longer or deeper rule fails with `ErrSyntax` before it is
+parsed, so no rule can exhaust the parser's stack. Depth counts the lexer's tokens, so parentheses inside a string don't
+count.
 
 The full grammar is in [`internal/parser/Rule.g4`](internal/parser/Rule.g4). Test cases for every operator, including
 error cases, are in [`internal/rules/rule_test.go`](internal/rules/rule_test.go).

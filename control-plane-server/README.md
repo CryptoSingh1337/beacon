@@ -92,6 +92,9 @@ Conventions that hold for every route:
 - Every route except `GET /healthz` needs `X-API-Version: 1.0`, or it answers `400 Unsupported API version`.
 - Bodies are JSON. A success puts its payload in `data`. Every error, including an unknown route or wrong method, is
   `{"error": {"message": "..."}}`. A `500` always says `internal server error`; the cause is in the log.
+- A body is at most 1 MiB (`maxRequestBodyBytes` in `cmd/server.go`). A larger `Content-Length` answers
+  `413 Request Entity Too Large`; a body sent without one stops being read at the limit and answers
+  `400 invalid request body`.
 - Every response has `X-Request-Id`, the `request_id` on that request's [log lines](#logging). A request that sends
   one keeps it.
 - Routes need `Authorization: Bearer <access token>` unless they are in `api.whitelisted_path`.
@@ -145,11 +148,18 @@ curl -X POST localhost:8080/evaluate \
 {"data": {"result": true}}
 ```
 
-| Status | When                                                                |
-|--------|---------------------------------------------------------------------|
-| `200`  | Evaluated; `data.result` holds the outcome                          |
-| `400`  | Invalid JSON, `rule` is missing, or the rule has a syntax error     |
-| `422`  | An identifier is missing from `data`, or a value has the wrong type |
+| Status | When                                                                                                      |
+|--------|-----------------------------------------------------------------------------------------------------------|
+| `200`  | Evaluated; `data.result` holds the outcome                                                                |
+| `400`  | Invalid JSON, `rule` is missing, or the rule has a syntax error or is past the engine's size limits       |
+| `422`  | An identifier is missing from `data`, or a value has the wrong type                                       |
+| `429`  | More than 60 requests in a minute from one IP (`rate limit exceeded`), with `Retry-After`                 |
+
+- It needs no access token, so each IP gets 60 requests a minute (`evaluateRequestsPerMinute` in
+  `internal/adapter/inbound/rest/routes.go`), counted apart from the [auth routes' limit](#sign-in-protection) and in
+  memory like it.
+- A rule is at most 16 KiB and nests parentheses at most 64 deep (see the engine's
+  [rule language](../evaluation-engine/README.md#rule-language)); past either, it answers `400` before it is parsed.
 
 ### Authentication
 
@@ -382,7 +392,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - `type` is `BOOLEAN`, `STRING`, `NUMBER` or `JSON`. `value` is a JSON value of that type: `true`, `"blue"`, `4.5`, or
   an object or array for `JSON`. It is stored compacted and returned as JSON, not as a string.
 - `expression` is an optional [rule](../evaluation-engine/README.md#rule-language). Saving checks its syntax with the
-  engine's `Validate`, so a malformed rule answers `400 invalid rule: ...`. A blank one is stored as `null`.
+  engine's `Validate`, so a malformed rule, or one past the [size limits](#evaluate), answers `400 invalid rule: ...`.
+  A blank one is stored as `null`.
 - `starts_at` defaults to the time of creation. `ends_at` is optional and must be after `starts_at`.
 - PUT replaces every field except `key`, `type` and `enabled`, so an omitted `description`, `expression` or `ends_at`
   becomes `null`.
@@ -764,7 +775,7 @@ Ports and adapters (hexagonal).
 | `internal/core/port/`                     | Inbound ports that adapters call; outbound ports that core depends on                                      |
 | `internal/core/service/`                  | Domain services: business rules over outbound ports                                                        |
 | `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                         |
-| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, access tokens, authorization and rate limits                           |
+| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                |
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                       |
 | `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine` |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                       |

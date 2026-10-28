@@ -15,10 +15,44 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
+### ISS-026 · CORS allowed origin is hardcoded to localhost and not configurable
+
+**Type:** Gap · **Area:** server/infra · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-28
+
+- **Problem:** `NewServer` always sets `AllowOrigins: ["http://localhost:3000"]` regardless of environment, and
+  `config-prod.yaml` has no CORS key, so allowed origins can't be set per environment.
+- **Where:** `NewServer` in `cmd/server.go`.
+- **Impact:** Works today only because the Nuxt server proxies requests; direct browser access in production has no
+  correct origin and no way to configure one.
+- **Fix:** Drive allowed origins from config.
+
+### ISS-027 · Startup logs the full config including JWT secrets and SMTP password
+
+**Type:** Security · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
+
+- **Problem:** `config.Load` logs the whole config at startup for every `GO_ENV` except `prod`, printing the JWT
+  signing secrets and the mail password. It is documented as intentional, but any non-prod deployment with shipped
+  logs leaks signing keys.
+- **Where:** `Load` in `internal/config/config.go` (`slog.Info("Configuration loaded", "config", cfg)`); noted in the
+  README under Configuration and Logging.
+- **Impact:** Anyone who reads non-prod logs obtains the token-signing secrets and can forge tokens.
+- **Fix:** Redact secret fields when logging the loaded config, even outside prod.
+
+### ISS-028 · HTTP server sets no write or idle timeout
+
+**Type:** Security · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
+
+- **Problem:** Echo's `StartConfig` sets only `ReadTimeout` (30s); `WriteTimeout` and `IdleTimeout` are left unset,
+  leaving slow-response and idle-connection exhaustion open.
+- **Where:** `App.Run` in `cmd/server.go` (`echo.StartConfig`).
+- **Impact:** A client holding responses or idle connections open can tie up server resources (Slowloris-style).
+- **Fix:** Set write and idle timeouts on the server start config.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------|------------|
+| ISS-025 | Unauthenticated `/evaluate` crashes the server with a deeply nested rule                   | Fixed      | 2026-10-28 |
 | ISS-022 | Client lists load every row at once and break on paged list routes                         | Fixed      | 2026-10-28 |
 | ISS-024 | A first sign-in in a browser opens the lowest-id organization, not the user's personal one | Fixed      | 2026-10-27 |
 | ISS-023 | An organization owner or admin sees no role on projects they aren't a member of            | Fixed      | 2026-10-27 |

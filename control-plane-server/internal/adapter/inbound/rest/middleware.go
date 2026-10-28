@@ -68,6 +68,19 @@ func NoStoreMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+func BodyLimitMiddleware(limitBytes int64) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			req := c.Request()
+			if req.ContentLength > limitBytes {
+				return echo.ErrStatusRequestEntityTooLarge
+			}
+			req.Body = http.MaxBytesReader(c.Response(), req.Body, limitBytes)
+			return next(c)
+		}
+	}
+}
+
 func RateLimitMiddleware(requestsPerMinute int) echo.MiddlewareFunc {
 	return middleware.RateLimiter(middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
 		Rate:  float64(requestsPerMinute) / 60,

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -67,6 +68,42 @@ func TestCompile_InvalidExpression(t *testing.T) {
 			}
 			if !errors.Is(err, ErrSyntax) {
 				t.Fatalf("Compile(%q): error %v does not wrap ErrSyntax", expression, err)
+			}
+		})
+	}
+}
+
+func TestCompile_Limits(t *testing.T) {
+	nested := func(open string, depth int) string {
+		return strings.Repeat(open, depth) + `Rider.age > 20` + strings.Repeat(")", depth)
+	}
+	stringOfLength := func(length int) string {
+		prefix := `Rider.name == "`
+		return prefix + strings.Repeat("a", length-len(prefix)-1) + `"`
+	}
+	tests := []struct {
+		name       string
+		expression string
+		wantErr    string
+	}{
+		{"nesting at the limit", nested("(", maxNestingDepth), ""},
+		{"nesting past the limit", nested("(", maxNestingDepth+1), "parentheses nest deeper"},
+		{"not nesting past the limit", nested("not(", maxNestingDepth+1), "parentheses nest deeper"},
+		{"parentheses inside a string", `Rider.name == "` + strings.Repeat("(", maxNestingDepth+1) + `"`, ""},
+		{"length at the limit", stringOfLength(maxExpressionLength), ""},
+		{"length past the limit", stringOfLength(maxExpressionLength + 1), "longer than"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Compile(tt.expression)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want ErrSyntax containing %q", err, tt.wantErr)
 			}
 		})
 	}

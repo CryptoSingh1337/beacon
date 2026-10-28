@@ -10,6 +10,11 @@ import (
 	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
+const (
+	maxExpressionLength = 16 * 1024
+	maxNestingDepth     = 64
+)
+
 type errorCollector struct {
 	*antlr.DefaultErrorListener
 	errs []error
@@ -22,6 +27,9 @@ func (c *errorCollector) SyntaxError(
 }
 
 func Compile(expression string) (*Rule, error) {
+	if len(expression) > maxExpressionLength {
+		return nil, fmt.Errorf("%w: expression is longer than %d bytes", ErrSyntax, maxExpressionLength)
+	}
 	collector := &errorCollector{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 
 	input := antlr.NewInputStream(expression)
@@ -33,6 +41,9 @@ func Compile(expression string) (*Rule, error) {
 		lexer,
 		antlr.TokenDefaultChannel,
 	)
+	if nestingDepth(tokens) > maxNestingDepth {
+		return nil, fmt.Errorf("%w: parentheses nest deeper than %d", ErrSyntax, maxNestingDepth)
+	}
 	p := ruleparser.NewRuleParser(tokens)
 	p.RemoveErrorListeners()
 	p.AddErrorListener(collector)
@@ -49,4 +60,19 @@ func Compile(expression string) (*Rule, error) {
 		expression: expression,
 		tree:       tree,
 	}, nil
+}
+
+func nestingDepth(tokens *antlr.CommonTokenStream) int {
+	tokens.Fill()
+	depth, deepest := 0, 0
+	for _, token := range tokens.GetAllTokens() {
+		switch token.GetText() {
+		case "(":
+			depth++
+			deepest = max(deepest, depth)
+		case ")":
+			depth--
+		}
+	}
+	return deepest
 }

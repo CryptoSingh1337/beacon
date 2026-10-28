@@ -10,7 +10,10 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-const authRequestsPerMinute = 10
+const (
+	authRequestsPerMinute     = 10
+	evaluateRequestsPerMinute = 60
+)
 
 func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) {
 	v1 := func(handler echo.HandlerFunc) echo.HandlerFunc {
@@ -20,7 +23,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/healthz", handlers.Health)
 
 	evaluator := handlers.NewEvaluatorHandler(services.EvaluatorService)
-	e.POST("/evaluate", v1(evaluator.Evaluate))
+	e.POST("/evaluate", v1(evaluator.Evaluate), RateLimitMiddleware(evaluateRequestsPerMinute))
 
 	authLimit := RateLimitMiddleware(authRequestsPerMinute)
 	auth := handlers.NewAuthHandler(services.AuthService)

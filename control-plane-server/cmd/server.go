@@ -12,6 +12,8 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
+const maxRequestBodyBytes = 1 << 20
+
 func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) *echo.Echo {
 	e := echo.New()
 	e.Logger = logger
@@ -22,6 +24,7 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 	}))
 	e.Use(rest.RequestIDMiddleware(), middleware.Secure(), rest.NoStoreMiddleware)
 	e.Use(rest.LoggingMiddleware(logger), middleware.Recover())
+	e.Use(rest.BodyLimitMiddleware(maxRequestBodyBytes))
 	e.Use(rest.AuthMiddleware(services.AuthService, cfg.Api.WhitelistedPath))
 	rest.RegisterRoutes(e, services, cfg.Api.VersionHeader)
 	return e
