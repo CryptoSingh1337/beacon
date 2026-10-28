@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -32,7 +33,7 @@ func (s *MemberDomainService) SetRoles(ctx context.Context, command domain.SetMe
 	if err := checkIds(command.RoleIds, "role"); err != nil {
 		return domain.Member{}, err
 	}
-	member, err := s.access.FindProjectMember(ctx, command.ProjectId, command.MemberId)
+	member, err := s.findMemberAtVersion(ctx, command.ProjectId, command.MemberId, command.Version)
 	if err != nil {
 		return domain.Member{}, err
 	}
@@ -56,6 +57,13 @@ func (s *MemberDomainService) SetRoles(ctx context.Context, command domain.SetMe
 			return domain.Member{}, domain.ErrLastOwner
 		}
 	}
+	_, err = s.access.BumpMemberVersion(ctx, command.ProjectId, command.MemberId, command.Version, command.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Member{}, domain.ErrMemberChanged
+	}
+	if err != nil {
+		return domain.Member{}, err
+	}
 	if err := s.access.SetMemberRoles(ctx, member.Id, command.RoleIds, command.UserId, s.now()); err != nil {
 		return domain.Member{}, err
 	}
@@ -66,17 +74,35 @@ func (s *MemberDomainService) SetPolicy(ctx context.Context, command domain.SetM
 	if err := validatePolicyDocument(command.Document, command.ProjectKey); err != nil {
 		return domain.Member{}, err
 	}
-	if _, err := s.access.SetMemberPolicy(ctx, command.ProjectId, command.MemberId, &command.Document, command.UserId); err != nil {
+	if _, err := s.findMemberAtVersion(ctx, command.ProjectId, command.MemberId, command.Version); err != nil {
+		return domain.Member{}, err
+	}
+	_, err := s.access.SetMemberPolicy(ctx, command.ProjectId, command.MemberId, command.Version, command.Document, command.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Member{}, domain.ErrMemberChanged
+	}
+	if err != nil {
 		return domain.Member{}, err
 	}
 	return s.access.FindMember(ctx, command.ProjectId, command.MemberId)
 }
 
 func (s *MemberDomainService) RemovePolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error) {
-	if _, err := s.access.SetMemberPolicy(ctx, command.ProjectId, command.MemberId, nil, command.UserId); err != nil {
+	if _, err := s.access.RemoveMemberPolicy(ctx, command.ProjectId, command.MemberId, command.UserId); err != nil {
 		return domain.Member{}, err
 	}
 	return s.access.FindMember(ctx, command.ProjectId, command.MemberId)
+}
+
+func (s *MemberDomainService) findMemberAtVersion(ctx context.Context, projectId uint64, memberId uint64, version uint64) (domain.ProjectMember, error) {
+	member, err := s.access.FindProjectMember(ctx, projectId, memberId)
+	if err != nil {
+		return domain.ProjectMember{}, err
+	}
+	if member.Version != version {
+		return domain.ProjectMember{}, domain.ErrMemberChanged
+	}
+	return member, nil
 }
 
 func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveMemberCommand) error {

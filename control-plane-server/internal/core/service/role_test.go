@@ -22,8 +22,8 @@ type roleFixture struct {
 func newRoleFixture() roleFixture {
 	f := roleFixture{roles: builtInRoles(), policies: newPolicyFixture().policies}
 	f.roles.roles = append(f.roles.roles,
-		domain.Role{Id: releaseRoleId, ProjectId: new(uint64(5)), Name: "Release manager"},
-		domain.Role{Id: 21, ProjectId: new(uint64(6)), Name: "Auditor"},
+		domain.Role{Id: releaseRoleId, ProjectId: new(uint64(5)), Name: "Release manager", Version: 1},
+		domain.Role{Id: 21, ProjectId: new(uint64(6)), Name: "Auditor", Version: 1},
 	)
 	f.roles.policies[releaseRoleId] = []uint64{2}
 	f.svc = NewRoleDomainService(f.roles, f.policies)
@@ -115,14 +115,14 @@ func TestUpdateRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newRoleFixture()
-			command := domain.UpdateRoleCommand{UserId: 4, ProjectId: 5, RoleId: releaseRoleId, Name: tt.input, PolicyIds: []uint64{3}}
+			command := domain.UpdateRoleCommand{UserId: 4, ProjectId: 5, RoleId: releaseRoleId, Version: 1, Name: tt.input, PolicyIds: []uint64{3}}
 
 			role, err := f.svc.Update(context.Background(), command)
 			if err != nil {
 				t.Fatalf("Update: %v", err)
 			}
-			if role.Id != releaseRoleId || role.Name != tt.input {
-				t.Fatalf("role = %+v, want role %d named %q", role, releaseRoleId, tt.input)
+			if role.Id != releaseRoleId || role.Name != tt.input || role.Version != 2 {
+				t.Fatalf("role = %+v, want role %d named %q at version 2", role, releaseRoleId, tt.input)
 			}
 			if !slices.Equal(f.roles.policies[releaseRoleId], []uint64{3}) {
 				t.Fatalf("policies = %v, want [3]", f.roles.policies[releaseRoleId])
@@ -138,20 +138,22 @@ func TestUpdateRole_Rejected(t *testing.T) {
 	tests := []struct {
 		name      string
 		roleId    uint64
+		version   uint64
 		input     string
 		policyIds []uint64
 		want      error
 	}{
-		{"built-in", editorRoleId, "Editors", nil, domain.ErrForbidden},
-		{"another project's", 21, "Auditors", nil, domain.ErrNotFound},
-		{"a built-in's name", releaseRoleId, "Viewer", nil, domain.ErrRoleNameTaken},
-		{"unknown policy", releaseRoleId, "Release manager", []uint64{99}, domain.ErrInvalidInput},
+		{"built-in", editorRoleId, 1, "Editors", nil, domain.ErrForbidden},
+		{"another project's", 21, 1, "Auditors", nil, domain.ErrNotFound},
+		{"stale version", releaseRoleId, 2, "Release managers", nil, domain.ErrRoleChanged},
+		{"a built-in's name", releaseRoleId, 1, "Viewer", nil, domain.ErrRoleNameTaken},
+		{"unknown policy", releaseRoleId, 1, "Release manager", []uint64{99}, domain.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newRoleFixture()
 			before := slices.Clone(f.roles.roles)
-			command := domain.UpdateRoleCommand{UserId: 4, ProjectId: 5, RoleId: tt.roleId, Name: tt.input, PolicyIds: tt.policyIds}
+			command := domain.UpdateRoleCommand{UserId: 4, ProjectId: 5, RoleId: tt.roleId, Version: tt.version, Name: tt.input, PolicyIds: tt.policyIds}
 			if _, err := f.svc.Update(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

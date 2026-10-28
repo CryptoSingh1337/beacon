@@ -174,6 +174,7 @@ func toRoleDomain(e RoleEntity) domain.Role {
 		ProjectId:   e.ProjectId,
 		Name:        e.Name,
 		Description: e.Description,
+		Version:     e.Version,
 		IsDeleted:   e.IsDeleted,
 		CreatedBy:   e.CreatedBy,
 		UpdatedBy:   e.UpdatedBy,
@@ -188,6 +189,7 @@ func toRoleEntity(d domain.Role) RoleEntity {
 		ProjectId:   d.ProjectId,
 		Name:        d.Name,
 		Description: d.Description,
+		Version:     d.Version,
 		IsDeleted:   d.IsDeleted,
 		CreatedBy:   d.CreatedBy,
 		UpdatedBy:   d.UpdatedBy,
@@ -228,6 +230,7 @@ func toProjectMemberDomain(e ProjectMemberEntity) domain.ProjectMember {
 		ProjectId: e.ProjectId,
 		UserId:    e.UserId,
 		Policy:    toOptionalPolicyDocumentDomain(e.Policy),
+		Version:   e.Version,
 		IsDeleted: e.IsDeleted,
 		CreatedBy: e.CreatedBy,
 		UpdatedBy: e.UpdatedBy,
@@ -242,6 +245,7 @@ func toProjectMemberEntity(d domain.ProjectMember) ProjectMemberEntity {
 		ProjectId: d.ProjectId,
 		UserId:    d.UserId,
 		Policy:    toOptionalPolicyDocumentEntity(d.Policy),
+		Version:   d.Version,
 		IsDeleted: d.IsDeleted,
 		CreatedBy: d.CreatedBy,
 		UpdatedBy: d.UpdatedBy,
@@ -587,6 +591,7 @@ func toMemberDomain(p MemberProjection) domain.Member {
 		Image:    p.Image,
 		Roles:    roles,
 		Policy:   toOptionalPolicyDocumentDomain(p.Policy),
+		Version:  p.Version,
 		JoinedAt: p.JoinedAt,
 	}
 }
@@ -602,6 +607,7 @@ func toRoleWithPoliciesDomain(p RoleWithPoliciesProjection) domain.RoleWithPolic
 		Name:        p.Name,
 		Description: p.Description,
 		Policies:    policies,
+		Version:     p.Version,
 		CreatedAt:   p.CreatedAt,
 		UpdatedAt:   p.UpdatedAt,
 	}

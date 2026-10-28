@@ -66,12 +66,12 @@ func TestSetMemberRoles(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.memberships...)
-			got, err := f.svc.SetRoles(context.Background(), domain.SetMemberRolesCommand{UserId: 3, ProjectId: 5, MemberId: 9, RoleIds: tt.roleIds})
+			got, err := f.svc.SetRoles(context.Background(), domain.SetMemberRolesCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 1, RoleIds: tt.roleIds})
 			if err != nil {
 				t.Fatalf("SetRoles: %v", err)
 			}
-			if got.UserId != 9 {
-				t.Fatalf("member = %+v, want user 9", got)
+			if got.UserId != 9 || got.Version != 2 {
+				t.Fatalf("member = %+v, want user 9 at version 2", got)
 			}
 			if roles := f.rolesOf(t, 9); !slices.Equal(roles, tt.roleIds) {
 				t.Fatalf("roles = %v, want %v", roles, tt.roleIds)
@@ -105,7 +105,7 @@ func TestSetMemberRoles_Rejected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.memberships...)
 			before := maps.Clone(f.access.memberRoles)
-			_, err := f.svc.SetRoles(context.Background(), domain.SetMemberRolesCommand{UserId: 3, ProjectId: 5, MemberId: 9, RoleIds: tt.roleIds})
+			_, err := f.svc.SetRoles(context.Background(), domain.SetMemberRolesCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 1, RoleIds: tt.roleIds})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -120,12 +120,12 @@ func TestSetMemberPolicy(t *testing.T) {
 	f := newMemberFixture(member(3, ownerRoleId), member(9, editorRoleId))
 	inline := document(statement(domain.DENY, domain.FlagDelete, "project/k5/environment/production"))
 
-	got, err := f.svc.SetPolicy(context.Background(), domain.SetMemberPolicyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", MemberId: 9, Document: inline})
+	got, err := f.svc.SetPolicy(context.Background(), domain.SetMemberPolicyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", MemberId: 9, Version: 1, Document: inline})
 	if err != nil {
 		t.Fatalf("SetPolicy: %v", err)
 	}
-	if got.UserId != 9 || got.Policy == nil || !reflect.DeepEqual(*got.Policy, inline) {
-		t.Fatalf("member = %+v, want user 9 with the inline policy", got)
+	if got.UserId != 9 || got.Version != 2 || got.Policy == nil || !reflect.DeepEqual(*got.Policy, inline) {
+		t.Fatalf("member = %+v, want user 9 at version 2 with the inline policy", got)
 	}
 	stored, _ := f.access.FindProjectMember(context.Background(), 5, 9)
 	if stored.UpdatedBy == nil || *stored.UpdatedBy != 3 {
@@ -147,7 +147,7 @@ func TestSetMemberPolicy_Rejected(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(member(3, ownerRoleId), member(9, editorRoleId))
-			command := domain.SetMemberPolicyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", MemberId: tt.memberId, Document: tt.document}
+			command := domain.SetMemberPolicyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", MemberId: tt.memberId, Version: 1, Document: tt.document}
 			if _, err := f.svc.SetPolicy(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -155,6 +155,35 @@ func TestSetMemberPolicy_Rejected(t *testing.T) {
 				if stored.Policy != nil {
 					t.Fatalf("member %d policy = %+v, want none", stored.UserId, stored.Policy)
 				}
+			}
+		})
+	}
+}
+
+func TestSetMember_StaleVersion(t *testing.T) {
+	inline := document(statement(domain.DENY, domain.FlagDelete, "*"))
+	tests := []struct {
+		name string
+		set  func(svc *MemberDomainService) error
+	}{
+		{"roles", func(svc *MemberDomainService) error {
+			_, err := svc.SetRoles(context.Background(), domain.SetMemberRolesCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 2, RoleIds: []uint64{viewerRoleId}})
+			return err
+		}},
+		{"policy", func(svc *MemberDomainService) error {
+			_, err := svc.SetPolicy(context.Background(), domain.SetMemberPolicyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", MemberId: 9, Version: 2, Document: inline})
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newMemberFixture(member(3, ownerRoleId), member(9, editorRoleId))
+			if err := tt.set(f.svc); !errors.Is(err, domain.ErrMemberChanged) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrMemberChanged)
+			}
+			stored := f.access.members[1]
+			if stored.Version != 1 || stored.Policy != nil || !slices.Equal(f.rolesOf(t, 9), []uint64{editorRoleId}) {
+				t.Fatalf("stored = %+v with roles %v, want it unchanged", stored, f.rolesOf(t, 9))
 			}
 		})
 	}
@@ -169,8 +198,8 @@ func TestRemoveMemberPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RemovePolicy: %v", err)
 	}
-	if got.UserId != 9 || got.Policy != nil || f.access.members[1].Policy != nil {
-		t.Fatalf("member = %+v, stored = %+v, want the policy removed", got, f.access.members[1])
+	if got.UserId != 9 || got.Version != 2 || got.Policy != nil || f.access.members[1].Policy != nil {
+		t.Fatalf("member = %+v, stored = %+v, want the policy removed at version 2", got, f.access.members[1])
 	}
 
 	_, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 4})

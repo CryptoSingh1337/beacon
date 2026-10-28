@@ -30,7 +30,8 @@ func statusFor(err error) int {
 		errors.Is(err, domain.ErrAlreadyMember), errors.Is(err, domain.ErrInvitationPending),
 		errors.Is(err, domain.ErrLastOwner), errors.Is(err, domain.ErrFlagKeyTaken), errors.Is(err, domain.ErrFlagChanged),
 		errors.Is(err, domain.ErrRoleNameTaken), errors.Is(err, domain.ErrPolicyNameTaken),
-		errors.Is(err, domain.ErrPolicyChanged), errors.Is(err, domain.ErrRoleInUse),
+		errors.Is(err, domain.ErrPolicyChanged), errors.Is(err, domain.ErrRoleChanged),
+		errors.Is(err, domain.ErrMemberChanged), errors.Is(err, domain.ErrRoleInUse),
 		errors.Is(err, domain.ErrAlreadyOrganizationMember), errors.Is(err, domain.ErrLastOrganizationOwner):
 		return http.StatusConflict
 	case errors.Is(err, domain.ErrTooManyAttempts):

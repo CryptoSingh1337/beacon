@@ -138,6 +138,7 @@ type SetMemberRolesCommand struct {
 	UserId    uint64
 	ProjectId uint64
 	MemberId  uint64
+	Version   uint64
 	RoleIds   []uint64
 }
 
@@ -146,6 +147,7 @@ type SetMemberPolicyCommand struct {
 	ProjectId  uint64
 	ProjectKey string
 	MemberId   uint64
+	Version    uint64
 	Document   PolicyDocument
 }
 
@@ -204,6 +206,7 @@ type UpdateRoleCommand struct {
 	UserId      uint64
 	ProjectId   uint64
 	RoleId      uint64
+	Version     uint64
 	Name        string
 	Description *string
 	PolicyIds   []uint64

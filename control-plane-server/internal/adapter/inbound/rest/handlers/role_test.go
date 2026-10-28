@@ -21,6 +21,7 @@ var releaseManager = domain.RoleWithPolicies{
 	Name:        "Release manager",
 	Description: new("Ships flags to production"),
 	Policies:    []domain.PolicyRef{{Id: 2, Name: "Editor access"}, {Id: 12, Name: "Release"}},
+	Version:     3,
 	CreatedAt:   time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
 }
 
@@ -76,6 +77,7 @@ func checkReleaseManager(t *testing.T, data map[string]any) {
 			map[string]any{"id": float64(2), "name": "Editor access"},
 			map[string]any{"id": float64(12), "name": "Release"},
 		},
+		"version":    float64(3),
 		"created_at": "2026-10-20T00:00:00Z",
 		"updated_at": nil,
 	}
@@ -124,18 +126,18 @@ func TestCreateRole(t *testing.T) {
 
 func TestUpdateRole(t *testing.T) {
 	roles := &stubRoles{}
-	status, _, res := serveRoles[map[string]any](t, roles, http.MethodPut, "/projects/checkout/roles/21", `{"name": "Release manager", "policy_ids": [12]}`)
+	status, _, res := serveRoles[map[string]any](t, roles, http.MethodPut, "/projects/checkout/roles/21", `{"version": 2, "name": "Release manager", "policy_ids": [12]}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	want := domain.UpdateRoleCommand{UserId: 1, ProjectId: 5, RoleId: 21, Name: "Release manager", PolicyIds: []uint64{12}}
+	want := domain.UpdateRoleCommand{UserId: 1, ProjectId: 5, RoleId: 21, Version: 2, Name: "Release manager", PolicyIds: []uint64{12}}
 	if !reflect.DeepEqual(roles.update, want) {
 		t.Fatalf("command = %+v, want %+v", roles.update, want)
 	}
 	checkReleaseManager(t, res.Data)
 
 	roles = &stubRoles{}
-	status, _, _ = serveRoles[any](t, roles, http.MethodPut, "/projects/checkout/roles/21", `{"name": "Release manager"}`)
+	status, _, _ = serveRoles[any](t, roles, http.MethodPut, "/projects/checkout/roles/21", `{"version": 2, "name": "Release manager"}`)
 	if status != http.StatusOK || len(roles.update.PolicyIds) != 0 {
 		t.Fatalf("status = %d, policy ids = %v, want 200 with no policies", status, roles.update.PolicyIds)
 	}
@@ -173,9 +175,11 @@ func TestRoles_Error(t *testing.T) {
 		{"create unknown policy", http.MethodPost, "/projects/checkout/roles", `{"name": "Ops", "policy_ids": [99]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"create name taken", http.MethodPost, "/projects/checkout/roles", `{"name": "editor"}`, domain.ErrRoleNameTaken, http.StatusConflict, domain.ErrRoleNameTaken.Error(), true},
 		{"update invalid role id", http.MethodPut, "/projects/checkout/roles/abc", `{"name": "Ops"}`, nil, http.StatusBadRequest, "invalid roleId", false},
-		{"update missing name", http.MethodPut, "/projects/checkout/roles/21", `{}`, nil, http.StatusBadRequest, "name is required", false},
-		{"update built-in", http.MethodPut, "/projects/checkout/roles/1", `{"name": "Ops"}`, builtIn, http.StatusForbidden, builtIn.Error(), true},
-		{"update another project's role", http.MethodPut, "/projects/checkout/roles/40", `{"name": "Ops"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update missing name", http.MethodPut, "/projects/checkout/roles/21", `{"version": 2}`, nil, http.StatusBadRequest, "version and name are required", false},
+		{"update missing version", http.MethodPut, "/projects/checkout/roles/21", `{"name": "Ops"}`, nil, http.StatusBadRequest, "version and name are required", false},
+		{"update built-in", http.MethodPut, "/projects/checkout/roles/1", `{"version": 1, "name": "Ops"}`, builtIn, http.StatusForbidden, builtIn.Error(), true},
+		{"update another project's role", http.MethodPut, "/projects/checkout/roles/40", `{"version": 1, "name": "Ops"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update stale version", http.MethodPut, "/projects/checkout/roles/21", `{"version": 1, "name": "Ops"}`, domain.ErrRoleChanged, http.StatusConflict, domain.ErrRoleChanged.Error(), true},
 		{"delete invalid role id", http.MethodDelete, "/projects/checkout/roles/0", "", nil, http.StatusBadRequest, "invalid roleId", false},
 		{"delete in use", http.MethodDelete, "/projects/checkout/roles/21", "", domain.ErrRoleInUse, http.StatusConflict, domain.ErrRoleInUse.Error(), true},
 		{"delete built-in", http.MethodDelete, "/projects/checkout/roles/1", "", builtIn, http.StatusForbidden, builtIn.Error(), true},

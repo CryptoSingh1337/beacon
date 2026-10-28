@@ -10,7 +10,14 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-type RoleRequest struct {
+type CreateRoleRequest struct {
+	Name        string   `json:"name"`
+	Description *string  `json:"description"`
+	PolicyIds   []uint64 `json:"policy_ids"`
+}
+
+type UpdateRoleRequest struct {
+	Version     uint64   `json:"version"`
 	Name        string   `json:"name"`
 	Description *string  `json:"description"`
 	PolicyIds   []uint64 `json:"policy_ids"`
@@ -27,6 +34,7 @@ type RoleResponse struct {
 	Name        string              `json:"name"`
 	Description *string             `json:"description"`
 	Policies    []PolicyRefResponse `json:"policies"`
+	Version     uint64              `json:"version"`
 	CreatedAt   time.Time           `json:"created_at"`
 	UpdatedAt   *time.Time          `json:"updated_at"`
 }
@@ -80,7 +88,7 @@ func (h *RoleHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var req RoleRequest
+	var req CreateRoleRequest
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
@@ -110,15 +118,15 @@ func (h *RoleHandler) Update(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var req RoleRequest
+	var req UpdateRoleRequest
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if req.Name == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	if req.Version == 0 || req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "version and name are required")
 	}
 
-	command := domain.UpdateRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
+	command := domain.UpdateRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId, Version: req.Version, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
 	role, err := h.roles.UpdateRole(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -160,6 +168,7 @@ func newRoleResponse(role domain.RoleWithPolicies) RoleResponse {
 		Name:        role.Name,
 		Description: role.Description,
 		Policies:    policies,
+		Version:     role.Version,
 		CreatedAt:   role.CreatedAt,
 		UpdatedAt:   role.UpdatedAt,
 	}

@@ -79,6 +79,7 @@ type RoleEntity struct {
 	ProjectId   *uint64    `db:"project_id"`
 	Name        string     `db:"name"`
 	Description *string    `db:"description"`
+	Version     uint64     `db:"version"`
 	IsDeleted   bool       `db:"is_deleted"`
 	CreatedBy   *uint64    `db:"created_by"`
 	UpdatedBy   *uint64    `db:"updated_by"`
@@ -102,6 +103,7 @@ type ProjectMemberEntity struct {
 	ProjectId uint64                `db:"project_id"`
 	UserId    uint64                `db:"user_id"`
 	Policy    *PolicyDocumentEntity `db:"policy"`
+	Version   uint64                `db:"version"`
 	IsDeleted bool                  `db:"is_deleted"`
 	CreatedBy uint64                `db:"created_by"`
 	UpdatedBy *uint64               `db:"updated_by"`

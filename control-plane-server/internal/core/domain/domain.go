@@ -235,6 +235,7 @@ type Role struct {
 	ProjectId   *uint64
 	Name        string
 	Description *string
+	Version     uint64
 	IsDeleted   bool
 	CreatedBy   *uint64
 	UpdatedBy   *uint64
@@ -248,6 +249,7 @@ type RoleWithPolicies struct {
 	Name        string
 	Description *string
 	Policies    []PolicyRef
+	Version     uint64
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
 }
@@ -273,6 +275,7 @@ type ProjectMember struct {
 	ProjectId uint64
 	UserId    uint64
 	Policy    *PolicyDocument
+	Version   uint64
 	IsDeleted bool
 	CreatedBy uint64
 	UpdatedBy *uint64
@@ -306,6 +309,7 @@ type Member struct {
 	Image    string
 	Roles    []RoleRef
 	Policy   *PolicyDocument
+	Version  uint64
 	JoinedAt time.Time
 }
 

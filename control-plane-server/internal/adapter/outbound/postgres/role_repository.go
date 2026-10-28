@@ -9,13 +9,13 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-const roleColumns = `id, project_id, name, description, is_deleted, created_by, updated_by, created_at, updated_at`
+const roleColumns = `id, project_id, name, description, version, is_deleted, created_by, updated_by, created_at, updated_at`
 
 const visibleRoles = `SELECT ` + roleColumns + ` FROM roles
 	WHERE (project_id = $1 OR project_id IS NULL) AND NOT is_deleted`
 
 const roleWithPoliciesSelect = `
-	SELECT r.id, r.project_id, r.name, r.description, r.created_at, r.updated_at,
+	SELECT r.id, r.project_id, r.name, r.description, r.version, r.created_at, r.updated_at,
 		(
 			SELECT COALESCE(json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY p.id), '[]')
 			FROM role_policies rp
@@ -83,10 +83,10 @@ func (r *RoleRepository) Create(ctx context.Context, role domain.Role) (domain.R
 func (r *RoleRepository) Update(ctx context.Context, role domain.Role) (domain.Role, error) {
 	e := toRoleEntity(role)
 	return queryOne(ctx, r.pool, toRoleDomain, `
-		UPDATE roles SET name = $3, description = $4, updated_by = $5
-		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		UPDATE roles SET name = $4, description = $5, updated_by = $6, version = version + 1
+		WHERE id = $1 AND project_id = $2 AND version = $3 AND NOT is_deleted
 		RETURNING `+roleColumns,
-		e.Id, e.ProjectId, e.Name, e.Description, e.UpdatedBy,
+		e.Id, e.ProjectId, e.Version, e.Name, e.Description, e.UpdatedBy,
 	)
 }
 

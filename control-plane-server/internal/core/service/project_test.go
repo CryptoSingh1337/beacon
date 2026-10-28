@@ -120,7 +120,7 @@ func (f *fakeRoles) withPolicies(role domain.Role) domain.RoleWithPolicies {
 	for _, id := range f.policies[role.Id] {
 		policies = append(policies, domain.PolicyRef{Id: id})
 	}
-	return domain.RoleWithPolicies{Id: role.Id, ProjectId: role.ProjectId, Name: role.Name, Description: role.Description, Policies: policies}
+	return domain.RoleWithPolicies{Id: role.Id, ProjectId: role.ProjectId, Name: role.Name, Description: role.Description, Policies: policies, Version: role.Version}
 }
 
 func (f *fakeRoles) FindByProject(_ context.Context, projectId uint64, _ domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error) {
@@ -184,8 +184,8 @@ func (f *fakeRoles) Create(_ context.Context, role domain.Role) (domain.Role, er
 
 func (f *fakeRoles) Update(_ context.Context, role domain.Role) (domain.Role, error) {
 	for i, stored := range f.roles {
-		if stored.Id == role.Id && !stored.IsDeleted && stored.ProjectId != nil && *stored.ProjectId == *role.ProjectId {
-			f.roles[i].Name, f.roles[i].Description, f.roles[i].UpdatedBy = role.Name, role.Description, role.UpdatedBy
+		if stored.Id == role.Id && !stored.IsDeleted && stored.ProjectId != nil && *stored.ProjectId == *role.ProjectId && stored.Version == role.Version {
+			f.roles[i].Name, f.roles[i].Description, f.roles[i].UpdatedBy, f.roles[i].Version = role.Name, role.Description, role.UpdatedBy, role.Version+1
 			return f.roles[i], nil
 		}
 	}

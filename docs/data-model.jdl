@@ -187,6 +187,8 @@ entity Role {
     projectId Long
     name String required
     description String
+    /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
+    version Integer required
     isDeleted Boolean required
     createdBy Long
     updatedBy Long
@@ -237,6 +239,11 @@ entity ProjectMember {
     userId Long required
     /** Optional inline policy document for this member only, same layout as Policy.document. */
     policy TextBlob
+    /**
+     * Starts at 1 and goes up by 1 whenever the member's roles or inline policy change; setting either names the
+     * version it read and fails if it changed.
+     */
+    version Integer required
     isDeleted Boolean required
     createdBy Long required
     updatedBy Long

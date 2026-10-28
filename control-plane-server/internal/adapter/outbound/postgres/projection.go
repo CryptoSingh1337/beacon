@@ -43,6 +43,7 @@ type MemberProjection struct {
 	Image    string                `db:"image"`
 	Roles    []NamedRefProjection  `db:"roles"`
 	Policy   *PolicyDocumentEntity `db:"policy"`
+	Version  uint64                `db:"version"`
 	JoinedAt time.Time             `db:"joined_at"`
 }
 
@@ -52,6 +53,7 @@ type RoleWithPoliciesProjection struct {
 	Name        string               `db:"name"`
 	Description *string              `db:"description"`
 	Policies    []NamedRefProjection `db:"policies"`
+	Version     uint64               `db:"version"`
 	CreatedAt   time.Time            `db:"created_at"`
 	UpdatedAt   *time.Time           `db:"updated_at"`
 }

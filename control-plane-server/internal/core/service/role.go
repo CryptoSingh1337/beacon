@@ -54,8 +54,12 @@ func (s *RoleDomainService) Create(ctx context.Context, command domain.CreateRol
 }
 
 func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRoleCommand) (domain.RoleWithPolicies, error) {
-	if err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId); err != nil {
+	role, err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId)
+	if err != nil {
 		return domain.RoleWithPolicies{}, err
+	}
+	if role.Version != command.Version {
+		return domain.RoleWithPolicies{}, domain.ErrRoleChanged
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
@@ -72,6 +76,7 @@ func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRol
 		ProjectId:   &command.ProjectId,
 		Name:        name,
 		Description: command.Description,
+		Version:     command.Version,
 		UpdatedBy:   &command.UserId,
 	})
 	if err != nil {
@@ -84,7 +89,7 @@ func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRol
 }
 
 func (s *RoleDomainService) Delete(ctx context.Context, command domain.DeleteRoleCommand) error {
-	if err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId); err != nil {
+	if _, err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId); err != nil {
 		return err
 	}
 	inUse, err := s.roles.IsInUse(ctx, command.RoleId, s.now())
@@ -97,15 +102,15 @@ func (s *RoleDomainService) Delete(ctx context.Context, command domain.DeleteRol
 	return s.roles.Delete(ctx, command.RoleId, command.UserId)
 }
 
-func (s *RoleDomainService) lockCustomRole(ctx context.Context, projectId uint64, roleId uint64) error {
+func (s *RoleDomainService) lockCustomRole(ctx context.Context, projectId uint64, roleId uint64) (domain.Role, error) {
 	role, err := s.roles.LockById(ctx, projectId, roleId)
 	if err != nil {
-		return err
+		return domain.Role{}, err
 	}
 	if role.ProjectId == nil {
-		return fmt.Errorf("%w: built-in roles are read-only", domain.ErrForbidden)
+		return domain.Role{}, fmt.Errorf("%w: built-in roles are read-only", domain.ErrForbidden)
 	}
-	return nil
+	return role, nil
 }
 
 func (s *RoleDomainService) checkNameFree(ctx context.Context, projectId uint64, roleId uint64, name string) error {

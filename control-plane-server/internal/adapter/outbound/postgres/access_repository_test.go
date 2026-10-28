@@ -200,7 +200,7 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 	addMember(t, pool, gone.Id, alice.Id, owner.Id)
 	addMember(t, pool, search.Id, bob.Id, fakeOwner.Id)
 	access := NewAccessRepository(pool)
-	if _, err := access.SetMemberPolicy(ctx, search.Id, alice.Id, &inline, alice.Id); err != nil {
+	if _, err := access.SetMemberPolicy(ctx, search.Id, alice.Id, 1, inline, alice.Id); err != nil {
 		t.Fatalf("SetMemberPolicy: %v", err)
 	}
 	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
@@ -280,17 +280,18 @@ func TestAccessRepository_FindMembers(t *testing.T) {
 	bobMember := addMember(t, pool, checkout.Id, bob.Id, viewer.Id, release.Id)
 	addMember(t, pool, search.Id, carol.Id, viewer.Id)
 	access := NewAccessRepository(pool)
-	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, &inline, alice.Id); err != nil {
+	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, 1, inline, alice.Id); err != nil {
 		t.Fatalf("SetMemberPolicy: %v", err)
 	}
 
-	aliceWant := domain.Member{UserId: alice.Id, Name: "Alice", Email: "alice@example.com", Roles: []domain.RoleRef{{Id: owner.Id, Name: domain.OwnerRole}}}
+	aliceWant := domain.Member{UserId: alice.Id, Name: "Alice", Email: "alice@example.com", Roles: []domain.RoleRef{{Id: owner.Id, Name: domain.OwnerRole}}, Version: 1}
 	bobWant := domain.Member{
-		UserId: bob.Id,
-		Name:   "Alice",
-		Email:  "bob@example.com",
-		Roles:  []domain.RoleRef{{Id: viewer.Id, Name: domain.ViewerRole}, {Id: release.Id, Name: "Release manager"}},
-		Policy: &inline,
+		UserId:  bob.Id,
+		Name:    "Alice",
+		Email:   "bob@example.com",
+		Roles:   []domain.RoleRef{{Id: viewer.Id, Name: domain.ViewerRole}, {Id: release.Id, Name: "Release manager"}},
+		Policy:  &inline,
+		Version: 2,
 	}
 	members, err := items(access.FindMembers(ctx, checkout.Id, firstPage))
 	if err != nil || !sameMembers(members, []domain.Member{aliceWant, bobWant}) {
@@ -419,24 +420,50 @@ func TestAccessRepository_SetMemberPolicy(t *testing.T) {
 		statement(domain.DENY, []string{"*"}, "project/Checkout/environment/production"),
 	)
 
-	set, err := access.SetMemberPolicy(ctx, checkout.Id, alice.Id, &inline, bob.Id)
-	if err != nil || set.Policy == nil || !reflect.DeepEqual(*set.Policy, inline) || set.UpdatedBy == nil || *set.UpdatedBy != bob.Id {
-		t.Fatalf("SetMemberPolicy = %+v, %v, want the inline policy set by bob", set, err)
+	set, err := access.SetMemberPolicy(ctx, checkout.Id, alice.Id, 1, inline, bob.Id)
+	if err != nil || set.Policy == nil || !reflect.DeepEqual(*set.Policy, inline) || set.Version != 2 || set.UpdatedBy == nil || *set.UpdatedBy != bob.Id {
+		t.Fatalf("SetMemberPolicy = %+v, %v, want the inline policy set by bob at version 2", set, err)
 	}
 	found, err := access.FindProjectMember(ctx, checkout.Id, alice.Id)
-	if err != nil || found.Policy == nil || !reflect.DeepEqual(*found.Policy, inline) {
-		t.Fatalf("FindProjectMember = %+v, %v, want the inline policy to round-trip", found, err)
+	if err != nil || found.Policy == nil || !reflect.DeepEqual(*found.Policy, inline) || found.Version != 2 {
+		t.Fatalf("FindProjectMember = %+v, %v, want the inline policy to round-trip at version 2", found, err)
+	}
+	if _, err := access.SetMemberPolicy(ctx, checkout.Id, alice.Id, 1, inline, bob.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("SetMemberPolicy at a stale version err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	cleared, err := access.SetMemberPolicy(ctx, checkout.Id, alice.Id, nil, bob.Id)
-	if err != nil || cleared.Policy != nil {
-		t.Fatalf("SetMemberPolicy nil = %+v, %v, want no policy", cleared, err)
+	cleared, err := access.RemoveMemberPolicy(ctx, checkout.Id, alice.Id, bob.Id)
+	if err != nil || cleared.Policy != nil || cleared.Version != 3 {
+		t.Fatalf("RemoveMemberPolicy = %+v, %v, want no policy at version 3", cleared, err)
 	}
-	if member, err := access.FindMember(ctx, checkout.Id, alice.Id); err != nil || member.Policy != nil {
-		t.Fatalf("FindMember after clearing = %+v, %v, want no policy", member, err)
+	if member, err := access.FindMember(ctx, checkout.Id, alice.Id); err != nil || member.Policy != nil || member.Version != 3 {
+		t.Fatalf("FindMember after clearing = %+v, %v, want no policy at version 3", member, err)
 	}
-	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, &inline, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, 1, inline, alice.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("SetMemberPolicy of a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := access.RemoveMemberPolicy(ctx, checkout.Id, bob.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RemoveMemberPolicy of a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestAccessRepository_BumpMemberVersion(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	addMember(t, pool, checkout.Id, alice.Id, builtInRole(t, pool, domain.ViewerRole).Id)
+	access := NewAccessRepository(pool)
+
+	bumped, err := access.BumpMemberVersion(ctx, checkout.Id, alice.Id, 1, bob.Id)
+	if err != nil || bumped.Version != 2 || bumped.UpdatedBy == nil || *bumped.UpdatedBy != bob.Id {
+		t.Fatalf("BumpMemberVersion = %+v, %v, want version 2 updated by bob", bumped, err)
+	}
+	if _, err := access.BumpMemberVersion(ctx, checkout.Id, alice.Id, 1, bob.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("BumpMemberVersion at a stale version err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := access.BumpMemberVersion(ctx, checkout.Id, bob.Id, 1, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("BumpMemberVersion of a non-member err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
 

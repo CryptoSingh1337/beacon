@@ -1,0 +1,3 @@
+ALTER TABLE project_members DROP COLUMN IF EXISTS version;
+
+ALTER TABLE roles DROP COLUMN IF EXISTS version;

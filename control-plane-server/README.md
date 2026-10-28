@@ -454,31 +454,34 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 
 A project's members hold one or more roles on it and, optionally, an inline policy of their own.
 
-| Route                                                 | Body         | Action          | Success                                                    |
-|-------------------------------------------------------|--------------|-----------------|------------------------------------------------------------|
-| `GET /projects/:projectKey/members`                   |              | `project:read`  | `200` with a page of the members, in the order they joined |
-| `PUT /projects/:projectKey/members/:userId/roles`     | `{role_ids}` | `member:manage` | `200` with the member                                      |
-| `PUT /projects/:projectKey/members/:userId/policy`    | `{document}` | `member:manage` | `200` with the member                                      |
-| `DELETE /projects/:projectKey/members/:userId/policy` |              | `member:manage` | `200` with the member                                      |
-| `DELETE /projects/:projectKey/members/:userId`        |              | `member:remove` | `200` with no data                                         |
-| `DELETE /projects/:projectKey/members/me`             |              |                 | `200` with no data; the user leaves the project            |
+| Route                                                 | Body                  | Action          | Success                                                    |
+|-------------------------------------------------------|-----------------------|-----------------|------------------------------------------------------------|
+| `GET /projects/:projectKey/members`                   |                       | `project:read`  | `200` with a page of the members, in the order they joined |
+| `PUT /projects/:projectKey/members/:userId/roles`     | `{version, role_ids}` | `member:manage` | `200` with the member                                      |
+| `PUT /projects/:projectKey/members/:userId/policy`    | `{version, document}` | `member:manage` | `200` with the member                                      |
+| `DELETE /projects/:projectKey/members/:userId/policy` |                       | `member:manage` | `200` with the member                                      |
+| `DELETE /projects/:projectKey/members/:userId`        |                       | `member:remove` | `200` with no data                                         |
+| `DELETE /projects/:projectKey/members/me`             |                       |                 | `200` with no data; the user leaves the project            |
 
 ```sh
 curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -d '{"document": {"schema": "v1", "statements": [
+  -d '{"version": 1, "document": {"schema": "v1", "statements": [
         {"effect": "DENY", "actions": ["flag:*"], "resources": ["project/*/environment/production"]}]}}'
 ```
 
-| Status | When                                                                                                                                                                                                             |
-|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `role_ids` or `document` missing, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
-| `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                       |
-| `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                   |
-| `409`  | The change would leave the project without an `OWNER`                                                                                                                                                            |
+| Status | When                                                                                                                                                                                                                        |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `version`, `role_ids` or `document` missing, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
+| `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                                  |
+| `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                              |
+| `409`  | The change would leave the project without an `OWNER`, or `version` isn't the member's current one (`member was changed since you read it`)                                                                                 |
 
-- A member is `{user_id, name, email, image, roles, policy, joined_at}`; `:userId` is its `user_id`. `roles` is
-  `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
+- A member is `{user_id, name, email, image, roles, policy, version, joined_at}`; `:userId` is its `user_id`. `roles`
+  is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
+- Both PUTs must send the `version` they read. Each adds 1 in the same conditional `UPDATE`
+  (`AccessRepository.BumpMemberVersion` for roles, `AccessRepository.SetMemberPolicy`), so of two concurrent edits from
+  one version, the second answers `409`. `DELETE .../policy` needs no `version` but also adds 1.
 - `PUT .../roles` replaces the member's roles with `role_ids`, which needs at least one. Roles the member keeps are left
   in place. `joined_at` is when they became a member and never changes.
 - A project always keeps an `OWNER`. Dropping `OWNER` from a member or removing one first locks the project's owner
@@ -496,22 +499,24 @@ curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 A role is a named set of policies that members hold. The built-in roles `OWNER`, `EDITOR` and `VIEWER` exist in every
 project and are read-only; a project adds its own.
 
-| Route                                        | Body                              | Action         | Success                                               |
-|----------------------------------------------|-----------------------------------|----------------|-------------------------------------------------------|
-| `GET /projects/:projectKey/roles`            |                                   | `project:read` | `200` with a page of the built-in and project's roles |
-| `POST /projects/:projectKey/roles`           | `{name, description, policy_ids}` | `role:manage`  | `201` with the role                                   |
-| `PUT /projects/:projectKey/roles/:roleId`    | `{name, description, policy_ids}` | `role:manage`  | `200` with the role                                   |
-| `DELETE /projects/:projectKey/roles/:roleId` |                                   | `role:manage`  | `200` with no data                                    |
+| Route                                        | Body                                       | Action         | Success                                               |
+|----------------------------------------------|--------------------------------------------|----------------|-------------------------------------------------------|
+| `GET /projects/:projectKey/roles`            |                                            | `project:read` | `200` with a page of the built-in and project's roles |
+| `POST /projects/:projectKey/roles`           | `{name, description, policy_ids}`          | `role:manage`  | `201` with the role                                   |
+| `PUT /projects/:projectKey/roles/:roleId`    | `{version, name, description, policy_ids}` | `role:manage`  | `200` with the role                                   |
+| `DELETE /projects/:projectKey/roles/:roleId` |                                            | `role:manage`  | `200` with no data                                    |
 
-| Status | When                                                                                                                                                     |
-|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` missing or over 255 characters, a repeated policy id, a policy that is neither built-in nor the project's, or a non-numeric role id |
-| `403`  | The user isn't an owner, or the role is built-in                                                                                                         |
-| `404`  | The user isn't a member of the project, or the role doesn't exist or belongs to another project                                                          |
-| `409`  | Another role in the project or a built-in role has the name, ignoring case, or, on delete, a member or unexpired pending invitation uses the role        |
+| Status | When                                                                                                                                                                                                                             |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, `version` missing on PUT, a repeated policy id, a policy that is neither built-in nor the project's, or a non-numeric role id                                               |
+| `403`  | The user isn't an owner, or the role is built-in                                                                                                                                                                                 |
+| `404`  | The user isn't a member of the project, or the role doesn't exist or belongs to another project                                                                                                                                  |
+| `409`  | Another role in the project or a built-in role has the name, ignoring case, `version` isn't the role's current one (`role was changed since you read it`), or, on delete, a member or unexpired pending invitation uses the role |
 
-- A role is `{id, project_id, name, description, policies, created_at, updated_at}`. `project_id` is `null` for a
-  built-in role, and `policies` is `[{id, name}]` by id.
+- A role is `{id, project_id, name, description, policies, version, created_at, updated_at}`. `project_id` is `null`
+  for a built-in role, and `policies` is `[{id, name}]` by id.
+- PUT must send the `version` it read. Each update adds 1 in the same conditional `UPDATE` (`RoleRepository.Update`),
+  like [policies](#policies).
 - `policy_ids` replaces the role's policies; an omitted or empty list leaves the role with none. A role can hold
   built-in policies and the project's own.
 - A role in use can't be deleted: change those members' roles and revoke those invitations first.

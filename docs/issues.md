@@ -15,21 +15,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-030 · Roles, member roles and inline policies are saved without a version check
-
-**Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
-
-- **Problem:** `PUT /projects/:projectKey/policies/:policyId` must send the `version` it read, but `PUT .../roles/:roleId`,
-  `PUT .../members/:userId/roles` and `PUT .../members/:userId/policy` overwrite what's stored, so the later of two
-  concurrent edits silently wins.
-- **Where:** `UpdateRoleCommand`, `SetMemberRolesCommand` and `SetMemberPolicyCommand` in
-  `internal/core/domain/command.go`; `RoleRepository.Update`, `AccessRepository.SetMemberRoles` and
-  `AccessRepository.SetMemberPolicy` in `internal/adapter/outbound/postgres/`.
-- **Impact:** Only owners make these edits, so it takes two owners editing the same role or member at once; one change
-  is lost without a `409`.
-- **Fix:** Version roles and members as policies are, bumped in the same conditional `UPDATE`, after checking
-  `docs/data-model.jdl`.
-
 ### ISS-031 · Each guarded request makes up to four queries before its handler runs
 
 **Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
@@ -57,10 +42,23 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Hide roles the inviter can't grant, decided by the server rather than by evaluating role policies in the
   client.
 
+### ISS-034 · Client edits of roles, member roles and inline policies send no `version`
+
+**Type:** Bug · **Area:** client/access · **Severity:** High · **Status:** Open · **Found:** 2026-10-29
+
+- **Problem:** The server requires the `version` it returned on `PUT .../roles/:roleId`, `PUT .../members/:userId/roles`
+  and `PUT .../members/:userId/policy`, but the client sends none, so saving answers `400` instead of the change.
+- **Repro:** Sign in as a project owner, open a custom role, a member's roles or a member's inline policy, and save.
+- **Where:** `RoleModal.vue`, `MemberRoleModal.vue` and `MemberPolicyModal.vue` in `app/components/`, and the `Role` and
+  `Member` types.
+- **Impact:** Owners can't edit roles, change a member's roles or set an inline policy from the app.
+- **Fix:** Send the `version` read with the role or member and handle the `409` as `PolicyModal.vue` does.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-030 | Roles, member roles and inline policies are saved without a version check                  | Fixed                                          | 2026-10-29 |
 | ISS-033 | Pending invitations still work after the inviter loses access                              | Won't fix: owners maintain pending invitations | 2026-10-28 |
 | ISS-029 | Members with `member:invite` can invite with a role that grants more than they hold        | Fixed                                          | 2026-10-28 |
 | ISS-028 | HTTP server sets no write or idle timeout                                                  | Fixed                                          | 2026-10-28 |

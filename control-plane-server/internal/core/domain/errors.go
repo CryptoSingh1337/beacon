@@ -23,6 +23,8 @@ var (
 	ErrRoleNameTaken             = errors.New("a role with this name already exists in the project")
 	ErrPolicyNameTaken           = errors.New("a policy with this name already exists in the project")
 	ErrPolicyChanged             = errors.New("policy was changed since you read it")
+	ErrRoleChanged               = errors.New("role was changed since you read it")
+	ErrMemberChanged             = errors.New("member was changed since you read it")
 	ErrRoleInUse                 = errors.New("role is held by a member or offered by a pending invitation")
 	ErrAlreadyOrganizationMember = errors.New("user is already a member of the organization")
 	ErrLastOrganizationOwner     = errors.New("an organization must keep at least one owner")

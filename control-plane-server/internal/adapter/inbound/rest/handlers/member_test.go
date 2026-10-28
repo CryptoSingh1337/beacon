@@ -38,6 +38,7 @@ var bob = domain.Member{
 	Image:    "https://example.com/bob.png",
 	Roles:    []domain.RoleRef{{Id: 2, Name: domain.EditorRole}, {Id: 21, Name: "Release manager"}},
 	Policy:   &bobPolicy,
+	Version:  4,
 	JoinedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
 }
 
@@ -101,6 +102,7 @@ func checkBob(t *testing.T, data map[string]any) {
 				map[string]any{"effect": "DENY", "actions": []any{domain.FlagUpdate}, "resources": []any{"project/*/environment/production"}},
 			},
 		},
+		"version":   float64(4),
 		"joined_at": "2026-10-20T00:00:00Z",
 	}
 	if !reflect.DeepEqual(data, want) {
@@ -134,11 +136,11 @@ func TestListMembers(t *testing.T) {
 
 func TestSetMemberRoles(t *testing.T) {
 	members := &stubMembers{}
-	status, _, res := serveMembers[map[string]any](t, members, http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [2, 21]}`)
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2, 21]}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	want := domain.SetMemberRolesCommand{UserId: 1, ProjectId: 5, MemberId: 9, RoleIds: []uint64{2, 21}}
+	want := domain.SetMemberRolesCommand{UserId: 1, ProjectId: 5, MemberId: 9, Version: 3, RoleIds: []uint64{2, 21}}
 	if !reflect.DeepEqual(members.setRoles, want) {
 		t.Fatalf("command = %+v, want %+v", members.setRoles, want)
 	}
@@ -147,12 +149,12 @@ func TestSetMemberRoles(t *testing.T) {
 
 func TestSetMemberPolicy(t *testing.T) {
 	members := &stubMembers{}
-	body := `{"document": {"schema": "v1", "statements": [{"effect": "DENY", "actions": ["flag:update"], "resources": ["project/*/environment/production"]}]}}`
+	body := `{"version": 3, "document": {"schema": "v1", "statements": [{"effect": "DENY", "actions": ["flag:update"], "resources": ["project/*/environment/production"]}]}}`
 	status, _, res := serveMembers[map[string]any](t, members, http.MethodPut, "/projects/checkout/members/9/policy", body)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	want := domain.SetMemberPolicyCommand{UserId: 1, ProjectId: 5, ProjectKey: "checkout", MemberId: 9, Document: bobPolicy}
+	want := domain.SetMemberPolicyCommand{UserId: 1, ProjectId: 5, ProjectKey: "checkout", MemberId: 9, Version: 3, Document: bobPolicy}
 	if !reflect.DeepEqual(members.setPolicy, want) {
 		t.Fatalf("command = %+v, want %+v", members.setPolicy, want)
 	}
@@ -200,7 +202,7 @@ func TestLeaveProject(t *testing.T) {
 }
 
 func TestMembers_Error(t *testing.T) {
-	document := `{"document": {"schema": "v1", "statements": [{"effect": "ALLOW", "actions": ["*"], "resources": ["*"]}]}}`
+	document := `{"version": 3, "document": {"schema": "v1", "statements": [{"effect": "ALLOW", "actions": ["*"], "resources": ["*"]}]}}`
 	ownerOnly := fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
 	tests := []struct {
 		name       string
@@ -215,17 +217,21 @@ func TestMembers_Error(t *testing.T) {
 		{"list unexpected error", http.MethodGet, "/projects/checkout/members", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"roles invalid user id", http.MethodPut, "/projects/checkout/members/abc/roles", `{"role_ids": [2]}`, nil, http.StatusBadRequest, "invalid userId", false},
 		{"roles malformed json", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [`, nil, http.StatusBadRequest, "invalid request body", false},
-		{"roles missing", http.MethodPut, "/projects/checkout/members/9/roles", `{}`, nil, http.StatusBadRequest, "role_ids is required", false},
-		{"roles empty", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": []}`, nil, http.StatusBadRequest, "role_ids is required", false},
-		{"roles unknown role", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [99]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
-		{"roles last owner", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [2]}`, domain.ErrLastOwner, http.StatusConflict, domain.ErrLastOwner.Error(), true},
-		{"roles not a member", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [2]}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"roles missing", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3}`, nil, http.StatusBadRequest, "version and role_ids are required", false},
+		{"roles empty", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": []}`, nil, http.StatusBadRequest, "version and role_ids are required", false},
+		{"roles missing version", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [2]}`, nil, http.StatusBadRequest, "version and role_ids are required", false},
+		{"roles unknown role", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [99]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
+		{"roles last owner", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2]}`, domain.ErrLastOwner, http.StatusConflict, domain.ErrLastOwner.Error(), true},
+		{"roles not a member", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2]}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"roles stale version", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2]}`, domain.ErrMemberChanged, http.StatusConflict, domain.ErrMemberChanged.Error(), true},
 		{"policy invalid user id", http.MethodPut, "/projects/checkout/members/0/policy", document, nil, http.StatusBadRequest, "invalid userId", false},
 		{"policy malformed json", http.MethodPut, "/projects/checkout/members/9/policy", `{"document": `, nil, http.StatusBadRequest, "invalid request body", false},
-		{"policy missing document", http.MethodPut, "/projects/checkout/members/9/policy", `{}`, nil, http.StatusBadRequest, "document is required", false},
-		{"policy unknown key", http.MethodPut, "/projects/checkout/members/9/policy", `{"document": {"schema": "v1", "statements": [{"effect": "ALLOW", "actions": ["*"], "notResources": ["*"]}]}}`, nil, http.StatusBadRequest, `invalid document: json: unknown field "notResources"`, false},
+		{"policy missing document", http.MethodPut, "/projects/checkout/members/9/policy", `{"version": 3}`, nil, http.StatusBadRequest, "version and document are required", false},
+		{"policy missing version", http.MethodPut, "/projects/checkout/members/9/policy", `{"document": {"schema": "v1", "statements": [{"effect": "ALLOW", "actions": ["*"], "resources": ["*"]}]}}`, nil, http.StatusBadRequest, "version and document are required", false},
+		{"policy unknown key", http.MethodPut, "/projects/checkout/members/9/policy", `{"version": 3, "document": {"schema": "v1", "statements": [{"effect": "ALLOW", "actions": ["*"], "notResources": ["*"]}]}}`, nil, http.StatusBadRequest, `invalid document: json: unknown field "notResources"`, false},
 		{"policy invalid input", http.MethodPut, "/projects/checkout/members/9/policy", document, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"policy not a member", http.MethodPut, "/projects/checkout/members/9/policy", document, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"policy stale version", http.MethodPut, "/projects/checkout/members/9/policy", document, domain.ErrMemberChanged, http.StatusConflict, domain.ErrMemberChanged.Error(), true},
 		{"remove policy invalid user id", http.MethodDelete, "/projects/checkout/members/abc/policy", "", nil, http.StatusBadRequest, "invalid userId", false},
 		{"remove policy not a member", http.MethodDelete, "/projects/checkout/members/9/policy", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"remove invalid user id", http.MethodDelete, "/projects/checkout/members/0", "", nil, http.StatusBadRequest, "invalid userId", false},

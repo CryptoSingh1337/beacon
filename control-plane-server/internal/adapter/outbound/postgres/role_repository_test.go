@@ -131,6 +131,7 @@ func TestRoleRepository(t *testing.T) {
 		Name:        "Release manager",
 		Description: new("Ships releases"),
 		Policies:    []domain.PolicyRef{{Id: viewerPolicy.Id, Name: "Viewer access"}},
+		Version:     1,
 		CreatedAt:   created.CreatedAt,
 	}
 	if err != nil || !reflect.DeepEqual(found, want) {
@@ -144,14 +145,17 @@ func TestRoleRepository(t *testing.T) {
 		t.Fatalf("FindByProject = %+v, %v, want the built-ins and Release manager, by id", listed, err)
 	}
 
-	updated, err := roles.Update(ctx, domain.Role{Id: created.Id, ProjectId: &checkout.Id, Name: "Shipper", UpdatedBy: &bob.Id})
-	if err != nil || updated.Name != "Shipper" || updated.Description != nil || *updated.UpdatedBy != bob.Id || updated.UpdatedAt == nil {
-		t.Fatalf("Update = %+v, %v, want the new name and no description", updated, err)
+	updated, err := roles.Update(ctx, domain.Role{Id: created.Id, ProjectId: &checkout.Id, Name: "Shipper", Version: 1, UpdatedBy: &bob.Id})
+	if err != nil || updated.Name != "Shipper" || updated.Description != nil || updated.Version != 2 || *updated.UpdatedBy != bob.Id || updated.UpdatedAt == nil {
+		t.Fatalf("Update = %+v, %v, want the new name and no description at version 2", updated, err)
 	}
-	if _, err := roles.Update(ctx, domain.Role{Id: created.Id, ProjectId: &search.Id, Name: "Moved"}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := roles.Update(ctx, domain.Role{Id: created.Id, ProjectId: &checkout.Id, Name: "Stale", Version: 1}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Update at a stale version err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := roles.Update(ctx, domain.Role{Id: created.Id, ProjectId: &search.Id, Name: "Moved", Version: 2}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update through another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := roles.Update(ctx, domain.Role{Id: viewer.Id, ProjectId: &checkout.Id, Name: "Reader"}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := roles.Update(ctx, domain.Role{Id: viewer.Id, ProjectId: &checkout.Id, Name: "Reader", Version: 1}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update of a built-in err = %v, want %v", err, domain.ErrNotFound)
 	}
 

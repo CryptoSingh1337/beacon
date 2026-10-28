@@ -12,10 +12,12 @@ import (
 )
 
 type MemberRolesRequest struct {
+	Version uint64   `json:"version"`
 	RoleIds []uint64 `json:"role_ids"`
 }
 
 type MemberPolicyRequest struct {
+	Version  uint64          `json:"version"`
 	Document json.RawMessage `json:"document"`
 }
 
@@ -31,6 +33,7 @@ type MemberResponse struct {
 	Image    string              `json:"image"`
 	Roles    []RoleRefResponse   `json:"roles"`
 	Policy   *PolicyDocumentBody `json:"policy"`
+	Version  uint64              `json:"version"`
 	JoinedAt time.Time           `json:"joined_at"`
 }
 
@@ -91,11 +94,11 @@ func (h *MemberHandler) SetRoles(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if len(req.RoleIds) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "role_ids is required")
+	if req.Version == 0 || len(req.RoleIds) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "version and role_ids are required")
 	}
 
-	command := domain.SetMemberRolesCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, RoleIds: req.RoleIds}
+	command := domain.SetMemberRolesCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, Version: req.Version, RoleIds: req.RoleIds}
 	member, err := h.members.SetMemberRoles(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -121,15 +124,15 @@ func (h *MemberHandler) SetPolicy(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if len(req.Document) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "document is required")
+	if req.Version == 0 || len(req.Document) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "version and document are required")
 	}
 	document, err := decodePolicyDocument(req.Document)
 	if err != nil {
 		return err
 	}
 
-	command := domain.SetMemberPolicyCommand{UserId: user.Id, ProjectId: project.Id, ProjectKey: project.Key, MemberId: memberId, Document: document}
+	command := domain.SetMemberPolicyCommand{UserId: user.Id, ProjectId: project.Id, ProjectKey: project.Key, MemberId: memberId, Version: req.Version, Document: document}
 	member, err := h.members.SetMemberPolicy(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -214,6 +217,7 @@ func newMemberResponse(member domain.Member) MemberResponse {
 		Image:    member.Image,
 		Roles:    roles,
 		Policy:   policy,
+		Version:  member.Version,
 		JoinedAt: member.JoinedAt,
 	}
 }

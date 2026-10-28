@@ -9,10 +9,10 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-const projectMemberColumns = `id, project_id, user_id, policy, is_deleted, created_by, updated_by, created_at, updated_at`
+const projectMemberColumns = `id, project_id, user_id, policy, version, is_deleted, created_by, updated_by, created_at, updated_at`
 
 const memberSelect = `
-	SELECT pm.id AS member_id, u.id AS user_id, u.name, u.email, u.image, pm.policy, pm.created_at AS joined_at,
+	SELECT pm.id AS member_id, u.id AS user_id, u.name, u.email, u.image, pm.policy, pm.version, pm.created_at AS joined_at,
 		(
 			SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.id), '[]')
 			FROM member_roles mr
@@ -121,19 +121,37 @@ func (r *AccessRepository) SetMemberRoles(ctx context.Context, memberId uint64, 
 	)
 }
 
-func (r *AccessRepository) SetMemberPolicy(ctx context.Context, projectId uint64, userId uint64, policy *domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error) {
+func (r *AccessRepository) BumpMemberVersion(ctx context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error) {
 	return queryOne(ctx, r.pool, toProjectMemberDomain, `
-		UPDATE project_members SET policy = $3, updated_by = $4
+		UPDATE project_members SET updated_by = $4, version = version + 1
+		WHERE project_id = $1 AND user_id = $2 AND version = $3 AND NOT is_deleted
+		RETURNING `+projectMemberColumns,
+		projectId, userId, version, updatedBy,
+	)
+}
+
+func (r *AccessRepository) SetMemberPolicy(ctx context.Context, projectId uint64, userId uint64, version uint64, policy domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error) {
+	return queryOne(ctx, r.pool, toProjectMemberDomain, `
+		UPDATE project_members SET policy = $4, updated_by = $5, version = version + 1
+		WHERE project_id = $1 AND user_id = $2 AND version = $3 AND NOT is_deleted
+		RETURNING `+projectMemberColumns,
+		projectId, userId, version, toPolicyDocumentEntity(policy), updatedBy,
+	)
+}
+
+func (r *AccessRepository) RemoveMemberPolicy(ctx context.Context, projectId uint64, userId uint64, updatedBy uint64) (domain.ProjectMember, error) {
+	return queryOne(ctx, r.pool, toProjectMemberDomain, `
+		UPDATE project_members SET policy = NULL, updated_by = $3, version = version + 1
 		WHERE project_id = $1 AND user_id = $2 AND NOT is_deleted
 		RETURNING `+projectMemberColumns,
-		projectId, userId, toOptionalPolicyDocumentEntity(policy), updatedBy,
+		projectId, userId, updatedBy,
 	)
 }
 
 func (r *AccessRepository) LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error) {
 	return queryAll(ctx, r.pool, toProjectMemberDomain, `
-		SELECT pm.id, pm.project_id, pm.user_id, pm.policy, pm.is_deleted, pm.created_by, pm.updated_by, pm.created_at,
-			pm.updated_at
+		SELECT pm.id, pm.project_id, pm.user_id, pm.policy, pm.version, pm.is_deleted, pm.created_by, pm.updated_by,
+			pm.created_at, pm.updated_at
 		FROM project_members pm
 		JOIN member_roles mr ON mr.member_id = pm.id AND NOT mr.is_deleted
 		JOIN roles r ON r.id = mr.role_id

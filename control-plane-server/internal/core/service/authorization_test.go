@@ -32,7 +32,7 @@ type fakeAccess struct {
 }
 
 func (f *fakeAccess) addMember(projectId uint64, userId uint64, roleIds ...uint64) domain.ProjectMember {
-	member := domain.ProjectMember{Id: uint64(len(f.members) + 1), ProjectId: projectId, UserId: userId}
+	member := domain.ProjectMember{Id: uint64(len(f.members) + 1), ProjectId: projectId, UserId: userId, Version: 1}
 	f.members = append(f.members, member)
 	if f.memberRoles == nil {
 		f.memberRoles = map[uint64][]uint64{}
@@ -94,7 +94,7 @@ func (f *fakeAccess) FindMember(ctx context.Context, projectId uint64, userId ui
 	if err != nil {
 		return domain.Member{}, err
 	}
-	return domain.Member{UserId: member.UserId, Policy: member.Policy}, nil
+	return domain.Member{UserId: member.UserId, Policy: member.Policy, Version: member.Version}, nil
 }
 
 func (f *fakeAccess) FindProjectMember(_ context.Context, projectId uint64, userId uint64) (domain.ProjectMember, error) {
@@ -124,10 +124,30 @@ func (f *fakeAccess) SetMemberRoles(_ context.Context, memberId uint64, roleIds 
 	return nil
 }
 
-func (f *fakeAccess) SetMemberPolicy(_ context.Context, projectId uint64, userId uint64, policy *domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error) {
+func (f *fakeAccess) BumpMemberVersion(_ context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error) {
+	for i, member := range f.members {
+		if !member.IsDeleted && member.ProjectId == projectId && member.UserId == userId && member.Version == version {
+			f.members[i].Version, f.members[i].UpdatedBy = version+1, &updatedBy
+			return f.members[i], nil
+		}
+	}
+	return domain.ProjectMember{}, domain.ErrNotFound
+}
+
+func (f *fakeAccess) SetMemberPolicy(_ context.Context, projectId uint64, userId uint64, version uint64, policy domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error) {
+	for i, member := range f.members {
+		if !member.IsDeleted && member.ProjectId == projectId && member.UserId == userId && member.Version == version {
+			f.members[i].Policy, f.members[i].Version, f.members[i].UpdatedBy = &policy, version+1, &updatedBy
+			return f.members[i], nil
+		}
+	}
+	return domain.ProjectMember{}, domain.ErrNotFound
+}
+
+func (f *fakeAccess) RemoveMemberPolicy(_ context.Context, projectId uint64, userId uint64, updatedBy uint64) (domain.ProjectMember, error) {
 	for i, member := range f.members {
 		if !member.IsDeleted && member.ProjectId == projectId && member.UserId == userId {
-			f.members[i].Policy, f.members[i].UpdatedBy = policy, &updatedBy
+			f.members[i].Policy, f.members[i].Version, f.members[i].UpdatedBy = nil, member.Version+1, &updatedBy
 			return f.members[i], nil
 		}
 	}
