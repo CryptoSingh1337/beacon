@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,6 +98,15 @@ func (app *App) Run(ctx context.Context) error {
 	defer app.Pool.Close()
 	addr := net.JoinHostPort(app.Config.Api.Server.Addr, app.Config.Api.Server.Port)
 	app.Logger.Info("Starting server", "addr", addr, "debug_mode", app.Config.Api.DebugMode, "log_file", app.Config.Api.LogFile)
-	sc := echo.StartConfig{Address: addr, HideBanner: true, HidePort: true, GracefulTimeout: 3 * time.Second}
+	sc := echo.StartConfig{
+		Address:         addr,
+		HideBanner:      true,
+		HidePort:        true,
+		GracefulTimeout: 3 * time.Second,
+		BeforeServeFunc: func(server *http.Server) error {
+			server.WriteTimeout = 60 * time.Second
+			return nil
+		},
+	}
 	return sc.Start(ctx, app.Server)
 }

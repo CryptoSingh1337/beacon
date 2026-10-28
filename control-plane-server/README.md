@@ -104,6 +104,10 @@ Conventions that hold for every route:
 - A body is at most 1 MiB (`maxRequestBodyBytes` in `cmd/server.go`). A larger `Content-Length` answers
   `413 Request Entity Too Large`; a body sent without one stops being read at the limit and answers
   `400 invalid request body`.
+- A request has 30 seconds to arrive, headers and body (Echo's default), and an idle keep-alive connection closes
+  after the same 30. Its response must be written within 60 seconds of its headers (`App.Run` in `cmd/init.go`), so a
+  client that stops reading can't hold a connection open. A handler still runs to the end; only its late
+  response is dropped.
 - Every response has `X-Request-Id`, the `request_id` on that request's [log lines](#logging). A request that sends
   one keeps it.
 - Routes need `Authorization: Bearer <access token>` unless they are in `api.whitelisted_path`.

@@ -15,20 +15,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-028 · HTTP server sets no write or idle timeout
-
-**Type:** Security · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
-
-- **Problem:** Echo's `StartConfig` sets only `ReadTimeout` (30s); `WriteTimeout` and `IdleTimeout` are left unset,
-  leaving slow-response and idle-connection exhaustion open.
-- **Where:** `App.Run` in `cmd/server.go` (`echo.StartConfig`).
-- **Impact:** A client holding responses or idle connections open can tie up server resources (Slowloris-style).
-- **Fix:** Set write and idle timeouts on the server start config.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------|------------|
+| ISS-028 | HTTP server sets no write or idle timeout                                                  | Fixed      | 2026-10-28 |
 | ISS-027 | Startup logs the full config including JWT secrets and SMTP password                       | Fixed      | 2026-10-28 |
 | ISS-026 | CORS allowed origin is hardcoded to localhost and not configurable                         | Fixed      | 2026-10-28 |
 | ISS-025 | Unauthenticated `/evaluate` crashes the server with a deeply nested rule                   | Fixed      | 2026-10-28 |
