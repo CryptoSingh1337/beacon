@@ -28,7 +28,8 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(ctx, `
 		TRUNCATE user_identities, user_metadata, environments, flags, invitations, api_keys, api_key_scopes,
-			user_api_keys, project_members, member_roles, organization_members, organization_invitations RESTART IDENTITY;
+			user_api_keys, project_members, member_roles, organization_members, organization_invitations,
+			organization_attributes RESTART IDENTITY;
 		DELETE FROM role_policies
 		WHERE role_id IN (SELECT id FROM roles WHERE project_id IS NOT NULL)
 			OR policy_id IN (SELECT id FROM policies WHERE project_id IS NOT NULL);
