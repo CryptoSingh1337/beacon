@@ -1,7 +1,7 @@
 ---
 name: e2e
 description: Set up an isolated Beacon stack (throwaway Postgres, a fresh control plane, a production build of the client) and test the whole application end to end in a real browser, then tear it down. Use when asked to test the app end to end, run e2e tests, or verify a change across the client and control plane.
-model: sonnet
+model: Opus
 ---
 
 # End-to-end testing Beacon
