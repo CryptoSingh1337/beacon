@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 )
@@ -34,6 +36,55 @@ func TestValidate_AllowedOrigins(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), "api.cors.allowed_origins") || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("error = %v, want one naming api.cors.allowed_origins and %s", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
+	cfg := &Config{}
+	cfg.Api.Jwt.AccessToken.Secrets = []string{"access-secret-new", "access-secret-old"}
+	cfg.Api.Jwt.RefreshToken.Secrets = []string{"refresh-secret"}
+	cfg.Api.Jwt.EmailVerification.Secrets = []string{"verification-secret"}
+	cfg.Api.Jwt.PasswordReset.Secrets = []string{""}
+	cfg.Mail.Username = "mail-user"
+	cfg.Mail.Password = "mail-secret"
+	cfg.Database.Url = "postgres://beacon:db-secret@localhost:5432/beacon?sslmode=disable&sslpassword=key-secret"
+
+	var line bytes.Buffer
+	slog.New(slog.NewTextHandler(&line, nil)).Info("Configuration loaded", "config", redacted(*cfg))
+
+	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mail-secret", "db-secret", "key-secret"} {
+		if strings.Contains(line.String(), secret) {
+			t.Errorf("log line holds %q: %s", secret, line.String())
+		}
+	}
+	for _, kept := range []string{"Secrets:[xxxxx xxxxx]", "Secrets:[]", "mail-user", "beacon:xxxxx@localhost:5432/beacon", "sslmode=disable"} {
+		if !strings.Contains(line.String(), kept) {
+			t.Errorf("log line lacks %q: %s", kept, line.String())
+		}
+	}
+	if cfg.Api.Jwt.AccessToken.Secrets[0] != "access-secret-new" || cfg.Mail.Password != "mail-secret" {
+		t.Fatal("redacting changed the loaded configuration")
+	}
+}
+
+func TestRedactDatabaseUrl(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{"password in userinfo", "postgres://beacon:secret@localhost:5432/beacon", "postgres://beacon:xxxxx@localhost:5432/beacon"},
+		{"password in query", "postgres://localhost/beacon?password=secret&sslmode=disable", "postgres://localhost/beacon?password=xxxxx&sslmode=disable"},
+		{"no password", "postgres://beacon@localhost/beacon", "postgres://beacon@localhost/beacon"},
+		{"keyword form", "host=localhost password=secret", "xxxxx"},
+		{"empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := redactDatabaseUrl(tt.url); got != tt.want {
+				t.Fatalf("redactDatabaseUrl(%q) = %q, want %q", tt.url, got, tt.want)
 			}
 		})
 	}

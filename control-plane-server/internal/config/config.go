@@ -87,7 +87,7 @@ func Load() *Config {
 	util.MustFatal(viperCfg.ReadInConfig())
 	util.MustFatal(viperCfg.Unmarshal(cfg))
 	if env != "prod" {
-		slog.Info("Configuration loaded", "config", cfg)
+		slog.Info("Configuration loaded", "config", redacted(*cfg))
 	}
 	util.MustFatal(validate(cfg))
 	return cfg
@@ -127,7 +127,8 @@ func validate(cfg *Config) error {
 		return errors.New("invalid configuration: missing or empty " + strings.Join(missing, ", "))
 	}
 	for _, origin := range cfg.Api.Cors.AllowedOrigins {
-		if !validOrigin(origin) {
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Scheme+"://"+u.Host != origin {
 			return fmt.Errorf("invalid configuration: api.cors.allowed_origins (API_CORS_ALLOWED_ORIGINS) holds %q, "+
 				"which isn't an origin such as https://app.example.com", origin)
 		}
@@ -135,9 +136,47 @@ func validate(cfg *Config) error {
 	return nil
 }
 
-func validOrigin(origin string) bool {
-	u, err := url.Parse(origin)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Scheme+"://"+u.Host == origin
+const redactedSecret = "xxxxx"
+
+func redacted(cfg Config) Config {
+	jwt := &cfg.Api.Jwt
+	jwt.AccessToken.Secrets = redactAll(jwt.AccessToken.Secrets)
+	jwt.RefreshToken.Secrets = redactAll(jwt.RefreshToken.Secrets)
+	jwt.EmailVerification.Secrets = redactAll(jwt.EmailVerification.Secrets)
+	jwt.PasswordReset.Secrets = redactAll(jwt.PasswordReset.Secrets)
+	cfg.Mail.Password = redact(cfg.Mail.Password)
+	cfg.Database.Url = redactDatabaseUrl(cfg.Database.Url)
+	return cfg
+}
+
+func redactAll(secrets []string) []string {
+	redacted := make([]string, len(secrets))
+	for i, secret := range secrets {
+		redacted[i] = redact(secret)
+	}
+	return redacted
+}
+
+func redact(secret string) string {
+	if secret == "" {
+		return ""
+	}
+	return redactedSecret
+}
+
+func redactDatabaseUrl(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" {
+		return redact(raw)
+	}
+	query := u.Query()
+	for key := range query {
+		if strings.Contains(key, "password") {
+			query.Set(key, redactedSecret)
+		}
+	}
+	u.RawQuery = query.Encode()
+	return u.Redacted()
 }
 
 func validSecrets(secrets []string) bool {

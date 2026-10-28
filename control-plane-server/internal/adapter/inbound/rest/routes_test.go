@@ -17,16 +17,9 @@ import (
 func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 	e := echo.New()
 	RegisterRoutes(e, port.Services{}, "X-API-Version")
-	post := func(path string, remoteAddr string) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.RemoteAddr = remoteAddr
-		rec := httptest.NewRecorder()
-		e.ServeHTTP(rec, req)
-		return rec.Code
-	}
 
 	for i := range authRequestsPerMinute {
-		if status := post("/sign-in", "203.0.113.7:1234"); status != http.StatusBadRequest {
+		if status := postFrom(e, "/sign-in", "203.0.113.7:1234"); status != http.StatusBadRequest {
 			t.Fatalf("request %d status = %d, want %d", i+1, status, http.StatusBadRequest)
 		}
 	}
@@ -43,7 +36,7 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if status := post(tt.path, tt.remoteAddr); status != tt.want {
+			if status := postFrom(e, tt.path, tt.remoteAddr); status != tt.want {
 				t.Fatalf("status = %d, want %d", status, tt.want)
 			}
 		})
@@ -53,16 +46,9 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 func TestRegisterRoutes_RateLimitsEvaluatePerIP(t *testing.T) {
 	e := echo.New()
 	RegisterRoutes(e, port.Services{}, "X-API-Version")
-	post := func(path string, remoteAddr string) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
-		req.RemoteAddr = remoteAddr
-		rec := httptest.NewRecorder()
-		e.ServeHTTP(rec, req)
-		return rec.Code
-	}
 
 	for i := range evaluateRequestsPerMinute {
-		if status := post("/evaluate", "203.0.113.7:1234"); status != http.StatusBadRequest {
+		if status := postFrom(e, "/evaluate", "203.0.113.7:1234"); status != http.StatusBadRequest {
 			t.Fatalf("request %d status = %d, want %d", i+1, status, http.StatusBadRequest)
 		}
 	}
@@ -78,11 +64,19 @@ func TestRegisterRoutes_RateLimitsEvaluatePerIP(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if status := post(tt.path, tt.remoteAddr); status != tt.want {
+			if status := postFrom(e, tt.path, tt.remoteAddr); status != tt.want {
 				t.Fatalf("status = %d, want %d", status, tt.want)
 			}
 		})
 	}
+}
+
+func postFrom(e *echo.Echo, path, remoteAddr string) int {
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.RemoteAddr = remoteAddr
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec.Code
 }
 
 func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {

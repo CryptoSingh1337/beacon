@@ -54,7 +54,9 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 - The server refuses to start if a required key is empty: the server address and port, `database.url`,
   `api.jwt.audience`, the four `api.jwt.*.secrets`, and every `mail.*` key except the credentials.
   `config-prod.yaml` leaves these empty, so they come from the environment in production.
-- Every `GO_ENV` except `prod` logs the loaded configuration at startup, secrets included.
+- Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
+  `api.jwt.*.secrets`, `mail.password`, and any password in `database.url` (`redacted` in `internal/config/config.go`).
+  An empty secret stays empty, so the line shows which are missing.
 
 | Key                                       | Description                                                       |
 |-------------------------------------------|-------------------------------------------------------------------|
@@ -768,7 +770,7 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
 - **Startup.** The server logs the database host, name and pool size, and warns when `api.oauth.google.client_id` is
   empty, since Google sign-in can't succeed without it.
 - Lines name people and records by id, not by email, and hold no passwords, hashes, tokens, API key secrets or query
-  arguments. The exception is the configuration logged at startup outside `prod`.
+  arguments. The configuration logged at startup [masks its secrets](#configuration).
 
 ## Architecture
 

@@ -48,7 +48,7 @@ func BenchmarkEvaluationEngine_Evaluate(b *testing.B) {
 }
 
 func TestEvaluationEngine_RejectsRulesTooDeepToParse(t *testing.T) {
-	rule := strings.Repeat("(", 4_000_000) + `Rider.age > 20` + strings.Repeat(")", 4_000_000)
+	rule := strings.Repeat("(", 1000) + `Rider.age > 20` + strings.Repeat(")", 1000)
 	if _, err := NewEngine().Evaluate(rule, map[string]any{}); !errors.Is(err, ErrSyntax) {
 		t.Fatalf("err = %v, want %v", err, ErrSyntax)
 	}

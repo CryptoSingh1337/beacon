@@ -15,18 +15,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-027 · Startup logs the full config including JWT secrets and SMTP password
-
-**Type:** Security · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
-
-- **Problem:** `config.Load` logs the whole config at startup for every `GO_ENV` except `prod`, printing the JWT
-  signing secrets and the mail password. It is documented as intentional, but any non-prod deployment with shipped
-  logs leaks signing keys.
-- **Where:** `Load` in `internal/config/config.go` (`slog.Info("Configuration loaded", "config", cfg)`); noted in the
-  README under Configuration and Logging.
-- **Impact:** Anyone who reads non-prod logs obtains the token-signing secrets and can forge tokens.
-- **Fix:** Redact secret fields when logging the loaded config, even outside prod.
-
 ### ISS-028 · HTTP server sets no write or idle timeout
 
 **Type:** Security · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
@@ -41,6 +29,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------|------------|
+| ISS-027 | Startup logs the full config including JWT secrets and SMTP password                       | Fixed      | 2026-10-28 |
 | ISS-026 | CORS allowed origin is hardcoded to localhost and not configurable                         | Fixed      | 2026-10-28 |
 | ISS-025 | Unauthenticated `/evaluate` crashes the server with a deeply nested rule                   | Fixed      | 2026-10-28 |
 | ISS-022 | Client lists load every row at once and break on paged list routes                         | Fixed      | 2026-10-28 |
