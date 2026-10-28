@@ -11,7 +11,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createRole, updateRole } = useRoles()
 const queryCache = useQueryCache()
 
@@ -27,14 +27,22 @@ const policyItems = props.policies.map(policy => ({ id: policy.id, label: policy
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: RoleInput) => {
     const { projectKey, role } = props
-    return role ? updateRole(projectKey, role.id, body) : createRole(projectKey, body)
+    return role ? updateRole(projectKey, role.id, { ...body, version: role.version }) : createRole(projectKey, body)
   },
   onSuccess: async () => {
     notifySuccess(props.role ? 'Role updated' : 'Role created')
     await queryCache.invalidateQueries({ key: rolesKey(props.projectKey) })
     emit('close')
   },
-  onError: notifyFailure
+  onError: (error) => {
+    if (isVersionConflict(error)) {
+      notifyError('This role changed since you opened it. Open it again to edit the latest version.')
+      emit('close')
+    } else {
+      notifyFailure(error)
+    }
+    return queryCache.invalidateQueries({ key: rolesKey(props.projectKey) })
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<RoleInput>) {

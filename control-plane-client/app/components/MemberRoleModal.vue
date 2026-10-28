@@ -10,7 +10,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { setMemberRoles } = useMembers()
 const { rolesQuery } = useRoles()
 const queryCache = useQueryCache()
@@ -28,7 +28,7 @@ const roleItems = computed(() => (roles.value ?? []).map(role => ({
 })))
 
 const { mutate: save, isLoading } = useMutation({
-  mutation: (body: MemberRolesInput) => setMemberRoles(props.projectKey, props.member.user_id, body),
+  mutation: (body: MemberRolesInput) => setMemberRoles(props.projectKey, props.member.user_id, { ...body, version: props.member.version }),
   onSuccess: async () => {
     notifySuccess('Roles updated')
     await Promise.all([
@@ -37,7 +37,15 @@ const { mutate: save, isLoading } = useMutation({
     ])
     emit('close')
   },
-  onError: notifyFailure
+  onError: (error) => {
+    if (isVersionConflict(error)) {
+      notifyError(`${props.member.name} changed since you opened this. Open it again to edit the latest roles.`)
+      emit('close')
+    } else {
+      notifyFailure(error)
+    }
+    return queryCache.invalidateQueries({ key: membersKey(props.projectKey) })
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<MemberRolesInput>) {

@@ -380,7 +380,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   Beacon returned it.
 - Saving sends the `version` it read. If the flag changed since, a toast says so, the modal closes and the list
   refetches, so reopening edits the current version. `isVersionConflict` in `app/utils/errors.ts` tells this `409`
-  from others by Beacon's message.
+  from others by Beacon's message ending in `was changed since you read it`.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
 - The rules are in the server's [Flags](../control-plane-server/README.md#flags).
@@ -401,6 +401,8 @@ The ⋮ menu holds what the user may do:
 - **Add inline policy** or **Edit inline policy** (owners) edits the member's policy with the statement builder (see
   [Access](#access)). The policy keeps at least one statement. For an owner, the modal notes that owners ignore Deny.
 - **Remove inline policy** (owners) asks for confirmation.
+- Changing roles and saving an inline policy send the member's `version`. If the member changed since, a toast says so,
+  the modal closes and the list refetches, as for flags.
 - **Remove** asks for confirmation. Only an owner can remove another owner.
 - **Leave project**, on the user's own row, is there for every member. It asks for confirmation, sends
   `DELETE .../members/me` and goes to `/dashboard`.
@@ -448,7 +450,8 @@ with the page, unlike Account's tabs, because the Policies tab names the roles t
   there's no empty state.
 - Owners get "New role" or "New policy", following the tab, and Edit and Delete on custom ones. Other policies have
   View, which shows the statements read-only. Non-owners see that only owners can change roles and policies.
-- **Role form** (`RoleModal.vue`): name, description, and any of the project's policies.
+- **Role form** (`RoleModal.vue`): name, description, and any of the project's policies. Saving an edit sends the
+  `version` it read, and a role changed since is handled as for policies.
 - **Policy form** (`PolicyModal.vue`): name, description and statements. Saving sends the `version` it read. If the
   policy changed since, a toast says so and the modal closes, as for flags. A taken name keeps the modal open.
 - Deleting asks for confirmation. A role that a member or pending invitation uses can't be deleted, and Beacon's `409`

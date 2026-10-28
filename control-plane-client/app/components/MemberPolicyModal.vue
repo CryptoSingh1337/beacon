@@ -10,7 +10,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { setMemberPolicy } = useMembers()
 const queryCache = useQueryCache()
 
@@ -24,7 +24,7 @@ const state = reactive<MemberPolicyInput>({
 const isOwner = props.member.roles.some(role => role.name === 'OWNER')
 
 const { mutate: save, isLoading } = useMutation({
-  mutation: (body: MemberPolicyInput) => setMemberPolicy(props.projectKey, props.member.user_id, body),
+  mutation: (body: MemberPolicyInput) => setMemberPolicy(props.projectKey, props.member.user_id, { ...body, version: props.member.version }),
   onSuccess: async () => {
     notifySuccess('Inline policy saved')
     await Promise.all([
@@ -33,7 +33,15 @@ const { mutate: save, isLoading } = useMutation({
     ])
     emit('close')
   },
-  onError: notifyFailure
+  onError: (error) => {
+    if (isVersionConflict(error)) {
+      notifyError(`${props.member.name} changed since you opened this. Open it again to edit the latest inline policy.`)
+      emit('close')
+    } else {
+      notifyFailure(error)
+    }
+    return queryCache.invalidateQueries({ key: membersKey(props.projectKey) })
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<MemberPolicyInput>) {

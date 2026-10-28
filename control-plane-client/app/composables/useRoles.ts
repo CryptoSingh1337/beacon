@@ -11,7 +11,7 @@ export function useRoles() {
     return requestFetch(`/api/projects/${projectKey}/roles`, { method: 'POST', body, headers })
   }
 
-  function updateRole(projectKey: string, roleId: number, body: RoleInput) {
+  function updateRole(projectKey: string, roleId: number, body: RoleUpdateInput) {
     return requestFetch(`/api/projects/${projectKey}/roles/${roleId}`, { method: 'PUT', body, headers })
   }
 

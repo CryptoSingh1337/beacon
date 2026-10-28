@@ -12,11 +12,11 @@ export function useMembers() {
     }
   }
 
-  function setMemberRoles(projectKey: string, userId: number, body: MemberRolesInput) {
+  function setMemberRoles(projectKey: string, userId: number, body: MemberRolesUpdateInput) {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}/roles`, { method: 'PUT', body, headers })
   }
 
-  function setMemberPolicy(projectKey: string, userId: number, body: MemberPolicyInput) {
+  function setMemberPolicy(projectKey: string, userId: number, body: MemberPolicyUpdateInput) {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}/policy`, { method: 'PUT', body, headers })
   }
 

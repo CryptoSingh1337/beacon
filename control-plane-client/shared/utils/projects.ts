@@ -50,6 +50,10 @@ export const memberRolesSchema = z.object({
   role_ids: z.array(id).min(1, 'Choose at least one role')
 })
 
+export const memberRolesUpdateSchema = memberRolesSchema.extend({
+  version: id
+})
+
 const statementSchema = z.object({
   effect: z.enum(['ALLOW', 'DENY']),
   actions: z.array(z.string())
@@ -73,10 +77,18 @@ export const memberPolicySchema = z.object({
   document: policyDocumentSchema
 })
 
+export const memberPolicyUpdateSchema = memberPolicySchema.extend({
+  version: id
+})
+
 export const roleSchema = z.object({
   name,
   description,
   policy_ids: z.array(id)
+})
+
+export const roleUpdateSchema = roleSchema.extend({
+  version: id
 })
 
 export const policySchema = z.object({
@@ -152,8 +164,11 @@ export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
 export type MemberRolesInput = z.output<typeof memberRolesSchema>
+export type MemberRolesUpdateInput = z.output<typeof memberRolesUpdateSchema>
 export type MemberPolicyInput = z.output<typeof memberPolicySchema>
+export type MemberPolicyUpdateInput = z.output<typeof memberPolicyUpdateSchema>
 export type RoleInput = z.output<typeof roleSchema>
+export type RoleUpdateInput = z.output<typeof roleUpdateSchema>
 export type PolicyInput = z.output<typeof policySchema>
 export type PolicyUpdateInput = z.output<typeof policyUpdateSchema>
 export type ApiKeyInput = z.output<typeof apiKeySchema>
@@ -254,6 +269,7 @@ export interface Role {
   name: string
   description: string | null
   policies: PolicyRef[]
+  version: number
   created_at: string
   updated_at: string | null
 }
@@ -276,6 +292,7 @@ export interface Member {
   image: string
   roles: RoleRef[]
   policy: PolicyDocument | null
+  version: number
   joined_at: string
 }
 
