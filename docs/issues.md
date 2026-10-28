@@ -42,6 +42,26 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Hide roles the inviter can't grant, decided by the server rather than by evaluating role policies in the
   client.
 
+### ISS-035 · No CI runs on push
+
+**Type:** Gap · **Area:** infra · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-29
+
+- **Problem:** The only workflow is `control-plane-client/.github/workflows/ci.yml`, and GitHub runs workflows only
+  from `.github/workflows` at the repository root, so it never runs. The engine and the server have no workflow.
+- **Where:** `control-plane-client/.github/workflows/ci.yml`; no root `.github/`.
+- **Impact:** Lint, type-check and test failures reach `master` unless someone runs them locally.
+- **Fix:** A root workflow that checks all three components (`FEAT-018`).
+
+### ISS-036 · Landing page roadmap shows the flag management API as not built
+
+**Type:** Bug · **Area:** client/landing · **Severity:** Low · **Status:** Open · **Found:** 2026-10-29
+
+- **Problem:** The landing page's roadmap marks "Flag and rule management API" as not done, though flags, rules and
+  schedules ship (root README, Status).
+- **Where:** `app/components/landing/Roadmap.vue`.
+- **Impact:** Visitors think Beacon can't manage flags yet.
+- **Fix:** Mark it done, and keep the list in step with the root README's Status table.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

@@ -1,6 +1,6 @@
 ---
 name: build-feature
-description: Build a Beacon feature in a fixed order, from a roadmap item or a request to finished code. Frames the item, gets a brief approved, changes the data model, builds the server, then the client as its own round, verifies, syncs the docs and closes the item. Also keeps docs/roadmap.md, the ordered list of features to build. Use when asked to build, add or implement a feature, to pick up, add, reorder or plan a roadmap item, or "what should we build next?".
+description: Build a Beacon feature in a fixed order, from a roadmap item or a request to finished code. Frames the item, gets a brief approved, changes the data model, builds the server, then the client as its own round, verifies, syncs the docs and closes the item. Also keeps docs/roadmap.md, the features to build grouped into ordered milestones. Use when asked to build, add or implement a feature, to pick up, add, reorder or plan a roadmap item, or "what should we build next?".
 ---
 
 # Building a feature
@@ -19,9 +19,15 @@ directly.
 
 <one-paragraph header with the legend>
 
-## Next
+## v1 · <theme>
+
+<one-line goal: what the milestone lets users do>
 
 ### FEAT-001 · <title>
+...
+
+## v2 · <theme>
+
 ...
 
 ## Done
@@ -30,10 +36,13 @@ directly.
 |----|-------|------|
 ```
 
-- **Next** holds full entries in build order: the top entry is built first. An item in progress sits at the top.
+- **Milestones** (`## v1 · <theme>`, then `v2`, ...) ship in order and hold full entries in build order, so the top
+  entry of the first milestone is built first. An item in progress sits at the top of its milestone.
+- A milestone whose last item finishes is deleted, and the next one becomes the first. Add, rename, split or merge
+  milestones only when the user asks.
 - **Done** is one table row per finished item, newest first. The full entry is deleted; `git log -S 'FEAT-001' --
   docs/roadmap.md` finds it.
-- Keep the header and the section names as they are.
+- Keep the header, the milestone format and **Done** as they are.
 
 An entry, for example (not a real item):
 
@@ -51,7 +60,7 @@ An entry, for example (not a real item):
 
 | Field          | Rule                                                                                           |
 |----------------|------------------------------------------------------------------------------------------------|
-| ID             | `FEAT-` and three digits. Next = highest ID in Next or Done, plus one. Never reuse or renumber |
+| ID             | `FEAT-` and three digits. Next = highest ID in the file, plus one. Never reuse or renumber     |
 | Title          | One line naming the capability, not the work: "Flag tags", "API key authentication"            |
 | Area           | One or more of `engine`, `server`, `client`, `distribution` or `infra`                         |
 | Status         | `Planned` or `In progress`                                                                     |
@@ -65,9 +74,9 @@ An entry, for example (not a real item):
 
 | Operation | How                                                                                                      |
 |-----------|----------------------------------------------------------------------------------------------------------|
-| Add       | Write an entry at the position the user asks for, or the end of **Next**. Tell the user its ID and title |
-| Reorder   | Move entries; IDs never change. An item never sits above one it depends on                               |
-| Start     | Set `In progress` and move it to the top of **Next**                                                     |
+| Add       | Write an entry where the user asks, or last in its milestone. Tell the user its ID, title and milestone  |
+| Reorder   | Move entries within or between milestones; IDs never change. An item never sits above one it depends on  |
+| Start     | Set `In progress` and move it to the top of its milestone                                                |
 | Finish    | Delete the entry and add a row at the top of **Done** with today's date, in the commit that finishes it  |
 | Drop      | Delete the entry when the user decides not to build it. No row in **Done**                               |
 

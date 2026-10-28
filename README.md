@@ -66,7 +66,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | `control-plane-client/` | Nuxt web app ([README](control-plane-client/README.md))                                        |
 | `docs/data-model.jdl`   | The data model                                                                                 |
 | `docs/issues.md`        | Known bugs, gaps, security problems and tech debt                                              |
-| `docs/roadmap.md`       | Features to build next, in build order                                                         |
+| `docs/roadmap.md`       | Features to build next, by milestone and in build order                                        |
 | `.claude/skills/`       | Agent skills. Start at `skill-index`, which lists them and when to use each                    |
 | `AGENTS.md`             | Conventions for coding agents. `CLAUDE.md` imports it for Claude Code                          |
 
