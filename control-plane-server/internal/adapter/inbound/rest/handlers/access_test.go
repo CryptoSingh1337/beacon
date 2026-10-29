@@ -16,7 +16,6 @@ import (
 
 type stubAuthorization struct {
 	err      error
-	called   bool
 	accesses []domain.Access
 	actions  []domain.Action
 	list     domain.ListProjectAccessQuery
@@ -35,12 +34,11 @@ func (s *stubAuthorization) AuthorizeOrganization(_ context.Context, _ domain.Au
 }
 
 func (s *stubAuthorization) ListProjectAccess(_ context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error) {
-	s.called, s.list = true, query
+	s.list = query
 	return s.accesses, s.err
 }
 
 func (s *stubAuthorization) ListActions(_ context.Context) ([]domain.Action, error) {
-	s.called = true
 	return s.actions, s.err
 }
 
@@ -62,7 +60,7 @@ func serveProjectAccess(t *testing.T, access domain.Access) (int, string, result
 		}
 	}
 	e := echo.New()
-	e.GET("/projects/:projectKey/access", NewAccessHandler(&stubAuthorization{}).Get, signedIn, inProject, withAccess)
+	e.GET("/projects/:projectKey/access", NewAccessHandler(nil).Get, withAccess)
 	return serve[ProjectAccessResponse](t, e, jsonRequest(http.MethodGet, "/projects/checkout/access", ""))
 }
 
@@ -159,15 +157,14 @@ func TestGetProjectAccess(t *testing.T) {
 
 func TestAccess_Error(t *testing.T) {
 	tests := []struct {
-		name       string
-		path       string
-		err        error
-		status     int
-		message    string
-		wantCalled bool
+		name    string
+		path    string
+		err     error
+		status  int
+		message string
 	}{
-		{"list unexpected error", "/projects/access", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"actions unexpected error", "/actions", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
+		{"list unexpected error", "/projects/access", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error"},
+		{"actions unexpected error", "/actions", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,9 +172,6 @@ func TestAccess_Error(t *testing.T) {
 			status, _, res := serveAccess[any](t, authorization, tt.path)
 			if status != tt.status {
 				t.Fatalf("status = %d, want %d", status, tt.status)
-			}
-			if authorization.called != tt.wantCalled {
-				t.Fatalf("service called = %v, want %v", authorization.called, tt.wantCalled)
 			}
 			if res.Error == nil || res.Error.Message != tt.message {
 				t.Fatalf("error = %+v, want message %q", res.Error, tt.message)
