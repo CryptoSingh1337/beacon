@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -244,6 +246,47 @@ func TestInvite_RoleWithinTheInviterAccess(t *testing.T) {
 			}
 			if created := len(f.invitations.invitations); (tt.want == nil) != (created == 1) {
 				t.Fatalf("created %d invitations, want one only when allowed", created)
+			}
+		})
+	}
+}
+
+func TestListInvitationRoles(t *testing.T) {
+	visible := []uint64{ownerRoleId, editorRoleId, viewerRoleId, releaseRoleId, flagEditorRoleId}
+	tests := []struct {
+		name   string
+		access domain.Access
+		want   []uint64
+	}{
+		{"an owner", domain.Access{ProjectId: 5, ProjectKey: "k5", Owner: true}, visible},
+		{"an editor", domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: []domain.PolicyDocument{editorDocument()}}, []uint64{editorRoleId, viewerRoleId, releaseRoleId, flagEditorRoleId}},
+		{"a viewer", domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: []domain.PolicyDocument{viewerDocument()}}, []uint64{viewerRoleId}},
+		{"an editor denied flags in production", domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: []domain.PolicyDocument{
+			editorDocument(), document(statement(domain.DENY, domain.FlagUpdate, "project/*/environment/production")),
+		}}, []uint64{viewerRoleId}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newInvitationFixture()
+			f.access.accesses[5] = tt.access
+			listed, err := f.svc.ListRoles(context.Background(), domain.ListInvitationRolesQuery{Access: tt.access, Page: domain.PageRequest{Limit: 50}})
+			if err != nil {
+				t.Fatalf("ListRoles: %v", err)
+			}
+			ids := make([]uint64, 0, len(listed.Items))
+			for _, role := range listed.Items {
+				ids = append(ids, role.Id)
+			}
+			if !slices.Equal(ids, tt.want) {
+				t.Fatalf("ListRoles = %v, want %v", ids, tt.want)
+			}
+
+			for _, roleId := range visible {
+				command := domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: fmt.Sprintf("invitee-%d@example.com", roleId), RoleId: roleId}
+				_, _, err := f.svc.Invite(context.Background(), command)
+				if (err == nil) != slices.Contains(ids, roleId) {
+					t.Fatalf("Invite with role %d = %v, but ListRoles listed %v", roleId, err, ids)
+				}
 			}
 		})
 	}

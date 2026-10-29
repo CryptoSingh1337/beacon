@@ -98,6 +98,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId": domain.FlagDelete,
 		"POST /projects/:projectKey/invitations":                                 domain.MemberInvite,
 		"GET /projects/:projectKey/invitations":                                  domain.MemberInvite,
+		"GET /projects/:projectKey/invitations/roles":                            domain.MemberInvite,
 		"DELETE /projects/:projectKey/invitations/:invitationId":                 domain.MemberInvite,
 		"GET /projects/:projectKey/members":                                      domain.ProjectRead,
 		"PUT /projects/:projectKey/members/:userId/roles":                        domain.MemberManage,

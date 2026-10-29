@@ -40,6 +40,11 @@ type ListInvitationsRequest struct {
 	Limit  int    `query:"limit"`
 }
 
+type ListInvitationRolesRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type InvitationHandler struct {
 	invitations port.InvitationService
 }
@@ -99,6 +104,33 @@ func (h *InvitationHandler) List(c *echo.Context) error {
 		responses = append(responses, newInvitationResponse(invitation))
 	}
 	return c.JSON(http.StatusOK, Response{Data: PageResponse[InvitationResponse]{Items: responses, NextCursor: invitations.NextCursor}})
+}
+
+func (h *InvitationHandler) ListRoles(c *echo.Context) error {
+	access, err := ContextAccess(c)
+	if err != nil {
+		return err
+	}
+
+	req := ListInvitationRolesRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage.Wrap(err)
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+
+	roles, err := h.invitations.ListInvitationRoles(c.Request().Context(), domain.ListInvitationRolesQuery{Access: access, Page: page})
+	if err != nil {
+		return err
+	}
+
+	responses := make([]RoleResponse, 0, len(roles.Items))
+	for _, role := range roles.Items {
+		responses = append(responses, newRoleResponse(role))
+	}
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[RoleResponse]{Items: responses, NextCursor: roles.NextCursor}})
 }
 
 func (h *InvitationHandler) Delete(c *echo.Context) error {

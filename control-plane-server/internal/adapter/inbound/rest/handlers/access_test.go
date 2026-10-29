@@ -53,14 +53,8 @@ func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path str
 
 func serveProjectAccess(t *testing.T, access domain.Access) (int, string, result[ProjectAccessResponse]) {
 	t.Helper()
-	withAccess := func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			c.Set("access", access)
-			return next(c)
-		}
-	}
 	e := echo.New()
-	e.GET("/projects/:projectKey/access", NewAccessHandler(nil).Get, withAccess)
+	e.GET("/projects/:projectKey/access", NewAccessHandler(nil).Get, withAccess(access))
 	return serve[ProjectAccessResponse](t, e, jsonRequest(http.MethodGet, "/projects/checkout/access", ""))
 }
 

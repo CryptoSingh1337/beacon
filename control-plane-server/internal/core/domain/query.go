@@ -64,6 +64,11 @@ type ListInvitationsQuery struct {
 	Page      PageRequest
 }
 
+type ListInvitationRolesQuery struct {
+	Access Access
+	Page   PageRequest
+}
+
 type ListMembersQuery struct {
 	ProjectId uint64
 	Page      PageRequest

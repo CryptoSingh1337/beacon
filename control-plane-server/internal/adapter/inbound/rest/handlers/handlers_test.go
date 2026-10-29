@@ -60,6 +60,15 @@ func inEnvironment(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+func withAccess(access domain.Access) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("access", access)
+			return next(c)
+		}
+	}
+}
+
 func jsonRequest(method string, path string, body string) *http.Request {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -125,6 +134,11 @@ func TestLists_Page(t *testing.T) {
 			s := &stubRoles{}
 			status, _, res := serveRoles[any](t, s, http.MethodGet, path, "")
 			return status, res, s.called, s.list.Page
+		}},
+		{"/projects/checkout/invitations/roles", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
+			s := &stubInvitations{}
+			status, _, res := serveInvitations[any](t, s, http.MethodGet, path, "")
+			return status, res, s.called, s.listRoles.Page
 		}},
 		{"/projects/checkout/policies", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
 			s := &stubPolicies{}

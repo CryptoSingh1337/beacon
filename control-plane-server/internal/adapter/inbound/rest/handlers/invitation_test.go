@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +20,10 @@ type stubInvitations struct {
 	emailFailed bool
 	called      bool
 	invitations []domain.PendingInvitation
+	roles       []domain.RoleWithPolicies
 	invite      domain.InviteMemberCommand
 	list        domain.ListInvitationsQuery
+	listRoles   domain.ListInvitationRolesQuery
 	revoke      domain.RevokeInvitationCommand
 	accept      domain.AcceptInvitationCommand
 }
@@ -48,6 +51,11 @@ func (s *stubInvitations) ListInvitations(_ context.Context, query domain.ListIn
 	return domain.Page[domain.PendingInvitation]{Items: s.invitations}, s.err
 }
 
+func (s *stubInvitations) ListInvitationRoles(_ context.Context, query domain.ListInvitationRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
+	s.called, s.listRoles = true, query
+	return domain.Page[domain.RoleWithPolicies]{Items: s.roles}, s.err
+}
+
 func (s *stubInvitations) RevokeInvitation(_ context.Context, command domain.RevokeInvitationCommand) error {
 	s.called, s.revoke = true, command
 	return s.err
@@ -61,12 +69,15 @@ func (s *stubInvitations) AcceptInvitation(_ context.Context, command domain.Acc
 	return domain.Project{Id: 5, Key: "checkout", Name: "Checkout"}, nil
 }
 
+var inviterAccess = domain.Access{ProjectId: 5, ProjectKey: "checkout", Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess}}
+
 func serveInvitations[T any](t *testing.T, invitations *stubInvitations, method string, path string, body string) (int, string, result[T]) {
 	t.Helper()
 	h := NewInvitationHandler(invitations)
 	e := echo.New()
 	e.POST("/projects/:projectKey/invitations", h.Create, signedIn, inProject)
 	e.GET("/projects/:projectKey/invitations", h.List, signedIn, inProject)
+	e.GET("/projects/:projectKey/invitations/roles", h.ListRoles, withAccess(inviterAccess))
 	e.DELETE("/projects/:projectKey/invitations/:invitationId", h.Delete, signedIn, inProject)
 	e.POST("/accept-invitation", h.Accept, signedIn)
 	return serve[T](t, e, jsonRequest(method, path, body))
@@ -126,6 +137,31 @@ func TestListInvitations(t *testing.T) {
 	}
 }
 
+func TestListInvitationRoles(t *testing.T) {
+	invitations := &stubInvitations{roles: []domain.RoleWithPolicies{
+		{Id: 2, Name: domain.EditorRole, Policies: []domain.PolicyRef{{Id: 2, Name: "Editor access"}}, Version: 1},
+		{Id: 3, Name: domain.ViewerRole, Policies: []domain.PolicyRef{{Id: 3, Name: "Viewer access"}}, Version: 1},
+	}}
+	status, _, res := serveInvitations[page](t, invitations, http.MethodGet, "/projects/checkout/invitations/roles", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if want := (domain.ListInvitationRolesQuery{Access: inviterAccess, Page: domain.PageRequest{Limit: 50}}); !reflect.DeepEqual(invitations.listRoles, want) {
+		t.Fatalf("query = %+v, want %+v", invitations.listRoles, want)
+	}
+	if len(res.Data.Items) != 2 || res.Data.Items[0]["name"] != domain.EditorRole || res.Data.Items[1]["name"] != domain.ViewerRole {
+		t.Fatalf("data = %v", res.Data)
+	}
+	if policies, ok := res.Data.Items[0]["policies"].([]any); !ok || len(policies) != 1 {
+		t.Fatalf("data = %v, want each role's policies", res.Data)
+	}
+
+	_, body, _ := serveInvitations[page](t, &stubInvitations{}, http.MethodGet, "/projects/checkout/invitations/roles", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
+	}
+}
+
 func TestRevokeInvitation(t *testing.T) {
 	invitations := &stubInvitations{}
 	status, _, res := serveInvitations[map[string]any](t, invitations, http.MethodDelete, "/projects/checkout/invitations/7", "")
@@ -174,6 +210,7 @@ func TestInvitations_Error(t *testing.T) {
 		{"create already a member", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 2}`, domain.ErrAlreadyMember, http.StatusConflict, domain.ErrAlreadyMember.Error(), true},
 		{"create pending", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 2}`, domain.ErrInvitationPending, http.StatusConflict, domain.ErrInvitationPending.Error(), true},
 		{"list unexpected error", http.MethodGet, "/projects/checkout/invitations", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
+		{"roles unexpected error", http.MethodGet, "/projects/checkout/invitations/roles", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"revoke invalid id", http.MethodDelete, "/projects/checkout/invitations/abc", "", nil, http.StatusBadRequest, "invalid invitationId", false},
 		{"revoke missing", http.MethodDelete, "/projects/checkout/invitations/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"accept missing token", http.MethodPost, "/accept-invitation", `{}`, nil, http.StatusBadRequest, "token is required", false},

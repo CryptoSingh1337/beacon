@@ -76,6 +76,7 @@ type FlagService interface {
 type InvitationService interface {
 	InviteMember(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, bool, error)
 	ListInvitations(ctx context.Context, query domain.ListInvitationsQuery) (domain.Page[domain.PendingInvitation], error)
+	ListInvitationRoles(ctx context.Context, query domain.ListInvitationRolesQuery) (domain.Page[domain.RoleWithPolicies], error)
 	RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error
 	AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error)
 }

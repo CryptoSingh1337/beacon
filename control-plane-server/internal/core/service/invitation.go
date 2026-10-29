@@ -51,7 +51,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	if err := s.checkGrantable(ctx, inviter, roles[0]); err != nil {
+	if err := s.checkGrantable(ctx, inviter, roles[0].Id); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
 	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {
@@ -83,6 +83,37 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 
 func (s *InvitationDomainService) List(ctx context.Context, query domain.ListInvitationsQuery) (domain.Page[domain.PendingInvitation], error) {
 	return s.invitations.FindPendingByProject(ctx, query.ProjectId, query.Page)
+}
+
+func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.ListInvitationRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
+	inviter := query.Access
+	page, err := s.roles.FindByProject(ctx, inviter.ProjectId, query.Page)
+	if err != nil {
+		return domain.Page[domain.RoleWithPolicies]{}, err
+	}
+	if inviter.Owner {
+		return page, nil
+	}
+	documents, err := s.policyDocuments(ctx, inviter.ProjectId, page.Items)
+	if err != nil {
+		return domain.Page[domain.RoleWithPolicies]{}, err
+	}
+	environments, err := s.environments.FindByProject(ctx, inviter.ProjectId)
+	if err != nil {
+		return domain.Page[domain.RoleWithPolicies]{}, err
+	}
+	kept := make([]domain.RoleWithPolicies, 0, len(page.Items))
+	for _, role := range page.Items {
+		err := grantable(inviter, role, documents, environments)
+		if errors.Is(err, domain.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return domain.Page[domain.RoleWithPolicies]{}, err
+		}
+		kept = append(kept, role)
+	}
+	return domain.Page[domain.RoleWithPolicies]{Items: kept, NextCursor: page.NextCursor}, nil
 }
 
 func (s *InvitationDomainService) Revoke(ctx context.Context, command domain.RevokeInvitationCommand) error {
@@ -144,32 +175,52 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 	return project, nil
 }
 
-func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter domain.Access, role domain.Role) error {
+func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter domain.Access, roleId uint64) error {
 	if inviter.Owner {
 		return nil
 	}
-	if isOwnerRole(role) {
-		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
-	}
-	withPolicies, err := s.roles.FindById(ctx, inviter.ProjectId, role.Id)
+	role, err := s.roles.FindById(ctx, inviter.ProjectId, roleId)
 	if err != nil {
 		return err
 	}
-	policyIds := make([]uint64, 0, len(withPolicies.Policies))
-	for _, policy := range withPolicies.Policies {
-		policyIds = append(policyIds, policy.Id)
-	}
-	policies, err := s.policies.FindByIdsForShare(ctx, inviter.ProjectId, policyIds)
+	documents, err := s.policyDocuments(ctx, inviter.ProjectId, []domain.RoleWithPolicies{role})
 	if err != nil {
 		return err
-	}
-	granted := domain.Access{ProjectId: inviter.ProjectId, ProjectKey: inviter.ProjectKey}
-	for _, policy := range policies {
-		granted.Documents = append(granted.Documents, policy.Document)
 	}
 	environments, err := s.environments.FindByProject(ctx, inviter.ProjectId)
 	if err != nil {
 		return err
+	}
+	return grantable(inviter, role, documents, environments)
+}
+
+func (s *InvitationDomainService) policyDocuments(ctx context.Context, projectId uint64, roles []domain.RoleWithPolicies) (map[uint64]domain.PolicyDocument, error) {
+	var policyIds []uint64
+	for _, role := range roles {
+		for _, policy := range role.Policies {
+			policyIds = append(policyIds, policy.Id)
+		}
+	}
+	policies, err := s.policies.FindByIdsForShare(ctx, projectId, policyIds)
+	if err != nil {
+		return nil, err
+	}
+	documents := make(map[uint64]domain.PolicyDocument, len(policies))
+	for _, policy := range policies {
+		documents[policy.Id] = policy.Document
+	}
+	return documents, nil
+}
+
+func grantable(inviter domain.Access, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, environments []domain.Environment) error {
+	if role.ProjectId == nil && role.Name == domain.OwnerRole {
+		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
+	}
+	granted := domain.Access{ProjectId: inviter.ProjectId, ProjectKey: inviter.ProjectKey}
+	for _, policy := range role.Policies {
+		if document, ok := documents[policy.Id]; ok {
+			granted.Documents = append(granted.Documents, document)
+		}
 	}
 	for _, action := range slices.Sorted(maps.Keys(domain.ActionResourceTypes)) {
 		for _, resource := range actionResources(inviter.ProjectKey, action, environments) {

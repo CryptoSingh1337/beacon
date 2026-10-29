@@ -423,6 +423,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 |----------------------------------------------------------|--------------------|-----------------|-----------------------------------------------------------------|
 | `POST /projects/:projectKey/invitations`                 | `{email, role_id}` | `member:invite` | `201` with the invitation and `email_sent`                      |
 | `GET /projects/:projectKey/invitations`                  |                    | `member:invite` | `200` with a page of pending invitations, expired ones included |
+| `GET /projects/:projectKey/invitations/roles`            |                    | `member:invite` | `200` with a page of the roles the user may invite with         |
 | `DELETE /projects/:projectKey/invitations/:invitationId` |                    | `member:invite` | `200` with no data                                              |
 | `POST /accept-invitation`                                | `{token}`          |                 | `200` with the project                                          |
 
@@ -439,6 +440,9 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   everything it grants, so an invitation can't give more than its inviter has or escape a `DENY` they are under. Each
   catalog action the role allows is checked as for [API key](#api-keys) scopes: on `project/<key>`, or on
   `project/<key>/environment/*` and each environment (`InvitationDomainService.checkGrantable`).
+- `GET .../invitations/roles` lists the roles that rule lets the user invite with, in the shape and order of
+  `GET /projects/:projectKey/roles` (`InvitationDomainService.ListRoles`). It filters each page, so a page can hold
+  fewer than `limit`, or none with a `next_cursor`; follow `next_cursor` to the end.
 - The email links to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters, stored only as its
   SHA-256, and expires after 7 days (`invitationLifetime` in `internal/core/service/invitation.go`).
 - If the email fails to send, the invitation is kept and the response has `email_sent: false`; nothing else records

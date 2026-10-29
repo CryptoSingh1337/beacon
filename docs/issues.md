@@ -17,7 +17,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 ### ISS-032 · Invitation modal offers roles the inviter can't grant
 
-**Type:** Gap · **Area:** client/members · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
+**Type:** Gap · **Area:** client/members · **Severity:** Low · **Status:** In progress · **Found:** 2026-10-28
 
 - **Problem:** The role picker lists every role but `OWNER` to anyone with `member:invite`, while the server refuses a
   role that grants more than the inviter has, so the inviter only finds out from the error toast after submitting.
@@ -25,7 +25,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `InvitationDomainService.checkGrantable`.
 - **Impact:** Non-owners with `member:invite` are offered roles they can't use. Owners aren't affected.
 - **Fix:** Hide roles the inviter can't grant, decided by the server rather than by evaluating role policies in the
-  client.
+  client. The server side is done: `GET /projects/:projectKey/invitations/roles` lists the grantable roles, and the
+  modal should load its roles from it instead of `GET /projects/:projectKey/roles`.
 
 ### ISS-035 · No CI runs on push
 

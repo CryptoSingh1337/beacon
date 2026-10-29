@@ -98,6 +98,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	invitations := handlers.NewInvitationHandler(services.InvitationService)
 	e.POST("/projects/:projectKey/invitations", v1(invitations.Create), can(domain.MemberInvite))
 	e.GET("/projects/:projectKey/invitations", v1(invitations.List), can(domain.MemberInvite))
+	e.GET("/projects/:projectKey/invitations/roles", v1(invitations.ListRoles), can(domain.MemberInvite))
 	e.DELETE("/projects/:projectKey/invitations/:invitationId", v1(invitations.Delete), can(domain.MemberInvite))
 	e.POST("/accept-invitation", v1(invitations.Accept))
 

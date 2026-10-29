@@ -43,6 +43,10 @@ func (s *InvitationApplicationService) ListInvitations(ctx context.Context, quer
 	return s.invitations.List(ctx, query)
 }
 
+func (s *InvitationApplicationService) ListInvitationRoles(ctx context.Context, query domain.ListInvitationRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
+	return s.invitations.ListRoles(ctx, query)
+}
+
 func (s *InvitationApplicationService) RevokeInvitation(ctx context.Context, command domain.RevokeInvitationCommand) error {
 	if err := s.invitations.Revoke(ctx, command); err != nil {
 		return err
