@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 
 const route = useRoute()
 const { user, clear } = useUserSession()
@@ -53,6 +53,18 @@ const sections = computed(() => {
   return []
 })
 
+const navigationItems = computed<NavigationMenuItem[][]>(() => {
+  if (project.value) {
+    return projectSectionGroups(project.value.key).map(group => group.label
+      ? [{ label: group.label, type: 'label' }, ...group.sections]
+      : group.sections)
+  }
+  if (pageOrganization.value) {
+    return [[{ label: pageOrganization.value.name, type: 'label' }, ...sections.value]]
+  }
+  return []
+})
+
 const organizationItems = computed<DropdownMenuItem[][]>(() => [
   [
     { label: 'Organizations', type: 'label' },
@@ -89,9 +101,9 @@ const projectItems = computed<DropdownMenuItem[][]>(() => {
 })
 
 const userMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [{ label: user.value?.name, description: user.value?.email, avatar: { src: user.value?.image, alt: user.value?.name }, type: 'label' }],
+  [{ label: user.value?.name, description: user.value?.email, type: 'label' }],
   [
-    { label: 'Account', icon: 'i-lucide-user', to: '/account' },
+    ...appLinks,
     { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: signOut }
   ]
 ])
@@ -212,19 +224,12 @@ defineShortcuts(computed(() => ({
         />
 
         <UNavigationMenu
-          v-if="sections.length"
-          :items="sections"
+          v-if="navigationItems.length"
+          :items="navigationItems"
           :collapsed="rail"
           orientation="vertical"
           tooltip
-        />
-
-        <UNavigationMenu
-          :items="appLinks"
-          :collapsed="rail"
-          orientation="vertical"
-          tooltip
-          class="mt-auto"
+          :ui="{ label: 'font-normal text-muted', separator: 'bg-transparent' }"
         />
       </template>
 
@@ -242,12 +247,16 @@ defineShortcuts(computed(() => ({
             <UButton
               :avatar="{ src: user.image, alt: user.name, loading: 'lazy' }"
               :label="rail ? undefined : user.name"
+              :trailing-icon="rail ? undefined : 'i-lucide-chevrons-up-down'"
               :square="rail"
               :block="!rail"
+              :active="route.path === '/account'"
               aria-label="Account menu"
               color="neutral"
               variant="ghost"
+              active-variant="soft"
               class="justify-start data-[state=open]:bg-elevated"
+              :ui="{ trailingIcon: 'ms-auto text-dimmed' }"
             />
           </UDropdownMenu>
 

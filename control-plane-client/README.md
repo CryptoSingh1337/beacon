@@ -164,10 +164,13 @@ Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with 
   section.
 - **Search** (`app/components/AppSearch.vue`) lists the current sections, the project's environments, the current
   organization's projects, every organization, a few actions and a theme switcher.
-- **Sections** appear inside a project or an organization. They come from `projectSections` (Overview, Flags,
-  Environments, Members, Access, API keys, Settings) and `organizationSections` (Projects, Members, Settings) in
-  `app/utils/navigation.ts`, which also feed the breadcrumb, search and shortcuts.
-- **Footer** has Account, the user menu with "Sign out", and the theme button.
+- **Sections** appear inside a project or an organization. They come from `projectSectionGroups` (Release: Overview,
+  Flags, Environments; Team: Members, Access; Connect: API keys; then Settings) and `organizationSections` (Projects,
+  Members, Settings) in `app/utils/navigation.ts`. The sidebar shows a project's groups under their names and an
+  organization's sections under its name; the rail hides the names. `projectSections` flattens the groups for the
+  breadcrumb, search and shortcuts.
+- **Footer** has the user's name, which opens the user menu with Account (`appLinks`) and "Sign out", and the theme
+  button. The name is highlighted on the account page.
 
 The current organization is the open project's, else the one in the URL, else the last one used, else the first
 (`lastOrganization`). The layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so
@@ -188,7 +191,8 @@ Shortcuts don't fire while typing in a field.
 
 ### Adding a project section
 
-1. Add an entry to `projectSections` in `app/utils/navigation.ts` with a label, icon, path and `g` shortcut.
+1. Add an entry to a group in `projectSectionGroups` in `app/utils/navigation.ts` with a label, icon, path and `g`
+   shortcut.
 2. Add the page under `app/pages/projects/[projectKey]/`. It receives `project` as a prop and starts with a
    `UPageHeader`.
 
@@ -554,7 +558,7 @@ look:
 | `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                      |
 | `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
-| `app/utils/navigation.ts`                  | `appLinks`, `projectSections` and `organizationSections`                          |
+| `app/utils/navigation.ts`                  | `appLinks`, `projectSectionGroups`, `projectSections`, `organizationSections`     |
 | `app/utils/avatar.ts`                      | `tileAvatar`, the square initials tile for a project or organization              |
 | `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                 |
 | `app/utils/keys.ts`                        | Query keys                                                                        |
