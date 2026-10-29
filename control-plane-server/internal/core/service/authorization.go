@@ -65,10 +65,6 @@ func (s *AuthorizationDomainService) ListProjectAccess(ctx context.Context, quer
 	return readable(accesses)
 }
 
-func (s *AuthorizationDomainService) GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.Access, error) {
-	return s.access.FindProjectAccess(ctx, query.UserId, query.ProjectId)
-}
-
 func (s *AuthorizationDomainService) ListActions(ctx context.Context) ([]domain.Action, error) {
 	return s.actions.FindAll(ctx)
 }

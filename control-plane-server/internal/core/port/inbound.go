@@ -46,7 +46,6 @@ type AuthorizationService interface {
 	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
 	AuthorizeOrganization(ctx context.Context, query domain.AuthorizeOrganizationQuery) error
 	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error)
-	GetProjectAccess(ctx context.Context, query domain.GetProjectAccessQuery) (domain.Access, error)
 	ListActions(ctx context.Context) ([]domain.Action, error)
 }
 

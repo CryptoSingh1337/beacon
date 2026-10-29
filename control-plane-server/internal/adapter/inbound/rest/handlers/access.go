@@ -50,21 +50,10 @@ func (h *AccessHandler) List(c *echo.Context) error {
 }
 
 func (h *AccessHandler) Get(c *echo.Context) error {
-	user, err := ContextUser(c)
+	access, err := ContextAccess(c)
 	if err != nil {
 		return err
 	}
-	project, err := ContextProject(c)
-	if err != nil {
-		return err
-	}
-
-	query := domain.GetProjectAccessQuery{UserId: user.Id, ProjectId: project.Id}
-	access, err := h.authorization.GetProjectAccess(c.Request().Context(), query)
-	if err != nil {
-		return err
-	}
-
 	return c.JSON(http.StatusOK, Response{Data: newProjectAccessResponse(access)})
 }
 
@@ -84,6 +73,14 @@ func (h *AccessHandler) ListActions(c *echo.Context) error {
 		})
 	}
 	return c.JSON(http.StatusOK, Response{Data: responses})
+}
+
+func ContextAccess(c *echo.Context) (domain.Access, error) {
+	access, ok := c.Get("access").(domain.Access)
+	if !ok {
+		return domain.Access{}, domain.ErrNotFound
+	}
+	return access, nil
 }
 
 func newProjectAccessResponse(access domain.Access) ProjectAccessResponse {

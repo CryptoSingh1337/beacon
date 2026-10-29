@@ -59,10 +59,6 @@ func (s *stubAuthorization) ListProjectAccess(_ context.Context, _ domain.ListPr
 	return nil, s.err
 }
 
-func (s *stubAuthorization) GetProjectAccess(_ context.Context, _ domain.GetProjectAccessQuery) (domain.Access, error) {
-	return domain.Access{}, s.err
-}
-
 func (s *stubAuthorization) ListActions(_ context.Context) ([]domain.Action, error) {
 	return nil, s.err
 }
@@ -169,6 +165,9 @@ func TestRequirePermission(t *testing.T) {
 		project, err := handlers.ContextProject(c)
 		if err != nil {
 			return err
+		}
+		if access, err := handlers.ContextAccess(c); err != nil || access.ProjectId != project.Id {
+			return fmt.Errorf("access = %+v, %v, want the access to project %d", access, err, project.Id)
 		}
 		return c.String(http.StatusOK, project.Key)
 	}

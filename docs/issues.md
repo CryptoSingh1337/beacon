@@ -37,26 +37,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Lint, type-check and test failures reach `master` unless someone runs them locally.
 - **Fix:** A root workflow that checks all three components (`FEAT-018`).
 
-### ISS-038 · `GET /projects/:projectKey/access` reads the caller's access twice
-
-**Type:** Debt · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-29
-
-- **Problem:** `can(project:read)` already loads the caller's access with `AccessRepository.FindTarget`, then the
-  handler loads it again with `GetProjectAccess` → `FindProjectAccess`. That runs the same access query, with its
-  policy document aggregation, a second time.
-- **Where:** `AccessHandler.Get` in `internal/adapter/inbound/rest/handlers/access.go`; `RequirePermission` in
-  `internal/adapter/inbound/rest/middleware.go`.
-- **Impact:** One extra query per call for API callers. The client doesn't call the route (it reads every project's
-  access from `GET /projects/access`), so this only matters at a scale Beacon isn't at yet.
-- **Fix:** Have `RequirePermission` put `target.Access` in the request context and let the handler return it, which
-  leaves `GetProjectAccess` and `GetProjectAccessQuery` unused.
-- **Notes:** The `FindProjectAccess` calls in `InvitationDomainService`, `ApiKeyDomainService` and
-  `MemberDomainService` are separate grant checks; the member one runs under the owner lock, so leave those as they are.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-038 | `GET /projects/:projectKey/access` reads the caller's access twice                         | Fixed                                          | 2026-10-29 |
 | ISS-031 | Each guarded request makes up to four queries before its handler runs                      | Fixed                                          | 2026-10-29 |
 | ISS-037 | Landing page "Get started" links to a README heading that doesn't exist                    | Fixed                                          | 2026-10-29 |
 | ISS-036 | Landing page roadmap shows the flag management API as not built                            | Fixed                                          | 2026-10-29 |

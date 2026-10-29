@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -18,10 +17,8 @@ import (
 type stubAuthorization struct {
 	err      error
 	called   bool
-	access   domain.Access
 	accesses []domain.Access
 	actions  []domain.Action
-	query    domain.GetProjectAccessQuery
 	list     domain.ListProjectAccessQuery
 }
 
@@ -42,11 +39,6 @@ func (s *stubAuthorization) ListProjectAccess(_ context.Context, query domain.Li
 	return s.accesses, s.err
 }
 
-func (s *stubAuthorization) GetProjectAccess(_ context.Context, query domain.GetProjectAccessQuery) (domain.Access, error) {
-	s.called, s.query = true, query
-	return s.access, s.err
-}
-
 func (s *stubAuthorization) ListActions(_ context.Context) ([]domain.Action, error) {
 	s.called = true
 	return s.actions, s.err
@@ -57,9 +49,21 @@ func serveAccess[T any](t *testing.T, authorization *stubAuthorization, path str
 	h := NewAccessHandler(authorization)
 	e := echo.New()
 	e.GET("/projects/access", h.List, signedIn)
-	e.GET("/projects/:projectKey/access", h.Get, signedIn, inProject)
 	e.GET("/actions", h.ListActions, signedIn)
 	return serve[T](t, e, jsonRequest(http.MethodGet, path, ""))
+}
+
+func serveProjectAccess(t *testing.T, access domain.Access) (int, string, result[ProjectAccessResponse]) {
+	t.Helper()
+	withAccess := func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("access", access)
+			return next(c)
+		}
+	}
+	e := echo.New()
+	e.GET("/projects/:projectKey/access", NewAccessHandler(&stubAuthorization{}).Get, signedIn, inProject, withAccess)
+	return serve[ProjectAccessResponse](t, e, jsonRequest(http.MethodGet, "/projects/checkout/access", ""))
 }
 
 func TestListActions(t *testing.T) {
@@ -127,17 +131,13 @@ func TestGetProjectAccess(t *testing.T) {
 	inline := domain.PolicyDocument{Schema: domain.PolicySchema, Statements: []domain.Statement{
 		{Effect: domain.DENY, Actions: []string{domain.FlagUpdate}, Resources: []string{"project/*/environment/production"}},
 	}}
-	authorization := &stubAuthorization{access: domain.Access{
+	status, _, res := serveProjectAccess(t, domain.Access{
 		ProjectId: 5,
 		Roles:     []string{domain.EditorRole, "Release managers"},
 		Documents: []domain.PolicyDocument{editorAccess, inline},
-	}}
-	status, _, res := serveAccess[ProjectAccessResponse](t, authorization, "/projects/checkout/access")
+	})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
-	}
-	if authorization.query != (domain.GetProjectAccessQuery{UserId: 1, ProjectId: 5}) {
-		t.Fatalf("query = %+v", authorization.query)
 	}
 	want := ProjectAccessResponse{
 		ProjectId: 5,
@@ -151,14 +151,13 @@ func TestGetProjectAccess(t *testing.T) {
 		t.Fatalf("data = %+v, want %+v", res.Data, want)
 	}
 
-	_, body, _ := serveAccess[any](t, &stubAuthorization{access: domain.Access{ProjectId: 5}}, "/projects/checkout/access")
+	_, body, _ := serveProjectAccess(t, domain.Access{ProjectId: 5})
 	if !strings.Contains(body, `"owner":false,"roles":[],"statements":[]`) {
 		t.Fatalf("body = %s, want empty roles and statements arrays", body)
 	}
 }
 
-func TestGetProjectAccess_Error(t *testing.T) {
-	forbidden := fmt.Errorf("%w: %s", domain.ErrForbidden, domain.ProjectRead)
+func TestAccess_Error(t *testing.T) {
 	tests := []struct {
 		name       string
 		path       string
@@ -169,8 +168,6 @@ func TestGetProjectAccess_Error(t *testing.T) {
 	}{
 		{"list unexpected error", "/projects/access", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 		{"actions unexpected error", "/actions", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"not a member", "/projects/checkout/access", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"forbidden", "/projects/checkout/access", forbidden, http.StatusForbidden, forbidden.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

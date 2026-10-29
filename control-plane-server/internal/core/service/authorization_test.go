@@ -259,24 +259,6 @@ func TestAuthorize_UnsupportedSchema(t *testing.T) {
 	}
 }
 
-func TestGetProjectAccess(t *testing.T) {
-	viewer := domain.Access{ProjectId: 2, Roles: []string{domain.ViewerRole}, Documents: []domain.PolicyDocument{viewerDocument()}}
-	access := &fakeAccess{accesses: map[uint64]domain.Access{2: viewer, 7: {ProjectId: 7, Owner: true}}}
-	svc := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations())
-
-	got, err := svc.GetProjectAccess(context.Background(), domain.GetProjectAccessQuery{UserId: 1, ProjectId: 2})
-	if err != nil || !reflect.DeepEqual(got, viewer) {
-		t.Fatalf("GetProjectAccess = %+v, %v, want %+v", got, err, viewer)
-	}
-	if access.accessArgs != [2]uint64{1, 2} {
-		t.Fatalf("FindAccess args = %v, want user 1, project 2", access.accessArgs)
-	}
-
-	if _, err := svc.GetProjectAccess(context.Background(), domain.GetProjectAccessQuery{UserId: 1, ProjectId: 9}); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("GetProjectAccess of a non-member err = %v, want %v", err, domain.ErrNotFound)
-	}
-}
-
 func TestListProjectAccess(t *testing.T) {
 	denied := domain.Access{ProjectId: 4, ProjectKey: "billing", Documents: []domain.PolicyDocument{viewerDocument(), document(statement(domain.DENY, domain.ProjectRead, "*"))}}
 	viewer := domain.Access{ProjectId: 7, ProjectKey: "search", Documents: []domain.PolicyDocument{viewerDocument()}}

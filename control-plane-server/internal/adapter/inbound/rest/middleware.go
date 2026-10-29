@@ -142,6 +142,7 @@ func RequirePermission(authz port.AuthorizationService, action string) echo.Midd
 				return err
 			}
 			c.Set("project", target.Project)
+			c.Set("access", target.Access)
 			return next(c)
 		}
 	}

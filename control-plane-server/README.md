@@ -703,8 +703,8 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
   Clients evaluate them as in [Authorization](#authorization), with resources built from the project and environment
   keys.
 - `GET /projects/access` returns the same for every project the user may read, ordered by `project_id`, from one
-  query (`AccessRepository.FindAccess`). `GET /projects/:projectKey/access` runs the same query for its one project
-  (`AccessRepository.FindProjectAccess`).
+  query (`AccessRepository.FindAccess`). `GET /projects/:projectKey/access` returns the access its guard loaded, with
+  no query of its own.
 - Every request is still decided on its own.
 
 ### How a route is guarded
@@ -715,9 +715,9 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
   (`AccessRepository.FindTarget`) it loads the project by `:projectKey`, on a route with `:environmentId` the
   environment within that project, and the user's access to the project. It answers `404` before authorizing if the
   project or environment is missing or the user isn't a project member or an `OWNER` or `ADMIN` of its organization.
-- It builds the resource from their keys and decides with `AuthorizationService.Authorize`. It puts the project and
-  environment in the request context, and handlers read them with `ContextProject` and `ContextEnvironment` and work
-  with their numeric ids.
+- It builds the resource from their keys and decides with `AuthorizationService.Authorize`. It puts the project, the
+  environment and the access in the request context. Handlers read them with `ContextProject`, `ContextEnvironment`
+  and `ContextAccess`, and work with the numeric ids.
 - Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
   its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise. The exception is
   `DELETE /projects/:projectKey/members/me`, which needs only membership, so any member can leave.
