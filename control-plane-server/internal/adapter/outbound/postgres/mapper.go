@@ -578,14 +578,7 @@ func toTargetDomain(p TargetProjection) domain.Target {
 			CreatedAt:      p.ProjectCreatedAt,
 			UpdatedAt:      p.ProjectUpdatedAt,
 		},
-		Access: toAccessDomain(AccessProjection{
-			ProjectId:  p.ProjectId,
-			ProjectKey: p.ProjectKey,
-			Owner:      p.Owner,
-			Roles:      p.Roles,
-			Documents:  p.Documents,
-			Policy:     p.Policy,
-		}),
+		Access: toAccessDomain(p.AccessProjection),
 	}
 	if p.EnvironmentId != nil {
 		target.Environment = &domain.Environment{

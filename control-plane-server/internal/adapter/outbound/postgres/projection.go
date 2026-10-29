@@ -16,27 +16,22 @@ type AccessProjection struct {
 }
 
 type TargetProjection struct {
-	ProjectId              uint64                 `db:"project_id"`
-	ProjectKey             string                 `db:"project_key"`
-	ProjectName            string                 `db:"project_name"`
-	ProjectDescription     *string                `db:"project_description"`
-	OrganizationId         uint64                 `db:"organization_id"`
-	ProjectCreatedBy       uint64                 `db:"project_created_by"`
-	ProjectUpdatedBy       *uint64                `db:"project_updated_by"`
-	ProjectCreatedAt       time.Time              `db:"project_created_at"`
-	ProjectUpdatedAt       *time.Time             `db:"project_updated_at"`
-	EnvironmentId          *uint64                `db:"environment_id"`
-	EnvironmentKey         *string                `db:"environment_key"`
-	EnvironmentName        *string                `db:"environment_name"`
-	EnvironmentDescription *string                `db:"environment_description"`
-	EnvironmentCreatedBy   *uint64                `db:"environment_created_by"`
-	EnvironmentUpdatedBy   *uint64                `db:"environment_updated_by"`
-	EnvironmentCreatedAt   *time.Time             `db:"environment_created_at"`
-	EnvironmentUpdatedAt   *time.Time             `db:"environment_updated_at"`
-	Owner                  bool                   `db:"owner"`
-	Roles                  []string               `db:"roles"`
-	Documents              []PolicyDocumentEntity `db:"documents"`
-	Policy                 *PolicyDocumentEntity  `db:"policy"`
+	AccessProjection
+	ProjectName            string     `db:"project_name"`
+	ProjectDescription     *string    `db:"project_description"`
+	OrganizationId         uint64     `db:"organization_id"`
+	ProjectCreatedBy       uint64     `db:"project_created_by"`
+	ProjectUpdatedBy       *uint64    `db:"project_updated_by"`
+	ProjectCreatedAt       time.Time  `db:"project_created_at"`
+	ProjectUpdatedAt       *time.Time `db:"project_updated_at"`
+	EnvironmentId          *uint64    `db:"environment_id"`
+	EnvironmentKey         *string    `db:"environment_key"`
+	EnvironmentName        *string    `db:"environment_name"`
+	EnvironmentDescription *string    `db:"environment_description"`
+	EnvironmentCreatedBy   *uint64    `db:"environment_created_by"`
+	EnvironmentUpdatedBy   *uint64    `db:"environment_updated_by"`
+	EnvironmentCreatedAt   *time.Time `db:"environment_created_at"`
+	EnvironmentUpdatedAt   *time.Time `db:"environment_updated_at"`
 }
 
 type InUseProjection struct {
