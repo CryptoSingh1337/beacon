@@ -94,7 +94,7 @@ func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.Li
 	if inviter.Owner {
 		return page, nil
 	}
-	documents, err := s.policyDocuments(ctx, inviter.ProjectId, page.Items)
+	policies, err := s.policies.FindByIds(ctx, inviter.ProjectId, policyIds(page.Items))
 	if err != nil {
 		return domain.Page[domain.RoleWithPolicies]{}, err
 	}
@@ -102,6 +102,7 @@ func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.Li
 	if err != nil {
 		return domain.Page[domain.RoleWithPolicies]{}, err
 	}
+	documents := documentsById(policies)
 	kept := make([]domain.RoleWithPolicies, 0, len(page.Items))
 	for _, role := range page.Items {
 		err := grantable(inviter, role, documents, environments)
@@ -183,7 +184,7 @@ func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter do
 	if err != nil {
 		return err
 	}
-	documents, err := s.policyDocuments(ctx, inviter.ProjectId, []domain.RoleWithPolicies{role})
+	policies, err := s.policies.FindByIdsForShare(ctx, inviter.ProjectId, policyIds([]domain.RoleWithPolicies{role}))
 	if err != nil {
 		return err
 	}
@@ -191,29 +192,29 @@ func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter do
 	if err != nil {
 		return err
 	}
-	return grantable(inviter, role, documents, environments)
+	return grantable(inviter, role, documentsById(policies), environments)
 }
 
-func (s *InvitationDomainService) policyDocuments(ctx context.Context, projectId uint64, roles []domain.RoleWithPolicies) (map[uint64]domain.PolicyDocument, error) {
-	var policyIds []uint64
+func policyIds(roles []domain.RoleWithPolicies) []uint64 {
+	var ids []uint64
 	for _, role := range roles {
 		for _, policy := range role.Policies {
-			policyIds = append(policyIds, policy.Id)
+			ids = append(ids, policy.Id)
 		}
 	}
-	policies, err := s.policies.FindByIdsForShare(ctx, projectId, policyIds)
-	if err != nil {
-		return nil, err
-	}
+	return ids
+}
+
+func documentsById(policies []domain.Policy) map[uint64]domain.PolicyDocument {
 	documents := make(map[uint64]domain.PolicyDocument, len(policies))
 	for _, policy := range policies {
 		documents[policy.Id] = policy.Document
 	}
-	return documents, nil
+	return documents
 }
 
 func grantable(inviter domain.Access, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, environments []domain.Environment) error {
-	if role.ProjectId == nil && role.Name == domain.OwnerRole {
+	if isOwnerRole(role.ProjectId, role.Name) {
 		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
 	}
 	granted := domain.Access{ProjectId: inviter.ProjectId, ProjectKey: inviter.ProjectKey}

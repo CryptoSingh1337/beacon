@@ -62,6 +62,10 @@ func (f *fakePolicies) FindByName(_ context.Context, projectId uint64, name stri
 	return domain.Policy{}, domain.ErrNotFound
 }
 
+func (f *fakePolicies) FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
+	return f.FindByIdsForShare(ctx, projectId, ids)
+}
+
 func (f *fakePolicies) FindByIdsForShare(_ context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
 	var policies []domain.Policy
 	for _, policy := range f.policies {

@@ -100,6 +100,10 @@ func TestPolicyRepository(t *testing.T) {
 	if err != nil || !slices.Equal(policyIds(shared), []uint64{viewer.Id, created.Id}) {
 		t.Fatalf("FindByIdsForShare = %+v, %v, want only the visible ids", shared, err)
 	}
+	unlocked, err := policies.FindByIds(ctx, checkout.Id, []uint64{created.Id, viewer.Id, other.Id, 999})
+	if err != nil || !slices.Equal(policyIds(unlocked), []uint64{viewer.Id, created.Id}) {
+		t.Fatalf("FindByIds = %+v, %v, want only the visible ids", unlocked, err)
+	}
 
 	changed := document(statement(domain.ALLOW, []string{domain.FlagUpdate}, "project/*/environment/staging"))
 	updated, err := policies.Update(ctx, domain.Policy{Id: created.Id, ProjectId: &checkout.Id, Name: "Staging", Document: changed, Version: 1, UpdatedBy: &bob.Id})

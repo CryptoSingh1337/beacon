@@ -37,6 +37,10 @@ func (r *PolicyRepository) FindByName(ctx context.Context, projectId uint64, nam
 	return queryOne(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND lower(name) = lower($2) LIMIT 1`, projectId, name)
 }
 
+func (r *PolicyRepository) FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
+	return queryAll(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND id = ANY($2::bigint[])`, projectId, ids)
+}
+
 func (r *PolicyRepository) FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
 	return queryAll(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND id = ANY($2::bigint[]) FOR SHARE`, projectId, ids)
 }

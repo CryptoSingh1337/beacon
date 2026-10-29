@@ -48,7 +48,7 @@ func (s *MemberDomainService) SetRoles(ctx context.Context, command domain.SetMe
 	if err := checkFound(command.RoleIds, found, "role"); err != nil {
 		return domain.Member{}, err
 	}
-	if !slices.ContainsFunc(roles, isOwnerRole) {
+	if !slices.ContainsFunc(roles, func(role domain.Role) bool { return isOwnerRole(role.ProjectId, role.Name) }) {
 		owners, err := s.access.LockProjectOwners(ctx, command.ProjectId)
 		if err != nil {
 			return domain.Member{}, err
@@ -141,6 +141,6 @@ func isLastOwner(owners []domain.ProjectMember, memberId uint64) bool {
 	return len(owners) == 1 && owners[0].UserId == memberId
 }
 
-func isOwnerRole(role domain.Role) bool {
-	return role.ProjectId == nil && role.Name == domain.OwnerRole
+func isOwnerRole(projectId *uint64, name string) bool {
+	return projectId == nil && name == domain.OwnerRole
 }
