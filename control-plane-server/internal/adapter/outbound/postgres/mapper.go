@@ -565,6 +565,44 @@ func toAccessDomain(p AccessProjection) domain.Access {
 	return domain.Access{ProjectId: p.ProjectId, ProjectKey: p.ProjectKey, Owner: p.Owner, Roles: p.Roles, Documents: documents}
 }
 
+func toTargetDomain(p TargetProjection) domain.Target {
+	target := domain.Target{
+		Project: domain.Project{
+			Id:             p.ProjectId,
+			Key:            p.ProjectKey,
+			Name:           p.ProjectName,
+			Description:    p.ProjectDescription,
+			OrganizationId: p.OrganizationId,
+			CreatedBy:      p.ProjectCreatedBy,
+			UpdatedBy:      p.ProjectUpdatedBy,
+			CreatedAt:      p.ProjectCreatedAt,
+			UpdatedAt:      p.ProjectUpdatedAt,
+		},
+		Access: toAccessDomain(AccessProjection{
+			ProjectId:  p.ProjectId,
+			ProjectKey: p.ProjectKey,
+			Owner:      p.Owner,
+			Roles:      p.Roles,
+			Documents:  p.Documents,
+			Policy:     p.Policy,
+		}),
+	}
+	if p.EnvironmentId != nil {
+		target.Environment = &domain.Environment{
+			Id:          *p.EnvironmentId,
+			ProjectId:   p.ProjectId,
+			Key:         *p.EnvironmentKey,
+			Name:        *p.EnvironmentName,
+			Description: p.EnvironmentDescription,
+			CreatedBy:   *p.EnvironmentCreatedBy,
+			UpdatedBy:   p.EnvironmentUpdatedBy,
+			CreatedAt:   *p.EnvironmentCreatedAt,
+			UpdatedAt:   p.EnvironmentUpdatedAt,
+		}
+	}
+	return target
+}
+
 func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvitation {
 	return domain.PendingInvitation{
 		Id:        p.Id,

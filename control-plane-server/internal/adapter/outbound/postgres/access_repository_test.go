@@ -255,6 +255,80 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 	}
 }
 
+func TestAccessRepository_FindTarget(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice, bob := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com")
+	carol, dave := createUser(t, pool, "carol@example.com"), createUser(t, pool, "dave@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	gone := newProject(t, pool, alice.Id, "Gone")
+	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	staging := newEnvironment(t, pool, alice.Id, checkout.Id, "staging")
+	elsewhere := newEnvironment(t, pool, alice.Id, search.Id, "production")
+	owner, editor := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.EditorRole)
+	inline := document(statement(domain.DENY, []string{domain.FlagDelete}, "*"))
+
+	addMember(t, pool, checkout.Id, alice.Id, owner.Id)
+	addMember(t, pool, gone.Id, alice.Id, owner.Id)
+	addMember(t, pool, checkout.Id, bob.Id, editor.Id)
+	access := NewAccessRepository(pool)
+	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, 1, inline, alice.Id); err != nil {
+		t.Fatalf("SetMemberPolicy: %v", err)
+	}
+	organizations := NewOrganizationRepository(pool)
+	for user, role := range map[uint64]domain.OrganizationRole{carol.Id: domain.MEMBER, dave.Id: domain.ADMIN} {
+		member := domain.OrganizationMember{OrganizationId: checkout.OrganizationId, UserId: user, Role: role, CreatedBy: alice.Id, CreatedAt: time.Now().UTC()}
+		if _, err := organizations.CreateMemberIfAbsent(ctx, member); err != nil {
+			t.Fatalf("CreateMemberIfAbsent: %v", err)
+		}
+	}
+	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, staging.Id, alice.Id); err != nil {
+		t.Fatalf("Delete environment: %v", err)
+	}
+	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
+		t.Fatalf("Delete project: %v", err)
+	}
+
+	ownerAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Owner: true, Roles: []string{domain.OwnerRole}, Documents: []domain.PolicyDocument{fullAccess}}
+	want := domain.Target{Project: checkout, Environment: &production, Access: ownerAccess}
+	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, production.Id); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindTarget in an environment = %+v, %v, want %+v", got, err, want)
+	}
+	want = domain.Target{Project: checkout, Access: ownerAccess}
+	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, 0); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindTarget without an environment = %+v, %v, want %+v", got, err, want)
+	}
+
+	bobAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess, inline}}
+	if got, err := access.FindTarget(ctx, bob.Id, checkout.Key, production.Id); err != nil || !reflect.DeepEqual(got.Access, bobAccess) {
+		t.Fatalf("FindTarget of a member = %+v, %v, want access %+v", got, err, bobAccess)
+	}
+	adminAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Owner: true, Roles: []string{}, Documents: []domain.PolicyDocument{}}
+	if got, err := access.FindTarget(ctx, dave.Id, checkout.Key, 0); err != nil || !reflect.DeepEqual(got.Access, adminAccess) {
+		t.Fatalf("FindTarget of an organization admin = %+v, %v, want access %+v", got, err, adminAccess)
+	}
+
+	missing := []struct {
+		name          string
+		userId        uint64
+		projectKey    string
+		environmentId uint64
+	}{
+		{"an unknown key", alice.Id, "checkout", 0},
+		{"a deleted project", alice.Id, gone.Key, 0},
+		{"a deleted environment", alice.Id, checkout.Key, staging.Id},
+		{"another project's environment", alice.Id, checkout.Key, elsewhere.Id},
+		{"an organization member outside the project", carol.Id, checkout.Key, 0},
+		{"a user outside the organization", bob.Id, search.Key, 0},
+	}
+	for _, tt := range missing {
+		if got, err := access.FindTarget(ctx, tt.userId, tt.projectKey, tt.environmentId); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("FindTarget of %s = %+v, %v, want %v", tt.name, got, err, domain.ErrNotFound)
+		}
+	}
+}
+
 func sameMembers(got []domain.Member, want []domain.Member) bool {
 	got = slices.Clone(got)
 	for i := range got {
@@ -642,13 +716,6 @@ func TestEnvironmentRepository(t *testing.T) {
 		t.Fatalf("FindByProject = %+v, %v, want production and staging", found, err)
 	}
 
-	if got, err := environments.FindById(ctx, checkout.Id, production.Id); err != nil || got.Key != "production" {
-		t.Fatalf("FindById = %+v, %v, want production", got, err)
-	}
-	if _, err := environments.FindById(ctx, search.Id, production.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindById through another project err = %v, want %v", err, domain.ErrNotFound)
-	}
-
 	moved := production
 	moved.ProjectId, moved.Name, moved.UpdatedBy = search.Id, "Live", &user.Id
 	if _, err := environments.Update(ctx, moved); !errors.Is(err, domain.ErrNotFound) {
@@ -666,8 +733,8 @@ func TestEnvironmentRepository(t *testing.T) {
 	if _, err := environments.Delete(ctx, checkout.Id, production.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, err := environments.FindById(ctx, checkout.Id, production.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
+	if found, err := environments.FindByProject(ctx, checkout.Id); err != nil || len(found) != 1 || found[0].Key != "staging" {
+		t.Fatalf("FindByProject after Delete = %+v, %v, want only staging", found, err)
 	}
 	if _, err := environments.Create(ctx, duplicate); err != nil {
 		t.Fatalf("Create after Delete: %v, want the key free again", err)

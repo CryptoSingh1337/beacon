@@ -31,10 +31,6 @@ func (s *EnvironmentApplicationService) ListEnvironments(ctx context.Context, qu
 	return s.environments.List(ctx, query)
 }
 
-func (s *EnvironmentApplicationService) GetEnvironment(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error) {
-	return s.environments.Get(ctx, query)
-}
-
 func (s *EnvironmentApplicationService) UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
 	environment, err := s.environments.Update(ctx, command)
 	if err != nil {

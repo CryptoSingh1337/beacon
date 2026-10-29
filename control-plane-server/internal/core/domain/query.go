@@ -23,11 +23,16 @@ type EvaluateQuery struct {
 	Data map[string]any
 }
 
+type GetTargetQuery struct {
+	UserId        uint64
+	ProjectKey    string
+	EnvironmentId uint64
+}
+
 type AuthorizeQuery struct {
-	UserId    uint64
-	ProjectId uint64
-	Action    string
-	Resource  string
+	Access   Access
+	Action   string
+	Resource string
 }
 
 type ListProjectAccessQuery struct {
@@ -44,18 +49,9 @@ type ListProjectsQuery struct {
 	Page   PageRequest
 }
 
-type GetProjectQuery struct {
-	ProjectKey string
-}
-
 type ListEnvironmentsQuery struct {
 	ProjectId uint64
 	Page      PageRequest
-}
-
-type GetEnvironmentQuery struct {
-	ProjectId     uint64
-	EnvironmentId uint64
 }
 
 type ListFlagsQuery struct {

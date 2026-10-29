@@ -40,11 +40,6 @@ func (s *stubProjects) ListOrganizationProjects(_ context.Context, query domain.
 	return domain.Page[domain.Project]{Items: s.projects}, s.err
 }
 
-func (s *stubProjects) GetProject(_ context.Context, _ domain.GetProjectQuery) (domain.Project, error) {
-	s.called = true
-	return domain.Project{}, s.err
-}
-
 func (s *stubProjects) UpdateProject(_ context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
 	s.called, s.update = true, command
 	return s.project(command.ProjectId, command.Name, command.Description)

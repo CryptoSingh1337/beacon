@@ -709,12 +709,15 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 
 ### How a route is guarded
 
-- `decide` in `internal/core/service/policy.go` makes the decision from the owner flag and documents
-  `AccessRepository.FindProjectAccess` loads in one query.
-- `rest/routes.go` wraps the `RequirePermission` middleware as `can(action)`. It looks the project up by `:projectKey`
-  and, on a route with `:environmentId`, the environment within that project, answering `404` before authorizing if
-  either is missing. It builds the resource from their keys, puts both in the request context, and handlers read them
-  with `ContextProject` and `ContextEnvironment` and work with their numeric ids.
+- `decide` in `internal/core/service/policy.go` makes the decision from the owner flag and documents of the user's
+  access to the project.
+- `rest/routes.go` wraps the `RequirePermission` middleware as `can(action)`. In one query
+  (`AccessRepository.FindTarget`) it loads the project by `:projectKey`, on a route with `:environmentId` the
+  environment within that project, and the user's access to the project. It answers `404` before authorizing if the
+  project or environment is missing or the user isn't a project member or an `OWNER` or `ADMIN` of its organization.
+- It builds the resource from their keys and decides with `AuthorizationService.Authorize`. It puts the project and
+  environment in the request context, and handlers read them with `ContextProject` and `ContextEnvironment` and work
+  with their numeric ids.
 - Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
   its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise. The exception is
   `DELETE /projects/:projectKey/members/me`, which needs only membership, so any member can leave.

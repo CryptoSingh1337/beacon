@@ -44,7 +44,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.DELETE("/me/api-keys/:apiKeyId", v1(userApiKeys.Delete))
 
 	can := func(action string) echo.MiddlewareFunc {
-		return RequirePermission(services.ProjectService, services.EnvironmentService, services.AuthorizationService, action)
+		return RequirePermission(services.AuthorizationService, action)
 	}
 	orgCan := func(action string) echo.MiddlewareFunc {
 		return RequireOrganizationPermission(services.OrganizationService, services.AuthorizationService, action)

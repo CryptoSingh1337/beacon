@@ -42,6 +42,7 @@ type AuthService interface {
 }
 
 type AuthorizationService interface {
+	GetTarget(ctx context.Context, query domain.GetTargetQuery) (domain.Target, error)
 	Authorize(ctx context.Context, query domain.AuthorizeQuery) error
 	AuthorizeOrganization(ctx context.Context, query domain.AuthorizeOrganizationQuery) error
 	ListProjectAccess(ctx context.Context, query domain.ListProjectAccessQuery) ([]domain.Access, error)
@@ -53,7 +54,6 @@ type ProjectService interface {
 	CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error)
 	ListProjects(ctx context.Context, query domain.ListProjectsQuery) (domain.Page[domain.Project], error)
 	ListOrganizationProjects(ctx context.Context, query domain.ListOrganizationProjectsQuery) (domain.Page[domain.Project], error)
-	GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error)
 	UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error)
 	DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error
 }
@@ -61,7 +61,6 @@ type ProjectService interface {
 type EnvironmentService interface {
 	CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error)
 	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error)
-	GetEnvironment(ctx context.Context, query domain.GetEnvironmentQuery) (domain.Environment, error)
 	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
 	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
 }

@@ -25,6 +25,10 @@ type stubAuthorization struct {
 	list     domain.ListProjectAccessQuery
 }
 
+func (s *stubAuthorization) GetTarget(_ context.Context, _ domain.GetTargetQuery) (domain.Target, error) {
+	return domain.Target{}, s.err
+}
+
 func (s *stubAuthorization) Authorize(_ context.Context, _ domain.AuthorizeQuery) error {
 	return s.err
 }

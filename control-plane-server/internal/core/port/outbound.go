@@ -68,7 +68,6 @@ type EnvironmentRepository interface {
 	Create(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error)
-	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
@@ -118,6 +117,7 @@ type AccessRepository interface {
 	FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error)
 	FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error)
+	FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error)
 	FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindMembers(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Member], error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)

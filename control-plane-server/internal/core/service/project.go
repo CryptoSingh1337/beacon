@@ -89,10 +89,6 @@ func (s *ProjectDomainService) ListInOrganization(ctx context.Context, query dom
 	return s.readableProjects(ctx, accesses)
 }
 
-func (s *ProjectDomainService) Get(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
-	return s.projects.FindByKey(ctx, query.ProjectKey)
-}
-
 func (s *ProjectDomainService) Update(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
 	name, err := validateName(command.Name)
 	if err != nil {

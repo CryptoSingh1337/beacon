@@ -22,6 +22,8 @@ type roleSet struct {
 type fakeAccess struct {
 	accesses        map[uint64]domain.Access
 	accessArgs      [2]uint64
+	targets         map[string]domain.Target
+	targetQuery     domain.GetTargetQuery
 	members         []domain.ProjectMember
 	memberRoles     map[uint64][]uint64
 	roleSets        []roleSet
@@ -83,6 +85,15 @@ func (f *fakeAccess) FindProjectAccess(_ context.Context, userId uint64, project
 		return domain.Access{}, err
 	}
 	return domain.Access{ProjectId: projectId, Owner: slices.Contains(f.memberRoles[member.Id], ownerRoleId)}, nil
+}
+
+func (f *fakeAccess) FindTarget(_ context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error) {
+	f.targetQuery = domain.GetTargetQuery{UserId: userId, ProjectKey: projectKey, EnvironmentId: environmentId}
+	target, ok := f.targets[projectKey]
+	if !ok {
+		return domain.Target{}, domain.ErrNotFound
+	}
+	return target, nil
 }
 
 func (f *fakeAccess) FindMembers(context.Context, uint64, domain.PageRequest) (domain.Page[domain.Member], error) {
@@ -191,32 +202,60 @@ func (f fakeActions) FindAll(context.Context) ([]domain.Action, error) {
 	return f, nil
 }
 
+func TestGetTarget(t *testing.T) {
+	checkout := domain.Target{
+		Project:     domain.Project{Id: 2, Key: "checkout"},
+		Environment: &domain.Environment{Id: 9, ProjectId: 2, Key: "production"},
+		Access:      domain.Access{ProjectId: 2, ProjectKey: "checkout", Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorDocument()}},
+	}
+	access := &fakeAccess{targets: map[string]domain.Target{"checkout": checkout}}
+	svc := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations())
+
+	query := domain.GetTargetQuery{UserId: 1, ProjectKey: "checkout", EnvironmentId: 9}
+	got, err := svc.GetTarget(context.Background(), query)
+	if err != nil || !reflect.DeepEqual(got, checkout) {
+		t.Fatalf("GetTarget = %+v, %v, want %+v", got, err, checkout)
+	}
+	if access.targetQuery != query {
+		t.Fatalf("FindTarget args = %+v, want %+v", access.targetQuery, query)
+	}
+
+	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{UserId: 1, ProjectKey: "missing"}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("GetTarget of an unknown project err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
 func TestAuthorize(t *testing.T) {
 	editor := domain.Access{ProjectId: 2, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorDocument()}}
 	tests := []struct {
 		name     string
-		accesses map[uint64]domain.Access
+		access   domain.Access
 		action   string
 		resource string
 		want     error
 	}{
-		{"allowed", map[uint64]domain.Access{2: editor}, domain.FlagUpdate, "project/k2/environment/production", nil},
-		{"denied", map[uint64]domain.Access{2: editor}, domain.FlagDelete, "project/k2/environment/production", domain.ErrForbidden},
-		{"not a member", map[uint64]domain.Access{7: editor}, domain.ProjectRead, "project/k2", domain.ErrNotFound},
+		{"allowed", editor, domain.FlagUpdate, "project/k2/environment/production", nil},
+		{"denied", editor, domain.FlagDelete, "project/k2/environment/production", domain.ErrForbidden},
+		{"owner", domain.Access{ProjectId: 2, Owner: true}, domain.ProjectDelete, "project/k2", nil},
 	}
+	svc := NewAuthorizationDomainService(&fakeAccess{}, fakeActions{}, newFakeOrganizations())
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			access := &fakeAccess{accesses: tt.accesses}
-			query := domain.AuthorizeQuery{UserId: 1, ProjectId: 2, Action: tt.action, Resource: tt.resource}
-
-			err := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations()).Authorize(context.Background(), query)
-			if !errors.Is(err, tt.want) {
+			query := domain.AuthorizeQuery{Access: tt.access, Action: tt.action, Resource: tt.resource}
+			if err := svc.Authorize(context.Background(), query); !errors.Is(err, tt.want) {
 				t.Fatalf("Authorize = %v, want %v", err, tt.want)
 			}
-			if access.accessArgs != [2]uint64{1, 2} {
-				t.Fatalf("FindAccess args = %v, want user 1, project 2", access.accessArgs)
-			}
 		})
+	}
+}
+
+func TestAuthorize_UnsupportedSchema(t *testing.T) {
+	stored := domain.Access{ProjectId: 2, Documents: []domain.PolicyDocument{{Schema: "v2", Statements: editorDocument().Statements}}}
+	query := domain.AuthorizeQuery{Access: stored, Action: domain.FlagUpdate, Resource: "project/k2/environment/production"}
+
+	err := NewAuthorizationDomainService(&fakeAccess{}, fakeActions{}, newFakeOrganizations()).Authorize(context.Background(), query)
+	if err == nil || errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want an unsupported schema error", err)
 	}
 }
 

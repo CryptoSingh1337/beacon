@@ -72,6 +72,24 @@ func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64,
 	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.id = $5`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectId)
 }
 
+func (r *AccessRepository) FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error) {
+	return queryOne(ctx, r.pool, toTargetDomain, `
+		SELECT pr.id AS project_id, pr.key AS project_key, pr.name AS project_name, pr.description AS project_description,
+			pr.organization_id, pr.created_by AS project_created_by, pr.updated_by AS project_updated_by,
+			pr.created_at AS project_created_at, pr.updated_at AS project_updated_at,
+			e.id AS environment_id, e.key AS environment_key, e.name AS environment_name,
+			e.description AS environment_description, e.created_by AS environment_created_by,
+			e.updated_by AS environment_updated_by, e.created_at AS environment_created_at,
+			e.updated_at AS environment_updated_at,
+			a.owner, a.roles, a.documents, a.policy
+		FROM (`+accessSelect+` AND pr.key = $5) a
+		JOIN projects pr ON pr.id = a.project_id
+		LEFT JOIN environments e ON e.project_id = pr.id AND e.id = $6 AND NOT e.is_deleted
+		WHERE $6 = 0 OR e.id IS NOT NULL`,
+		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectKey, environmentId,
+	)
+}
+
 func (r *AccessRepository) FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error) {
 	return queryPage(ctx, r.pool, toAccessDomain, func(p AccessProjection) uint64 { return p.ProjectId }, page,
 		accessSelect+` AND pr.organization_id = $5 AND pr.id > $6 ORDER BY pr.id LIMIT $7`,

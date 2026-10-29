@@ -40,10 +40,6 @@ func (s *ProjectApplicationService) ListOrganizationProjects(ctx context.Context
 	return s.projects.ListInOrganization(ctx, query)
 }
 
-func (s *ProjectApplicationService) GetProject(ctx context.Context, query domain.GetProjectQuery) (domain.Project, error) {
-	return s.projects.Get(ctx, query)
-}
-
 func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
 	project, err := s.projects.Update(ctx, command)
 	if err != nil {

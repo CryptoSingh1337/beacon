@@ -302,6 +302,12 @@ type Access struct {
 	Documents  []PolicyDocument
 }
 
+type Target struct {
+	Project     Project
+	Environment *Environment
+	Access      Access
+}
+
 type Member struct {
 	UserId   uint64
 	Name     string

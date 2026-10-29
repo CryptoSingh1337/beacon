@@ -15,21 +15,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-031 · Each guarded request makes up to four queries before its handler runs
-
-**Type:** Gap · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
-
-- **Problem:** `AuthMiddleware` loads the user to check the token's version, then `RequirePermission` loads the project,
-  the environment on environment routes, and the access row, each in its own query. The access query also aggregates
-  every role's policy documents as JSON on each request.
-- **Where:** `AuthMiddleware` and `RequirePermission` in `internal/adapter/inbound/rest/middleware.go`; `accessSelect`
-  in `internal/adapter/outbound/postgres/access_repository.go`.
-- **Impact:** Not measured. Latency and database load grow with traffic before any real work is done; only matters at a
-  scale Beacon isn't at yet.
-- **Fix:** Analyse with real traffic first. If it matters, find the project and environment by key inside the access
-  query so authorization is one round trip.
-- **Notes:** Don't cache access: reading it on every request is what makes a revocation apply to the next request.
-
 ### ISS-032 · Invitation modal offers roles the inviter can't grant
 
 **Type:** Gap · **Area:** client/members · **Severity:** Low · **Status:** Open · **Found:** 2026-10-28
@@ -52,10 +37,27 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Lint, type-check and test failures reach `master` unless someone runs them locally.
 - **Fix:** A root workflow that checks all three components (`FEAT-018`).
 
+### ISS-038 · `GET /projects/:projectKey/access` reads the caller's access twice
+
+**Type:** Debt · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-10-29
+
+- **Problem:** `can(project:read)` already loads the caller's access with `AccessRepository.FindTarget`, then the
+  handler loads it again with `GetProjectAccess` → `FindProjectAccess`. That runs the same access query, with its
+  policy document aggregation, a second time.
+- **Where:** `AccessHandler.Get` in `internal/adapter/inbound/rest/handlers/access.go`; `RequirePermission` in
+  `internal/adapter/inbound/rest/middleware.go`.
+- **Impact:** One extra query per call for API callers. The client doesn't call the route (it reads every project's
+  access from `GET /projects/access`), so this only matters at a scale Beacon isn't at yet.
+- **Fix:** Have `RequirePermission` put `target.Access` in the request context and let the handler return it, which
+  leaves `GetProjectAccess` and `GetProjectAccessQuery` unused.
+- **Notes:** The `FindProjectAccess` calls in `InvitationDomainService`, `ApiKeyDomainService` and
+  `MemberDomainService` are separate grant checks; the member one runs under the owner lock, so leave those as they are.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-031 | Each guarded request makes up to four queries before its handler runs                      | Fixed                                          | 2026-10-29 |
 | ISS-037 | Landing page "Get started" links to a README heading that doesn't exist                    | Fixed                                          | 2026-10-29 |
 | ISS-036 | Landing page roadmap shows the flag management API as not built                            | Fixed                                          | 2026-10-29 |
 | ISS-034 | Client edits of roles, member roles and inline policies send no `version`                  | Fixed                                          | 2026-10-29 |

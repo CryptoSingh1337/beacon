@@ -21,17 +21,18 @@ func NewAuthorizationDomainService(access port.AccessRepository, actions port.Ac
 	return &AuthorizationDomainService{access: access, actions: actions, organizations: organizations}
 }
 
-func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain.AuthorizeQuery) error {
-	access, err := s.access.FindProjectAccess(ctx, query.UserId, query.ProjectId)
+func (s *AuthorizationDomainService) GetTarget(ctx context.Context, query domain.GetTargetQuery) (domain.Target, error) {
+	target, err := s.access.FindTarget(ctx, query.UserId, query.ProjectKey, query.EnvironmentId)
 	if errors.Is(err, domain.ErrNotFound) {
-		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "not a project member or organization owner or admin")
+		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "no such project or environment, or not a project member or organization owner or admin")
 	}
-	if err != nil {
-		return err
-	}
-	reason, statement, err := judge(access, query.Action, query.Resource)
+	return target, err
+}
+
+func (s *AuthorizationDomainService) Authorize(ctx context.Context, query domain.AuthorizeQuery) error {
+	reason, statement, err := judge(query.Access, query.Action, query.Resource)
 	if slog.Default().Enabled(ctx, slog.LevelDebug) {
-		args := []any{"allowed", err == nil, "reason", reason, "roles", access.Roles}
+		args := []any{"allowed", err == nil, "reason", reason, "roles", query.Access.Roles}
 		if statement != nil {
 			args = append(args, "statement_actions", statement.Actions, "statement_resources", statement.Resources)
 		}

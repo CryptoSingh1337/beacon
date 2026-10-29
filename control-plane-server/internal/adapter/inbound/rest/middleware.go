@@ -110,7 +110,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 	})
 }
 
-func RequirePermission(projects port.ProjectService, environments port.EnvironmentService, authz port.AuthorizationService, action string) echo.MiddlewareFunc {
+func RequirePermission(authz port.AuthorizationService, action string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			withLogAttrs(c, "action", action)
@@ -125,27 +125,23 @@ func RequirePermission(projects port.ProjectService, environments port.Environme
 				}
 			}
 
-			project, err := projects.GetProject(c.Request().Context(), domain.GetProjectQuery{ProjectKey: c.Param("projectKey")})
+			query := domain.GetTargetQuery{UserId: user.Id, ProjectKey: c.Param("projectKey"), EnvironmentId: environmentId}
+			target, err := authz.GetTarget(c.Request().Context(), query)
 			if err != nil {
 				return err
 			}
-			resource := domain.ProjectResource(project.Key)
-			if environmentId != 0 {
-				query := domain.GetEnvironmentQuery{ProjectId: project.Id, EnvironmentId: environmentId}
-				environment, err := environments.GetEnvironment(c.Request().Context(), query)
-				if err != nil {
-					return err
-				}
-				c.Set("environment", environment)
-				resource = domain.EnvironmentResource(project.Key, environment.Key)
+			resource := domain.ProjectResource(target.Project.Key)
+			if target.Environment != nil {
+				c.Set("environment", *target.Environment)
+				resource = domain.EnvironmentResource(target.Project.Key, target.Environment.Key)
 			}
 			withLogAttrs(c, "resource", resource)
 
-			query := domain.AuthorizeQuery{UserId: user.Id, ProjectId: project.Id, Action: action, Resource: resource}
-			if err := authz.Authorize(c.Request().Context(), query); err != nil {
+			authorize := domain.AuthorizeQuery{Access: target.Access, Action: action, Resource: resource}
+			if err := authz.Authorize(c.Request().Context(), authorize); err != nil {
 				return err
 			}
-			c.Set("project", project)
+			c.Set("project", target.Project)
 			return next(c)
 		}
 	}

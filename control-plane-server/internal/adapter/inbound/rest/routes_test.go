@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -119,7 +120,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{ProjectService: &stubProjects{}, EnvironmentService: &stubEnvironments{}, AuthorizationService: authorization}, "X-API-Version")
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {
@@ -146,11 +147,11 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
 			}
-			want := domain.AuthorizeQuery{UserId: 3, ProjectId: 5, Action: action, Resource: "project/checkout"}
+			want := domain.AuthorizeQuery{Access: domain.Access{ProjectId: 5, ProjectKey: "checkout"}, Action: action, Resource: "project/checkout"}
 			if inEnvironment {
 				want.Resource = "project/checkout/environment/production"
 			}
-			if !slices.Equal(authorization.queries, []domain.AuthorizeQuery{want}) {
+			if !reflect.DeepEqual(authorization.queries, []domain.AuthorizeQuery{want}) {
 				t.Fatalf("queries = %+v, want [%+v]", authorization.queries, want)
 			}
 		})
