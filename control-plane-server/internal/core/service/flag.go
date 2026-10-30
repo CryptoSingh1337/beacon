@@ -148,16 +148,14 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 		var expression *string
 		if rule.Expression != nil {
 			if trimmed := strings.TrimSpace(*rule.Expression); trimmed != "" {
+				if err := s.engine.Validate(ctx, trimmed); err != nil {
+					return nil, fmt.Errorf("rule %d: %w", i+1, err)
+				}
 				expression = &trimmed
 			}
 		}
 		if expression == nil && i != len(rules)-1 {
 			return nil, fmt.Errorf("rule %d: %w: only the last rule can leave out the expression", i+1, domain.ErrInvalidInput)
-		}
-		if expression != nil {
-			if err := s.engine.Validate(ctx, *expression); err != nil {
-				return nil, fmt.Errorf("rule %d: %w", i+1, err)
-			}
 		}
 		validated = append(validated, domain.FlagRule{Id: rule.Id, Expression: expression, Value: value})
 	}
@@ -165,6 +163,9 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 }
 
 func validateFlagValue(flagType domain.FlagType, value string) (string, error) {
+	if value == "" {
+		return "", fmt.Errorf("%w: value is required", domain.ErrInvalidInput)
+	}
 	var decoded any
 	if err := json.Unmarshal([]byte(value), &decoded); err != nil {
 		return "", fmt.Errorf("%w: value must be valid JSON", domain.ErrInvalidInput)

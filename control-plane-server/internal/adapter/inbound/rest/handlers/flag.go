@@ -87,10 +87,6 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	if req.Key == "" || req.Name == "" || req.Type == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "key, name and type are required")
 	}
-	rules, err := newFlagRules(req.Rules)
-	if err != nil {
-		return err
-	}
 
 	command := domain.CreateFlagCommand{
 		UserId:        user.Id,
@@ -100,7 +96,7 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		Description:   req.Description,
 		Type:          domain.FlagType(req.Type),
 		Enabled:       req.Enabled,
-		Rules:         rules,
+		Rules:         newFlagRules(req.Rules),
 		StartsAt:      req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
@@ -177,10 +173,6 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	if req.Version == 0 || req.Name == "" || req.Rules == nil || req.StartsAt == nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "version, name, rules and starts_at are required")
 	}
-	rules, err := newFlagRules(req.Rules)
-	if err != nil {
-		return err
-	}
 
 	command := domain.UpdateFlagCommand{
 		UserId:        user.Id,
@@ -189,7 +181,7 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 		Version:       req.Version,
 		Name:          req.Name,
 		Description:   req.Description,
-		Rules:         rules,
+		Rules:         newFlagRules(req.Rules),
 		StartsAt:      *req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
@@ -275,15 +267,12 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 	}
 }
 
-func newFlagRules(bodies []FlagRuleBody) ([]domain.FlagRule, error) {
+func newFlagRules(bodies []FlagRuleBody) []domain.FlagRule {
 	rules := make([]domain.FlagRule, 0, len(bodies))
 	for _, body := range bodies {
-		if len(body.Value) == 0 {
-			return nil, echo.NewHTTPError(http.StatusBadRequest, "every rule needs a value")
-		}
 		rules = append(rules, domain.FlagRule{Id: body.Id, Expression: body.Expression, Value: string(body.Value)})
 	}
-	return rules, nil
+	return rules
 }
 
 func newFlagRuleBodies(rules []domain.FlagRule) []FlagRuleBody {

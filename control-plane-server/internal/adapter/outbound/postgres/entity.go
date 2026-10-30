@@ -224,7 +224,7 @@ type FlagEntity struct {
 
 type FlagRuleEntity struct {
 	Id         string          `json:"id"`
-	Expression *string         `json:"expression,omitempty"`
+	Expression *string         `json:"expression"`
 	Value      json.RawMessage `json:"value"`
 }
 

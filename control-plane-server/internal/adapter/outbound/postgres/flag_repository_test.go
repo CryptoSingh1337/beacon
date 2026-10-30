@@ -172,10 +172,7 @@ func sameRules(got []domain.FlagRule, want []domain.FlagRule) bool {
 		return false
 	}
 	for i := range got {
-		if got[i].Id != want[i].Id || (got[i].Expression == nil) != (want[i].Expression == nil) {
-			return false
-		}
-		if got[i].Expression != nil && *got[i].Expression != *want[i].Expression {
+		if got[i].Id != want[i].Id || !reflect.DeepEqual(got[i].Expression, want[i].Expression) {
 			return false
 		}
 		var gotValue, wantValue any

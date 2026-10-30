@@ -163,7 +163,7 @@ func TestUpdateFlag(t *testing.T) {
 	if !got.StartsAt.Equal(time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)) || got.EndsAt != nil {
 		t.Fatalf("command = %+v", got)
 	}
-	if len(got.Rules) != 2 || got.Rules[0] != (domain.FlagRule{Id: "r1", Expression: got.Rules[0].Expression, Value: "false"}) || *got.Rules[0].Expression != "Rider.age > 20" || got.Rules[1] != (domain.FlagRule{Value: "true"}) {
+	if len(got.Rules) != 2 || got.Rules[0].Id != "r1" || *got.Rules[0].Expression != "Rider.age > 20" || got.Rules[0].Value != "false" || got.Rules[1] != (domain.FlagRule{Value: "true"}) {
 		t.Fatalf("rules = %+v, want the kept rule with its id and a new catch-all", got.Rules)
 	}
 	if rules, _ := res.Data["rules"].([]any); len(rules) != 2 || rules[0].(map[string]any)["id"] != "r1" || rules[1].(map[string]any)["value"] != true {
@@ -218,7 +218,6 @@ func TestFlags_Error(t *testing.T) {
 		wantCalled bool
 	}{
 		{"create missing key", http.MethodPost, "/projects/checkout/environments/4/flags", `{"name": "Dark", "type": "BOOLEAN"}`, nil, http.StatusBadRequest, "key, name and type are required", false},
-		{"create rule missing value", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rules": [{"expression": "Rider.age > 20"}]}`, nil, http.StatusBadRequest, "every rule needs a value", false},
 		{"create invalid body", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": 1}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"create rules not a list", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rules": {"value": true}}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"create key taken", http.MethodPost, "/projects/checkout/environments/4/flags", create, domain.ErrFlagKeyTaken, http.StatusConflict, domain.ErrFlagKeyTaken.Error(), true},
@@ -229,7 +228,6 @@ func TestFlags_Error(t *testing.T) {
 		{"update missing rules", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},
 		{"update null rules", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "rules": null, "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},
 		{"update missing starts_at", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "rules": []}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},
-		{"update rule missing value", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "rules": [{"id": "r1"}], "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "every rule needs a value", false},
 		{"update changed", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
 		{"update missing", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"toggle missing enabled", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{}`, nil, http.StatusBadRequest, "enabled is required", false},

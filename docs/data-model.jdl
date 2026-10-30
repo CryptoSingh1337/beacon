@@ -301,7 +301,7 @@ entity Flag {
     enabled Boolean required
     /**
      * JSONB [{"id", "expression", "value"}] in evaluation order, at most 50, validated on write. id is generated and kept
-     * across edits; only the last rule may leave out expression; value matches type.
+     * across edits; only the last rule may have a null expression; value matches type.
      */
     rules TextBlob required
     environmentId Long required

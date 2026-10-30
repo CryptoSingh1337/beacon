@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -121,13 +120,7 @@ func createFlagCommand(key string, flagType domain.FlagType, value string) domai
 	return domain.CreateFlagCommand{UserId: 3, EnvironmentId: 4, Key: key, Name: "Dark mode", Type: flagType, Rules: []domain.FlagRule{{Value: value}}}
 }
 
-func targetedRules(count int) []domain.FlagRule {
-	rules := make([]domain.FlagRule, 0, count)
-	for i := range count {
-		rules = append(rules, domain.FlagRule{Expression: new(fmt.Sprintf("Rider.age > %d", i)), Value: "true"})
-	}
-	return rules
-}
+var targetedRule = domain.FlagRule{Expression: new("Rider.age > 20"), Value: "true"}
 
 func TestCreateFlag(t *testing.T) {
 	tests := []struct {
@@ -200,7 +193,7 @@ func TestCreateFlag_RulesAndSchedule(t *testing.T) {
 		t.Fatalf("Create without rules = %+v, %v, want an empty list", flag, err)
 	}
 	most := createFlagCommand("most", domain.BOOLEAN, "")
-	most.Rules = targetedRules(maxFlagRules)
+	most.Rules = repeated(targetedRule, maxFlagRules)
 	if _, err := f.svc.Create(context.Background(), most); err != nil {
 		t.Fatalf("Create with %d rules: %v", maxFlagRules, err)
 	}
@@ -213,7 +206,8 @@ func TestCreateFlag_RuleErrorsNameTheRule(t *testing.T) {
 		want  string
 	}{
 		{"value of another type", []domain.FlagRule{{Expression: new("Rider.age > 20"), Value: "true"}, {Value: `"yes"`}}, "rule 2: "},
-		{"malformed expression", append(targetedRules(2), domain.FlagRule{Expression: new("Rider.age >"), Value: "true"}), "rule 3: "},
+		{"missing value", []domain.FlagRule{targetedRule, {}}, "rule 2: invalid input: value is required"},
+		{"malformed expression", append(repeated(targetedRule, 2), domain.FlagRule{Expression: new("Rider.age >"), Value: "true"}), "rule 3: "},
 		{"catch-all before the last", []domain.FlagRule{{Value: "true"}, {Expression: new("Rider.age > 20"), Value: "false"}}, "rule 1: "},
 	}
 	for _, tt := range tests {
@@ -247,9 +241,10 @@ func TestCreateFlag_Invalid(t *testing.T) {
 		{"json as a string", createFlagCommand("dark", domain.JSON, `"{}"`), domain.ErrInvalidInput},
 		{"blank name", domain.CreateFlagCommand{Key: "dark", Name: " ", Type: domain.BOOLEAN}, domain.ErrInvalidInput},
 		{"malformed expression", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Expression: new("Rider.age >"), Value: "true"}}}, domain.ErrInvalidRule},
+		{"rule without value", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Expression: new("Rider.age > 20")}}}, domain.ErrInvalidInput},
 		{"catch-all before the last", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Value: "true"}, {Value: "false"}}}, domain.ErrInvalidInput},
 		{"rule id on create", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Id: "made-up", Value: "true"}}}, domain.ErrInvalidInput},
-		{"too many rules", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: targetedRules(maxFlagRules + 1)}, domain.ErrInvalidInput},
+		{"too many rules", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: repeated(targetedRule, maxFlagRules+1)}, domain.ErrInvalidInput},
 		{"ends before it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, EndsAt: &before}, domain.ErrInvalidInput},
 		{"ends when it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, EndsAt: &now}, domain.ErrInvalidInput},
 	}
@@ -357,7 +352,7 @@ func TestUpdateFlag_Rejected(t *testing.T) {
 		}, nil, domain.ErrInvalidInput},
 		{"too many rules", func(f domain.Flag) domain.UpdateFlagCommand {
 			c := updateFlagCommand(f.Id, 1, "false")
-			c.Rules = targetedRules(maxFlagRules + 1)
+			c.Rules = repeated(targetedRule, maxFlagRules+1)
 			return c
 		}, nil, domain.ErrInvalidInput},
 		{"ends before it starts", func(f domain.Flag) domain.UpdateFlagCommand {
