@@ -11,27 +11,27 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-014 · Targeting rules with fallback values
+### FEAT-014 · Targeting rules
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
 
-- **Goal:** A flag serves a different value to each audience, and a defined value when no rule matches or the flag is
-  off.
-- **Scope:** An ordered list of rules on a flag, each a rule expression with a value of the flag's type, plus a default
-  value when none match and an off value when the flag is disabled or outside its schedule; edited in the flag modal.
-- **Out of scope:** Percentage rollouts, which `FEAT-006` adds.
-- **Open questions:** Whether rules are rows of their own or a JSON column on the flag, how today's `expression` and
-  `value` migrate, and whether a `BOOLEAN` flag's off value is always `false`.
+- **Goal:** A flag serves a different value to each audience.
+- **Scope:** An ordered list of rules in a JSON column on the flag, each a generated `id` that stays the same across
+  edits, a rule expression and a value of the flag's type. The first match wins, and a rule without an expression
+  matches everyone and can only be the last. Today's `expression` and `value` become one rule. Edited in the flag modal.
+- **Out of scope:** Default and off values on the flag: when no rule matches, or the flag is off or outside its
+  schedule, the service gets the default it passes in code. Percentage rollouts, which `FEAT-006` adds.
 
 ### FEAT-015 · Flag testing
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-29
 
 - **Goal:** Users see what a flag returns for sample data, and why, before services rely on it.
-- **Scope:** Flag evaluation in `evaluation-engine` (enabled, schedule, rules in order, then the default and off values)
-  for the SDK to reuse, a route that evaluates a flag against JSON data and returns the value, the matched rule and the
-  reason, and a test panel in the flag modal.
+- **Scope:** Flag evaluation in `evaluation-engine` (enabled, schedule, then rules in order) for the SDK to reuse, a
+  route that evaluates a flag against JSON data and returns each rule's result by `id`, the matched rule and its value,
+  or why the caller's default applies, and a test panel in the flag modal.
 - **Depends on:** `FEAT-014`.
+- **Resolves:** `ISS-039`.
 - **Open questions:** Whether it tests unsaved edits or only the saved flag.
 
 ### FEAT-026 · Context schema

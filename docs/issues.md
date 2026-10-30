@@ -15,6 +15,27 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
+### ISS-039 · The engine compiles a rule on every evaluation
+
+**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-10-31
+
+- **Problem:** `EvaluationEngine.Evaluate` compiles the expression on every call, and its `cache` field is never used.
+- **Where:** `evaluation-engine/engine.go`.
+- **Impact:** A call takes about 11.7 µs, 30 times the 0.4 µs a compiled rule takes (`benchmark/report.md`). Fine for
+  `/evaluate`; costly once services evaluate flags on every request.
+- **Fix:** Compile each rule once when its flag is loaded and evaluate the compiled rule (`FEAT-015`).
+
+### ISS-040 · List checks re-parse and scan the whole list on every evaluation
+
+**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-10-31
+
+- **Problem:** `in one of` and `in all of` parse every literal in the list again and compare them one by one each time a
+  rule is evaluated.
+- **Where:** `VisitInOneOfComparison` and `VisitInAllOfComparison` in `evaluation-engine/internal/rules/evaluator.go`.
+- **Impact:** Time grows with the list: 100 values take about 6.1 µs for `in one of` and 13.5 µs for `in all of`, so a
+  rule listing many user IDs gets slow.
+- **Fix:** Parse each list once at compile time into a set.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

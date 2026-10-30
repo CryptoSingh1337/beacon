@@ -14,7 +14,7 @@ const milestones = [{
   title: 'Core flag management',
   goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
-    'Targeting rules with fallback values',
+    'Targeting rules',
     'Flag testing',
     'Context schema',
     'Percentage and gradual rollouts',
