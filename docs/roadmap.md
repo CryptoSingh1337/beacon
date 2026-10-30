@@ -13,7 +13,7 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 
 ### FEAT-014 · Targeting rules
 
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
 
 - **Goal:** A flag serves a different value to each audience.
 - **Scope:** An ordered list of rules in a JSON column on the flag, each a generated `id` that stays the same across

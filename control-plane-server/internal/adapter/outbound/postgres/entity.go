@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -202,24 +203,29 @@ type EnvironmentEntity struct {
 }
 
 type FlagEntity struct {
-	Id              uint64          `db:"id"`
-	EnvironmentId   uint64          `db:"environment_id"`
-	Key             string          `db:"key"`
-	Name            string          `db:"name"`
-	Description     *string         `db:"description"`
-	Type            domain.FlagType `db:"type"`
-	Enabled         bool            `db:"enabled"`
-	Expression      *string         `db:"expression"`
-	Value           string          `db:"value"`
-	StartsAt        time.Time       `db:"starts_at"`
-	EndsAt          *time.Time      `db:"ends_at"`
-	LastEvaluatedAt *time.Time      `db:"last_evaluated_at"`
-	Version         uint64          `db:"version"`
-	IsDeleted       bool            `db:"is_deleted"`
-	CreatedBy       uint64          `db:"created_by"`
-	UpdatedBy       *uint64         `db:"updated_by"`
-	CreatedAt       time.Time       `db:"created_at"`
-	UpdatedAt       *time.Time      `db:"updated_at"`
+	Id              uint64           `db:"id"`
+	EnvironmentId   uint64           `db:"environment_id"`
+	Key             string           `db:"key"`
+	Name            string           `db:"name"`
+	Description     *string          `db:"description"`
+	Type            domain.FlagType  `db:"type"`
+	Enabled         bool             `db:"enabled"`
+	Rules           []FlagRuleEntity `db:"rules"`
+	StartsAt        time.Time        `db:"starts_at"`
+	EndsAt          *time.Time       `db:"ends_at"`
+	LastEvaluatedAt *time.Time       `db:"last_evaluated_at"`
+	Version         uint64           `db:"version"`
+	IsDeleted       bool             `db:"is_deleted"`
+	CreatedBy       uint64           `db:"created_by"`
+	UpdatedBy       *uint64          `db:"updated_by"`
+	CreatedAt       time.Time        `db:"created_at"`
+	UpdatedAt       *time.Time       `db:"updated_at"`
+}
+
+type FlagRuleEntity struct {
+	Id         string          `json:"id"`
+	Expression *string         `json:"expression,omitempty"`
+	Value      json.RawMessage `json:"value"`
 }
 
 type FlagVersionEntity struct {

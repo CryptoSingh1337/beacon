@@ -299,9 +299,11 @@ entity Flag {
     type FlagType required
     /** Changed on its own, not by an update; does not bump version. */
     enabled Boolean required
-    expression TextBlob
-    /** Compact JSON of a value matching type: a boolean, a string, a number, or an object or array for JSON. */
-    value TextBlob required
+    /**
+     * JSONB [{"id", "expression", "value"}] in evaluation order, at most 50, validated on write. id is generated and kept
+     * across edits; only the last rule may leave out expression; value matches type.
+     */
+    rules TextBlob required
     environmentId Long required
     startsAt Instant required
     endsAt Instant

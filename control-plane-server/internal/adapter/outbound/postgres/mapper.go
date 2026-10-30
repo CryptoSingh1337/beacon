@@ -1,6 +1,10 @@
 package postgres
 
-import "github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+import (
+	"encoding/json"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
 
 func toUserDomain(e UserEntity) domain.User {
 	return domain.User{
@@ -383,8 +387,7 @@ func toFlagDomain(e FlagEntity) domain.Flag {
 		Description:     e.Description,
 		Type:            e.Type,
 		Enabled:         e.Enabled,
-		Expression:      e.Expression,
-		Value:           e.Value,
+		Rules:           toFlagRulesDomain(e.Rules),
 		StartsAt:        e.StartsAt,
 		EndsAt:          e.EndsAt,
 		LastEvaluatedAt: e.LastEvaluatedAt,
@@ -406,8 +409,7 @@ func toFlagEntity(d domain.Flag) FlagEntity {
 		Description:     d.Description,
 		Type:            d.Type,
 		Enabled:         d.Enabled,
-		Expression:      d.Expression,
-		Value:           d.Value,
+		Rules:           toFlagRulesEntity(d.Rules),
 		StartsAt:        d.StartsAt,
 		EndsAt:          d.EndsAt,
 		LastEvaluatedAt: d.LastEvaluatedAt,
@@ -418,6 +420,22 @@ func toFlagEntity(d domain.Flag) FlagEntity {
 		CreatedAt:       d.CreatedAt,
 		UpdatedAt:       d.UpdatedAt,
 	}
+}
+
+func toFlagRulesDomain(e []FlagRuleEntity) []domain.FlagRule {
+	rules := make([]domain.FlagRule, 0, len(e))
+	for _, r := range e {
+		rules = append(rules, domain.FlagRule{Id: r.Id, Expression: r.Expression, Value: string(r.Value)})
+	}
+	return rules
+}
+
+func toFlagRulesEntity(d []domain.FlagRule) []FlagRuleEntity {
+	rules := make([]FlagRuleEntity, 0, len(d))
+	for _, r := range d {
+		rules = append(rules, FlagRuleEntity{Id: r.Id, Expression: r.Expression, Value: json.RawMessage(r.Value)})
+	}
+	return rules
 }
 
 func toFlagVersionDomain(e FlagVersionEntity) domain.FlagVersion {

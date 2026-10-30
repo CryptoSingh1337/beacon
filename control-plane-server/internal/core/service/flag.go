@@ -14,6 +14,8 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
+const maxFlagRules = 50
+
 var flagTypes = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
 
 type FlagDomainService struct {
@@ -45,14 +47,13 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 		Description:   command.Description,
 		Type:          command.Type,
 		Enabled:       command.Enabled,
-		Expression:    command.Expression,
-		Value:         command.Value,
+		Rules:         command.Rules,
 		StartsAt:      startsAt,
 		EndsAt:        command.EndsAt,
 		Version:       1,
 		CreatedBy:     command.UserId,
 		CreatedAt:     now,
-	})
+	}, nil)
 	if err != nil {
 		return domain.Flag{}, err
 	}
@@ -81,13 +82,12 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 		Name:          command.Name,
 		Description:   command.Description,
 		Type:          stored.Type,
-		Expression:    command.Expression,
-		Value:         command.Value,
+		Rules:         command.Rules,
 		StartsAt:      command.StartsAt,
 		EndsAt:        command.EndsAt,
 		Version:       command.Version,
 		UpdatedBy:     &command.UserId,
-	})
+	}, stored.Rules)
 	if err != nil {
 		return domain.Flag{}, err
 	}
@@ -107,29 +107,61 @@ func (s *FlagDomainService) Delete(ctx context.Context, command domain.DeleteFla
 	return err
 }
 
-func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
+func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag, stored []domain.FlagRule) (domain.Flag, error) {
 	name, err := validateName(flag.Name)
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	value, err := validateFlagValue(flag.Type, flag.Value)
+	rules, err := s.validateRules(ctx, flag.Type, flag.Rules, stored)
 	if err != nil {
 		return domain.Flag{}, err
-	}
-	var expression *string
-	if flag.Expression != nil {
-		if trimmed := strings.TrimSpace(*flag.Expression); trimmed != "" {
-			if err := s.engine.Validate(ctx, trimmed); err != nil {
-				return domain.Flag{}, err
-			}
-			expression = &trimmed
-		}
 	}
 	if flag.EndsAt != nil && !flag.EndsAt.After(flag.StartsAt) {
 		return domain.Flag{}, fmt.Errorf("%w: ends_at must be after starts_at", domain.ErrInvalidInput)
 	}
-	flag.Name, flag.Value, flag.Expression = name, value, expression
+	flag.Name, flag.Rules = name, rules
 	return flag, nil
+}
+
+func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.FlagType, rules []domain.FlagRule, stored []domain.FlagRule) ([]domain.FlagRule, error) {
+	if len(rules) > maxFlagRules {
+		return nil, fmt.Errorf("%w: a flag has at most %d rules", domain.ErrInvalidInput, maxFlagRules)
+	}
+	unused := make(map[string]bool, len(stored))
+	for _, rule := range stored {
+		unused[rule.Id] = true
+	}
+	validated := make([]domain.FlagRule, 0, len(rules))
+	for i, rule := range rules {
+		switch {
+		case rule.Id == "":
+			rule.Id = newKey()
+		case unused[rule.Id]:
+			delete(unused, rule.Id)
+		default:
+			return nil, fmt.Errorf("rule %d: %w: id %q isn't one of the flag's rules", i+1, domain.ErrInvalidInput, rule.Id)
+		}
+		value, err := validateFlagValue(flagType, rule.Value)
+		if err != nil {
+			return nil, fmt.Errorf("rule %d: %w", i+1, err)
+		}
+		var expression *string
+		if rule.Expression != nil {
+			if trimmed := strings.TrimSpace(*rule.Expression); trimmed != "" {
+				expression = &trimmed
+			}
+		}
+		if expression == nil && i != len(rules)-1 {
+			return nil, fmt.Errorf("rule %d: %w: only the last rule can leave out the expression", i+1, domain.ErrInvalidInput)
+		}
+		if expression != nil {
+			if err := s.engine.Validate(ctx, *expression); err != nil {
+				return nil, fmt.Errorf("rule %d: %w", i+1, err)
+			}
+		}
+		validated = append(validated, domain.FlagRule{Id: rule.Id, Expression: expression, Value: value})
+	}
+	return validated, nil
 }
 
 func validateFlagValue(flagType domain.FlagType, value string) (string, error) {

@@ -12,29 +12,33 @@ import (
 )
 
 type CreateFlagRequest struct {
-	Key         string          `json:"key"`
-	Name        string          `json:"name"`
-	Description *string         `json:"description"`
-	Type        string          `json:"type"`
-	Enabled     bool            `json:"enabled"`
-	Expression  *string         `json:"expression"`
-	Value       json.RawMessage `json:"value"`
-	StartsAt    *time.Time      `json:"starts_at"`
-	EndsAt      *time.Time      `json:"ends_at"`
+	Key         string         `json:"key"`
+	Name        string         `json:"name"`
+	Description *string        `json:"description"`
+	Type        string         `json:"type"`
+	Enabled     bool           `json:"enabled"`
+	Rules       []FlagRuleBody `json:"rules"`
+	StartsAt    *time.Time     `json:"starts_at"`
+	EndsAt      *time.Time     `json:"ends_at"`
 }
 
 type UpdateFlagRequest struct {
-	Version     uint64          `json:"version"`
-	Name        string          `json:"name"`
-	Description *string         `json:"description"`
-	Expression  *string         `json:"expression"`
-	Value       json.RawMessage `json:"value"`
-	StartsAt    *time.Time      `json:"starts_at"`
-	EndsAt      *time.Time      `json:"ends_at"`
+	Version     uint64         `json:"version"`
+	Name        string         `json:"name"`
+	Description *string        `json:"description"`
+	Rules       []FlagRuleBody `json:"rules"`
+	StartsAt    *time.Time     `json:"starts_at"`
+	EndsAt      *time.Time     `json:"ends_at"`
 }
 
 type ToggleFlagRequest struct {
 	Enabled *bool `json:"enabled"`
+}
+
+type FlagRuleBody struct {
+	Id         string          `json:"id"`
+	Expression *string         `json:"expression"`
+	Value      json.RawMessage `json:"value"`
 }
 
 type FlagResponse struct {
@@ -45,8 +49,7 @@ type FlagResponse struct {
 	Description     *string         `json:"description"`
 	Type            domain.FlagType `json:"type"`
 	Enabled         bool            `json:"enabled"`
-	Expression      *string         `json:"expression"`
-	Value           json.RawMessage `json:"value"`
+	Rules           []FlagRuleBody  `json:"rules"`
 	StartsAt        time.Time       `json:"starts_at"`
 	EndsAt          *time.Time      `json:"ends_at"`
 	LastEvaluatedAt *time.Time      `json:"last_evaluated_at"`
@@ -81,8 +84,12 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if req.Key == "" || req.Name == "" || req.Type == "" || len(req.Value) == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "key, name, type and value are required")
+	if req.Key == "" || req.Name == "" || req.Type == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "key, name and type are required")
+	}
+	rules, err := newFlagRules(req.Rules)
+	if err != nil {
+		return err
 	}
 
 	command := domain.CreateFlagCommand{
@@ -93,8 +100,7 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		Description:   req.Description,
 		Type:          domain.FlagType(req.Type),
 		Enabled:       req.Enabled,
-		Expression:    req.Expression,
-		Value:         string(req.Value),
+		Rules:         rules,
 		StartsAt:      req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
@@ -168,8 +174,12 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if req.Version == 0 || req.Name == "" || len(req.Value) == 0 || req.StartsAt == nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "version, name, value and starts_at are required")
+	if req.Version == 0 || req.Name == "" || req.Rules == nil || req.StartsAt == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "version, name, rules and starts_at are required")
+	}
+	rules, err := newFlagRules(req.Rules)
+	if err != nil {
+		return err
 	}
 
 	command := domain.UpdateFlagCommand{
@@ -179,8 +189,7 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 		Version:       req.Version,
 		Name:          req.Name,
 		Description:   req.Description,
-		Expression:    req.Expression,
-		Value:         string(req.Value),
+		Rules:         rules,
 		StartsAt:      *req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
@@ -256,8 +265,7 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		Description:     flag.Description,
 		Type:            flag.Type,
 		Enabled:         flag.Enabled,
-		Expression:      flag.Expression,
-		Value:           json.RawMessage(flag.Value),
+		Rules:           newFlagRuleBodies(flag.Rules),
 		StartsAt:        flag.StartsAt,
 		EndsAt:          flag.EndsAt,
 		LastEvaluatedAt: flag.LastEvaluatedAt,
@@ -265,4 +273,23 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		CreatedAt:       flag.CreatedAt,
 		UpdatedAt:       flag.UpdatedAt,
 	}
+}
+
+func newFlagRules(bodies []FlagRuleBody) ([]domain.FlagRule, error) {
+	rules := make([]domain.FlagRule, 0, len(bodies))
+	for _, body := range bodies {
+		if len(body.Value) == 0 {
+			return nil, echo.NewHTTPError(http.StatusBadRequest, "every rule needs a value")
+		}
+		rules = append(rules, domain.FlagRule{Id: body.Id, Expression: body.Expression, Value: string(body.Value)})
+	}
+	return rules, nil
+}
+
+func newFlagRuleBodies(rules []domain.FlagRule) []FlagRuleBody {
+	bodies := make([]FlagRuleBody, 0, len(rules))
+	for _, rule := range rules {
+		bodies = append(bodies, FlagRuleBody{Id: rule.Id, Expression: rule.Expression, Value: json.RawMessage(rule.Value)})
+	}
+	return bodies
 }

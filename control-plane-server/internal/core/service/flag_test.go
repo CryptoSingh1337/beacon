@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -50,8 +51,8 @@ func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, 
 	if err != nil || stored.Version != flag.Version {
 		return domain.Flag{}, domain.ErrNotFound
 	}
-	stored.Name, stored.Description, stored.Expression = flag.Name, flag.Description, flag.Expression
-	stored.Value, stored.StartsAt, stored.EndsAt, stored.UpdatedBy = flag.Value, flag.StartsAt, flag.EndsAt, flag.UpdatedBy
+	stored.Name, stored.Description, stored.Rules = flag.Name, flag.Description, flag.Rules
+	stored.StartsAt, stored.EndsAt, stored.UpdatedBy = flag.StartsAt, flag.EndsAt, flag.UpdatedBy
 	stored.Version++
 	f.flags[stored.Id] = stored
 	return stored, nil
@@ -117,7 +118,15 @@ func newFlagFixture() flagFixture {
 }
 
 func createFlagCommand(key string, flagType domain.FlagType, value string) domain.CreateFlagCommand {
-	return domain.CreateFlagCommand{UserId: 3, EnvironmentId: 4, Key: key, Name: "Dark mode", Type: flagType, Value: value}
+	return domain.CreateFlagCommand{UserId: 3, EnvironmentId: 4, Key: key, Name: "Dark mode", Type: flagType, Rules: []domain.FlagRule{{Value: value}}}
+}
+
+func targetedRules(count int) []domain.FlagRule {
+	rules := make([]domain.FlagRule, 0, count)
+	for i := range count {
+		rules = append(rules, domain.FlagRule{Expression: new(fmt.Sprintf("Rider.age > %d", i)), Value: "true"})
+	}
+	return rules
 }
 
 func TestCreateFlag(t *testing.T) {
@@ -140,36 +149,82 @@ func TestCreateFlag(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Create: %v", err)
 			}
-			if flag.Key != "dark-mode_1" || flag.Type != tt.flagType || flag.Value != tt.wantValue || flag.EnvironmentId != 4 || flag.CreatedBy != 3 {
-				t.Fatalf("flag = %+v, want key dark-mode_1 in environment 4 with value %s", flag, tt.wantValue)
+			if flag.Key != "dark-mode_1" || flag.Type != tt.flagType || flag.EnvironmentId != 4 || flag.CreatedBy != 3 {
+				t.Fatalf("flag = %+v, want key dark-mode_1 in environment 4", flag)
 			}
-			if flag.Version != 1 || !flag.StartsAt.Equal(now) || flag.Expression != nil || len(f.engine.validated) != 0 {
-				t.Fatalf("flag = %+v, validated = %v, want version 1 starting now with no expression", flag, f.engine.validated)
+			if len(flag.Rules) != 1 || flag.Rules[0].Value != tt.wantValue || flag.Rules[0].Expression != nil || flag.Rules[0].Id == "" {
+				t.Fatalf("rules = %+v, want one rule with an id, no expression and value %s", flag.Rules, tt.wantValue)
+			}
+			if flag.Version != 1 || !flag.StartsAt.Equal(now) || len(f.engine.validated) != 0 {
+				t.Fatalf("flag = %+v, validated = %v, want version 1 starting now with nothing validated", flag, f.engine.validated)
 			}
 		})
 	}
 }
 
-func TestCreateFlag_ExpressionAndSchedule(t *testing.T) {
+func TestCreateFlag_RulesAndSchedule(t *testing.T) {
 	f := newFlagFixture()
 	startsAt, endsAt := now.Add(time.Hour), now.Add(2*time.Hour)
-	command := createFlagCommand("checkout", domain.BOOLEAN, "true")
-	command.Name, command.Expression, command.StartsAt, command.EndsAt = "  Checkout ", new(`  Rider.age > 20 `), &startsAt, &endsAt
+	command := createFlagCommand("checkout", domain.STRING, "")
+	command.Name, command.StartsAt, command.EndsAt = "  Checkout ", &startsAt, &endsAt
+	command.Rules = []domain.FlagRule{
+		{Expression: new(`  Rider.city == "Bangalore" `), Value: `"blue"`},
+		{Expression: new("Rider.age > 60"), Value: `"large-text"`},
+		{Expression: new("  "), Value: `"classic"`},
+	}
 
 	flag, err := f.svc.Create(context.Background(), command)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if flag.Name != "Checkout" || *flag.Expression != "Rider.age > 20" || !flag.StartsAt.Equal(startsAt) || !flag.EndsAt.Equal(endsAt) {
-		t.Fatalf("flag = %+v, want the trimmed name and expression and the given schedule", flag)
+	if flag.Name != "Checkout" || !flag.StartsAt.Equal(startsAt) || !flag.EndsAt.Equal(endsAt) {
+		t.Fatalf("flag = %+v, want the trimmed name and the given schedule", flag)
 	}
-	if len(f.engine.validated) != 1 || f.engine.validated[0] != "Rider.age > 20" {
-		t.Fatalf("validated = %v, want the trimmed expression", f.engine.validated)
+	if len(flag.Rules) != 3 || *flag.Rules[0].Expression != `Rider.city == "Bangalore"` || flag.Rules[0].Value != `"blue"` ||
+		*flag.Rules[1].Expression != "Rider.age > 60" || flag.Rules[2].Expression != nil || flag.Rules[2].Value != `"classic"` {
+		t.Fatalf("rules = %+v, want the trimmed expressions in order with a catch-all last", flag.Rules)
+	}
+	ids := map[string]bool{}
+	for _, rule := range flag.Rules {
+		ids[rule.Id] = true
+	}
+	if len(ids) != 3 || ids[""] {
+		t.Fatalf("rules = %+v, want three distinct ids", flag.Rules)
+	}
+	if len(f.engine.validated) != 2 || f.engine.validated[0] != `Rider.city == "Bangalore"` {
+		t.Fatalf("validated = %v, want the two trimmed expressions", f.engine.validated)
 	}
 
-	command.Key, command.Expression = "blank", new("  ")
-	if flag, err := f.svc.Create(context.Background(), command); err != nil || flag.Expression != nil {
-		t.Fatalf("Create with a blank expression = %+v, %v, want no expression", flag, err)
+	command.Key, command.Rules = "untargeted", nil
+	if flag, err := f.svc.Create(context.Background(), command); err != nil || flag.Rules == nil || len(flag.Rules) != 0 {
+		t.Fatalf("Create without rules = %+v, %v, want an empty list", flag, err)
+	}
+	most := createFlagCommand("most", domain.BOOLEAN, "")
+	most.Rules = targetedRules(maxFlagRules)
+	if _, err := f.svc.Create(context.Background(), most); err != nil {
+		t.Fatalf("Create with %d rules: %v", maxFlagRules, err)
+	}
+}
+
+func TestCreateFlag_RuleErrorsNameTheRule(t *testing.T) {
+	tests := []struct {
+		name  string
+		rules []domain.FlagRule
+		want  string
+	}{
+		{"value of another type", []domain.FlagRule{{Expression: new("Rider.age > 20"), Value: "true"}, {Value: `"yes"`}}, "rule 2: "},
+		{"malformed expression", append(targetedRules(2), domain.FlagRule{Expression: new("Rider.age >"), Value: "true"}), "rule 3: "},
+		{"catch-all before the last", []domain.FlagRule{{Value: "true"}, {Expression: new("Rider.age > 20"), Value: "false"}}, "rule 1: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			command := createFlagCommand("dark", domain.BOOLEAN, "true")
+			command.Rules = tt.rules
+			if _, err := f.svc.Create(context.Background(), command); err == nil || !strings.HasPrefix(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to start with %q", err, tt.want)
+			}
+		})
 	}
 }
 
@@ -190,10 +245,13 @@ func TestCreateFlag_Invalid(t *testing.T) {
 		{"number as a string", createFlagCommand("dark", domain.NUMBER, `"4"`), domain.ErrInvalidInput},
 		{"string as a number", createFlagCommand("dark", domain.STRING, "4"), domain.ErrInvalidInput},
 		{"json as a string", createFlagCommand("dark", domain.JSON, `"{}"`), domain.ErrInvalidInput},
-		{"blank name", domain.CreateFlagCommand{Key: "dark", Name: " ", Type: domain.BOOLEAN, Value: "true"}, domain.ErrInvalidInput},
-		{"malformed expression", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", Expression: new("Rider.age >")}, domain.ErrInvalidRule},
-		{"ends before it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", EndsAt: &before}, domain.ErrInvalidInput},
-		{"ends when it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", EndsAt: &now}, domain.ErrInvalidInput},
+		{"blank name", domain.CreateFlagCommand{Key: "dark", Name: " ", Type: domain.BOOLEAN}, domain.ErrInvalidInput},
+		{"malformed expression", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Expression: new("Rider.age >"), Value: "true"}}}, domain.ErrInvalidRule},
+		{"catch-all before the last", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Value: "true"}, {Value: "false"}}}, domain.ErrInvalidInput},
+		{"rule id on create", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Id: "made-up", Value: "true"}}}, domain.ErrInvalidInput},
+		{"too many rules", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: targetedRules(maxFlagRules + 1)}, domain.ErrInvalidInput},
+		{"ends before it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, EndsAt: &before}, domain.ErrInvalidInput},
+		{"ends when it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, EndsAt: &now}, domain.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,24 +288,38 @@ func TestCreateFlag_KeyTaken(t *testing.T) {
 }
 
 func updateFlagCommand(flagId uint64, version uint64, value string) domain.UpdateFlagCommand {
-	return domain.UpdateFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: flagId, Version: version, Name: "Night mode", Value: value, StartsAt: now}
+	return domain.UpdateFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: flagId, Version: version, Name: "Night mode", Rules: []domain.FlagRule{{Value: value}}, StartsAt: now}
 }
 
 func TestUpdateFlag(t *testing.T) {
 	f := newFlagFixture()
-	created, _ := f.svc.Create(context.Background(), createFlagCommand("dark", domain.JSON, `{"a": 1}`))
+	command := createFlagCommand("dark", domain.JSON, "")
+	command.Rules = []domain.FlagRule{{Expression: new("Rider.age > 20"), Value: `{"a": 1}`}, {Value: "[0]"}}
+	created, _ := f.svc.Create(context.Background(), command)
 
-	command := updateFlagCommand(created.Id, 1, `[ 1 ]`)
-	command.Expression = new("Rider.age > 20")
-	updated, err := f.svc.Update(context.Background(), command)
+	update := updateFlagCommand(created.Id, 1, "")
+	update.Rules = []domain.FlagRule{{Id: created.Rules[1].Id, Expression: new(`Rider.city == "Pune"`), Value: `[ 1 ]`}, {Value: "[2]"}}
+	updated, err := f.svc.Update(context.Background(), update)
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Night mode" || updated.Value != "[1]" || *updated.Expression != "Rider.age > 20" || *updated.UpdatedBy != 6 {
+	if updated.Name != "Night mode" || *updated.UpdatedBy != 6 {
 		t.Fatalf("updated = %+v, want the new fields", updated)
+	}
+	if len(updated.Rules) != 2 || updated.Rules[0].Id != created.Rules[1].Id || *updated.Rules[0].Expression != `Rider.city == "Pune"` || updated.Rules[0].Value != "[1]" {
+		t.Fatalf("rules = %+v, want the kept rule first with its id and new fields", updated.Rules)
+	}
+	if added := updated.Rules[1]; added.Id == "" || added.Id == created.Rules[0].Id || added.Id == created.Rules[1].Id || added.Expression != nil || added.Value != "[2]" {
+		t.Fatalf("rules = %+v, want the added catch-all last with a new id", updated.Rules)
 	}
 	if updated.Key != "dark" || updated.Type != domain.JSON || updated.Version != 2 {
 		t.Fatalf("updated = %+v, want the original key and type at version 2", updated)
+	}
+
+	cleared := updateFlagCommand(created.Id, 2, "")
+	cleared.Rules = []domain.FlagRule{}
+	if updated, err := f.svc.Update(context.Background(), cleared); err != nil || len(updated.Rules) != 0 {
+		t.Fatalf("Update with no rules = %+v, %v, want none", updated, err)
 	}
 }
 
@@ -255,26 +327,41 @@ func TestUpdateFlag_Rejected(t *testing.T) {
 	before := now.Add(-time.Hour)
 	tests := []struct {
 		name      string
-		command   func(flagId uint64) domain.UpdateFlagCommand
+		command   func(created domain.Flag) domain.UpdateFlagCommand
 		updateErr error
 		want      error
 	}{
-		{"stale version", func(id uint64) domain.UpdateFlagCommand { return updateFlagCommand(id, 2, "false") }, nil, domain.ErrFlagChanged},
-		{"changed during the update", func(id uint64) domain.UpdateFlagCommand { return updateFlagCommand(id, 1, "false") }, domain.ErrNotFound, domain.ErrFlagChanged},
-		{"value of another type", func(id uint64) domain.UpdateFlagCommand { return updateFlagCommand(id, 1, `"false"`) }, nil, domain.ErrInvalidInput},
-		{"another environment", func(id uint64) domain.UpdateFlagCommand {
-			c := updateFlagCommand(id, 1, "false")
+		{"stale version", func(f domain.Flag) domain.UpdateFlagCommand { return updateFlagCommand(f.Id, 2, "false") }, nil, domain.ErrFlagChanged},
+		{"changed during the update", func(f domain.Flag) domain.UpdateFlagCommand { return updateFlagCommand(f.Id, 1, "false") }, domain.ErrNotFound, domain.ErrFlagChanged},
+		{"value of another type", func(f domain.Flag) domain.UpdateFlagCommand { return updateFlagCommand(f.Id, 1, `"false"`) }, nil, domain.ErrInvalidInput},
+		{"another environment", func(f domain.Flag) domain.UpdateFlagCommand {
+			c := updateFlagCommand(f.Id, 1, "false")
 			c.EnvironmentId = 5
 			return c
 		}, nil, domain.ErrNotFound},
-		{"missing flag", func(id uint64) domain.UpdateFlagCommand { return updateFlagCommand(id+1, 1, "false") }, nil, domain.ErrNotFound},
-		{"malformed expression", func(id uint64) domain.UpdateFlagCommand {
-			c := updateFlagCommand(id, 1, "false")
-			c.Expression = new("Rider.age >")
+		{"missing flag", func(f domain.Flag) domain.UpdateFlagCommand { return updateFlagCommand(f.Id+1, 1, "false") }, nil, domain.ErrNotFound},
+		{"malformed expression", func(f domain.Flag) domain.UpdateFlagCommand {
+			c := updateFlagCommand(f.Id, 1, "false")
+			c.Rules = []domain.FlagRule{{Expression: new("Rider.age >"), Value: "false"}}
 			return c
 		}, nil, domain.ErrInvalidRule},
-		{"ends before it starts", func(id uint64) domain.UpdateFlagCommand {
-			c := updateFlagCommand(id, 1, "false")
+		{"unknown rule id", func(f domain.Flag) domain.UpdateFlagCommand {
+			c := updateFlagCommand(f.Id, 1, "false")
+			c.Rules = []domain.FlagRule{{Id: "made-up", Value: "false"}}
+			return c
+		}, nil, domain.ErrInvalidInput},
+		{"repeated rule id", func(f domain.Flag) domain.UpdateFlagCommand {
+			c := updateFlagCommand(f.Id, 1, "false")
+			c.Rules = []domain.FlagRule{{Id: f.Rules[0].Id, Expression: new("Rider.age > 20"), Value: "false"}, {Id: f.Rules[0].Id, Value: "true"}}
+			return c
+		}, nil, domain.ErrInvalidInput},
+		{"too many rules", func(f domain.Flag) domain.UpdateFlagCommand {
+			c := updateFlagCommand(f.Id, 1, "false")
+			c.Rules = targetedRules(maxFlagRules + 1)
+			return c
+		}, nil, domain.ErrInvalidInput},
+		{"ends before it starts", func(f domain.Flag) domain.UpdateFlagCommand {
+			c := updateFlagCommand(f.Id, 1, "false")
 			c.EndsAt = &before
 			return c
 		}, nil, domain.ErrInvalidInput},
@@ -285,11 +372,11 @@ func TestUpdateFlag_Rejected(t *testing.T) {
 			created, _ := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
 			f.flags.updateErr = tt.updateErr
 
-			_, err := f.svc.Update(context.Background(), tt.command(created.Id))
+			_, err := f.svc.Update(context.Background(), tt.command(created))
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
-			if stored := f.flags.flags[created.Id]; stored.Version != 1 || stored.Value != "true" {
+			if stored := f.flags.flags[created.Id]; stored.Version != 1 || len(stored.Rules) != 1 || stored.Rules[0].Value != "true" {
 				t.Fatalf("stored = %+v, want it unchanged", stored)
 			}
 		})

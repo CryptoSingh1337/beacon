@@ -53,7 +53,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                |
 | API keys                           | Project-scoped and personal key management; key authentication is planned                                        |
 | Web client                         | Auth, account, organizations, projects, flags, environments, members, invitations, access, API keys; paged lists |
-| Flag and rule management API       | Flags, rules and schedules per environment; version history and rollouts planned                                 |
+| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, and schedules; version history and rollouts planned |
 | Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                            |
 | Service SDK                        | Planned                                                                                                          |
 

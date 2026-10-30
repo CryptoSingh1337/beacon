@@ -8,7 +8,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-const flagColumns = `id, environment_id, key, name, description, type, enabled, expression, value, starts_at, ends_at,
+const flagColumns = `id, environment_id, key, name, description, type, enabled, rules, starts_at, ends_at,
 	last_evaluated_at, version, is_deleted, created_by, updated_by, created_at, updated_at`
 
 type FlagRepository struct {
@@ -22,12 +22,12 @@ func NewFlagRepository(pool *pgxpool.Pool) *FlagRepository {
 func (r *FlagRepository) Create(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	e := toFlagEntity(flag)
 	return queryOne(ctx, r.pool, toFlagDomain, `
-		INSERT INTO flags (environment_id, key, name, description, type, enabled, expression, value, starts_at, ends_at,
-			version, is_deleted, created_by, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		INSERT INTO flags (environment_id, key, name, description, type, enabled, rules, starts_at, ends_at, version,
+			is_deleted, created_by, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		RETURNING `+flagColumns,
-		e.EnvironmentId, e.Key, e.Name, e.Description, e.Type, e.Enabled, e.Expression, e.Value, e.StartsAt, e.EndsAt,
-		e.Version, e.IsDeleted, e.CreatedBy, e.CreatedAt,
+		e.EnvironmentId, e.Key, e.Name, e.Description, e.Type, e.Enabled, e.Rules, e.StartsAt, e.EndsAt, e.Version,
+		e.IsDeleted, e.CreatedBy, e.CreatedAt,
 	)
 }
 
@@ -52,12 +52,11 @@ func (r *FlagRepository) FindById(ctx context.Context, environmentId uint64, id 
 func (r *FlagRepository) Update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	e := toFlagEntity(flag)
 	return queryOne(ctx, r.pool, toFlagDomain, `
-		UPDATE flags SET name = $4, description = $5, expression = $6, value = $7, starts_at = $8,
-			ends_at = $9, updated_by = $10, version = version + 1
+		UPDATE flags SET name = $4, description = $5, rules = $6, starts_at = $7, ends_at = $8, updated_by = $9,
+			version = version + 1
 		WHERE id = $1 AND environment_id = $2 AND version = $3 AND NOT is_deleted
 		RETURNING `+flagColumns,
-		e.Id, e.EnvironmentId, e.Version, e.Name, e.Description, e.Expression, e.Value, e.StartsAt,
-		e.EndsAt, e.UpdatedBy,
+		e.Id, e.EnvironmentId, e.Version, e.Name, e.Description, e.Rules, e.StartsAt, e.EndsAt, e.UpdatedBy,
 	)
 }
 

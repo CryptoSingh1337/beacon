@@ -379,40 +379,50 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 
 A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
 
-| Route                                                                    | Body                                                                             | Action             | Success                                               |
-|--------------------------------------------------------------------------|----------------------------------------------------------------------------------|--------------------|-------------------------------------------------------|
-| `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, expression, value, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                   |
-| `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                                  | `environment:read` | `200` with a page of the environment's flags, by `id` |
-| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                                  | `environment:read` | `200` with the flag                                   |
-| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, expression, value, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                                   |
-| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`  | `{enabled}`                                                                      | `flag:update`      | `200` with the flag                                   |
-| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                                  | `flag:delete`      | `200` with no data                                    |
+| Route                                                                    | Body                                                                 | Action             | Success                                               |
+|--------------------------------------------------------------------------|----------------------------------------------------------------------|--------------------|-------------------------------------------------------|
+| `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, rules, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                   |
+| `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                      | `environment:read` | `200` with a page of the environment's flags, by `id` |
+| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                      | `environment:read` | `200` with the flag                                   |
+| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, rules, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                                   |
+| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`  | `{enabled}`                                                          | `flag:update`      | `200` with the flag                                   |
+| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                      | `flag:delete`      | `200` with no data                                    |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -d '{"key": "new-checkout", "name": "New checkout", "type": "BOOLEAN", "value": true, "expression": "Rider.age > 20"}'
+  -d '{"key": "new-checkout", "name": "New checkout", "type": "BOOLEAN",
+       "rules": [{"expression": "Rider.age > 20", "value": true}, {"value": false}]}'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                                    |
-|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field (`key`, `name`, `type`, `value` on create; `version`, `name`, `value`, `starts_at` on update; `enabled` on PATCH), an invalid key, an unknown type, a value of another type, a rule with a syntax error, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
-| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                            |
-| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                                        |
-| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                                      |
+| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; `enabled` on PATCH), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                    |
+| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                                                                                                                                                                |
+| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                                                                                                                                                              |
 
-- A flag is `{id, environment_id, key, name, description, type, enabled, expression, value, starts_at, ends_at,
-  last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
+- A flag is `{id, environment_id, key, name, description, type, enabled, rules, starts_at, ends_at, last_evaluated_at,
+  version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
 - `key` allows only `a-z 0-9 _ -`, is at most 64 characters and is unique within the environment. It and `type` are
-  set on create and never change.
-- `type` is `BOOLEAN`, `STRING`, `NUMBER` or `JSON`. `value` is a JSON value of that type: `true`, `"blue"`, `4.5`, or
-  an object or array for `JSON`. It is stored compacted and returned as JSON, not as a string.
-- `expression` is an optional [rule](../evaluation-engine/README.md#rule-language). Saving checks its syntax with the
-  engine's `Validate`, so a malformed rule, or one past the [size limits](#evaluate), answers `400 invalid rule: ...`.
-  A blank one is stored as `null`.
+  set on create and never change. `type` is `BOOLEAN`, `STRING`, `NUMBER` or `JSON`.
+- `rules` is the flag's targeting, in evaluation order: each rule is `{id, expression, value}`, and the first rule whose
+  expression matches decides the value. The flag stores no default or off value; when no rule matches, or the flag is
+  off or outside its schedule, the calling service uses the default it passes in.
+- A rule's `value` is a JSON value of the flag's type: `true`, `"blue"`, `4.5`, or an object or array for `JSON`.
+  Rules are stored as JSONB, so a `JSON` value's object keys come back in PostgreSQL's order and a repeated key keeps
+  its last value.
+- A rule's `expression` is a [rule](../evaluation-engine/README.md#rule-language). Saving checks each one with the
+  engine's `Validate`, so a malformed rule, or one past the [size limits](#evaluate), answers
+  `400 rule N: invalid rule: ...`. A rule with no expression, or a blank one, matches everyone and is returned with
+  `"expression": null`; only the last rule may leave it out.
+- A rule sent without `id` gets a new one. Send a rule's `id` back to keep it across edits; an `id` that isn't one of
+  the flag's current rules, or that appears twice, answers `400`.
+- A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
+  with its position, such as `rule 2: invalid input: value must match type STRING`.
 - `starts_at` defaults to the time of creation. `ends_at` is optional and must be after `starts_at`.
-- PUT replaces every field except `key`, `type` and `enabled`, so an omitted `description`, `expression` or `ends_at`
-  becomes `null`.
+- `rules` is optional on create and required on PUT, where `[]` clears them. PUT replaces every field except `key`,
+  `type` and `enabled`, so an omitted `description` or `ends_at` becomes `null`.
 - PUT must send the `version` it read. Each PUT adds 1 in the same conditional `UPDATE` (`FlagRepository.Update`), so
   of two concurrent edits from one version, the second answers `409` instead of overwriting the first.
 - PATCH turns the flag on or off without changing `version` (`FlagRepository.Toggle`), so it never makes an open edit

@@ -289,7 +289,7 @@ func TestListPages(t *testing.T) {
 	newEnvironment(t, pool, alice.Id, checkout.Id, "development")
 	for i := range 3 {
 		key := fmt.Sprintf("key-%d", i)
-		flag := domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.BOOLEAN, Value: "true", StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now}
+		flag := domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now}
 		if _, err := NewFlagRepository(pool).Create(ctx, flag); err != nil {
 			t.Fatalf("Create flag: %v", err)
 		}

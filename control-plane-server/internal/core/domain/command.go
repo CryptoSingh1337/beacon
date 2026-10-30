@@ -83,8 +83,7 @@ type CreateFlagCommand struct {
 	Description   *string
 	Type          FlagType
 	Enabled       bool
-	Expression    *string
-	Value         string
+	Rules         []FlagRule
 	StartsAt      *time.Time
 	EndsAt        *time.Time
 }
@@ -96,8 +95,7 @@ type UpdateFlagCommand struct {
 	Version       uint64
 	Name          string
 	Description   *string
-	Expression    *string
-	Value         string
+	Rules         []FlagRule
 	StartsAt      time.Time
 	EndsAt        *time.Time
 }

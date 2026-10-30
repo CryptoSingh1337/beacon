@@ -452,8 +452,7 @@ type Flag struct {
 	Description     *string
 	Type            FlagType
 	Enabled         bool
-	Expression      *string
-	Value           string
+	Rules           []FlagRule
 	StartsAt        time.Time
 	EndsAt          *time.Time
 	LastEvaluatedAt *time.Time
@@ -463,6 +462,12 @@ type Flag struct {
 	UpdatedBy       *uint64
 	CreatedAt       time.Time
 	UpdatedAt       *time.Time
+}
+
+type FlagRule struct {
+	Id         string
+	Expression *string
+	Value      string
 }
 
 type FlagVersion struct {

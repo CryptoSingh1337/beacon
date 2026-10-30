@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -22,7 +24,7 @@ func TestFlagRepository(t *testing.T) {
 
 	startsAt := time.Now().UTC().Truncate(time.Microsecond)
 	newFlag := func(environmentId uint64, key string) domain.Flag {
-		return domain.Flag{EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Value: "true", StartsAt: startsAt, Version: 1, CreatedBy: user.Id, CreatedAt: startsAt}
+		return domain.Flag{EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: startsAt, Version: 1, CreatedBy: user.Id, CreatedAt: startsAt}
 	}
 	create := func(environmentId uint64, key string) domain.Flag {
 		t.Helper()
@@ -34,7 +36,7 @@ func TestFlagRepository(t *testing.T) {
 	}
 
 	dark := create(production.Id, "dark")
-	if dark.Id == 0 || dark.Version != 1 || dark.Enabled || dark.Value != "true" || !dark.StartsAt.Equal(startsAt) || dark.UpdatedAt != nil {
+	if dark.Id == 0 || dark.Version != 1 || dark.Enabled || !sameRules(dark.Rules, []domain.FlagRule{{Id: "r1", Value: "true"}}) || !dark.StartsAt.Equal(startsAt) || dark.UpdatedAt != nil {
 		t.Fatalf("created = %+v", dark)
 	}
 	create(production.Id, "checkout")
@@ -68,13 +70,14 @@ func TestFlagRepository(t *testing.T) {
 
 	endsAt := startsAt.Add(time.Hour)
 	change := dark
-	change.Name, change.Expression, change.Value, change.EndsAt, change.UpdatedBy = "Night mode", new("Rider.age > 20"), "false", &endsAt, &user.Id
+	rules := []domain.FlagRule{{Id: "r2", Expression: new("Rider.age > 20"), Value: "false"}, {Id: "r1", Value: "true"}}
+	change.Name, change.Rules, change.EndsAt, change.UpdatedBy = "Night mode", rules, &endsAt, &user.Id
 	change.Key, change.Type = "ignored", domain.STRING
 	updated, err := flags.Update(ctx, change)
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Night mode" || *updated.Expression != "Rider.age > 20" || updated.Value != "false" || !updated.EndsAt.Equal(endsAt) {
+	if updated.Name != "Night mode" || !sameRules(updated.Rules, rules) || !updated.EndsAt.Equal(endsAt) {
 		t.Fatalf("updated = %+v, want the new fields", updated)
 	}
 	if !updated.Enabled {
@@ -128,4 +131,60 @@ func TestFlagRepository(t *testing.T) {
 	if found, _ := items(flags.FindByEnvironment(ctx, elsewhere.Id, firstPage)); len(found) != 1 {
 		t.Fatalf("other project FindByEnvironment = %+v, want its flag untouched", found)
 	}
+}
+
+func TestFlagRepository_Rules(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	flags := NewFlagRepository(pool)
+	project := newProject(t, pool, user.Id, "Checkout")
+	production := newEnvironment(t, pool, user.Id, project.Id, "production")
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	rules := []domain.FlagRule{
+		{Id: "r1", Expression: new(`Rider.city == "Bangalore"`), Value: `{"theme":"blue","sizes":[1,null],"a":{}}`},
+		{Id: "r2", Expression: new("Rider.age > 60"), Value: `[]`},
+		{Id: "r3", Value: `{"theme":"classic"}`},
+	}
+	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "theme", Name: "Theme", Type: domain.JSON, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	found, err := flags.FindById(ctx, production.Id, created.Id)
+	if err != nil || !sameRules(created.Rules, rules) || !sameRules(found.Rules, rules) {
+		t.Fatalf("FindById rules = %+v, %v, want %+v in order", found.Rules, err, rules)
+	}
+
+	untargeted, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "plain", Name: "Plain", Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	if err != nil || untargeted.Rules == nil || len(untargeted.Rules) != 0 {
+		t.Fatalf("Create without rules = %+v, %v, want an empty list", untargeted.Rules, err)
+	}
+	cleared := created
+	cleared.Rules, cleared.UpdatedBy = []domain.FlagRule{}, &user.Id
+	if updated, err := flags.Update(ctx, cleared); err != nil || updated.Rules == nil || len(updated.Rules) != 0 {
+		t.Fatalf("Update clearing rules = %+v, %v, want an empty list", updated.Rules, err)
+	}
+}
+
+func sameRules(got []domain.FlagRule, want []domain.FlagRule) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i].Id != want[i].Id || (got[i].Expression == nil) != (want[i].Expression == nil) {
+			return false
+		}
+		if got[i].Expression != nil && *got[i].Expression != *want[i].Expression {
+			return false
+		}
+		var gotValue, wantValue any
+		if json.Unmarshal([]byte(got[i].Value), &gotValue) != nil || json.Unmarshal([]byte(want[i].Value), &wantValue) != nil {
+			return false
+		}
+		if !reflect.DeepEqual(gotValue, wantValue) {
+			return false
+		}
+	}
+	return true
 }
