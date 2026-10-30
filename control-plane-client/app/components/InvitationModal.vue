@@ -11,11 +11,9 @@ const emit = defineEmits<{
 }>()
 
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
-const { createInvitation } = useInvitations()
-const { rolesQuery } = useRoles()
-const access = useProjectAccess()
+const { invitationRolesQuery, createInvitation } = useInvitations()
 const queryCache = useQueryCache()
-const { data: roles, error, refetch } = useQuery(rolesQuery(props.project.key))
+const { data: roles, error, refetch } = useQuery(invitationRolesQuery(props.project.key))
 
 const state = reactive<Partial<InvitationInput>>({
   email: props.invitation?.email,
@@ -24,11 +22,12 @@ const state = reactive<Partial<InvitationInput>>({
 const submitted = ref(false)
 
 watch(roles, (roles) => {
-  state.role_id ??= roles?.find(role => role.name === 'VIEWER')?.id
+  if (roles && !roles.some(role => role.id === state.role_id)) {
+    state.role_id = roles.find(role => role.name === 'VIEWER')?.id
+  }
 }, { immediate: true })
 
 const roleItems = computed(() => (roles.value ?? [])
-  .filter(role => role.name !== 'OWNER' || access.owner(props.project.id))
   .map(role => ({ value: role.id, label: roleLabel(role.name), description: role.description ?? undefined })))
 
 const { mutate: send, isLoading } = useMutation({
@@ -92,6 +91,14 @@ function onSubmit(event: FormSubmitEvent<InvitationInput>) {
             :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refetch() }]"
           />
 
+          <UAlert
+            v-else-if="roles && !roles.length"
+            title="You can't invite with any role"
+            description="Each of the project's roles grants something you don't have."
+            icon="i-lucide-info"
+            variant="subtle"
+          />
+
           <URadioGroup
             v-else-if="roles"
             v-model="state.role_id"
@@ -125,7 +132,7 @@ function onSubmit(event: FormSubmitEvent<InvitationInput>) {
         type="submit"
         form="invitation-form"
         :label="invitation ? 'Resend invitation' : 'Send invitation'"
-        :disabled="!roles"
+        :disabled="!roleItems.length"
         :loading="isLoading"
       />
     </template>

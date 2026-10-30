@@ -32,6 +32,10 @@ export function rolesKey(projectKey: string) {
   return ['roles', projectKey]
 }
 
+export function invitationRolesKey(projectKey: string) {
+  return ['roles', projectKey, 'invitation']
+}
+
 export function policiesKey(projectKey: string) {
   return ['policies', projectKey]
 }

@@ -15,19 +15,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-032 · Invitation modal offers roles the inviter can't grant
-
-**Type:** Gap · **Area:** client/members · **Severity:** Low · **Status:** In progress · **Found:** 2026-10-28
-
-- **Problem:** The role picker lists every role but `OWNER` to anyone with `member:invite`, while the server refuses a
-  role that grants more than the inviter has, so the inviter only finds out from the error toast after submitting.
-- **Where:** `roleItems` in `app/components/InvitationModal.vue`; the server rule is
-  `InvitationDomainService.checkGrantable`.
-- **Impact:** Non-owners with `member:invite` are offered roles they can't use. Owners aren't affected.
-- **Fix:** Hide roles the inviter can't grant, decided by the server rather than by evaluating role policies in the
-  client. The server side is done: `GET /projects/:projectKey/invitations/roles` lists the grantable roles, and the
-  modal should load its roles from it instead of `GET /projects/:projectKey/roles`.
-
 ### ISS-035 · No CI runs on push
 
 **Type:** Gap · **Area:** infra · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-29
@@ -42,6 +29,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-032 | Invitation modal offers roles the inviter can't grant                                      | Fixed                                          | 2026-10-30 |
 | ISS-038 | `GET /projects/:projectKey/access` reads the caller's access twice                         | Fixed                                          | 2026-10-29 |
 | ISS-031 | Each guarded request makes up to four queries before its handler runs                      | Fixed                                          | 2026-10-29 |
 | ISS-037 | Landing page "Get started" links to a README heading that doesn't exist                    | Fixed                                          | 2026-10-29 |

@@ -225,7 +225,8 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags.vue`                | Pages of an environment's flags, with `environment:read`     |
 | `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | Pages of the project's members, roles and inline policies    |
 | `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pages of pending invitations, only with `member:invite`      |
-| `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`, `InvitationModal.vue` | The built-in and project's roles                             |
+| `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`                        | The built-in and project's roles                             |
+| `['roles', :key, 'invitation']`      | `InvitationModal.vue`                                      | The roles the user may invite with                           |
 | `['policies', :key]`                 | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                          |
 | `['api-keys', :key]`                 | `app/pages/projects/[projectKey]/api-keys.vue`             | Pages of the project's API keys, only with `api_key:read`    |
 | `['user-api-keys']`                  | `app/components/UserApiKeys.vue` on `/account`             | Pages of the signed-in user's personal API keys              |
@@ -421,11 +422,14 @@ People with `member:invite` manage invitations on `/projects/:projectKey/members
 
 - **Invite member** posts an email and a `role_id`. Beacon emails a link to `/accept-invitation?token=...` that works
   for 7 days. If the email fails, the invitation is still saved and the inviter sees an error toast.
-- The role picker lists the project's roles with their descriptions and starts on Viewer. Owner is listed only for
-  owners, since only they can invite one.
+- The role picker lists the roles the user may invite with (`GET .../invitations/roles`), with their descriptions:
+  every role for an owner, otherwise those granting no more than the user holds (server's
+  [Invitations](../control-plane-server/README.md#invitations)). It starts on Viewer when that's listed.
+- With no role to invite with, the picker says so and the invitation can't be sent.
 - **Pending invitations** are listed, expired ones marked "Expired" until revoked or resent.
-- **Resend** opens the same form with the email filled in and the role editable. It replaces the earlier invitation and
-  emails a new link. Non-owners can't resend an Owner invitation.
+- **Resend** opens the same form with the email filled in and the role editable, starting on the invitation's role if
+  the picker lists it, else Viewer. It replaces the earlier invitation and emails a new link. Non-owners can't resend an
+  Owner invitation.
 - **Revoke** asks for confirmation; the emailed link then stops working.
 
 Without `member:invite`, the page skips the invitations request and says the user can't invite people.

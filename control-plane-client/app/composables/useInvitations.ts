@@ -12,6 +12,10 @@ export function useInvitations() {
     }
   }
 
+  function invitationRolesQuery(projectKey: string) {
+    return { key: invitationRolesKey(projectKey), query: () => fetchAllPages(query => requestFetch(`/api/projects/${projectKey}/invitations/roles`, { query })) }
+  }
+
   function createInvitation(projectKey: string, body: InvitationInput) {
     return requestFetch(`/api/projects/${projectKey}/invitations`, { method: 'POST', body, headers })
   }
@@ -24,5 +28,5 @@ export function useInvitations() {
     return requestFetch('/api/accept-invitation', { method: 'POST', body: { token }, headers })
   }
 
-  return { invitationsQuery, createInvitation, revokeInvitation, acceptInvitation }
+  return { invitationsQuery, invitationRolesQuery, createInvitation, revokeInvitation, acceptInvitation }
 }
