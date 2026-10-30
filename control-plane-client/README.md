@@ -222,7 +222,8 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['projects']`                       | `app/layouts/dashboard.vue`                                | The user's projects in every organization                    |
 | `['projects', 'access']`             | `app/layouts/dashboard.vue`                                | Their owner flag, roles and statements on each project       |
 | `['environments', :key]`             | `app/pages/projects/[projectKey].vue`                      | The project's environments                                   |
-| `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags.vue`                | Pages of an environment's flags, with `environment:read`     |
+| `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags/index.vue`          | Pages of an environment's flags, with `environment:read`     |
+| `['flags', :key, :envId, :flagId]`   | `app/pages/projects/[projectKey]/flags/[flagId].vue`       | One flag; invalidating the environment's flags refetches it  |
 | `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | Pages of the project's members, roles and inline policies    |
 | `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pages of pending invitations, only with `member:invite`      |
 | `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`                        | The built-in and project's roles                             |
@@ -372,23 +373,46 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 `?environment=`, set with `router.replace`; without one, the page opens the first environment the user can read.
 
 - The table shows each flag's name, key, type and an Enabled switch, with "Starts", "Ends" or "Ended" and a date under
-  the switch when a schedule applies. Values and rules can be long, so they show only in the form.
+  the switch when a schedule applies. Rules and values can be long, so they show only on the flag's page.
 - **The switch** saves straight away: it sends only `enabled` (`toggleFlag` in `useFlags`), which doesn't change the
   flag's `version`.
-- **Clicking a row** opens the flag in `FlagModal.vue`, read-only without `flag:update`. Delete is in the ⋮ menu and
-  asks for confirmation.
-- **New flag** fills the key from the name until the key is edited. The key and type can't change later. The flag
-  starts disabled, and the form has no Enabled switch; turn it on from the table.
-- The value input follows the type: `true` or `false`, text, a number, or a JSON object or array, checked before
-  sending. A blank rule means everyone; its syntax, a taken key and Beacon's other checks show as toasts.
-- Starts and Ends use the browser's time zone. A blank start means now, and a date left untouched is sent back as
-  Beacon returned it.
-- Saving sends the `version` it read. If the flag changed since, a toast says so, the modal closes and the list
-  refetches, so reopening edits the current version. `isVersionConflict` in `app/utils/errors.ts` tells this `409`
-  from others by Beacon's message ending in `was changed since you read it`.
+- **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.
+  Delete is in the ⋮ menu and asks for confirmation.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
 - The rules are in the server's [Flags](../control-plane-server/README.md#flags).
+
+### Flag page
+
+`flags/[flagId].vue` (`/projects/:projectKey/flags/:flagId?environment=`) and `flags/new.vue` share
+`FlagForm.vue`. An unknown environment or flag shows a `404`; missing `environment:read`, or `flag:create` for a new
+flag, a `403`.
+
+- **Header:** the name, description, environment, type and key, with the Enabled switch and a ⋮ menu holding Delete.
+  The breadcrumb's Flags link returns to the same environment.
+- **Panels:** Details, Schedule, Rules, Everyone else, then the action bar. A new flag's Details also hold the key,
+  filled from the name until edited, and the type; neither can change later.
+- **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
+  value, and moves up, down or out. The value input follows the type (`FlagValueInput.vue`): `true` or `false`, text,
+  a number, or a JSON object or array, checked before sending.
+- **Everyone else** serves either the default the service passes in code or a value. A value goes to Beacon as the
+  catch-all rule, last with a `null` expression (`flagInput` in `app/utils/flags.ts`), and a stored catch-all opens
+  here (`flagFormState`).
+- A flag holds at most 50 rules, the catch-all included, so "Add rule" stops at 50, or 49 while Everyone else serves a
+  value (`maxFlagRules` in `shared/utils/projects.ts`).
+- **Rule ids** stay with their rules: saving sends each stored rule's `id` and none for new ones, then reloads the form
+  from Beacon's answer, so the next save keeps the new ids too.
+- Rule syntax, a taken key and Beacon's other checks show as toasts, such as `rule 2: invalid rule: ...`. The number
+  matches the list, with Everyone else last.
+- Starts and Ends use the browser's time zone. A blank start means now, and a date left untouched is sent back as
+  Beacon returned it.
+- **New flag** starts disabled, with no rules and Everyone else serving the type's default (`true` for a boolean);
+  changing the type resets every value. "Create flag" opens the new flag's page.
+- **Save changes** and **Discard changes** stay disabled until something changes. Saving sends the `version` the form
+  loaded, never a later refetch's. If the flag changed since, a toast says so and the form reloads the latest version.
+  `isVersionConflict` in `app/utils/errors.ts` tells this `409` from others by Beacon's message ending in `was changed
+  since you read it`.
+- Without `flag:update` the fields and switch are disabled and the action bar is hidden.
 
 ## Members
 
@@ -407,7 +431,7 @@ The ⋮ menu holds what the user may do:
   [Access](#access)). The policy keeps at least one statement. For an owner, the modal notes that owners ignore Deny.
 - **Remove inline policy** (owners) asks for confirmation.
 - Changing roles and saving an inline policy send the member's `version`. If the member changed since, a toast says so,
-  the modal closes and the list refetches, as for flags.
+  the modal closes and the list refetches.
 - **Remove** asks for confirmation. Only an owner can remove another owner.
 - **Leave project**, on the user's own row, is there for every member. It asks for confirmation, sends
   `DELETE .../members/me` and goes to `/dashboard`.
@@ -461,7 +485,7 @@ with the page, unlike Account's tabs, because the Policies tab names the roles t
 - **Role form** (`RoleModal.vue`): name, description, and any of the project's policies. Saving an edit sends the
   `version` it read, and a role changed since is handled as for policies.
 - **Policy form** (`PolicyModal.vue`): name, description and statements. Saving sends the `version` it read. If the
-  policy changed since, a toast says so and the modal closes, as for flags. A taken name keeps the modal open.
+  policy changed since, a toast says so and the modal closes. A taken name keeps the modal open.
 - Deleting asks for confirmation. A role that a member or pending invitation uses can't be deleted, and Beacon's `409`
   shows as a toast. Deleting a policy removes it from every role.
 - The rules are in the server's [Roles](../control-plane-server/README.md#roles) and
@@ -569,7 +593,7 @@ look:
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
 | `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms      |
-| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value and key helpers for forms         |
+| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value, key and form state helpers       |
 | `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
 | `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |
 
@@ -587,8 +611,8 @@ look:
 ### Pages
 
 - **Header:** the navbar shows the page name, or `project › section` inside a project and `organization › section`
-  inside an organization. The body starts with a
-  `UPageHeader`: title, one line of description, at most one primary action.
+  inside an organization. Below a section, such as on a flag's page, the section crumb links back with the same query.
+  The body starts with a `UPageHeader`: title, one line of description, at most one primary action.
 - **Width:** a centered `max-w-5xl` column. Settings pages and Account use `max-w-2xl`, header included, so the title
   lines up with the forms.
 - **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no

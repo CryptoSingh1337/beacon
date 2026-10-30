@@ -11,17 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-014 · Targeting rules
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** A flag serves a different value to each audience.
-- **Scope:** An ordered list of rules in a JSON column on the flag, each a generated `id` that stays the same across
-  edits, a rule expression and a value of the flag's type. The first match wins, and a rule without an expression
-  matches everyone and can only be the last. Today's `expression` and `value` become one rule. Edited in the flag modal.
-- **Out of scope:** Default and off values on the flag: when no rule matches, or the flag is off or outside its
-  schedule, the service gets the default it passes in code. Percentage rollouts, which `FEAT-006` adds.
-
 ### FEAT-015 · Flag testing
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-29
@@ -29,7 +18,7 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 - **Goal:** Users see what a flag returns for sample data, and why, before services rely on it.
 - **Scope:** Flag evaluation in `evaluation-engine` (enabled, schedule, then rules in order) for the SDK to reuse, a
   route that evaluates a flag against JSON data and returns each rule's result by `id`, the matched rule and its value,
-  or why the caller's default applies, and a test panel in the flag modal.
+  or why the caller's default applies, and a test panel on the flag page.
 - **Depends on:** `FEAT-014`.
 - **Resolves:** `ISS-039`.
 - **Open questions:** Whether it tests unsaved edits or only the saved flag.
@@ -279,6 +268,7 @@ attributes they use.
 
 | ID       | Title                                | Date       |
 |----------|--------------------------------------|------------|
+| FEAT-014 | Targeting rules                      | 2026-10-31 |
 | FEAT-001 | Paginated lists with infinite scroll | 2026-10-28 |
 | FEAT-009 | Organization pages                   | 2026-10-27 |
 | FEAT-007 | Organizations                        | 2026-10-27 |

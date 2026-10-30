@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
-import { LazyConfirmModal, LazyEnvironmentModal, LazyFlagModal } from '#components'
+import { LazyConfirmModal, LazyEnvironmentModal } from '#components'
 
 const { project } = defineProps<{
   project: Project
@@ -16,7 +16,6 @@ const { flagsQuery, toggleFlag, deleteFlag } = useFlags()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
-const flagModal = overlay.create(LazyFlagModal)
 const environmentModal = overlay.create(LazyEnvironmentModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 const { data: environments } = useQuery(environmentsQuery(project.key))
@@ -91,10 +90,8 @@ function flagActions(flag: Flag): DropdownMenuItem[] {
   ]
 }
 
-function openFlagModal(flag?: Flag) {
-  if (environment.value) {
-    flagModal.open({ projectKey: project.key, environment: environment.value, flag, readonly: !!flag && !canUpdate.value })
-  }
+function flagLocation(path: string) {
+  return { path: `/projects/${project.key}/flags/${path}`, query: { environment: environment.value?.key } }
 }
 
 function openEnvironmentModal() {
@@ -124,7 +121,7 @@ async function confirmDeleteFlag(flag: Flag) {
           v-if="canCreate && flags?.length"
           label="New flag"
           icon="i-lucide-plus"
-          @click="openFlagModal()"
+          :to="flagLocation('new')"
         />
       </template>
     </UPageHeader>
@@ -169,7 +166,7 @@ async function confirmDeleteFlag(flag: Flag) {
         :data="flags ?? []"
         :columns="columns"
         :loading="isPending"
-        @select="(_, row) => openFlagModal(row.original)"
+        @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
       >
         <template #loading>
           Loading flags…
@@ -231,7 +228,7 @@ async function confirmDeleteFlag(flag: Flag) {
         icon="i-lucide-flag"
         :title="`No flags in ${environment.name} yet`"
         :description="canCreate ? 'Create a flag to turn a feature on or off without a deploy.' : 'Someone who can create flags here needs to add the first one.'"
-        :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', onClick: () => openFlagModal() }] : []"
+        :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', to: flagLocation('new') }] : []"
       />
 
       <ListMore

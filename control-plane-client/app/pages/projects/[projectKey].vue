@@ -39,7 +39,7 @@ const breadcrumb = computed(() => {
   const section = projectSections(projectKey).find(candidate => !candidate.exact && route.path.startsWith(candidate.to))
   return [
     { label: project.value?.name, to: `/projects/${projectKey}` },
-    ...(section ? [{ label: section.label }] : [])
+    ...(section ? [{ label: section.label, to: route.path === section.to ? undefined : { path: section.to, query: route.query } }] : [])
   ]
 })
 </script>

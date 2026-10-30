@@ -12,6 +12,13 @@ export function useFlags() {
     }
   }
 
+  function flagQuery(projectKey: string, environmentId: number, flagId: number) {
+    return {
+      key: flagKey(projectKey, environmentId, flagId),
+      query: () => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`)
+    }
+  }
+
   function createFlag(projectKey: string, environmentId: number, body: FlagInput) {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`, { method: 'POST', body, headers })
   }
@@ -28,5 +35,5 @@ export function useFlags() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'DELETE', headers })
   }
 
-  return { flagsQuery, createFlag, updateFlag, toggleFlag, deleteFlag }
+  return { flagsQuery, flagQuery, createFlag, updateFlag, toggleFlag, deleteFlag }
 }

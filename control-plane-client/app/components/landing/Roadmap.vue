@@ -2,7 +2,7 @@
 const today = [
   'Rule language, compiler and evaluator',
   'Projects and environments',
-  'Flags with types, rules and schedules',
+  'Flags with ordered targeting rules and schedules',
   'Roles, policies and invitations',
   'Organizations',
   'Email, password and Google sign-in',
@@ -14,7 +14,6 @@ const milestones = [{
   title: 'Core flag management',
   goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
-    'Targeting rules',
     'Flag testing',
     'Context schema',
     'Percentage and gradual rollouts',

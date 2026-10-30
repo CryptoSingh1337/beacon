@@ -113,13 +113,20 @@ const flagKey = requiredString('Key')
 
 const instant = z.iso.datetime({ offset: true })
 
+export const maxFlagRules = 50
+
+const flagRuleSchema = z.object({
+  id: z.string().optional(),
+  expression: z.string().nullable(),
+  value: z.json()
+})
+
 export const flagSchema = z.object({
   key: flagKey,
   type: z.enum(['BOOLEAN', 'STRING', 'NUMBER', 'JSON']),
   name,
   description,
-  expression: description,
-  value: z.json(),
+  rules: z.array(flagRuleSchema).max(maxFlagRules, `Add at most ${maxFlagRules} rules`),
   starts_at: instant.optional(),
   ends_at: instant.optional()
 })
@@ -152,8 +159,15 @@ const flagValueSchemas = {
 }
 
 export function flagFormSchema(type: FlagType) {
+  const value = flagValueSchemas[type]
   return flagSchema
-    .extend({ value: flagValueSchemas[type] })
+    .extend({
+      rules: z.array(z.object({ id: z.string().optional(), expression: requiredString('Rule'), value })),
+      fallback: z.discriminatedUnion('serve', [
+        z.object({ serve: z.literal('default') }),
+        z.object({ serve: z.literal('value'), id: z.string().optional(), value })
+      ])
+    })
     .refine(flag => !flag.ends_at || Date.parse(flag.ends_at) > (flag.starts_at ? Date.parse(flag.starts_at) : Date.now()), {
       message: 'Must be after the start',
       path: ['ends_at']
@@ -175,8 +189,9 @@ export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type FlagInput = z.output<typeof flagSchema>
 export type FlagUpdateInput = z.output<typeof flagUpdateSchema>
 export type FlagToggleInput = z.output<typeof flagToggleSchema>
+export type FlagFormInput = z.output<ReturnType<typeof flagFormSchema>>
 export type FlagType = FlagInput['type']
-export type FlagValue = FlagInput['value']
+export type FlagValue = z.output<typeof flagRuleSchema>['value']
 export type Statement = z.output<typeof statementSchema>
 export type PolicyDocument = z.output<typeof policyDocumentSchema>
 export type Effect = Statement['effect']
@@ -214,14 +229,19 @@ export interface Flag {
   description: string | null
   type: FlagType
   enabled: boolean
-  expression: string | null
-  value: FlagValue
+  rules: FlagRule[]
   starts_at: string
   ends_at: string | null
   last_evaluated_at: string | null
   version: number
   created_at: string
   updated_at: string | null
+}
+
+export interface FlagRule {
+  id: string
+  expression: string | null
+  value: FlagValue
 }
 
 export interface Invitation {

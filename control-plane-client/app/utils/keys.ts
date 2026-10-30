@@ -20,6 +20,10 @@ export function flagsKey(projectKey: string, environmentId: number) {
   return ['flags', projectKey, environmentId]
 }
 
+export function flagKey(projectKey: string, environmentId: number, flagId: number) {
+  return [...flagsKey(projectKey, environmentId), flagId]
+}
+
 export function invitationsKey(projectKey: string) {
   return ['invitations', projectKey]
 }
