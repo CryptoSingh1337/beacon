@@ -42,9 +42,9 @@ useSeoMeta({ title: () => `${flag.value?.name ?? 'Flag'} · Flags · ${project.n
 const canUpdate = computed(() => access.can(project, 'flag:update', environment.key))
 const canDelete = computed(() => access.can(project, 'flag:delete', environment.key))
 
-const actions = computed<DropdownMenuItem[]>(() => [
+const actions: DropdownMenuItem[] = [
   { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: confirmDeleteFlag }
-])
+]
 
 const { mutate: toggle, isLoading: toggling } = useMutation({
   mutation: (enabled: boolean) => toggleFlag(project.key, environment.id, flagId, { enabled }),
@@ -62,8 +62,8 @@ const { mutate: remove } = useMutation({
   mutation: () => deleteFlag(project.key, environment.id, flagId),
   onSuccess: async () => {
     notifySuccess('Flag deleted')
-    await navigateTo({ path: `/projects/${project.key}/flags`, query: { environment: environment.key } })
     await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id), exact: true })
+    await navigateTo({ path: `/projects/${project.key}/flags`, query: { environment: environment.key } })
   },
   onError: notifyFailure
 })

@@ -162,7 +162,7 @@ export function flagFormSchema(type: FlagType) {
   const value = flagValueSchemas[type]
   return flagSchema
     .extend({
-      rules: z.array(z.object({ id: z.string().optional(), expression: requiredString('Rule'), value })),
+      rules: z.array(flagRuleSchema.extend({ expression: requiredString('Rule'), value })),
       fallback: z.discriminatedUnion('serve', [
         z.object({ serve: z.literal('default') }),
         z.object({ serve: z.literal('value'), id: z.string().optional(), value })

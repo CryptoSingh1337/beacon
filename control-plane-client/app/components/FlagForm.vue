@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
 
-const props = defineProps<{
+const { project, environment, flag } = defineProps<{
   project: Project
   environment: Environment
   flag?: Flag
@@ -16,25 +16,25 @@ const state = reactive(flagFormState())
 const snapshot = ref('')
 const version = ref(0)
 const submitted = ref(false)
-const keyEdited = ref(!!props.flag)
+const keyEdited = ref(!!flag)
 const schema = computed(() => flagFormSchema(state.type))
 const dirty = computed(() => JSON.stringify(state) !== snapshot.value)
 const maxRules = computed(() => state.fallback.serve === 'value' ? maxFlagRules - 1 : maxFlagRules)
-const listLocation = computed(() => ({ path: `/projects/${props.project.key}/flags`, query: { environment: props.environment.key } }))
+const listLocation = { path: `/projects/${project.key}/flags`, query: { environment: environment.key } }
 
 const fallbackItems = [
   { label: 'The default in the service\'s code', value: 'default', description: 'The service gets the default it passes when it checks the flag.' },
   { label: 'A value', value: 'value' }
 ]
 
-function reset(flag?: Flag) {
-  Object.assign(state, flagFormState(flag))
+function reset(loaded?: Flag) {
+  Object.assign(state, flagFormState(loaded))
   snapshot.value = JSON.stringify(state)
-  version.value = flag?.version ?? 0
+  version.value = loaded?.version ?? 0
   submitted.value = false
 }
 
-reset(props.flag)
+reset(flag)
 
 watch(() => state.name, (name) => {
   if (!keyEdited.value) {
@@ -50,14 +50,10 @@ watch(() => state.type, (type) => {
 })
 
 const { mutate: save, isLoading } = useMutation({
-  mutation: (body: FlagInput) => {
-    const { project, environment, flag } = props
-    return flag
-      ? updateFlag(project.key, environment.id, flag.id, { ...body, starts_at: body.starts_at ?? new Date().toISOString(), version: version.value })
-      : createFlag(project.key, environment.id, body)
-  },
+  mutation: (body: FlagInput) => flag
+    ? updateFlag(project.key, environment.id, flag.id, { ...body, starts_at: body.starts_at ?? new Date().toISOString(), version: version.value })
+    : createFlag(project.key, environment.id, body),
   onSuccess: async (saved) => {
-    const { project, environment, flag } = props
     if (flag) {
       notifySuccess('Flag updated')
       reset(saved)
@@ -69,11 +65,10 @@ const { mutate: save, isLoading } = useMutation({
     }
   },
   onError: async (error) => {
-    if (isVersionConflict(error)) {
+    if (flag && isVersionConflict(error)) {
       notifyError('This flag changed since you opened it. The page now shows the latest version.')
-      await queryCache.invalidateQueries({ key: flagsKey(props.project.key, props.environment.id) })
-      await nextTick()
-      reset(props.flag)
+      await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+      reset(queryCache.getQueryData<Flag>(flagKey(project.key, environment.id, flag.id)))
     } else {
       notifyFailure(error)
     }

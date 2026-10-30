@@ -10,11 +10,10 @@ const { environmentsQuery } = useEnvironments()
 const access = useProjectAccess()
 const { data: environments } = useQuery(environmentsQuery(project.key))
 
-const found = environments.value?.find(candidate => candidate.key === route.query.environment)
-if (!found) {
+const environment = environments.value?.find(candidate => candidate.key === route.query.environment)
+if (!environment) {
   throw createError({ status: 404, statusText: 'Environment not found', fatal: true })
 }
-const environment: Environment = found
 if (!access.can(project, 'flag:create', environment.key)) {
   throw createError({ status: 403, statusText: `You can't create flags in ${environment.name}`, fatal: true })
 }
