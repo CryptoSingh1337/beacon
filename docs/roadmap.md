@@ -12,16 +12,14 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail, on a
 stack that deploys and is checked on every push.
 
-### FEAT-018 · CI and deployment
+### FEAT-018 · Deployment
 
 **Area:** infra · **Status:** Planned · **Added:** 2026-10-29
 
-- **Goal:** Every push is checked automatically, and the whole stack runs in production from images.
-- **Scope:** A workflow at the repository root that lints, type-checks and tests the engine, server and client; a client
-  Dockerfile; migrations that run before the server starts; and a compose file with a guide for running everything.
-- **Resolves:** `ISS-035`.
-- **Open questions:** Where Beacon is hosted, whether CI publishes images to a registry, and whether repository tests
-  run against a Postgres service in CI.
+- **Goal:** The whole stack runs in production from images.
+- **Scope:** A client Dockerfile, migrations that run before the server starts, and a compose file with a guide for
+  running everything.
+- **Open questions:** Where Beacon is hosted, and whether CI publishes images to a registry.
 
 ### FEAT-014 · Targeting rules with fallback values
 

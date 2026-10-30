@@ -125,6 +125,9 @@ without affecting callers.
 go test ./...
 ```
 
+CI doesn't check the engine, to save GitHub Actions minutes. Run `gofmt -l .`, `go vet -unreachable=false ./...` and
+the tests before pushing. The unreachable check is off because the generated parser fails it.
+
 ### Benchmarks
 
 Benchmarks for `Compile`, `Evaluate` (serial, parallel and error paths) and `EvaluationEngine.Evaluate` live in

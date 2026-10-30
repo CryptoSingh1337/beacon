@@ -67,6 +67,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | `docs/data-model.jdl`   | The data model                                                                                 |
 | `docs/issues.md`        | Known bugs, gaps, security problems and tech debt                                              |
 | `docs/roadmap.md`       | Features to build next, by milestone and in build order                                        |
+| `.github/workflows/`    | CI: lints and type-checks the client on pushes to `master` and PRs; Go is checked locally      |
 | `.claude/skills/`       | Agent skills. Start at `skill-index`, which lists them and when to use each                    |
 | `AGENTS.md`             | Conventions for coding agents. `CLAUDE.md` imports it for Claude Code                          |
 

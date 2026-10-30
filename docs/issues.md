@@ -15,20 +15,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-035 · No CI runs on push
-
-**Type:** Gap · **Area:** infra · **Severity:** Medium · **Status:** Open · **Found:** 2026-10-29
-
-- **Problem:** The only workflow is `control-plane-client/.github/workflows/ci.yml`, and GitHub runs workflows only
-  from `.github/workflows` at the repository root, so it never runs. The engine and the server have no workflow.
-- **Where:** `control-plane-client/.github/workflows/ci.yml`; no root `.github/`.
-- **Impact:** Lint, type-check and test failures reach `master` unless someone runs them locally.
-- **Fix:** A root workflow that checks all three components (`FEAT-018`).
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-035 | No CI runs on push                                                                         | Fixed                                          | 2026-10-30 |
 | ISS-032 | Invitation modal offers roles the inviter can't grant                                      | Fixed                                          | 2026-10-30 |
 | ISS-038 | `GET /projects/:projectKey/access` reads the caller's access twice                         | Fixed                                          | 2026-10-29 |
 | ISS-031 | Each guarded request makes up to four queries before its handler runs                      | Fixed                                          | 2026-10-29 |

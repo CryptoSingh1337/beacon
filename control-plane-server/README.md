@@ -32,6 +32,9 @@ go run ./cmd/migrate -database_url 'postgres://beacon:beacon@localhost:5432/beac
 BEACON_TEST_DATABASE_URL='postgres://beacon:beacon@localhost:5432/beacon_test?sslmode=disable' go test ./internal/adapter/outbound/postgres/
 ```
 
+CI doesn't check the server, to save GitHub Actions minutes. Run `gofmt -l .`, `go vet ./...` and the tests before
+pushing.
+
 ### Docker
 
 Build from the repository root, because the server depends on `../evaluation-engine`:
