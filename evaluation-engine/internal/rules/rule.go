@@ -7,12 +7,12 @@ import (
 	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
-type Rule struct {
+type Expression struct {
 	expression string
 	tree       ruleparser.IRootContext
 }
 
-func (r *Rule) Expression() string {
+func (r *Expression) Expression() string {
 	return r.expression
 }
 
@@ -25,7 +25,31 @@ func (v treeValue) LogValue() slog.Value {
 	return slog.StringValue(v.tree.ToStringTree(p.GetRuleNames(), p))
 }
 
-func (r *Rule) Evaluate(data map[string]any) (bool, error) {
+type Rule struct {
+	Id         string
+	Expression string
+	Version    uint64
+}
+
+type CompiledRule struct {
+	id         string
+	expression *Expression
+	version    uint64
+}
+
+type Evaluation struct {
+	Matched bool
+	RuleId  string
+	Rules   []RuleResult
+}
+
+type RuleResult struct {
+	Id      string
+	Matched bool
+	Err     error
+}
+
+func (r *Expression) Evaluate(data map[string]any) (bool, error) {
 	e := newEvaluator(data)
 
 	slog.Debug("evaluating rule",
@@ -56,4 +80,15 @@ func (r *Rule) Evaluate(data map[string]any) (bool, error) {
 	)
 
 	return value, nil
+}
+
+func (compiledRule *CompiledRule) Version() uint64 {
+	return compiledRule.version
+}
+
+func (compiledRule *CompiledRule) Evaluate(data map[string]any) (bool, error) {
+	if compiledRule.expression == nil {
+		return true, nil
+	}
+	return compiledRule.expression.Evaluate(data)
 }

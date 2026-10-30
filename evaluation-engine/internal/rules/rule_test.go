@@ -241,7 +241,7 @@ func TestRule_Evaluate_NonBooleanResult(t *testing.T) {
 	root := ruleparser.NewEmptyRootContext()
 	root.AddChild(ruleparser.NewEmptyOr_exprContext())
 
-	rule := &Rule{expression: "malformed", tree: root}
+	rule := &Expression{expression: "malformed", tree: root}
 	if got, err := rule.Evaluate(riderData()); err == nil || got {
 		t.Fatalf("Evaluate = %v, %v; want false and an error", got, err)
 	}

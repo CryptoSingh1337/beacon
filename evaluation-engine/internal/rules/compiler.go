@@ -26,7 +26,20 @@ func (c *errorCollector) SyntaxError(
 	c.errs = append(c.errs, fmt.Errorf("line %d:%d %s", line, column, msg))
 }
 
-func Compile(expression string) (*Rule, error) {
+func CompileRule(rule Rule) (*CompiledRule, error) {
+	compiledRule := &CompiledRule{id: rule.Id, version: rule.Version}
+	if rule.Expression == "" {
+		return compiledRule, nil
+	}
+	expression, err := Compile(rule.Expression)
+	if err != nil {
+		return nil, err
+	}
+	compiledRule.expression = expression
+	return compiledRule, nil
+}
+
+func Compile(expression string) (*Expression, error) {
 	if len(expression) > maxExpressionLength {
 		return nil, fmt.Errorf("%w: expression is longer than %d bytes", ErrSyntax, maxExpressionLength)
 	}
@@ -56,7 +69,7 @@ func Compile(expression string) (*Rule, error) {
 	}
 
 	slog.Debug("rule compiled", "expression", expression)
-	return &Rule{
+	return &Expression{
 		expression: expression,
 		tree:       tree,
 	}, nil

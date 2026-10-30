@@ -7,8 +7,9 @@ boolean expression over the data a service passes in:
 Rider.city == "BANGALORE" and Rider.age > 20
 ```
 
-The engine only compiles and evaluates rules. It knows nothing about flags, storage or HTTP, so the server and the
-SDK can both use it and evaluate a rule the same way.
+The engine only compiles and evaluates rules: a flag's rules, in order, where the first rule that matches wins. It knows
+nothing else about flags (their values, or whether one is on or inside its schedule), storage or HTTP, so the server
+and the SDK can both use it and evaluate rules the same way.
 
 ## Usage
 
@@ -18,22 +19,44 @@ The package name is `evaluation_engine`, so import it with a shorter alias:
 import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 ```
 
+`Evaluate` takes a list of `Rule`s and the data, and returns an `Evaluation`:
+
 ```go
 engine := evalengine.NewEngine()
 
-ok, err := engine.Evaluate(`Rider.city == "Bangalore" and Rider.age > 20`, map[string]any{
+evaluation := engine.Evaluate([]evalengine.Rule{
+	{Id: "seniors", Expression: `Rider.age > 60`, Version: 3},
+	{Id: "bangalore", Expression: `Rider.city == "Bangalore"`, Version: 3},
+	{Id: "everyone", Expression: "", Version: 3},
+}, map[string]any{
 	"Rider": map[string]any{"city": "Bangalore", "age": 40},
 })
-if err != nil {
-	// errors.Is(err, evalengine.ErrSyntax) == true for a malformed expression
-}
-// ok == true
+// evaluation.Matched == true, evaluation.RuleId == "bangalore"
+// evaluation.Rules == []evalengine.RuleResult{{Id: "seniors"}, {Id: "bangalore", Matched: true}}
 ```
 
-`Evaluate` compiles the expression and then evaluates it against the data, so the expression is compiled again on
-every call.
+- The first rule that matches wins. `Rules` holds one `RuleResult` per rule evaluated, in order, so the rules after the
+  match aren't in it.
+- A rule with an empty `Expression` matches everyone.
+- A rule that fails, such as a malformed one or one naming an identifier the data doesn't have, doesn't match: its
+  `RuleResult.Err` holds the error, and evaluation moves on to the next rule.
+- When no rule matches, `Matched` is `false` and `RuleId` is empty.
+- The result names the matching rule, not a value. The caller holds the values, checks whether the flag is on and
+  inside its schedule, and decides what to serve.
 
-`Validate` only compiles the expression, to check a rule's syntax without data, such as when a rule is saved:
+### Compiled rules
+
+The engine compiles each rule the first time it sees its `Id` and `Version`, and keeps the compiled rule for later
+calls:
+
+- A rule is compiled again when its `Version` changes, so the caller must change `Version` whenever the `Expression`
+  does, such as by passing the flag's version.
+- A rule without an `Id` is compiled on every call and never kept, for one-off expressions such as `POST /evaluate`'s.
+- A rule that fails to compile isn't kept, so it is compiled again on the next call.
+- The engine keeps one compiled rule per `Id`, the latest version it saw, for as long as it lives.
+- One engine is safe to use from many goroutines at once.
+
+`Validate` only compiles one expression, to check a rule's syntax without data, such as when a rule is saved:
 
 ```go
 err := engine.Validate(`Rider.age >`)
@@ -46,8 +69,8 @@ objects must be `map[string]any` as well. Arrays can be any Go slice or array, i
 
 ### Errors
 
-Every error from `Evaluate` wraps one of these sentinel errors, so check for them with `errors.Is`. `Validate` returns
-only `ErrSyntax`.
+Errors come back on a rule's `RuleResult.Err`, and `Validate` returns only `ErrSyntax`. Each wraps one of these
+sentinel errors, so check for them with `errors.Is`.
 
 | Error                             | When                                                                                                                                                 |
 |-----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -55,7 +78,7 @@ only `ErrSyntax`.
 | `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                                               |
 | `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                                                   |
 
-When `Evaluate` returns an error, the result is always `false`. Evaluation stops at the first error.
+A rule stops at its first error.
 
 ## Rule language
 
@@ -103,13 +126,14 @@ through the default `slog` logger. It never configures logging itself; the appli
 
 ### Layout
 
-| Path                     | Description                                                                         |
-|--------------------------|-------------------------------------------------------------------------------------|
-| `engine.go`, `errors.go` | The public package: `NewEngine`, `EvaluationEngine.Evaluate`, `.Validate`, errors   |
-| `internal/rules/`        | The rule compiler and evaluator                                                     |
-| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                               |
-| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                             |
-| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                 |
+| Path                     | Description                                                                      |
+|--------------------------|----------------------------------------------------------------------------------|
+| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate` and errors               |
+| `input.go`, `output.go`  | `Rule` in, `Evaluation` and `RuleResult` out, aliased from `internal/rules`      |
+| `internal/rules/`        | The rule compiler and evaluator, and the compiled rules the engine keeps         |
+| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                            |
+| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                          |
+| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                              |
 
 Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
 without affecting callers.

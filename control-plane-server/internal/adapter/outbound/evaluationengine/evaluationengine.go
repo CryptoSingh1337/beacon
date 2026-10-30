@@ -18,14 +18,14 @@ func New(engine *evalengine.EvaluationEngine) *Engine {
 }
 
 func (e *Engine) Evaluate(_ context.Context, rule string, data map[string]any) (bool, error) {
-	result, err := e.engine.Evaluate(rule, data)
+	result := e.engine.Evaluate([]evalengine.Rule{{Expression: rule}}, data).Rules[0]
 	switch {
-	case errors.Is(err, evalengine.ErrSyntax):
-		return false, fmt.Errorf("%w: %w", domain.ErrInvalidRule, err)
-	case errors.Is(err, evalengine.ErrUnknownIdentifier), errors.Is(err, evalengine.ErrTypeMismatch):
-		return false, fmt.Errorf("%w: %w", domain.ErrInvalidData, err)
+	case errors.Is(result.Err, evalengine.ErrSyntax):
+		return false, fmt.Errorf("%w: %w", domain.ErrInvalidRule, result.Err)
+	case errors.Is(result.Err, evalengine.ErrUnknownIdentifier), errors.Is(result.Err, evalengine.ErrTypeMismatch):
+		return false, fmt.Errorf("%w: %w", domain.ErrInvalidData, result.Err)
 	}
-	return result, err
+	return result.Matched, result.Err
 }
 
 func (e *Engine) Validate(_ context.Context, rule string) error {

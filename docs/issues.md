@@ -15,16 +15,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-039 · The engine compiles a rule on every evaluation
-
-**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-10-31
-
-- **Problem:** `EvaluationEngine.Evaluate` compiles the expression on every call, and its `cache` field is never used.
-- **Where:** `evaluation-engine/engine.go`.
-- **Impact:** A call takes about 11.7 µs, 30 times the 0.4 µs a compiled rule takes (`benchmark/report.md`). Fine for
-  `/evaluate`; costly once services evaluate flags on every request.
-- **Fix:** Compile each rule once when its flag is loaded and evaluate the compiled rule (`FEAT-015`).
-
 ### ISS-040 · List checks re-parse and scan the whole list on every evaluation
 
 **Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-10-31
@@ -40,6 +30,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-039 | The engine compiles a rule on every evaluation                                             | Fixed                                          | 2026-10-31 |
 | ISS-035 | No CI runs on push                                                                         | Fixed                                          | 2026-10-30 |
 | ISS-032 | Invitation modal offers roles the inviter can't grant                                      | Fixed                                          | 2026-10-30 |
 | ISS-038 | `GET /projects/:projectKey/access` reads the caller's access twice                         | Fixed                                          | 2026-10-29 |
