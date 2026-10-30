@@ -12,7 +12,7 @@ require (
 	github.com/labstack/echo/v5 v5.2.1
 	github.com/spf13/viper v1.21.0
 	golang.org/x/crypto v0.53.0
-	golang.org/x/sys v0.46.0
+	golang.org/x/sys v0.49.0
 )
 
 replace github.com/CryptoSingh1337/beacon/evaluation-engine => ../evaluation-engine
