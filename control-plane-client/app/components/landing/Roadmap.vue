@@ -12,9 +12,8 @@ const today = [
 const milestones = [{
   version: 'v1',
   title: 'Core flag management',
-  goal: 'Run real flags safely from the app, on a stack that deploys and is checked on every push.',
+  goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
-    'Deployment',
     'Targeting rules with fallback values',
     'Flag testing',
     'Context schema',

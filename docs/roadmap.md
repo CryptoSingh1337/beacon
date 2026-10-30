@@ -9,17 +9,7 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 ## v1 · Core flag management
 
-A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail, on a
-stack that deploys and is checked on every push.
-
-### FEAT-018 · Deployment
-
-**Area:** infra · **Status:** Planned · **Added:** 2026-10-29
-
-- **Goal:** The whole stack runs in production from images.
-- **Scope:** A client Dockerfile, migrations that run before the server starts, and a compose file with a guide for
-  running everything.
-- **Open questions:** Where Beacon is hosted, and whether CI publishes images to a registry.
+A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
 ### FEAT-014 · Targeting rules with fallback values
 
