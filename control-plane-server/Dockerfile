@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.3-alpine AS build
 WORKDIR /src/control-plane-server
 COPY evaluation-engine/go.mod evaluation-engine/go.sum ../evaluation-engine/
 COPY control-plane-server/go.mod control-plane-server/go.sum ./
