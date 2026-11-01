@@ -98,16 +98,18 @@ async function confirmDeleteFlag() {
             />
             Flags
           </ULink>
-          <UBadge
-            :label="environment.name"
-            icon="i-lucide-layers"
-            variant="outline"
-          />
-          <UBadge
-            :label="flagTypeLabel(flag.type)"
-            variant="outline"
-          />
-          <CopyableKey :value="flag.key" />
+          <div class="flex items-center ml-auto gap-2">
+            <UBadge
+              :label="environment.name"
+              icon="i-lucide-layers"
+              variant="outline"
+            />
+            <UBadge
+              :label="flagTypeLabel(flag.type)"
+              variant="outline"
+            />
+            <CopyableKey :value="flag.key" />
+          </div>
         </template>
 
         <template #links>
