@@ -200,150 +200,97 @@ async function confirmRevokeInvitation(invitation: Invitation) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Members"
-      :description="`People with access to ${project.name}.`"
-    >
-      <template #links>
-        <UButton
-          v-if="canInvite && invitations?.length && invitations?.length > 0"
-          label="Invite member"
-          icon="i-lucide-user-plus"
-          @click="openInvitationModal()"
-        />
-      </template>
-    </UPageHeader>
-
-    <UTable
-      :data="members"
-      :columns="memberColumns"
-    >
-      <template #name-cell="{ row }">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <UUser
-            :name="row.original.name"
-            :description="row.original.email"
-            :avatar="{ src: row.original.image, alt: row.original.name }"
-            :chip="isYou(row.original)"
-          />
-        </div>
-      </template>
-
-      <template #roles-cell="{ row }">
-        <div class="flex flex-wrap items-center gap-1">
-          <UBadge
-            v-for="role in row.original.roles"
-            :key="role.id"
-            :label="roleLabel(role.name)"
-          />
-        </div>
-      </template>
-
-      <template #policy-cell="{ row }">
-        <div
-          v-if="policyStatements(row.original).length"
-          class="flex flex-wrap items-center gap-1"
-        >
-          <UBadge
-            v-for="statement in visibleStatements(row.original)"
-            :key="statement.key"
-            :color="statement.effect === 'ALLOW' ? 'success' : 'error'"
-            :icon="statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
-            class="font-mono"
-          >
-            <span class="sr-only">{{ statement.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
-            {{ statement.label }}
-          </UBadge>
-          <UButton
-            v-if="policyStatements(row.original).length > statementPreviewCount"
-            :label="expandedPolicies.has(row.original.user_id) ? 'Show less' : `+${policyStatements(row.original).length - statementPreviewCount} more`"
-            :aria-expanded="expandedPolicies.has(row.original.user_id)"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="toggleStatements(row.original)"
-          />
-        </div>
-        <span
-          v-else
-          class="text-muted"
-        >None</span>
-      </template>
-
-      <template #joined_at-cell="{ row }">
-        <NuxtTime
-          :datetime="row.original.joined_at"
-          date-style="medium"
-          class="text-muted"
-        />
-      </template>
-
-      <template #actions-cell="{ row }">
-        <UDropdownMenu
-          v-if="memberActions(row.original).length"
-          :items="memberActions(row.original)"
-          :content="{ align: 'end' }"
-        >
-          <UButton
-            icon="i-lucide-ellipsis-vertical"
-            :aria-label="`Actions for ${row.original.name}`"
-            color="neutral"
-            variant="ghost"
-          />
-        </UDropdownMenu>
-      </template>
-    </UTable>
-
-    <ListMore
-      :has-next-page="hasMoreMembers"
-      :loading="membersLoading"
-      @load="loadMoreMembers()"
-    />
-
-    <section
-      v-if="canInvite"
-      class="flex flex-col gap-3"
-    >
-      <h2 class="text-base font-semibold text-highlighted">
-        Pending invitations
-      </h2>
-
-      <UTable
-        v-if="invitations?.length"
-        :data="invitations"
-        :columns="invitationColumns"
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Members"
+        :description="`People with access to ${project.name}.`"
       >
-        <template #email-cell="{ row }">
-          <span class="font-medium text-highlighted">{{ row.original.email }}</span>
-        </template>
-
-        <template #role-cell="{ row }">
-          <UBadge :label="roleLabel(row.original.role)" />
-        </template>
-
-        <template #expires_at-cell="{ row }">
-          <UBadge
-            v-if="isExpired(row.original.expires_at)"
-            label="Expired"
-            color="error"
+        <template #links>
+          <UButton
+            v-if="canInvite && invitations?.length && invitations?.length > 0"
+            label="Invite member"
+            icon="i-lucide-user-plus"
+            @click="openInvitationModal()"
           />
-          <NuxtTime
+        </template>
+      </UPageHeader>
+    </template>
+
+    <template #body>
+      <UTable
+        :data="members"
+        :columns="memberColumns"
+      >
+        <template #name-cell="{ row }">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <UUser
+              :name="row.original.name"
+              :description="row.original.email"
+              :avatar="{ src: row.original.image, alt: row.original.name }"
+              :chip="isYou(row.original)"
+            />
+          </div>
+        </template>
+
+        <template #roles-cell="{ row }">
+          <div class="flex flex-wrap items-center gap-1">
+            <UBadge
+              v-for="role in row.original.roles"
+              :key="role.id"
+              :label="roleLabel(role.name)"
+            />
+          </div>
+        </template>
+
+        <template #policy-cell="{ row }">
+          <div
+            v-if="policyStatements(row.original).length"
+            class="flex flex-wrap items-center gap-1"
+          >
+            <UBadge
+              v-for="statement in visibleStatements(row.original)"
+              :key="statement.key"
+              :color="statement.effect === 'ALLOW' ? 'success' : 'error'"
+              :icon="statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
+              class="font-mono"
+            >
+              <span class="sr-only">{{ statement.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
+              {{ statement.label }}
+            </UBadge>
+            <UButton
+              v-if="policyStatements(row.original).length > statementPreviewCount"
+              :label="expandedPolicies.has(row.original.user_id) ? 'Show less' : `+${policyStatements(row.original).length - statementPreviewCount} more`"
+              :aria-expanded="expandedPolicies.has(row.original.user_id)"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              @click="toggleStatements(row.original)"
+            />
+          </div>
+          <span
             v-else
-            :datetime="row.original.expires_at"
-            relative
+            class="text-muted"
+          >None</span>
+        </template>
+
+        <template #joined_at-cell="{ row }">
+          <NuxtTime
+            :datetime="row.original.joined_at"
+            date-style="medium"
             class="text-muted"
           />
         </template>
 
         <template #actions-cell="{ row }">
           <UDropdownMenu
-            :items="invitationActions(row.original)"
+            v-if="memberActions(row.original).length"
+            :items="memberActions(row.original)"
             :content="{ align: 'end' }"
           >
             <UButton
               icon="i-lucide-ellipsis-vertical"
-              :aria-label="`Actions for ${row.original.email}`"
+              :aria-label="`Actions for ${row.original.name}`"
               color="neutral"
               variant="ghost"
             />
@@ -351,26 +298,83 @@ async function confirmRevokeInvitation(invitation: Invitation) {
         </template>
       </UTable>
 
-      <UEmpty
-        v-else
-        icon="i-lucide-mail"
-        title="No pending invitations"
-        description="Invite people by email. The link works for 7 days."
-        :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
-      />
-
       <ListMore
-        :has-next-page="hasMoreInvitations"
-        :loading="invitationsLoading"
-        @load="loadMoreInvitations()"
+        :has-next-page="hasMoreMembers"
+        :loading="membersLoading"
+        @load="loadMoreMembers()"
       />
-    </section>
 
-    <p
-      v-else
-      class="text-sm text-muted"
-    >
-      You don't have permission to invite people to this project.
-    </p>
-  </div>
+      <section
+        v-if="canInvite"
+        class="flex flex-col gap-3"
+      >
+        <h2 class="text-sm font-semibold text-highlighted">
+          Pending invitations
+        </h2>
+
+        <UTable
+          v-if="invitations?.length"
+          :data="invitations"
+          :columns="invitationColumns"
+        >
+          <template #email-cell="{ row }">
+            <span class="font-medium text-highlighted">{{ row.original.email }}</span>
+          </template>
+
+          <template #role-cell="{ row }">
+            <UBadge :label="roleLabel(row.original.role)" />
+          </template>
+
+          <template #expires_at-cell="{ row }">
+            <UBadge
+              v-if="isExpired(row.original.expires_at)"
+              label="Expired"
+              color="error"
+            />
+            <NuxtTime
+              v-else
+              :datetime="row.original.expires_at"
+              relative
+              class="text-muted"
+            />
+          </template>
+
+          <template #actions-cell="{ row }">
+            <UDropdownMenu
+              :items="invitationActions(row.original)"
+              :content="{ align: 'end' }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis-vertical"
+                :aria-label="`Actions for ${row.original.email}`"
+                color="neutral"
+                variant="ghost"
+              />
+            </UDropdownMenu>
+          </template>
+        </UTable>
+
+        <UEmpty
+          v-else
+          icon="i-lucide-mail"
+          title="No pending invitations"
+          description="Invite people by email. The link works for 7 days."
+          :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+        />
+
+        <ListMore
+          :has-next-page="hasMoreInvitations"
+          :loading="invitationsLoading"
+          @load="loadMoreInvitations()"
+        />
+      </section>
+
+      <p
+        v-else
+        class="text-sm text-muted"
+      >
+        You don't have permission to invite people to this project.
+      </p>
+    </template>
+  </UDashboardPanel>
 </template>

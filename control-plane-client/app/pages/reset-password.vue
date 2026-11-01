@@ -3,6 +3,7 @@ import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Reset password' })
 definePageMeta({
+  layout: 'auth',
   auth: false
 })
 
@@ -17,6 +18,7 @@ const submitted = ref(false)
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'password',
+  size: 'lg',
   type: 'password',
   label: 'New password',
   help: 'At least 8 characters.',
@@ -46,20 +48,19 @@ function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>) {
 </script>
 
 <template>
-  <UContainer class="flex justify-center py-16 sm:py-24">
-    <UPageCard
-      v-if="validToken"
-      class="w-full max-w-md"
-    >
-      <UAuthForm
-        :schema="schema"
-        :fields="fields"
-        :submit="{ label: 'Update password' }"
-        title="Choose a new password"
-        :loading="isLoading"
-        @submit="onSubmit"
-        @error="submitted = true"
-      />
-    </UPageCard>
-  </UContainer>
+  <UPageCard
+    v-if="validToken"
+    class="w-full"
+    :ui="{ container: 'p-6 sm:p-8' }"
+  >
+    <UAuthForm
+      :schema="schema"
+      :fields="fields"
+      :submit="{ label: 'Update password', size: 'lg' }"
+      title="Choose a new password"
+      :loading="isLoading"
+      @submit="onSubmit"
+      @error="submitted = true"
+    />
+  </UPageCard>
 </template>

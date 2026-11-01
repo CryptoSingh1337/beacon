@@ -24,33 +24,11 @@ const organization = computed(() => organizations.value?.find(candidate => candi
 if (!organization.value) {
   throw createError({ status: 404, statusText: 'Organization not found', fatal: true })
 }
-
-const breadcrumb = computed(() => {
-  const section = organizationSections(organizationKey).find(candidate => !candidate.exact && route.path.startsWith(candidate.to))
-  return [
-    { label: organization.value?.name, to: `/organizations/${organizationKey}` },
-    ...(section ? [{ label: section.label }] : [])
-  ]
-})
 </script>
 
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar>
-        <template #title>
-          <UBreadcrumb :items="breadcrumb" />
-        </template>
-      </UDashboardNavbar>
-    </template>
-
-    <template #body>
-      <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col">
-        <NuxtPage
-          v-if="organization"
-          :organization="organization"
-        />
-      </div>
-    </template>
-  </UDashboardPanel>
+  <NuxtPage
+    v-if="organization"
+    :organization="organization"
+  />
 </template>

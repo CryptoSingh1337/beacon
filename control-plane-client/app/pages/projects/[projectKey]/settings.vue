@@ -60,101 +60,107 @@ async function confirmDeleteProject() {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Settings"
-      :description="`Manage ${project.name}.`"
-    />
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Settings"
+        :description="`Manage ${project.name}.`"
+      />
+    </template>
 
-    <UPageCard
-      title="General"
-      description="The name and description everyone in the project sees."
-      variant="outline"
-    >
-      <UForm
-        :schema="projectSchema"
-        :state="state"
-        :disabled="!canUpdate"
-        class="flex flex-col gap-4"
-        @submit="onSubmit"
-        @error="submitted = true"
-      >
-        <UFormField
-          label="Project key"
-          orientation="horizontal"
+    <template #body>
+      <div class="flex w-full max-w-2xl flex-col gap-4 sm:gap-6">
+        <UPageCard
+          title="General"
+          description="The name and description everyone in the project sees."
+          variant="outline"
         >
-          <CopyableKey :value="project.key" />
-        </UFormField>
-
-        <UFormField
-          label="Name"
-          name="name"
-          required
-          :eager-validation="submitted"
-        >
-          <UInput
-            v-model="state.name"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField
-          label="Description"
-          name="description"
-          hint="Optional"
-          :eager-validation="submitted"
-        >
-          <UTextarea
-            v-model="state.description"
-            class="w-full"
-          />
-        </UFormField>
-
-        <div class="flex items-center justify-end gap-3">
-          <UButton
-            v-if="canUpdate"
-            type="submit"
-            label="Save changes"
-            :loading="updating"
-          />
-          <p
-            v-else
-            class="me-auto flex items-center gap-1.5 text-sm text-muted"
+          <UForm
+            :schema="projectSchema"
+            :state="state"
+            :disabled="!canUpdate"
+            class="flex flex-col gap-4"
+            @submit="onSubmit"
+            @error="submitted = true"
           >
-            <UIcon
-              name="i-lucide-lock"
-              class="size-4"
-            />
-            You don't have permission to change these settings.
-          </p>
-        </div>
-      </UForm>
-    </UPageCard>
+            <UFormField
+              label="Project key"
+              orientation="horizontal"
+            >
+              <CopyableKey :value="project.key" />
+            </UFormField>
 
-    <UPageCard
-      v-if="canDelete"
-      title="Danger zone"
-      description="Deleting a project removes it and its environments for everyone."
-      variant="outline"
-      :ui="{ root: 'ring-error/40', title: 'text-error' }"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-medium text-highlighted">
-            Delete this project
-          </p>
-          <p class="text-sm text-muted">
-            You'll be asked to type its name to confirm.
-          </p>
-        </div>
-        <UButton
-          label="Delete project"
-          icon="i-lucide-trash"
-          color="error"
-          variant="subtle"
-          @click="confirmDeleteProject"
-        />
+            <UFormField
+              label="Name"
+              name="name"
+              required
+              :eager-validation="submitted"
+            >
+              <UInput
+                v-model="state.name"
+                class="w-full"
+              />
+            </UFormField>
+
+            <UFormField
+              label="Description"
+              name="description"
+              hint="Optional"
+              :eager-validation="submitted"
+            >
+              <UTextarea
+                v-model="state.description"
+                class="w-full"
+              />
+            </UFormField>
+
+            <div class="flex items-center justify-end gap-3">
+              <UButton
+                v-if="canUpdate"
+                type="submit"
+                label="Save changes"
+                :loading="updating"
+              />
+              <p
+                v-else
+                class="me-auto flex items-center gap-1.5 text-sm text-muted"
+              >
+                <UIcon
+                  name="i-lucide-lock"
+                  class="size-4"
+                />
+                You don't have permission to change these settings.
+              </p>
+            </div>
+          </UForm>
+        </UPageCard>
+
+        <UPageCard
+          v-if="canDelete"
+          title="Danger zone"
+          description="Deleting a project removes it and its environments for everyone."
+          variant="outline"
+          :ui="{ root: 'ring-error/40', title: 'text-error' }"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p class="text-sm font-medium text-highlighted">
+                Delete this project
+              </p>
+              <p class="text-sm text-muted">
+                You'll be asked to type its name to confirm.
+              </p>
+            </div>
+            <UButton
+              label="Delete project"
+              icon="i-lucide-trash"
+              color="error"
+              variant="subtle"
+              @click="confirmDeleteProject"
+            />
+          </div>
+        </UPageCard>
       </div>
-    </UPageCard>
-  </div>
+    </template>
+  </UDashboardPanel>
 </template>

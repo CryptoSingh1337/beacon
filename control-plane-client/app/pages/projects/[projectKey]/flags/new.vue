@@ -20,15 +20,33 @@ if (!access.can(project, 'flag:create', environment.key)) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="New flag"
-      :description="`In ${environment.name}. The key and type can't be changed later.`"
-    />
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="New flag"
+        :description="`In ${environment.name}. The key and type can't be changed later.`"
+      >
+        <template #headline>
+          <ULink
+            :to="{ path: `/projects/${project.key}/flags`, query: { environment: environment.key } }"
+            class="inline-flex items-center gap-1"
+          >
+            <UIcon
+              name="i-lucide-arrow-left"
+              class="size-3.5"
+            />
+            Flags
+          </ULink>
+        </template>
+      </UPageHeader>
+    </template>
 
-    <FlagForm
-      :project="project"
-      :environment="environment"
-    />
-  </div>
+    <template #body>
+      <FlagForm
+        :project="project"
+        :environment="environment"
+        class="max-w-4xl"
+      />
+    </template>
+  </UDashboardPanel>
 </template>

@@ -81,59 +81,71 @@ async function confirmDeleteFlag() {
 </script>
 
 <template>
-  <div
-    v-if="flag"
-    class="flex flex-1 flex-col gap-8"
-  >
-    <UPageHeader
-      :title="flag.name"
-      :description="flag.description ?? undefined"
-    >
-      <template #headline>
-        <UBadge
-          :label="environment.name"
-          icon="i-lucide-layers"
-          variant="outline"
-        />
-        <UBadge
-          :label="flagTypeLabel(flag.type)"
-          variant="outline"
-        />
-        <CopyableKey :value="flag.key" />
-      </template>
-
-      <template #links>
-        <div class="flex flex-col items-end gap-1">
-          <USwitch
-            :model-value="flag.enabled"
-            label="Enabled"
-            :disabled="!canUpdate"
-            :loading="toggling"
-            @update:model-value="toggle"
+  <UDashboardPanel v-if="flag">
+    <template #header>
+      <UPageHeader
+        :title="flag.name"
+        :description="flag.description ?? undefined"
+      >
+        <template #headline>
+          <ULink
+            :to="{ path: `/projects/${project.key}/flags`, query: { environment: environment.key } }"
+            class="me-1 inline-flex items-center gap-1"
+          >
+            <UIcon
+              name="i-lucide-arrow-left"
+              class="size-3.5"
+            />
+            Flags
+          </ULink>
+          <UBadge
+            :label="environment.name"
+            icon="i-lucide-layers"
+            variant="outline"
           />
-          <FlagSchedule :flag="flag" />
-        </div>
-
-        <UDropdownMenu
-          v-if="canDelete"
-          :items="actions"
-          :content="{ align: 'end' }"
-        >
-          <UButton
-            icon="i-lucide-ellipsis-vertical"
-            :aria-label="`Actions for ${flag.name}`"
-            color="neutral"
-            variant="ghost"
+          <UBadge
+            :label="flagTypeLabel(flag.type)"
+            variant="outline"
           />
-        </UDropdownMenu>
-      </template>
-    </UPageHeader>
+          <CopyableKey :value="flag.key" />
+        </template>
 
-    <FlagForm
-      :project="project"
-      :environment="environment"
-      :flag="flag"
-      :readonly="!canUpdate"
-    />
-  </div>
+        <template #links>
+          <div class="flex flex-col items-end gap-1">
+            <USwitch
+              :model-value="flag.enabled"
+              label="Enabled"
+              :disabled="!canUpdate"
+              :loading="toggling"
+              @update:model-value="toggle"
+            />
+            <FlagSchedule :flag="flag" />
+          </div>
+
+          <UDropdownMenu
+            v-if="canDelete"
+            :items="actions"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis-vertical"
+              :aria-label="`Actions for ${flag.name}`"
+              color="neutral"
+              variant="ghost"
+            />
+          </UDropdownMenu>
+        </template>
+      </UPageHeader>
+    </template>
+
+    <template #body>
+      <FlagForm
+        :project="project"
+        :environment="environment"
+        :flag="flag"
+        :readonly="!canUpdate"
+        class="max-w-4xl"
+      />
+    </template>
+  </UDashboardPanel>
 </template>

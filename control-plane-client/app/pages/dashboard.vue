@@ -23,7 +23,7 @@ if (organization) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Organizations" />
+      <UPageHeader title="Organizations" />
     </template>
 
     <template #body>

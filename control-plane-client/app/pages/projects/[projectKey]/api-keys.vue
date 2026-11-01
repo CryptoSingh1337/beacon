@@ -70,122 +70,126 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="API keys"
-      description="Keys for your services, each limited to the actions it's given."
-    >
-      <template #links>
-        <UButton
-          v-if="canCreate && apiKeys?.length && apiKeys?.length > 0"
-          label="New API key"
-          icon="i-lucide-plus"
-          @click="openApiKeyModal"
-        />
-      </template>
-    </UPageHeader>
-
-    <UTable
-      v-if="apiKeys?.length"
-      :data="apiKeys"
-      :columns="columns"
-    >
-      <template #name-cell="{ row }">
-        <p class="font-medium text-highlighted">
-          {{ row.original.name }}
-        </p>
-        <p class="font-mono text-xs text-muted">
-          {{ row.original.key_prefix }}…
-        </p>
-      </template>
-
-      <template #scopes-cell="{ row }">
-        <div class="flex flex-wrap gap-1">
-          <UBadge
-            v-for="scope in row.original.scopes"
-            :key="scope.action_id"
-            :label="scope.action"
-            class="font-mono"
-          />
-        </div>
-      </template>
-
-      <template #created_at-cell="{ row }">
-        <NuxtTime
-          :datetime="row.original.created_at"
-          date-style="medium"
-          class="text-muted"
-        />
-        <p class="text-muted">
-          by {{ row.original.created_by }}
-        </p>
-      </template>
-
-      <template #last_used_at-cell="{ row }">
-        <NuxtTime
-          v-if="row.original.last_used_at"
-          :datetime="row.original.last_used_at"
-          date-style="medium"
-          class="text-muted"
-        />
-        <span
-          v-else
-          class="text-muted"
-        >Never</span>
-      </template>
-
-      <template #expires_at-cell="{ row }">
-        <span
-          v-if="!row.original.expires_at"
-          class="text-muted"
-        >Never</span>
-        <UBadge
-          v-else-if="isExpired(row.original.expires_at)"
-          label="Expired"
-          color="error"
-        />
-        <NuxtTime
-          v-else
-          :datetime="row.original.expires_at"
-          relative
-          class="text-muted"
-        />
-      </template>
-
-      <template #actions-cell="{ row }">
-        <UDropdownMenu
-          :items="apiKeyActions(row.original)"
-          :content="{ align: 'end' }"
-        >
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="API keys"
+        description="Keys for your services, each limited to the actions it's given."
+      >
+        <template #links>
           <UButton
-            icon="i-lucide-ellipsis-vertical"
-            :aria-label="`Actions for ${row.original.name}`"
-            color="neutral"
-            variant="ghost"
+            v-if="canCreate && apiKeys?.length && apiKeys?.length > 0"
+            label="New API key"
+            icon="i-lucide-plus"
+            @click="openApiKeyModal"
           />
-        </UDropdownMenu>
-      </template>
-    </UTable>
+        </template>
+      </UPageHeader>
+    </template>
 
-    <UEmpty
-      v-else-if="canRead"
-      icon="i-lucide-key-round"
-      title="No API keys yet"
-      :description="canCreate ? 'Create a key for each service, with only the actions it needs.' : 'Someone who can create API keys needs to add the first one.'"
-      :actions="canCreate ? [{ label: 'New API key', icon: 'i-lucide-plus', onClick: openApiKeyModal }] : []"
-    />
+    <template #body>
+      <UTable
+        v-if="apiKeys?.length"
+        :data="apiKeys"
+        :columns="columns"
+      >
+        <template #name-cell="{ row }">
+          <p class="font-medium text-highlighted">
+            {{ row.original.name }}
+          </p>
+          <p class="font-mono text-xs text-muted">
+            {{ row.original.key_prefix }}…
+          </p>
+        </template>
 
-    <UEmpty
-      v-else
-      icon="i-lucide-lock"
-      title="You can't see this project's API keys"
-      description="Ask a project owner if you need access."
-    />
+        <template #scopes-cell="{ row }">
+          <div class="flex flex-wrap gap-1">
+            <UBadge
+              v-for="scope in row.original.scopes"
+              :key="scope.action_id"
+              :label="scope.action"
+              class="font-mono"
+            />
+          </div>
+        </template>
 
-    <ListMore
-      :has-next-page="hasNextPage"
-      :loading="isLoading"
-      @load="loadNextPage()"
-    />
-  </div>
+        <template #created_at-cell="{ row }">
+          <NuxtTime
+            :datetime="row.original.created_at"
+            date-style="medium"
+            class="text-muted"
+          />
+          <p class="text-muted">
+            by {{ row.original.created_by }}
+          </p>
+        </template>
+
+        <template #last_used_at-cell="{ row }">
+          <NuxtTime
+            v-if="row.original.last_used_at"
+            :datetime="row.original.last_used_at"
+            date-style="medium"
+            class="text-muted"
+          />
+          <span
+            v-else
+            class="text-muted"
+          >Never</span>
+        </template>
+
+        <template #expires_at-cell="{ row }">
+          <span
+            v-if="!row.original.expires_at"
+            class="text-muted"
+          >Never</span>
+          <UBadge
+            v-else-if="isExpired(row.original.expires_at)"
+            label="Expired"
+            color="error"
+          />
+          <NuxtTime
+            v-else
+            :datetime="row.original.expires_at"
+            relative
+            class="text-muted"
+          />
+        </template>
+
+        <template #actions-cell="{ row }">
+          <UDropdownMenu
+            :items="apiKeyActions(row.original)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis-vertical"
+              :aria-label="`Actions for ${row.original.name}`"
+              color="neutral"
+              variant="ghost"
+            />
+          </UDropdownMenu>
+        </template>
+      </UTable>
+
+      <UEmpty
+        v-else-if="canRead"
+        icon="i-lucide-key-round"
+        title="No API keys yet"
+        :description="canCreate ? 'Create a key for each service, with only the actions it needs.' : 'Someone who can create API keys needs to add the first one.'"
+        :actions="canCreate ? [{ label: 'New API key', icon: 'i-lucide-plus', onClick: openApiKeyModal }] : []"
+      />
+
+      <UEmpty
+        v-else
+        icon="i-lucide-lock"
+        title="You can't see this project's API keys"
+        description="Ask a project owner if you need access."
+      />
+
+      <ListMore
+        :has-next-page="hasNextPage"
+        :loading="isLoading"
+        @load="loadNextPage()"
+      />
+    </template>
+  </UDashboardPanel>
 </template>

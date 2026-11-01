@@ -34,33 +34,11 @@ if (environments.isPending.value) {
     throw createError({ status: error.status, statusText: 'Could not load the environments', fatal: true })
   }
 }
-
-const breadcrumb = computed(() => {
-  const section = projectSections(projectKey).find(candidate => !candidate.exact && route.path.startsWith(candidate.to))
-  return [
-    { label: project.value?.name, to: `/projects/${projectKey}` },
-    ...(section ? [{ label: section.label, to: route.path === section.to ? undefined : { path: section.to, query: route.query } }] : [])
-  ]
-})
 </script>
 
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar>
-        <template #title>
-          <UBreadcrumb :items="breadcrumb" />
-        </template>
-      </UDashboardNavbar>
-    </template>
-
-    <template #body>
-      <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col">
-        <NuxtPage
-          v-if="project"
-          :project="project"
-        />
-      </div>
-    </template>
-  </UDashboardPanel>
+  <NuxtPage
+    v-if="project"
+    :project="project"
+  />
 </template>

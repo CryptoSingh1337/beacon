@@ -153,31 +153,38 @@ Sign-up, login and forgot password carry a [Cloudflare Turnstile](https://develo
 
 ## App shell
 
-Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with a sidebar:
+Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with a fixed top bar across the full width
+and the sidebar below it.
 
-- **Header** has the logo, which links to `/dashboard`, and the collapse button at the far end. The rail shows only the
-  collapse button.
-- **Organization switcher** lists the user's organizations, with their role in the current one, and "New
-  organization". Switching keeps the current organization section.
-- **Project switcher** lists the current organization's projects with the user's roles in the current one, "All
-  projects" (the organization's projects page) and, for owners and admins, "New project". Switching keeps the current
-  section.
-- **Search** (`app/components/AppSearch.vue`) lists the current sections, the project's environments, the current
+The **top bar**, from left to right:
+- **Sidebar buttons:** the collapse button, or below `lg` the button that opens the sidebar.
+- **Logo:** links to `/dashboard`.
+- **Organization switcher:** lists the user's organizations, each with the user's role, and "New organization".
+  Switching keeps the current organization section.
+- **Project switcher:** lists the current organization's projects, each with the user's roles, then "All projects"
+  (the organization's projects page) and, for owners and admins, "New project". Switching keeps the current section.
+  It reads `Organization / Project`.
+- **Search** (`app/components/AppSearch.vue`): lists the current sections, the project's environments, the current
   organization's projects, every organization, a few actions and a theme switcher.
-- **Sections** appear inside a project or an organization. They come from `projectSectionGroups` (Release: Overview,
-  Flags, Environments; Team: Members, Access; Connect: API keys; then Settings) and `organizationSections` (Projects,
-  Members, Settings) in `app/utils/navigation.ts`. The sidebar shows a project's groups under their names and an
-  organization's sections under its name; the rail hides the names. `projectSections` flattens the groups for the
-  breadcrumb, search and shortcuts.
-- **Footer** has the user's name, which opens the user menu with Account (`appLinks`) and "Sign out", and the theme
-  button. The name is highlighted on the account page.
+- **Theme button.**
+- **User's avatar:** opens the user menu with Account (`appLinks`) and "Sign out", and is highlighted on the account
+  page.
+
+The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
+there are none:
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments; Team: Members, Access;
+  Connect: API keys; then Settings) and show under their group names.
+- **Organization sections** come from `organizationSections` (Projects, Members, Settings) and show under
+  "Organization".
+- Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
+  and shortcuts.
 
 The current organization is the open project's, else the one in the URL, else the last one used, else the first
 (`lastOrganization`). The layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so
 `/dashboard` reopens it.
 
-The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-main` cookie so SSR renders the same width.
-Below `lg` it becomes a slideover opened from the navbar.
+The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-nav` cookie so SSR renders the same width.
+Below `lg` it becomes a slideover opened from the top bar.
 
 | Shortcut                              | Does                                                                               |
 |---------------------------------------|------------------------------------------------------------------------------------|
@@ -193,10 +200,10 @@ Shortcuts don't fire while typing in a field.
 
 1. Add an entry to a group in `projectSectionGroups` in `app/utils/navigation.ts` with a label, icon, path and `g`
    shortcut.
-2. Add the page under `app/pages/projects/[projectKey]/`. It receives `project` as a prop and starts with a
-   `UPageHeader`.
+2. Add the page under `app/pages/projects/[projectKey]/`. It receives `project` as a prop and renders a
+   `UDashboardPanel` with a `UPageHeader` in `#header` (see [Pages](#pages)).
 
-The sidebar, breadcrumb, search and shortcuts pick it up from the array.
+The sidebar, search and shortcuts pick it up from the array.
 
 ## Data
 
@@ -250,8 +257,8 @@ refetches the access.
   before the page's setup finishes. On client navigation from another layout (such as `/login`), the page's setup runs
   first, so pages that read the organizations, projects or access wait while they're pending.
 - **`pages/projects/[projectKey].vue` is the parent of every project section.** It finds the project in the list
-  (`404` if missing, `403` without `project:read`), loads its environments, renders the navbar and breadcrumb, and
-  passes `project` to the section, which renders only its content.
+  (`404` if missing, `403` without `project:read`), loads its environments, and passes `project` to the section, which
+  renders its own panel.
 - **`pages/organizations/[orgKey].vue` is the parent of every organization section.** It finds the organization in
   the list (`404` if missing), waits for the projects and access, and passes `organization` to the section. The
   Projects section filters `['projects']` by `organization_id` rather than loading the organization's projects again.
@@ -389,7 +396,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 flag, a `403`.
 
 - **Header:** the name, description, environment, type and key, with the Enabled switch and a ⋮ menu holding Delete.
-  The breadcrumb's Flags link returns to the same environment.
+  The Flags link above the name returns to the same environment.
 - **Panels:** Details, Schedule, Rules, Everyone else, then the action bar. A new flag's Details also hold the key,
   filled from the name until edited, and the type; neither can change later.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
@@ -548,6 +555,18 @@ Every token is in `app/assets/css/main.css` and `app/app.config.ts`. There are n
 patterns are inline Tailwind.
 
 - **Fonts:** Space Grotesk for text; Geist Mono (`font-mono`) for keys, IDs, labels and metadata.
+- **Type scale:** `--text-sm` is 13px, so body text, controls, navigation, menus and table cells, which Nuxt UI sets
+  in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones, which stops iOS zooming in on
+  focus. The sizes in use:
+
+  | Class                         | Size | Use                                       |
+  |-------------------------------|------|-------------------------------------------|
+  | `text-xl`                     | 20px | Auth card titles                          |
+  | `text-lg`                     | 18px | Page titles                               |
+  | `text-base`                   | 16px | Modal titles                              |
+  | `text-sm`                     | 13px | Body, controls; semibold for headings     |
+  | `text-xs`                     | 12px | Help, hints, badges                       |
+  | `font-mono text-[11px]`       | 11px | Mono labels and table heads               |
 - **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is zinc, `success` is emerald (700 light, so small
   text stays readable on white). Dark mode uses deeper zinc surfaces (`neutral-950` to `800`).
 - **Radius:** `--ui-radius` is `0`, so every `rounded-*` except `rounded-full` is square. People (avatars) are round;
@@ -560,18 +579,25 @@ patterns are inline Tailwind.
 
 ### Component defaults
 
-`app/app.config.ts` sets defaults only for components the signed-in app uses, so the landing and auth pages keep their
-look:
+`app/app.config.ts` sets defaults for the components the signed-in app and the auth pages use; the landing page keeps
+Nuxt UI's. When a default has a responsive class, such as `sm:p-6`, the override restates it (`sm:p-5`), because
+tailwind-merge only replaces classes with the same breakpoint.
 
-| Component          | Default                                                  |
-|--------------------|----------------------------------------------------------|
-| `badge`            | Neutral and subtle                                       |
-| `table`            | Hairline border, tinted head, mono column labels         |
-| `empty`            | Dot-grid background and a square, amber-tinted icon tile |
-| `dashboardSidebar` | Tinted background and a border above the footer          |
-| `navigationMenu`   | Vertical menu: an amber bar beside the active link       |
-| `modal`            | Footer buttons aligned to the end                        |
-| `pageHeader`       | Compact `text-2xl` title with its actions beside it      |
+| Component                                    | Default                                                            |
+|----------------------------------------------|--------------------------------------------------------------------|
+| `badge`                                      | Neutral and subtle                                                 |
+| `button`, `input`, `inputMenu`, `select`     | 16px icons at the default size                                     |
+| `formField`                                  | 12px descriptions, hints, help and errors                          |
+| `dropdownMenu`                               | 16px icons, muted 12px labels                                      |
+| `table`                                      | Hairline border, tinted head, mono column labels, compact cells    |
+| `empty`                                      | Dot-grid background, a square amber-tinted icon tile, 13px title   |
+| `pageCard`                                   | 20px padding, 13px title and description                           |
+| `dashboardSidebar`                           | Tinted background; sits below the top bar                          |
+| `dashboardPanel`                             | Sits below the top bar                                             |
+| `navigationMenu`                             | Vertical: 30px rows, 16px icons, amber bar beside the active link  |
+| `modal`                                      | 20px padding, footer buttons aligned to the end                    |
+| `pageHeader`                                 | A band under a border: 18px title, description, actions beside it  |
+| `authForm`                                   | Left-aligned 20px title and 13px description                       |
 
 ### Shared pieces
 
@@ -610,11 +636,23 @@ look:
 
 ### Pages
 
-- **Header:** the navbar shows the page name, or `project › section` inside a project and `organization › section`
-  inside an organization. Below a section, such as on a flag's page, the section crumb links back with the same query.
-  The body starts with a `UPageHeader`: title, one line of description, at most one primary action.
-- **Width:** a centered `max-w-5xl` column. Settings pages and Account use `max-w-2xl`, header included, so the title
-  lines up with the forms.
+- **Panel:** every signed-in page renders its own `UDashboardPanel`. The parent routes
+  (`projects/[projectKey].vue`, `organizations/[orgKey].vue`) render only `NuxtPage`.
+- **Header:** the panel's `#header` is a `UPageHeader`: title, one line of description, at most one primary action.
+  It stays put while the body scrolls. Below a section, such as on a flag's page, `#headline` holds a link back to the
+  section with the same query.
+- **Width:**
+  - The body fills the panel.
+  - Settings pages and Account wrap their content in `max-w-2xl`; the flag form uses `max-w-4xl`.
+  - Both stay left-aligned, so they line up with the title.
+
+### Auth pages
+
+Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`:
+- **Layout:** a page of its own with no landing header or footer. The dot grid fills the background, with the logo
+  above a 400px column.
+- **Card:** each page renders a `UPageCard` with `container: 'p-6 sm:p-8'` around its `UAuthForm`.
+- **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
 - **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no
   action sits at the bottom of a long scroll. Account's tabs are `profile`, `api-keys`, `password` and `sessions`;
   Access's are `roles` and `policies`. The tab lives in `?tab=`, set with `router.replace` so switching adds no

@@ -27,7 +27,6 @@ function retry() {
 const collapsed = ref(false)
 const project = computed(() => projects.value?.find(candidate => candidate.key === route.params.projectKey))
 const pageOrganization = computed(() => organizations.value?.find(candidate => candidate.key === route.params.orgKey))
-const roles = computed(() => project.value ? access.roles(project.value.id) : '')
 
 const organization = computed(() => {
   if (project.value) {
@@ -47,8 +46,8 @@ const sections = computed(() => {
   if (project.value) {
     return projectSections(project.value.key)
   }
-  if (pageOrganization.value) {
-    return organizationSections(pageOrganization.value.key)
+  if (organization.value) {
+    return organizationSections(organization.value.key)
   }
   return []
 })
@@ -59,8 +58,8 @@ const navigationItems = computed<NavigationMenuItem[][]>(() => {
       ? [{ label: group.label, type: 'label' }, ...group.sections]
       : group.sections)
   }
-  if (pageOrganization.value) {
-    return [[{ label: pageOrganization.value.name, type: 'label' }, ...sections.value]]
+  if (organization.value) {
+    return [[{ label: 'Organization', type: 'label' }, ...sections.value]]
   }
   return []
 })
@@ -70,6 +69,7 @@ const organizationItems = computed<DropdownMenuItem[][]>(() => [
     { label: 'Organizations', type: 'label' },
     ...(organizations.value ?? []).map(candidate => ({
       label: candidate.name,
+      description: organizationRoleLabel(candidate.role),
       avatar: tileAvatar(candidate),
       to: pageOrganization.value ? route.path.replace(/^\/organizations\/[^/]+/, `/organizations/${candidate.key}`) : `/organizations/${candidate.key}`
     }))
@@ -89,6 +89,7 @@ const projectItems = computed<DropdownMenuItem[][]>(() => {
       { label: 'Projects', type: 'label' },
       ...organizationProjects.value.map(candidate => ({
         label: candidate.name,
+        description: access.roles(candidate.id) || undefined,
         avatar: tileAvatar(candidate),
         to: project.value ? route.path.replace(/^\/projects\/[^/]+/, `/projects/${candidate.key}`) : `/projects/${candidate.key}`
       }))
@@ -101,7 +102,7 @@ const projectItems = computed<DropdownMenuItem[][]>(() => {
 })
 
 const userMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [{ label: user.value?.name, description: user.value?.email, type: 'label' }],
+  [{ label: user.value?.name, description: user.value?.email, type: 'label', class: 'text-sm font-semibold text-highlighted' }],
   [
     ...appLinks,
     { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: signOut }
@@ -122,148 +123,156 @@ defineShortcuts(computed(() => ({
 </script>
 
 <template>
-  <UDashboardGroup unit="rem">
-    <UDashboardSidebar
-      id="main"
-      v-model:collapsed="collapsed"
-      collapsible
-    >
-      <template #header="{ collapsed: rail }">
-        <ULink
-          v-if="!rail"
-          to="/dashboard"
-          aria-label="Home"
-        >
-          <AppLogo />
-        </ULink>
-
-        <UDashboardSidebarCollapse :class="rail ? 'mx-auto' : 'ms-auto'" />
+  <UDashboardGroup
+    unit="rem"
+    class="flex-col text-sm"
+  >
+    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-default bg-muted/40 px-3 sm:gap-3">
+      <template v-if="navigationItems.length">
+        <UDashboardSidebarToggle />
+        <UDashboardSidebarCollapse />
       </template>
 
-      <template #default="{ collapsed: rail }">
+      <ULink
+        to="/dashboard"
+        aria-label="Home"
+        class="flex shrink-0 items-center gap-2"
+      >
+        <BeaconMark class="size-5 text-primary" />
+        <span class="text-base font-semibold tracking-tight text-highlighted max-sm:hidden">beacon</span>
+      </ULink>
+
+      <USeparator
+        orientation="vertical"
+        class="h-5 max-sm:hidden"
+      />
+
+      <div class="flex min-w-0 items-center gap-1">
         <UDropdownMenu
           :items="organizationItems"
           :content="{ align: 'start' }"
-          :ui="{ content: rail ? 'w-60' : 'w-(--reka-dropdown-menu-trigger-width)' }"
+          :ui="{ content: 'w-64' }"
         >
           <UButton
             color="neutral"
-            :variant="rail ? 'ghost' : 'outline'"
-            :block="!rail"
-            :square="rail"
-            :trailing-icon="rail ? undefined : 'i-lucide-chevrons-up-down'"
+            variant="ghost"
+            trailing-icon="i-lucide-chevrons-up-down"
             :aria-label="organization ? `Switch organization, current organization ${organization.name}` : 'Select an organization'"
-            class="data-[state=open]:bg-elevated"
-            :ui="{ trailingIcon: 'ms-auto text-dimmed' }"
+            class="min-w-0 font-semibold text-highlighted data-[state=open]:bg-elevated"
+            :ui="{ trailingIcon: 'text-dimmed' }"
           >
             <UAvatar
               v-if="organization"
               v-bind="tileAvatar(organization)"
-              :size="rail ? '2xs' : 'md'"
+              size="2xs"
             />
             <UIcon
               v-else
               name="i-lucide-building-2"
-              class="size-5 text-muted"
+              class="size-4 text-muted"
             />
-            <span
-              v-if="!rail"
-              class="min-w-0 text-start"
-            >
-              <span class="block truncate text-highlighted">{{ organization?.name ?? 'Select an organization' }}</span>
-              <span
-                v-if="organization"
-                class="block truncate font-mono text-[11px] font-normal text-muted"
-              >{{ organizationRoleLabel(organization.role) }}</span>
-            </span>
+            <span class="max-w-48 truncate max-sm:hidden">{{ organization?.name ?? 'Select an organization' }}</span>
           </UButton>
         </UDropdownMenu>
 
-        <UDropdownMenu
-          v-if="organization"
-          :items="projectItems"
-          :content="{ align: 'start' }"
-          :ui="{ content: rail ? 'w-60' : 'w-(--reka-dropdown-menu-trigger-width)' }"
-        >
-          <UButton
-            color="neutral"
-            :variant="rail ? 'ghost' : 'outline'"
-            :block="!rail"
-            :square="rail"
-            :trailing-icon="rail ? undefined : 'i-lucide-chevrons-up-down'"
-            :aria-label="project ? `Switch project, current project ${project.name}` : 'Select a project'"
-            class="data-[state=open]:bg-elevated"
-            :ui="{ trailingIcon: 'ms-auto text-dimmed' }"
-          >
-            <UAvatar
-              v-if="project"
-              v-bind="tileAvatar(project)"
-              :size="rail ? '2xs' : 'md'"
-            />
-            <UIcon
-              v-else
-              name="i-lucide-box"
-              class="size-5 text-muted"
-            />
-            <span
-              v-if="!rail"
-              class="min-w-0 text-start"
-            >
-              <span class="block truncate text-highlighted">{{ project?.name ?? 'Select a project' }}</span>
-              <span
-                v-if="roles"
-                class="block truncate font-mono text-[11px] font-normal text-muted"
-              >{{ roles }}</span>
-            </span>
-          </UButton>
-        </UDropdownMenu>
+        <template v-if="organization">
+          <span class="text-dimmed">/</span>
 
-        <UDashboardSearchButton
-          :collapsed="rail"
-          class="bg-transparent ring-default"
-        />
-
-        <UNavigationMenu
-          v-if="navigationItems.length"
-          :items="navigationItems"
-          :collapsed="rail"
-          orientation="vertical"
-          tooltip
-          :ui="{ label: 'font-normal text-muted', separator: 'bg-transparent' }"
-        />
-      </template>
-
-      <template #footer="{ collapsed: rail }">
-        <div
-          class="flex w-full items-center gap-1.5"
-          :class="{ 'flex-col': rail }"
-        >
           <UDropdownMenu
-            v-if="user"
-            :items="userMenuItems"
-            :content="{ align: rail ? 'start' : 'center', side: rail ? 'right' : 'top' }"
-            :ui="{ content: 'w-56' }"
+            :items="projectItems"
+            :content="{ align: 'start' }"
+            :ui="{ content: 'w-64' }"
           >
             <UButton
-              :avatar="{ src: user.image, alt: user.name, loading: 'lazy' }"
-              :label="rail ? undefined : user.name"
-              :trailing-icon="rail ? undefined : 'i-lucide-chevrons-up-down'"
-              :square="rail"
-              :block="!rail"
-              :active="route.path === '/account'"
-              aria-label="Account menu"
               color="neutral"
               variant="ghost"
-              active-variant="soft"
-              class="justify-start data-[state=open]:bg-elevated"
-              :ui="{ trailingIcon: 'ms-auto text-dimmed' }"
-            />
+              trailing-icon="i-lucide-chevrons-up-down"
+              :aria-label="project ? `Switch project, current project ${project.name}` : 'Select a project'"
+              class="min-w-0 font-semibold text-highlighted data-[state=open]:bg-elevated"
+              :ui="{ trailingIcon: 'text-dimmed' }"
+            >
+              <UAvatar
+                v-if="project"
+                v-bind="tileAvatar(project)"
+                size="2xs"
+              />
+              <UIcon
+                v-else
+                name="i-lucide-box"
+                class="size-4 text-muted"
+              />
+              <span class="max-w-48 truncate">{{ project?.name ?? 'Select a project' }}</span>
+            </UButton>
           </UDropdownMenu>
+        </template>
+      </div>
 
-          <UColorModeButton v-if="!rail" />
-        </div>
-      </template>
-    </UDashboardSidebar>
+      <UDashboardSearchButton class="ms-2 hidden w-full max-w-xs bg-transparent ring-default md:flex" />
+
+      <div class="ms-auto flex shrink-0 items-center gap-1">
+        <UDashboardSearchButton
+          collapsed
+          class="md:hidden"
+        />
+
+        <UColorModeButton />
+
+        <UDropdownMenu
+          v-if="user"
+          :items="userMenuItems"
+          :content="{ align: 'end' }"
+          :ui="{ content: 'w-56' }"
+        >
+          <UButton
+            :avatar="{ src: user.image, alt: user.name, loading: 'lazy', size: 'xs' }"
+            :active="route.path === '/account'"
+            aria-label="Account menu"
+            color="neutral"
+            variant="ghost"
+            active-variant="soft"
+            square
+            class="p-1 data-[state=open]:bg-elevated"
+          />
+        </UDropdownMenu>
+      </div>
+    </header>
+
+    <div class="flex min-h-0 flex-1">
+      <UDashboardSidebar
+        v-if="navigationItems.length"
+        id="nav"
+        v-model:collapsed="collapsed"
+        collapsible
+        :default-size="14"
+      >
+        <template #default="{ collapsed: rail }">
+          <UNavigationMenu
+            :items="navigationItems"
+            :collapsed="rail"
+            orientation="vertical"
+            tooltip
+          />
+        </template>
+      </UDashboardSidebar>
+
+      <UDashboardPanel v-if="error">
+        <template #header>
+          <UPageHeader title="Projects" />
+        </template>
+
+        <template #body>
+          <UEmpty
+            icon="i-lucide-cloud-off"
+            title="Couldn't load your projects"
+            :description="error.data?.message ?? 'Beacon didn\'t answer. Check that the server is running, then try again.'"
+            :actions="[{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: retry }]"
+            class="flex-1"
+          />
+        </template>
+      </UDashboardPanel>
+
+      <slot v-else />
+    </div>
 
     <AppSearch
       :organization="organization"
@@ -271,23 +280,5 @@ defineShortcuts(computed(() => ({
       :projects="organizationProjects"
       :sections="sections"
     />
-
-    <UDashboardPanel v-if="error">
-      <template #header>
-        <UDashboardNavbar title="Projects" />
-      </template>
-
-      <template #body>
-        <UEmpty
-          icon="i-lucide-cloud-off"
-          title="Couldn't load your projects"
-          :description="error.data?.message ?? 'Beacon didn\'t answer. Check that the server is running, then try again.'"
-          :actions="[{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: retry }]"
-          class="flex-1"
-        />
-      </template>
-    </UDashboardPanel>
-
-    <slot v-else />
   </UDashboardGroup>
 </template>

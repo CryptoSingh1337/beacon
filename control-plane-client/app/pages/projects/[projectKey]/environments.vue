@@ -59,72 +59,76 @@ async function confirmDeleteEnvironment(environment: Environment) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Environments"
-      description="Environments separate the stages you ship to, like development and production. Each one has a key that never changes."
-    >
-      <template #links>
-        <UButton
-          v-if="canCreate && environments?.length && environments?.length > 0"
-          label="New environment"
-          icon="i-lucide-plus"
-          @click="openEnvironmentModal()"
-        />
-      </template>
-    </UPageHeader>
-
-    <UTable
-      v-if="environments?.length"
-      :data="environments"
-      :columns="columns"
-    >
-      <template #name-cell="{ row }">
-        <p class="font-medium text-highlighted">
-          {{ row.original.name }}
-        </p>
-        <p
-          v-if="row.original.description"
-          class="line-clamp-2 max-w-sm text-muted"
-        >
-          {{ row.original.description }}
-        </p>
-      </template>
-
-      <template #key-cell="{ row }">
-        <CopyableKey :value="row.original.key" />
-      </template>
-
-      <template #created_at-cell="{ row }">
-        <NuxtTime
-          :datetime="row.original.created_at"
-          date-style="medium"
-          class="text-muted"
-        />
-      </template>
-
-      <template #actions-cell="{ row }">
-        <UDropdownMenu
-          v-if="environmentActions(row.original).length"
-          :items="environmentActions(row.original)"
-          :content="{ align: 'end' }"
-        >
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Environments"
+        description="Environments separate the stages you ship to, like development and production. Each one has a key that never changes."
+      >
+        <template #links>
           <UButton
-            icon="i-lucide-ellipsis-vertical"
-            :aria-label="`Actions for ${row.original.name}`"
-            color="neutral"
-            variant="ghost"
+            v-if="canCreate && environments?.length && environments?.length > 0"
+            label="New environment"
+            icon="i-lucide-plus"
+            @click="openEnvironmentModal()"
           />
-        </UDropdownMenu>
-      </template>
-    </UTable>
+        </template>
+      </UPageHeader>
+    </template>
 
-    <UEmpty
-      v-else
-      icon="i-lucide-layers"
-      title="No environments yet"
-      :description="canCreate ? 'Create one for each stage you ship to, like development and production.' : 'Someone who can create environments needs to add the first one.'"
-      :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: () => openEnvironmentModal() }] : []"
-    />
-  </div>
+    <template #body>
+      <UTable
+        v-if="environments?.length"
+        :data="environments"
+        :columns="columns"
+      >
+        <template #name-cell="{ row }">
+          <p class="font-medium text-highlighted">
+            {{ row.original.name }}
+          </p>
+          <p
+            v-if="row.original.description"
+            class="line-clamp-2 max-w-sm text-muted"
+          >
+            {{ row.original.description }}
+          </p>
+        </template>
+
+        <template #key-cell="{ row }">
+          <CopyableKey :value="row.original.key" />
+        </template>
+
+        <template #created_at-cell="{ row }">
+          <NuxtTime
+            :datetime="row.original.created_at"
+            date-style="medium"
+            class="text-muted"
+          />
+        </template>
+
+        <template #actions-cell="{ row }">
+          <UDropdownMenu
+            v-if="environmentActions(row.original).length"
+            :items="environmentActions(row.original)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis-vertical"
+              :aria-label="`Actions for ${row.original.name}`"
+              color="neutral"
+              variant="ghost"
+            />
+          </UDropdownMenu>
+        </template>
+      </UTable>
+
+      <UEmpty
+        v-else
+        icon="i-lucide-layers"
+        title="No environments yet"
+        :description="canCreate ? 'Create one for each stage you ship to, like development and production.' : 'Someone who can create environments needs to add the first one.'"
+        :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: () => openEnvironmentModal() }] : []"
+      />
+    </template>
+  </UDashboardPanel>
 </template>

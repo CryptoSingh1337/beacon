@@ -63,7 +63,7 @@ onMounted(accept)
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Accept invitation" />
+      <UPageHeader title="Accept invitation" />
     </template>
 
     <template #body>

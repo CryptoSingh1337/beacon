@@ -22,7 +22,7 @@ const links = computed(() => [
     >
       <UDashboardPanel>
         <template #header>
-          <UDashboardNavbar title="Error" />
+          <UPageHeader title="Error" />
         </template>
 
         <template #body>

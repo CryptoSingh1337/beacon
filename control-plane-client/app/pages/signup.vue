@@ -3,6 +3,7 @@ import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Sign up' })
 definePageMeta({
+  layout: 'auth',
   auth: { unauthenticatedOnly: true }
 })
 
@@ -14,6 +15,7 @@ const turnstileToken = ref('')
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'name',
+  size: 'lg',
   type: 'text',
   label: 'Name',
   placeholder: 'Ada Lovelace',
@@ -21,6 +23,7 @@ const fields = computed<AuthFormField[]>(() => [{
   eagerValidation: submitted.value
 }, {
   name: 'email',
+  size: 'lg',
   type: 'email',
   label: 'Email',
   placeholder: 'you@example.com',
@@ -28,6 +31,7 @@ const fields = computed<AuthFormField[]>(() => [{
   eagerValidation: submitted.value
 }, {
   name: 'password',
+  size: 'lg',
   type: 'password',
   label: 'Password',
   help: 'At least 8 characters.',
@@ -53,34 +57,35 @@ function onSubmit(event: FormSubmitEvent<SignUp>) {
 </script>
 
 <template>
-  <UContainer class="flex justify-center py-16 sm:py-24">
-    <UPageCard class="w-full max-w-md">
-      <UAuthForm
-        :schema="signUpSchema"
-        :fields="fields"
-        :providers="authProviders"
-        :submit="{ label: 'Create account', disabled: !turnstileToken }"
-        title="Create your Beacon account"
-        :loading="isLoading"
-        @submit="onSubmit"
-        @error="submitted = true"
-      >
-        <template #description>
-          Already have an account?
-          <ULink
-            to="/login"
-            class="font-medium text-primary"
-          >
-            Log in
-          </ULink>
-        </template>
-        <template #validation>
-          <AuthTurnstile
-            ref="turnstile"
-            v-model="turnstileToken"
-          />
-        </template>
-      </UAuthForm>
-    </UPageCard>
-  </UContainer>
+  <UPageCard
+    class="w-full"
+    :ui="{ container: 'p-6 sm:p-8' }"
+  >
+    <UAuthForm
+      :schema="signUpSchema"
+      :fields="fields"
+      :providers="authProviders"
+      :submit="{ label: 'Create account', size: 'lg', disabled: !turnstileToken }"
+      title="Create your Beacon account"
+      :loading="isLoading"
+      @submit="onSubmit"
+      @error="submitted = true"
+    >
+      <template #description>
+        Already have an account?
+        <ULink
+          to="/login"
+          class="font-medium text-primary"
+        >
+          Log in
+        </ULink>
+      </template>
+      <template #validation>
+        <AuthTurnstile
+          ref="turnstile"
+          v-model="turnstileToken"
+        />
+      </template>
+    </UAuthForm>
+  </UPageCard>
 </template>

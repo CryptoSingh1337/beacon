@@ -3,6 +3,7 @@ import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Forgot password' })
 definePageMeta({
+  layout: 'auth',
   auth: { unauthenticatedOnly: true }
 })
 
@@ -14,6 +15,7 @@ const turnstileToken = ref('')
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'email',
+  size: 'lg',
   type: 'email',
   label: 'Email',
   placeholder: 'you@example.com',
@@ -39,33 +41,34 @@ function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
 </script>
 
 <template>
-  <UContainer class="flex justify-center py-16 sm:py-24">
-    <UPageCard class="w-full max-w-md">
-      <UAuthForm
-        :schema="forgotPasswordSchema"
-        :fields="fields"
-        :submit="{ label: 'Send reset link', disabled: !turnstileToken }"
-        title="Reset your password"
-        :loading="isLoading"
-        @submit="onSubmit"
-        @error="submitted = true"
-      >
-        <template #description>
-          Remembered it?
-          <ULink
-            to="/login"
-            class="font-medium text-primary"
-          >
-            Log in
-          </ULink>
-        </template>
-        <template #validation>
-          <AuthTurnstile
-            ref="turnstile"
-            v-model="turnstileToken"
-          />
-        </template>
-      </UAuthForm>
-    </UPageCard>
-  </UContainer>
+  <UPageCard
+    class="w-full"
+    :ui="{ container: 'p-6 sm:p-8' }"
+  >
+    <UAuthForm
+      :schema="forgotPasswordSchema"
+      :fields="fields"
+      :submit="{ label: 'Send reset link', size: 'lg', disabled: !turnstileToken }"
+      title="Reset your password"
+      :loading="isLoading"
+      @submit="onSubmit"
+      @error="submitted = true"
+    >
+      <template #description>
+        Remembered it?
+        <ULink
+          to="/login"
+          class="font-medium text-primary"
+        >
+          Log in
+        </ULink>
+      </template>
+      <template #validation>
+        <AuthTurnstile
+          ref="turnstile"
+          v-model="turnstileToken"
+        />
+      </template>
+    </UAuthForm>
+  </UPageCard>
 </template>

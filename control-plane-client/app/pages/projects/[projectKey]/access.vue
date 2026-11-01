@@ -135,148 +135,152 @@ async function confirmDeletePolicy(policy: Policy) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Access"
-      description="Roles hold policies, and policies decide what members can do."
-    >
-      <template #links>
-        <UButton
-          v-if="isOwner"
-          :label="tab === 'roles' ? 'New role' : 'New policy'"
-          icon="i-lucide-plus"
-          @click="tab === 'roles' ? openRoleModal() : openPolicyModal()"
-        />
-      </template>
-    </UPageHeader>
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Access"
+        description="Roles hold policies, and policies decide what members can do."
+      >
+        <template #links>
+          <UButton
+            v-if="isOwner"
+            :label="tab === 'roles' ? 'New role' : 'New policy'"
+            icon="i-lucide-plus"
+            @click="tab === 'roles' ? openRoleModal() : openPolicyModal()"
+          />
+        </template>
+      </UPageHeader>
+    </template>
 
-    <UTabs
-      v-model="tab"
-      :items="tabs"
-      variant="link"
-      :ui="{ leadingIcon: 'max-sm:hidden', list: 'mb-4' }"
-    >
-      <template #roles>
-        <UTable
-          :data="roles"
-          :columns="roleColumns"
-        >
-          <template #name-cell="{ row }">
-            <div class="flex flex-wrap items-center gap-2">
-              <p class="font-medium text-highlighted">
-                {{ roleLabel(row.original.name) }}
+    <template #body>
+      <UTabs
+        v-model="tab"
+        :items="tabs"
+        variant="link"
+        :ui="{ leadingIcon: 'max-sm:hidden', list: 'mb-4' }"
+      >
+        <template #roles>
+          <UTable
+            :data="roles"
+            :columns="roleColumns"
+          >
+            <template #name-cell="{ row }">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-medium text-highlighted">
+                  {{ roleLabel(row.original.name) }}
+                </p>
+                <UBadge
+                  v-if="isBuiltIn(row.original)"
+                  label="Built-in"
+                  variant="outline"
+                />
+              </div>
+              <p
+                v-if="row.original.description"
+                class="line-clamp-2 max-w-sm text-muted"
+              >
+                {{ row.original.description }}
               </p>
-              <UBadge
-                v-if="isBuiltIn(row.original)"
-                label="Built-in"
-                variant="outline"
-              />
-            </div>
-            <p
-              v-if="row.original.description"
-              class="line-clamp-2 max-w-sm text-muted"
-            >
-              {{ row.original.description }}
-            </p>
-          </template>
+            </template>
 
-          <template #policies-cell="{ row }">
-            <div
-              v-if="row.original.policies.length"
-              class="flex flex-wrap gap-1"
-            >
-              <UBadge
-                v-for="policy in row.original.policies"
-                :key="policy.id"
-                :label="policy.name"
-              />
-            </div>
-            <span
-              v-else
-              class="text-muted"
-            >None</span>
-          </template>
+            <template #policies-cell="{ row }">
+              <div
+                v-if="row.original.policies.length"
+                class="flex flex-wrap gap-1"
+              >
+                <UBadge
+                  v-for="policy in row.original.policies"
+                  :key="policy.id"
+                  :label="policy.name"
+                />
+              </div>
+              <span
+                v-else
+                class="text-muted"
+              >None</span>
+            </template>
 
-          <template #actions-cell="{ row }">
-            <UDropdownMenu
-              v-if="canEdit(row.original)"
-              :items="roleActions(row.original)"
-              :content="{ align: 'end' }"
-            >
-              <UButton
-                icon="i-lucide-ellipsis-vertical"
-                :aria-label="`Actions for ${row.original.name}`"
-                color="neutral"
-                variant="ghost"
-              />
-            </UDropdownMenu>
-          </template>
-        </UTable>
-      </template>
+            <template #actions-cell="{ row }">
+              <UDropdownMenu
+                v-if="canEdit(row.original)"
+                :items="roleActions(row.original)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  icon="i-lucide-ellipsis-vertical"
+                  :aria-label="`Actions for ${row.original.name}`"
+                  color="neutral"
+                  variant="ghost"
+                />
+              </UDropdownMenu>
+            </template>
+          </UTable>
+        </template>
 
-      <template #policies>
-        <UTable
-          :data="policies"
-          :columns="policyColumns"
-        >
-          <template #name-cell="{ row }">
-            <div class="flex flex-wrap items-center gap-2">
-              <p class="font-medium text-highlighted">
-                {{ row.original.name }}
+        <template #policies>
+          <UTable
+            :data="policies"
+            :columns="policyColumns"
+          >
+            <template #name-cell="{ row }">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-medium text-highlighted">
+                  {{ row.original.name }}
+                </p>
+                <UBadge
+                  v-if="isBuiltIn(row.original)"
+                  label="Built-in"
+                  variant="outline"
+                />
+              </div>
+              <p
+                v-if="row.original.description"
+                class="line-clamp-2 max-w-sm text-muted"
+              >
+                {{ row.original.description }}
               </p>
-              <UBadge
-                v-if="isBuiltIn(row.original)"
-                label="Built-in"
-                variant="outline"
-              />
-            </div>
-            <p
-              v-if="row.original.description"
-              class="line-clamp-2 max-w-sm text-muted"
-            >
-              {{ row.original.description }}
-            </p>
-          </template>
+            </template>
 
-          <template #roles-cell="{ row }">
-            <div
-              v-if="policyRoles(row.original).length"
-              class="flex flex-wrap gap-1"
-            >
-              <UBadge
-                v-for="role in policyRoles(row.original)"
-                :key="role.id"
-                :label="roleLabel(role.name)"
-              />
-            </div>
-            <span
-              v-else
-              class="text-muted"
-            >None</span>
-          </template>
+            <template #roles-cell="{ row }">
+              <div
+                v-if="policyRoles(row.original).length"
+                class="flex flex-wrap gap-1"
+              >
+                <UBadge
+                  v-for="role in policyRoles(row.original)"
+                  :key="role.id"
+                  :label="roleLabel(role.name)"
+                />
+              </div>
+              <span
+                v-else
+                class="text-muted"
+              >None</span>
+            </template>
 
-          <template #actions-cell="{ row }">
-            <UDropdownMenu
-              :items="policyActions(row.original)"
-              :content="{ align: 'end' }"
-            >
-              <UButton
-                icon="i-lucide-ellipsis-vertical"
-                :aria-label="`Actions for ${row.original.name}`"
-                color="neutral"
-                variant="ghost"
-              />
-            </UDropdownMenu>
-          </template>
-        </UTable>
-      </template>
-    </UTabs>
+            <template #actions-cell="{ row }">
+              <UDropdownMenu
+                :items="policyActions(row.original)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  icon="i-lucide-ellipsis-vertical"
+                  :aria-label="`Actions for ${row.original.name}`"
+                  color="neutral"
+                  variant="ghost"
+                />
+              </UDropdownMenu>
+            </template>
+          </UTable>
+        </template>
+      </UTabs>
 
-    <p
-      v-if="!isOwner"
-      class="text-sm text-muted"
-    >
-      Only owners can change roles and policies.
-    </p>
-  </div>
+      <p
+        v-if="!isOwner"
+        class="text-sm text-muted"
+      >
+        Only owners can change roles and policies.
+      </p>
+    </template>
+  </UDashboardPanel>
 </template>

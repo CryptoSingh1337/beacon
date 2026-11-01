@@ -1,6 +1,7 @@
 <script setup lang="ts">
 useSeoMeta({ title: 'Verify email' })
 definePageMeta({
+  layout: 'auth',
   auth: false
 })
 
@@ -27,13 +28,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <UContainer class="flex justify-center py-16 sm:py-24">
-    <UPageCard
-      title="Verifying your email"
-      description="You'll be taken to the login page in a moment."
-      icon="i-lucide-loader-circle"
-      :ui="{ leadingIcon: 'animate-spin' }"
-      class="w-full max-w-md"
-    />
-  </UContainer>
+  <UPageCard
+    title="Verifying your email"
+    description="You'll be taken to the login page in a moment."
+    icon="i-lucide-loader-circle"
+    :ui="{ container: 'p-6 sm:p-8', leadingIcon: 'animate-spin' }"
+    class="w-full"
+  />
 </template>

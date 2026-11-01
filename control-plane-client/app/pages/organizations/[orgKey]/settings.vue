@@ -61,89 +61,95 @@ async function confirmDeleteOrganization() {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Settings"
-      :description="`Manage ${organization.name}.`"
-    />
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Settings"
+        :description="`Manage ${organization.name}.`"
+      />
+    </template>
 
-    <UPageCard
-      title="General"
-      description="The name everyone in the organization sees."
-      variant="outline"
-    >
-      <UForm
-        :schema="organizationSchema"
-        :state="state"
-        :disabled="!canUpdate"
-        class="flex flex-col gap-4"
-        @submit="onSubmit"
-        @error="submitted = true"
-      >
-        <UFormField
-          label="Organization key"
-          orientation="horizontal"
+    <template #body>
+      <div class="flex w-full max-w-2xl flex-col gap-4 sm:gap-6">
+        <UPageCard
+          title="General"
+          description="The name everyone in the organization sees."
+          variant="outline"
         >
-          <CopyableKey :value="organization.key" />
-        </UFormField>
-
-        <UFormField
-          label="Name"
-          name="name"
-          required
-          :eager-validation="submitted"
-        >
-          <UInput
-            v-model="state.name"
-            class="w-full"
-          />
-        </UFormField>
-
-        <div class="flex items-center justify-end gap-3">
-          <UButton
-            v-if="canUpdate"
-            type="submit"
-            label="Save changes"
-            :loading="updating"
-          />
-          <p
-            v-else
-            class="me-auto flex items-center gap-1.5 text-sm text-muted"
+          <UForm
+            :schema="organizationSchema"
+            :state="state"
+            :disabled="!canUpdate"
+            class="flex flex-col gap-4"
+            @submit="onSubmit"
+            @error="submitted = true"
           >
-            <UIcon
-              name="i-lucide-lock"
-              class="size-4"
-            />
-            Only owners and admins can change these settings.
-          </p>
-        </div>
-      </UForm>
-    </UPageCard>
+            <UFormField
+              label="Organization key"
+              orientation="horizontal"
+            >
+              <CopyableKey :value="organization.key" />
+            </UFormField>
 
-    <UPageCard
-      v-if="canDelete"
-      title="Danger zone"
-      description="Deleting an organization removes it and all of its projects for everyone."
-      variant="outline"
-      :ui="{ root: 'ring-error/40', title: 'text-error' }"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-medium text-highlighted">
-            Delete this organization
-          </p>
-          <p class="text-sm text-muted">
-            You'll be asked to type its name to confirm.
-          </p>
-        </div>
-        <UButton
-          label="Delete organization"
-          icon="i-lucide-trash"
-          color="error"
-          variant="subtle"
-          @click="confirmDeleteOrganization"
-        />
+            <UFormField
+              label="Name"
+              name="name"
+              required
+              :eager-validation="submitted"
+            >
+              <UInput
+                v-model="state.name"
+                class="w-full"
+              />
+            </UFormField>
+
+            <div class="flex items-center justify-end gap-3">
+              <UButton
+                v-if="canUpdate"
+                type="submit"
+                label="Save changes"
+                :loading="updating"
+              />
+              <p
+                v-else
+                class="me-auto flex items-center gap-1.5 text-sm text-muted"
+              >
+                <UIcon
+                  name="i-lucide-lock"
+                  class="size-4"
+                />
+                Only owners and admins can change these settings.
+              </p>
+            </div>
+          </UForm>
+        </UPageCard>
+
+        <UPageCard
+          v-if="canDelete"
+          title="Danger zone"
+          description="Deleting an organization removes it and all of its projects for everyone."
+          variant="outline"
+          :ui="{ root: 'ring-error/40', title: 'text-error' }"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p class="text-sm font-medium text-highlighted">
+                Delete this organization
+              </p>
+              <p class="text-sm text-muted">
+                You'll be asked to type its name to confirm.
+              </p>
+            </div>
+            <UButton
+              label="Delete organization"
+              icon="i-lucide-trash"
+              color="error"
+              variant="subtle"
+              @click="confirmDeleteOrganization"
+            />
+          </div>
+        </UPageCard>
       </div>
-    </UPageCard>
-  </div>
+    </template>
+  </UDashboardPanel>
 </template>

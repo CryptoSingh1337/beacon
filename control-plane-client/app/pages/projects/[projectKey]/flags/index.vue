@@ -111,131 +111,135 @@ async function confirmDeleteFlag(flag: Flag) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Flags"
-      description="Turn features on and off in each environment, for everyone or only for those a rule matches."
-    >
-      <template #links>
-        <UButton
-          v-if="canCreate && flags?.length"
-          label="New flag"
-          icon="i-lucide-plus"
-          :to="flagLocation('new')"
-        />
-      </template>
-    </UPageHeader>
-
-    <UEmpty
-      v-if="!environment"
-      icon="i-lucide-layers"
-      title="Add an environment first"
-      :description="canCreateEnvironment ? 'Flags live in an environment, like development or production.' : 'Flags live in an environment. Someone who can create environments needs to add the first one.'"
-      :actions="canCreateEnvironment ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
-    />
-
-    <div
-      v-else
-      class="flex flex-col gap-4"
-    >
-      <USelect
-        v-model="environmentKey"
-        :items="environmentItems"
-        icon="i-lucide-layers"
-        aria-label="Environment"
-        class="w-full sm:w-64"
-      />
-
-      <UEmpty
-        v-if="!canRead"
-        icon="i-lucide-lock"
-        :title="`You can't see the flags in ${environment.name}`"
-        description="Ask a project owner if you need access."
-      />
-
-      <UEmpty
-        v-else-if="error && !flags"
-        icon="i-lucide-circle-alert"
-        title="Couldn't load the flags"
-        :description="error.data?.message ?? error.message"
-        :actions="[{ label: 'Try again', icon: 'i-lucide-refresh-cw', onClick: () => refetch() }]"
-      />
-
-      <UTable
-        v-else-if="isPending || flags?.length"
-        :data="flags ?? []"
-        :columns="columns"
-        :loading="isPending"
-        @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Flags"
+        description="Turn features on and off in each environment, for everyone or only for those a rule matches."
       >
-        <template #loading>
-          Loading flags…
-        </template>
-
-        <template #name-cell="{ row }">
-          <p class="font-medium text-highlighted">
-            {{ row.original.name }}
-          </p>
-          <p
-            v-if="row.original.description"
-            class="line-clamp-2 max-w-sm text-muted"
-          >
-            {{ row.original.description }}
-          </p>
-        </template>
-
-        <template #key-cell="{ row }">
-          <CopyableKey :value="row.original.key" />
-        </template>
-
-        <template #type-cell="{ row }">
-          <UBadge
-            :label="flagTypeLabel(row.original.type)"
-            variant="outline"
+        <template #links>
+          <UButton
+            v-if="canCreate && flags?.length"
+            label="New flag"
+            icon="i-lucide-plus"
+            :to="flagLocation('new')"
           />
         </template>
+      </UPageHeader>
+    </template>
 
-        <template #enabled-cell="{ row }">
-          <div class="flex flex-col items-start gap-1">
-            <USwitch
-              :model-value="row.original.enabled"
-              :disabled="!canUpdate"
-              :loading="toggling && toggled?.id === row.original.id"
-              :aria-label="`Enable ${row.original.name}`"
-              @update:model-value="toggle(row.original)"
-            />
-            <FlagSchedule :flag="row.original" />
-          </div>
-        </template>
-
-        <template #actions-cell="{ row }">
-          <UDropdownMenu
-            :items="flagActions(row.original)"
-            :content="{ align: 'end' }"
-          >
-            <UButton
-              icon="i-lucide-ellipsis-vertical"
-              :aria-label="`Actions for ${row.original.name}`"
-              color="neutral"
-              variant="ghost"
-            />
-          </UDropdownMenu>
-        </template>
-      </UTable>
-
+    <template #body>
       <UEmpty
-        v-else
-        icon="i-lucide-flag"
-        :title="`No flags in ${environment.name} yet`"
-        :description="canCreate ? 'Create a flag to turn a feature on or off without a deploy.' : 'Someone who can create flags here needs to add the first one.'"
-        :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', to: flagLocation('new') }] : []"
+        v-if="!environment"
+        icon="i-lucide-layers"
+        title="Add an environment first"
+        :description="canCreateEnvironment ? 'Flags live in an environment, like development or production.' : 'Flags live in an environment. Someone who can create environments needs to add the first one.'"
+        :actions="canCreateEnvironment ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
       />
 
-      <ListMore
-        :has-next-page="hasNextPage"
-        :loading="isLoading"
-        @load="loadNextPage()"
-      />
-    </div>
-  </div>
+      <div
+        v-else
+        class="flex flex-col gap-4"
+      >
+        <USelect
+          v-model="environmentKey"
+          :items="environmentItems"
+          icon="i-lucide-layers"
+          aria-label="Environment"
+          class="w-full sm:w-64"
+        />
+
+        <UEmpty
+          v-if="!canRead"
+          icon="i-lucide-lock"
+          :title="`You can't see the flags in ${environment.name}`"
+          description="Ask a project owner if you need access."
+        />
+
+        <UEmpty
+          v-else-if="error && !flags"
+          icon="i-lucide-circle-alert"
+          title="Couldn't load the flags"
+          :description="error.data?.message ?? error.message"
+          :actions="[{ label: 'Try again', icon: 'i-lucide-refresh-cw', onClick: () => refetch() }]"
+        />
+
+        <UTable
+          v-else-if="isPending || flags?.length"
+          :data="flags ?? []"
+          :columns="columns"
+          :loading="isPending"
+          @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
+        >
+          <template #loading>
+            Loading flags…
+          </template>
+
+          <template #name-cell="{ row }">
+            <p class="font-medium text-highlighted">
+              {{ row.original.name }}
+            </p>
+            <p
+              v-if="row.original.description"
+              class="line-clamp-2 max-w-sm text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+          </template>
+
+          <template #key-cell="{ row }">
+            <CopyableKey :value="row.original.key" />
+          </template>
+
+          <template #type-cell="{ row }">
+            <UBadge
+              :label="flagTypeLabel(row.original.type)"
+              variant="outline"
+            />
+          </template>
+
+          <template #enabled-cell="{ row }">
+            <div class="flex flex-col items-start gap-1">
+              <USwitch
+                :model-value="row.original.enabled"
+                :disabled="!canUpdate"
+                :loading="toggling && toggled?.id === row.original.id"
+                :aria-label="`Enable ${row.original.name}`"
+                @update:model-value="toggle(row.original)"
+              />
+              <FlagSchedule :flag="row.original" />
+            </div>
+          </template>
+
+          <template #actions-cell="{ row }">
+            <UDropdownMenu
+              :items="flagActions(row.original)"
+              :content="{ align: 'end' }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis-vertical"
+                :aria-label="`Actions for ${row.original.name}`"
+                color="neutral"
+                variant="ghost"
+              />
+            </UDropdownMenu>
+          </template>
+        </UTable>
+
+        <UEmpty
+          v-else
+          icon="i-lucide-flag"
+          :title="`No flags in ${environment.name} yet`"
+          :description="canCreate ? 'Create a flag to turn a feature on or off without a deploy.' : 'Someone who can create flags here needs to add the first one.'"
+          :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', to: flagLocation('new') }] : []"
+        />
+
+        <ListMore
+          :has-next-page="hasNextPage"
+          :loading="isLoading"
+          @load="loadNextPage()"
+        />
+      </div>
+    </template>
+  </UDashboardPanel>
 </template>

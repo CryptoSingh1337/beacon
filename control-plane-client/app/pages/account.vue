@@ -82,22 +82,20 @@ async function signOutEverywhere() {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Account" />
+      <UPageHeader
+        title="Account"
+        description="Your profile, personal API keys, password and sessions."
+      />
     </template>
 
     <template #body>
-      <div class="mx-auto flex w-full max-w-2xl flex-col gap-8">
-        <UPageHeader
-          title="Account"
-          description="Your profile, personal API keys, password and sessions."
-        />
-
+      <div class="w-full max-w-2xl">
         <UTabs
           v-if="user"
           v-model="tab"
           :items="tabs"
           variant="link"
-          :ui="{ leadingIcon: 'max-sm:hidden', list: 'mb-4 lg:mb-12' }"
+          :ui="{ leadingIcon: 'max-sm:hidden', list: 'mb-4' }"
         >
           <template #profile>
             <UPageCard

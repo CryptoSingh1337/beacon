@@ -140,111 +140,58 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-8">
-    <UPageHeader
-      title="Members"
-      :description="`People in ${organization.name}.`"
-    >
-      <template #links>
-        <UButton
-          v-if="canManage && invitations?.length"
-          label="Invite member"
-          icon="i-lucide-user-plus"
-          @click="openInvitationModal()"
-        />
-      </template>
-    </UPageHeader>
-
-    <UTable
-      :data="members"
-      :columns="memberColumns"
-    >
-      <template #name-cell="{ row }">
-        <UUser
-          :name="row.original.name"
-          :description="row.original.email"
-          :avatar="{ src: row.original.image, alt: row.original.name }"
-          :chip="isYou(row.original)"
-        />
-      </template>
-
-      <template #role-cell="{ row }">
-        <UBadge :label="organizationRoleLabel(row.original.role)" />
-      </template>
-
-      <template #joined_at-cell="{ row }">
-        <NuxtTime
-          :datetime="row.original.joined_at"
-          date-style="medium"
-          class="text-muted"
-        />
-      </template>
-
-      <template #actions-cell="{ row }">
-        <UDropdownMenu
-          v-if="memberActions(row.original).length"
-          :items="memberActions(row.original)"
-          :content="{ align: 'end' }"
-        >
-          <UButton
-            icon="i-lucide-ellipsis-vertical"
-            :aria-label="`Actions for ${row.original.name}`"
-            color="neutral"
-            variant="ghost"
-          />
-        </UDropdownMenu>
-      </template>
-    </UTable>
-
-    <ListMore
-      :has-next-page="hasMoreMembers"
-      :loading="membersLoading"
-      @load="loadMoreMembers()"
-    />
-
-    <section
-      v-if="canManage"
-      class="flex flex-col gap-3"
-    >
-      <h2 class="text-base font-semibold text-highlighted">
-        Pending invitations
-      </h2>
-
-      <UTable
-        v-if="invitations?.length"
-        :data="invitations"
-        :columns="invitationColumns"
+  <UDashboardPanel>
+    <template #header>
+      <UPageHeader
+        title="Members"
+        :description="`People in ${organization.name}.`"
       >
-        <template #email-cell="{ row }">
-          <span class="font-medium text-highlighted">{{ row.original.email }}</span>
+        <template #links>
+          <UButton
+            v-if="canManage && invitations?.length"
+            label="Invite member"
+            icon="i-lucide-user-plus"
+            @click="openInvitationModal()"
+          />
+        </template>
+      </UPageHeader>
+    </template>
+
+    <template #body>
+      <UTable
+        :data="members"
+        :columns="memberColumns"
+      >
+        <template #name-cell="{ row }">
+          <UUser
+            :name="row.original.name"
+            :description="row.original.email"
+            :avatar="{ src: row.original.image, alt: row.original.name }"
+            :chip="isYou(row.original)"
+          />
         </template>
 
         <template #role-cell="{ row }">
           <UBadge :label="organizationRoleLabel(row.original.role)" />
         </template>
 
-        <template #expires_at-cell="{ row }">
-          <UBadge
-            v-if="isExpired(row.original.expires_at)"
-            label="Expired"
-            color="error"
-          />
+        <template #joined_at-cell="{ row }">
           <NuxtTime
-            v-else
-            :datetime="row.original.expires_at"
-            relative
+            :datetime="row.original.joined_at"
+            date-style="medium"
             class="text-muted"
           />
         </template>
 
         <template #actions-cell="{ row }">
           <UDropdownMenu
-            :items="invitationActions(row.original)"
+            v-if="memberActions(row.original).length"
+            :items="memberActions(row.original)"
             :content="{ align: 'end' }"
           >
             <UButton
               icon="i-lucide-ellipsis-vertical"
-              :aria-label="`Actions for ${row.original.email}`"
+              :aria-label="`Actions for ${row.original.name}`"
               color="neutral"
               variant="ghost"
             />
@@ -252,26 +199,83 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
         </template>
       </UTable>
 
-      <UEmpty
-        v-else
-        icon="i-lucide-mail"
-        title="No pending invitations"
-        description="Invite people by email. The link works for 7 days."
-        :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
-      />
-
       <ListMore
-        :has-next-page="hasMoreInvitations"
-        :loading="invitationsLoading"
-        @load="loadMoreInvitations()"
+        :has-next-page="hasMoreMembers"
+        :loading="membersLoading"
+        @load="loadMoreMembers()"
       />
-    </section>
 
-    <p
-      v-else
-      class="text-sm text-muted"
-    >
-      Only owners and admins can invite people to this organization.
-    </p>
-  </div>
+      <section
+        v-if="canManage"
+        class="flex flex-col gap-3"
+      >
+        <h2 class="text-sm font-semibold text-highlighted">
+          Pending invitations
+        </h2>
+
+        <UTable
+          v-if="invitations?.length"
+          :data="invitations"
+          :columns="invitationColumns"
+        >
+          <template #email-cell="{ row }">
+            <span class="font-medium text-highlighted">{{ row.original.email }}</span>
+          </template>
+
+          <template #role-cell="{ row }">
+            <UBadge :label="organizationRoleLabel(row.original.role)" />
+          </template>
+
+          <template #expires_at-cell="{ row }">
+            <UBadge
+              v-if="isExpired(row.original.expires_at)"
+              label="Expired"
+              color="error"
+            />
+            <NuxtTime
+              v-else
+              :datetime="row.original.expires_at"
+              relative
+              class="text-muted"
+            />
+          </template>
+
+          <template #actions-cell="{ row }">
+            <UDropdownMenu
+              :items="invitationActions(row.original)"
+              :content="{ align: 'end' }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis-vertical"
+                :aria-label="`Actions for ${row.original.email}`"
+                color="neutral"
+                variant="ghost"
+              />
+            </UDropdownMenu>
+          </template>
+        </UTable>
+
+        <UEmpty
+          v-else
+          icon="i-lucide-mail"
+          title="No pending invitations"
+          description="Invite people by email. The link works for 7 days."
+          :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+        />
+
+        <ListMore
+          :has-next-page="hasMoreInvitations"
+          :loading="invitationsLoading"
+          @load="loadMoreInvitations()"
+        />
+      </section>
+
+      <p
+        v-else
+        class="text-sm text-muted"
+      >
+        Only owners and admins can invite people to this organization.
+      </p>
+    </template>
+  </UDashboardPanel>
 </template>

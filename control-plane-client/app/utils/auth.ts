@@ -6,5 +6,6 @@ export const authProviders: ButtonProps[] = [{
   to: '/auth/google',
   external: true,
   color: 'neutral',
-  variant: 'subtle'
+  variant: 'subtle',
+  size: 'lg'
 }]
