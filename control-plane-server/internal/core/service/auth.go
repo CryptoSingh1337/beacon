@@ -21,6 +21,7 @@ const (
 	minPasswordLength  = 8
 	maxPasswordLength  = 20
 	maxPasswordBytes   = 72
+	maxEmailLength     = 255
 	maxSignInAttempts  = 5
 	signInLockDuration = 15 * time.Minute
 )
@@ -50,9 +51,9 @@ func NewAuthDomainService(users port.UserRepository, identities port.UserIdentit
 }
 
 func (s *AuthDomainService) NewUser(command domain.SignUpCommand) (domain.User, error) {
-	name := strings.TrimSpace(command.Name)
-	if name == "" {
-		return domain.User{}, fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
+	name, err := validateName(command.Name)
+	if err != nil {
+		return domain.User{}, err
 	}
 	email, err := normalizeEmail(command.Email)
 	if err != nil {
@@ -355,6 +356,9 @@ func validatePassword(password string) error {
 
 func normalizeEmail(email string) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	if utf8.RuneCountInString(email) > maxEmailLength {
+		return "", fmt.Errorf("%w: email must be at most %d characters", domain.ErrInvalidInput, maxEmailLength)
+	}
 	address, err := mail.ParseAddress(email)
 	if err != nil || address.Address != email {
 		return "", fmt.Errorf("%w: email is invalid", domain.ErrInvalidInput)

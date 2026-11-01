@@ -192,14 +192,14 @@ curl -X POST localhost:8080/evaluate \
 | `POST /change-password` | `{current_password, new_password}` | ✓     | `200` with a new token pair                            |
 | `POST /sign-out-all`    |                                    | ✓     | `200` with no data                                     |
 
-| Status | When                                                                                                                              |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, an invalid email, a password outside 8–20 characters or over 72 bytes, or a wrong current password |
-| `401`  | Wrong email or password, or an invalid or expired token                                                                           |
-| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                       |
-| `404`  | Google sign-in for a deleted account                                                                                              |
-| `409`  | The email is already registered                                                                                                   |
-| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                       |
+| Status | When                                                                                                                                                                   |
+|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, or a wrong current password |
+| `401`  | Wrong email or password, or an invalid or expired token                                                                                                                |
+| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                            |
+| `404`  | Google sign-in for a deleted account                                                                                                                                   |
+| `409`  | The email is already registered                                                                                                                                        |
+| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                                                            |
 
 Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72 bytes,
 bcrypt's limit, which only 4-byte characters such as emoji can reach. They are hashed with bcrypt; sign-in still accepts

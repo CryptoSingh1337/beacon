@@ -25,20 +25,10 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Time grows with the list: 100 values take about 6.1 µs for `in one of` and 13.5 µs for `in all of`, so a
   rule listing many user IDs gets slow.
 - **Fix:** Parse each list once at compile time into a set.
-
-### ISS-041 · Sign-up with a name or email over 255 characters answers 500
-
-**Type:** Bug · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-01
-
-- **Problem:** `POST /sign-up` only checks that the name isn't empty and that the email parses, so a 256-character name
-  or email reaches Postgres, fails with `value too long for type character varying(255)` and answers `500` instead of
-  `400`.
-- **Repro:** `POST /sign-up` with a valid email and password and a name of 256 characters.
-- **Where:** `AuthDomainService.NewUser` and `normalizeEmail` in `internal/core/service/auth.go`.
-- **Impact:** API callers get "internal server error" instead of a validation message, and each attempt logs an `ERROR`.
-- **Fix:** Check the name with the shared `validateName` and limit the email to 255 characters.
-- **Notes:** Found by the `e2e-backend` run; organization, project and environment names already enforce the limit.
-  Related to `ISS-009`.
+- **Notes:** Open question: where a literal that can't be parsed (`"\q"`, a 400-digit number) should fail. Today it
+  compiles, then fails every evaluation with an error that wraps no sentinel, so `Validate` lets the rule be saved;
+  `TestRule_Evaluate_InvalidLiteral` pins this. Parsing at compile time could make it `ErrSyntax` for lists only, or
+  for every literal.
 
 ### ISS-042 · A rate-limited session read signs the user out
 
@@ -61,6 +51,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-041 | Sign-up with a name or email over 255 characters answers 500                               | Fixed                                          | 2026-11-02 |
 | ISS-039 | The engine compiles a rule on every evaluation                                             | Fixed                                          | 2026-10-31 |
 | ISS-035 | No CI runs on push                                                                         | Fixed                                          | 2026-10-30 |
 | ISS-032 | Invitation modal offers roles the inviter can't grant                                      | Fixed                                          | 2026-10-30 |

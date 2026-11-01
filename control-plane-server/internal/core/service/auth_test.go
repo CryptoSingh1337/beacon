@@ -224,7 +224,9 @@ func TestNewUser_Invalid(t *testing.T) {
 		command domain.SignUpCommand
 	}{
 		{"missing name", domain.SignUpCommand{Name: " ", Email: "a@example.com", Password: "password1"}},
+		{"name over 255 characters", domain.SignUpCommand{Name: strings.Repeat("é", 256), Email: "a@example.com", Password: "password1"}},
 		{"invalid email", domain.SignUpCommand{Name: "A", Email: "not-an-email", Password: "password1"}},
+		{"email over 255 characters", domain.SignUpCommand{Name: "A", Email: strings.Repeat("a", 244) + "@example.com", Password: "password1"}},
 		{"email with display name", domain.SignUpCommand{Name: "A", Email: "A <a@example.com>", Password: "password1"}},
 		{"short password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: "short"}},
 		{"short multibyte password", domain.SignUpCommand{Name: "A", Email: "a@example.com", Password: strings.Repeat("é", 7)}},
@@ -238,6 +240,18 @@ func TestNewUser_Invalid(t *testing.T) {
 				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
 			}
 		})
+	}
+}
+
+func TestNewUser_LengthLimits(t *testing.T) {
+	name := strings.Repeat("é", 255)
+	email := strings.Repeat("a", 243) + "@example.com"
+	user, err := newAuthFixture().svc.NewUser(domain.SignUpCommand{Name: name, Email: email, Password: "password1"})
+	if err != nil {
+		t.Fatalf("NewUser: %v", err)
+	}
+	if user.Name != name || user.Email != email {
+		t.Fatalf("user = %+v, want the 255-character name and email", user)
 	}
 }
 
