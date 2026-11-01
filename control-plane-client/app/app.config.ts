@@ -104,6 +104,7 @@ export default defineAppConfig({
       slots: {
         th: 'h-8 px-2.5 py-0 text-xs font-medium whitespace-nowrap text-muted first:ps-4 last:pe-4 sm:first:ps-6 sm:last:pe-6',
         td: 'h-9.25 px-2.5 py-1 text-sm first:ps-4 last:pe-4 sm:first:ps-6 sm:last:pe-6',
+        tr: 'data-[selectable=true]:cursor-pointer',
         separator: 'bg-(--ui-border)',
         empty: 'py-8',
         loading: 'py-8'

@@ -169,7 +169,8 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   wrap or expand a row.
 - **Row click:** `@select="(_, row) => navigateTo(...)"` opens the row's page. Without one it opens a modal: a details
   modal (API keys, members), or the edit form for those who may edit and a read-only view for the rest (roles,
-  policies). Buttons inside the row, such as copy, don't trigger it.
+  policies). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a pointer cursor and a hover
+  tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
 
 ```vue
@@ -365,7 +366,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `tabs`                                   | 16px icons; `link` is a raised bar with a 2px indicator and no gap below       |
 | `formField`                              | 12px descriptions, hints, help and errors                                      |
 | `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
-| `table`                                  | No box or tint; 12px muted heads, 37px rows, edge cells padded to the gutter   |
+| `table`                                  | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows |
 | `empty`                                  | Fills the panel, raised, dot grid, square amber icon tile, 13px title          |
 | `pageCard`                               | 20px padding, 13px title and description (auth cards)                          |
 | `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
