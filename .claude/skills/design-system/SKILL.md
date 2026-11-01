@@ -245,14 +245,16 @@ A **stat strip** sits straight under the header band or tab bar:
 - Use it for a fixed number of cells; a variable number leaves a grey block in a half-filled last row.
 - Numbers are mono; words and dates are sans at the same size. A missing value is `—`.
 
-A **key-value list** shows a few facts about one thing, such as the account modal's profile:
+A **key-value list** shows a few facts about one thing, such as the account modal's profile or a details modal. Labels
+sit in a `7rem` column with each value beside them, left-aligned, and there are no hairlines between rows: a modal
+already has them around its body.
 
 ```vue
-<dl class="divide-y divide-default border-y border-default text-sm">
-  <div class="flex min-h-10 items-center justify-between gap-4 py-2">
-    <dt class="text-muted">Member since</dt>
-    <dd class="font-medium text-highlighted">November 2026</dd>
-  </div>
+<dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+  <dt class="text-muted">Member since</dt>
+  <dd class="font-medium text-highlighted">November 2026</dd>
+  <dt class="text-muted">Roles</dt>
+  <dd class="flex flex-wrap gap-1"><UBadge label="Editor" /></dd>
 </dl>
 ```
 
@@ -289,7 +291,8 @@ A **key-value list** shows a few facts about one thing, such as the account moda
   button on the right, in `flex flex-wrap items-center justify-between gap-4`. Opening resets the forms to the saved
   values. With several sections, a list on the left picks one, as the account modal does.
 - **Details modals** show a row in full, read-only: the object's name as the title, a key-value list, then each
-  long list under a caption, grouped where it helps (an API key's actions by resource). The footer holds a solid
+  long list under an `h3.text-sm.font-semibold.text-highlighted` title, grouped where it helps (an API key's actions
+  by resource, as another key-value list). The footer holds a solid
   "Close" and, for those who may edit, outline buttons that close it and open the edit form.
 - **Confirmations** go through `ConfirmModal`: the title is a question naming the object ("Delete Staging?"), the
   confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first.

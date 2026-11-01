@@ -66,28 +66,26 @@ function onSubmit(event: FormSubmitEvent<PolicyInput>) {
         v-if="readonly"
         class="flex flex-col gap-5"
       >
-        <dl class="divide-y divide-default border-y border-default text-sm">
-          <div class="flex min-h-10 items-start justify-between gap-4 py-2">
-            <dt class="pt-px text-muted">
-              Used by
-            </dt>
-            <dd
-              v-if="roles?.length"
-              class="flex flex-wrap justify-end gap-1"
-            >
-              <UBadge
-                v-for="role in roles"
-                :key="role.id"
-                :label="roleLabel(role.name)"
-              />
-            </dd>
-            <dd
-              v-else
-              class="text-muted"
-            >
-              —
-            </dd>
-          </div>
+        <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+          <dt class="text-muted">
+            Used by
+          </dt>
+          <dd
+            v-if="roles?.length"
+            class="flex flex-wrap gap-1"
+          >
+            <UBadge
+              v-for="role in roles"
+              :key="role.id"
+              :label="roleLabel(role.name)"
+            />
+          </dd>
+          <dd
+            v-else
+            class="text-muted"
+          >
+            —
+          </dd>
         </dl>
 
         <PolicyStatementsField

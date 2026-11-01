@@ -20,36 +20,32 @@ const isOwner = computed(() => member.roles.some(role => role.name === 'OWNER'))
     :ui="{ content: 'sm:max-w-2xl', footer: 'flex-wrap' }"
   >
     <template #body>
-      <div class="flex flex-col gap-5">
-        <dl class="divide-y divide-default border-y border-default text-sm">
-          <div class="flex min-h-10 items-start justify-between gap-4 py-2">
-            <dt class="pt-px text-muted">
-              Roles
-            </dt>
-            <dd class="flex flex-wrap justify-end gap-1">
-              <UBadge
-                v-for="role in member.roles"
-                :key="role.id"
-                :label="roleLabel(role.name)"
-              />
-            </dd>
-          </div>
+      <div class="flex flex-col gap-6">
+        <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+          <dt class="text-muted">
+            Roles
+          </dt>
+          <dd class="flex flex-wrap gap-1">
+            <UBadge
+              v-for="role in member.roles"
+              :key="role.id"
+              :label="roleLabel(role.name)"
+            />
+          </dd>
 
-          <div class="flex min-h-10 items-center justify-between gap-4 py-2">
-            <dt class="text-muted">
-              Joined
-            </dt>
-            <dd class="font-medium text-highlighted">
-              <NuxtTime
-                :datetime="member.joined_at"
-                date-style="medium"
-              />
-            </dd>
-          </div>
+          <dt class="text-muted">
+            Joined
+          </dt>
+          <dd class="font-medium text-highlighted">
+            <NuxtTime
+              :datetime="member.joined_at"
+              date-style="medium"
+            />
+          </dd>
         </dl>
 
-        <section class="flex flex-col gap-2">
-          <h3 class="text-xs font-medium text-muted">
+        <section class="flex flex-col gap-3">
+          <h3 class="text-sm font-semibold text-highlighted">
             Inline policy
           </h3>
 

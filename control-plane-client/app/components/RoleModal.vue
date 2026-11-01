@@ -59,29 +59,27 @@ function onSubmit(event: FormSubmitEvent<RoleInput>) {
     <template #body>
       <dl
         v-if="readonly"
-        class="divide-y divide-default border-y border-default text-sm"
+        class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm"
       >
-        <div class="flex min-h-10 items-start justify-between gap-4 py-2">
-          <dt class="pt-px text-muted">
-            Policies
-          </dt>
-          <dd
-            v-if="role?.policies.length"
-            class="flex flex-wrap justify-end gap-1"
-          >
-            <UBadge
-              v-for="policy in role.policies"
-              :key="policy.id"
-              :label="policy.name"
-            />
-          </dd>
-          <dd
-            v-else
-            class="text-muted"
-          >
-            —
-          </dd>
-        </div>
+        <dt class="text-muted">
+          Policies
+        </dt>
+        <dd
+          v-if="role?.policies.length"
+          class="flex flex-wrap gap-1"
+        >
+          <UBadge
+            v-for="policy in role.policies"
+            :key="policy.id"
+            :label="policy.name"
+          />
+        </dd>
+        <dd
+          v-else
+          class="text-muted"
+        >
+          —
+        </dd>
       </dl>
 
       <UForm

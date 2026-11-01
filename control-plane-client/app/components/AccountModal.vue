@@ -129,39 +129,35 @@ async function signOutEverywhere() {
               size="xl"
             />
 
-            <dl class="divide-y divide-default border-y border-default text-sm">
-              <div class="flex min-h-10 items-center justify-between gap-4 py-2">
-                <dt class="text-muted">
-                  Email
-                </dt>
-                <dd>
-                  <UBadge
-                    v-if="user.email_verified_at"
-                    label="Verified"
-                    color="success"
-                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                  />
-                  <UBadge
-                    v-else
-                    label="Not verified"
-                    color="warning"
-                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                  />
-                </dd>
-              </div>
+            <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+              <dt class="text-muted">
+                Email
+              </dt>
+              <dd>
+                <UBadge
+                  v-if="user.email_verified_at"
+                  label="Verified"
+                  color="success"
+                  class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+                />
+                <UBadge
+                  v-else
+                  label="Not verified"
+                  color="warning"
+                  class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+                />
+              </dd>
 
-              <div class="flex min-h-10 items-center justify-between gap-4 py-2">
-                <dt class="text-muted">
-                  Member since
-                </dt>
-                <dd class="font-medium text-highlighted">
-                  <NuxtTime
-                    :datetime="user.created_at"
-                    month="long"
-                    year="numeric"
-                  />
-                </dd>
-              </div>
+              <dt class="text-muted">
+                Member since
+              </dt>
+              <dd class="font-medium text-highlighted">
+                <NuxtTime
+                  :datetime="user.created_at"
+                  month="long"
+                  year="numeric"
+                />
+              </dd>
             </dl>
           </section>
 
