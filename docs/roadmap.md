@@ -20,9 +20,9 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
   server and the SDK to reuse; a route that checks `enabled` and the schedule, evaluates a flag's rules against JSON
   data and returns each rule's result by `id`, the matched rule and its value, or why the caller's default applies;
   and a test panel on the flag page.
+- **Out of scope:** Testing unsaved edits; the route tests the saved flag.
 - **Depends on:** `FEAT-014`.
 - **Resolves:** `ISS-039`.
-- **Open questions:** Whether it tests unsaved edits or only the saved flag.
 
 ### FEAT-026 · Context schema
 

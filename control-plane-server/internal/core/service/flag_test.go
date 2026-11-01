@@ -88,11 +88,20 @@ func (f *fakeFlags) DeleteByProject(_ context.Context, projectId uint64, _ uint6
 }
 
 type fakeEngine struct {
-	validated []string
+	validated  []string
+	evaluation domain.RuleEvaluation
+	evaluated  []domain.FlagRule
+	version    uint64
+	data       map[string]any
 }
 
 func (f *fakeEngine) Evaluate(_ context.Context, _ string, _ map[string]any) (bool, error) {
 	return false, nil
+}
+
+func (f *fakeEngine) EvaluateRules(_ context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
+	f.evaluated, f.version, f.data = rules, version, data
+	return f.evaluation
 }
 
 func (f *fakeEngine) Validate(_ context.Context, rule string) error {
@@ -391,6 +400,61 @@ func TestToggleFlag(t *testing.T) {
 	}
 	if _, err := f.svc.Toggle(context.Background(), domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 5, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Toggle in another environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestTestFlag(t *testing.T) {
+	rules := []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: `"blue"`}, {Id: "r2", Value: `"green"`}}
+	matchedLast := domain.RuleEvaluation{RuleId: "r2", Rules: []domain.RuleResult{{Id: "r1", Err: domain.ErrInvalidData}, {Id: "r2", Matched: true}}}
+	tests := []struct {
+		name       string
+		flag       func(*domain.Flag)
+		evaluation domain.RuleEvaluation
+		want       domain.FlagTestReason
+		wantValue  *string
+	}{
+		{"matched", func(*domain.Flag) {}, matchedLast, domain.FlagTestMatched, new(`"green"`)},
+		{"no match", func(*domain.Flag) {}, domain.RuleEvaluation{Rules: []domain.RuleResult{{Id: "r1"}}}, domain.FlagTestNoMatch, nil},
+		{"disabled", func(flag *domain.Flag) { flag.Enabled = false }, matchedLast, domain.FlagTestDisabled, nil},
+		{"not started", func(flag *domain.Flag) { flag.StartsAt = now.Add(time.Second) }, matchedLast, domain.FlagTestNotStarted, nil},
+		{"starts now", func(flag *domain.Flag) { flag.StartsAt = now }, matchedLast, domain.FlagTestMatched, new(`"green"`)},
+		{"ends now", func(flag *domain.Flag) { flag.EndsAt = new(now) }, matchedLast, domain.FlagTestEnded, nil},
+		{"ends later", func(flag *domain.Flag) { flag.EndsAt = new(now.Add(time.Second)) }, matchedLast, domain.FlagTestMatched, new(`"green"`)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			flag := domain.Flag{Id: 9, EnvironmentId: 4, Type: domain.STRING, Enabled: true, Rules: rules, StartsAt: now.Add(-time.Hour), Version: 3}
+			tt.flag(&flag)
+			f.flags.flags[flag.Id] = flag
+			f.engine.evaluation = tt.evaluation
+			data := map[string]any{"Rider": map[string]any{"age": 40}}
+
+			test, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 4, FlagId: 9, Data: data})
+			if err != nil {
+				t.Fatalf("Test: %v", err)
+			}
+			if test.Reason != tt.want || test.RuleId != tt.evaluation.RuleId || len(test.Rules) != len(tt.evaluation.Rules) {
+				t.Fatalf("test = %+v, want reason %s and the engine's results", test, tt.want)
+			}
+			if (test.Value == nil) != (tt.wantValue == nil) || (test.Value != nil && *test.Value != *tt.wantValue) {
+				t.Fatalf("value = %v, want %v", test.Value, tt.wantValue)
+			}
+			if len(f.engine.evaluated) != len(rules) || f.engine.version != 3 || f.engine.data["Rider"] == nil {
+				t.Fatalf("engine got rules %+v, version %d and data %v, want the flag's rules, version and the data", f.engine.evaluated, f.engine.version, f.engine.data)
+			}
+		})
+	}
+}
+
+func TestTestFlag_NotFound(t *testing.T) {
+	f := newFlagFixture()
+	f.flags.flags[9] = domain.Flag{Id: 9, EnvironmentId: 4, Enabled: true, StartsAt: now, Version: 1}
+	if _, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 5, FlagId: 9, Data: map[string]any{}}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Test in another environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if f.engine.evaluated != nil {
+		t.Fatalf("engine evaluated %+v, want nothing for a missing flag", f.engine.evaluated)
 	}
 }
 

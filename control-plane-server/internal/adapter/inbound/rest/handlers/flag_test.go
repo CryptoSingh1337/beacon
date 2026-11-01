@@ -20,6 +20,8 @@ type stubFlags struct {
 	create domain.CreateFlagCommand
 	list   domain.ListFlagsQuery
 	get    domain.GetFlagQuery
+	test   domain.TestFlagQuery
+	result domain.FlagTest
 	update domain.UpdateFlagCommand
 	toggle domain.ToggleFlagCommand
 	delete domain.DeleteFlagCommand
@@ -38,6 +40,11 @@ func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (d
 func (s *stubFlags) GetFlag(_ context.Context, query domain.GetFlagQuery) (domain.Flag, error) {
 	s.called, s.get = true, query
 	return s.flag(query.FlagId, query.EnvironmentId, "dark", []domain.FlagRule{{Id: "r1", Value: "true"}})
+}
+
+func (s *stubFlags) TestFlag(_ context.Context, query domain.TestFlagQuery) (domain.FlagTest, error) {
+	s.called, s.test = true, query
+	return s.result, s.err
 }
 
 func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
@@ -72,6 +79,7 @@ func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path strin
 	e.POST("/projects/:projectKey/environments/:environmentId/flags", h.Create, signedIn, inProject, inEnvironment)
 	e.GET("/projects/:projectKey/environments/:environmentId/flags", h.List, signedIn, inProject, inEnvironment)
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Get, signedIn, inProject, inEnvironment)
+	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/test", h.Test, signedIn, inProject, inEnvironment)
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Update, signedIn, inProject, inEnvironment)
 	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Toggle, signedIn, inProject, inEnvironment)
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Delete, signedIn, inProject, inEnvironment)
@@ -145,6 +153,41 @@ func TestGetFlag(t *testing.T) {
 	rules, _ := res.Data["rules"].([]any)
 	if flags.get != (domain.GetFlagQuery{EnvironmentId: 4, FlagId: 9}) || res.Data["id"] != float64(9) || len(rules) != 1 || rules[0].(map[string]any)["value"] != true {
 		t.Fatalf("query = %+v, data = %v", flags.get, res.Data)
+	}
+}
+
+func TestTestFlag(t *testing.T) {
+	flags := &stubFlags{result: domain.FlagTest{
+		Reason: domain.FlagTestMatched,
+		RuleId: "r2",
+		Value:  new(`{"theme":"dark"}`),
+		Rules:  []domain.RuleResult{{Id: "r1", Err: domain.ErrInvalidData}, {Id: "r2", Matched: true}},
+	}}
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {"Rider": {"age": 40}}}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	rider, _ := flags.test.Data["Rider"].(map[string]any)
+	if flags.test.EnvironmentId != 4 || flags.test.FlagId != 9 || rider["age"] != float64(40) {
+		t.Fatalf("query = %+v, want environment 4, flag 9 and the data", flags.test)
+	}
+	value, _ := res.Data["value"].(map[string]any)
+	rules, _ := res.Data["rules"].([]any)
+	if res.Data["reason"] != "MATCHED" || res.Data["rule_id"] != "r2" || value["theme"] != "dark" || len(rules) != 2 {
+		t.Fatalf("data = %v, want the matched rule, its value as JSON and both results", res.Data)
+	}
+	first, _ := rules[0].(map[string]any)
+	last, _ := rules[1].(map[string]any)
+	if first["id"] != "r1" || first["matched"] != false || first["error"] != domain.ErrInvalidData.Error() {
+		t.Fatalf("rules[0] = %v, want r1 unmatched with its error", first)
+	}
+	if message, ok := last["error"]; !ok || message != nil || last["matched"] != true {
+		t.Fatalf("rules[1] = %v, want r2 matched with a null error", last)
+	}
+
+	_, raw, _ := serveFlags[map[string]any](t, &stubFlags{result: domain.FlagTest{Reason: domain.FlagTestDisabled}}, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`)
+	if !strings.Contains(raw, `"data":{"reason":"DISABLED","rule_id":null,"value":null,"rules":[]}`) {
+		t.Fatalf("body = %s, want null rule_id and value and no results", raw)
 	}
 }
 
@@ -224,6 +267,11 @@ func TestFlags_Error(t *testing.T) {
 		{"create invalid rule", http.MethodPost, "/projects/checkout/environments/4/flags", create, domain.ErrInvalidRule, http.StatusBadRequest, domain.ErrInvalidRule.Error(), true},
 		{"get non-numeric id", http.MethodGet, "/projects/checkout/environments/4/flags/dark", "", nil, http.StatusBadRequest, "invalid flagId", false},
 		{"get missing", http.MethodGet, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"test missing data", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{}`, nil, http.StatusBadRequest, "data is required", false},
+		{"test null data", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": null}`, nil, http.StatusBadRequest, "data is required", false},
+		{"test data not an object", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": [1]}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"test non-numeric id", http.MethodPost, "/projects/checkout/environments/4/flags/dark/test", `{"data": {}}`, nil, http.StatusBadRequest, "invalid flagId", false},
+		{"test missing", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"update missing version", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"name": "Dark", "rules": [], "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},
 		{"update missing rules", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},
 		{"update null rules", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "rules": null, "starts_at": "2026-11-01T00:00:00Z"}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},

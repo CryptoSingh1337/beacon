@@ -44,18 +44,18 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 
 ## Status
 
-| Component                          | State                                                                                                            |
-|------------------------------------|------------------------------------------------------------------------------------------------------------------|
-| Rule language, compiler, evaluator | Done                                                                                                             |
-| Authentication                     | Done: email and password, Google, email verification, password reset                                             |
-| Projects and environments          | Done                                                                                                             |
-| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                   |
-| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                |
-| API keys                           | Project-scoped and personal key management; key authentication is planned                                        |
-| Web client                         | Auth, account, organizations, projects, flags, environments, members, invitations, access, API keys; paged lists |
-| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, and schedules; version history and rollouts planned |
-| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                            |
-| Service SDK                        | Planned                                                                                                          |
+| Component                          | State                                                                                                                         |
+|------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                                                                          |
+| Authentication                     | Done: email and password, Google, email verification, password reset                                                          |
+| Projects and environments          | Done                                                                                                                          |
+| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                |
+| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                             |
+| API keys                           | Project-scoped and personal key management; key authentication is planned                                                     |
+| Web client                         | Auth, account, organizations, projects, flags, environments, members, invitations, access, API keys; paged lists              |
+| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, schedules and a test route; version history and rollouts planned |
+| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                         |
+| Service SDK                        | Planned                                                                                                                       |
 
 ## Repository layout
 

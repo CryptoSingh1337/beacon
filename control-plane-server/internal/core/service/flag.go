@@ -68,6 +68,34 @@ func (s *FlagDomainService) Get(ctx context.Context, query domain.GetFlagQuery) 
 	return s.flags.FindById(ctx, query.EnvironmentId, query.FlagId)
 }
 
+func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery) (domain.FlagTest, error) {
+	flag, err := s.flags.FindById(ctx, query.EnvironmentId, query.FlagId)
+	if err != nil {
+		return domain.FlagTest{}, err
+	}
+	evaluation := s.engine.EvaluateRules(ctx, flag.Rules, flag.Version, query.Data)
+	test := domain.FlagTest{RuleId: evaluation.RuleId, Rules: evaluation.Rules}
+	now := s.now()
+	switch {
+	case !flag.Enabled:
+		test.Reason = domain.FlagTestDisabled
+	case now.Before(flag.StartsAt):
+		test.Reason = domain.FlagTestNotStarted
+	case flag.EndsAt != nil && !now.Before(*flag.EndsAt):
+		test.Reason = domain.FlagTestEnded
+	case evaluation.RuleId == "":
+		test.Reason = domain.FlagTestNoMatch
+	default:
+		test.Reason = domain.FlagTestMatched
+		for _, rule := range flag.Rules {
+			if rule.Id == evaluation.RuleId {
+				test.Value = &rule.Value
+			}
+		}
+	}
+	return test, nil
+}
+
 func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
 	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
 	if err != nil {

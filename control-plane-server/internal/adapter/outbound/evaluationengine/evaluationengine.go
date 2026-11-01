@@ -19,13 +19,41 @@ func New(engine *evalengine.EvaluationEngine) *Engine {
 
 func (e *Engine) Evaluate(_ context.Context, rule string, data map[string]any) (bool, error) {
 	result := e.engine.Evaluate([]evalengine.Rule{{Expression: rule}}, data).Rules[0]
-	switch {
-	case errors.Is(result.Err, evalengine.ErrSyntax):
-		return false, fmt.Errorf("%w: %w", domain.ErrInvalidRule, result.Err)
-	case errors.Is(result.Err, evalengine.ErrUnknownIdentifier), errors.Is(result.Err, evalengine.ErrTypeMismatch):
-		return false, fmt.Errorf("%w: %w", domain.ErrInvalidData, result.Err)
+	if result.Err != nil {
+		return false, domainError(result.Err)
 	}
-	return result.Matched, result.Err
+	return result.Matched, nil
+}
+
+func (e *Engine) EvaluateRules(_ context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
+	engineRules := make([]evalengine.Rule, 0, len(rules))
+	for _, rule := range rules {
+		engineRule := evalengine.Rule{Id: rule.Id, Version: version}
+		if rule.Expression != nil {
+			engineRule.Expression = *rule.Expression
+		}
+		engineRules = append(engineRules, engineRule)
+	}
+	evaluation := e.engine.Evaluate(engineRules, data)
+	results := make([]domain.RuleResult, 0, len(evaluation.Rules))
+	for _, result := range evaluation.Rules {
+		var err error
+		if result.Err != nil {
+			err = domainError(result.Err)
+		}
+		results = append(results, domain.RuleResult{Id: result.Id, Matched: result.Matched, Err: err})
+	}
+	return domain.RuleEvaluation{RuleId: evaluation.RuleId, Rules: results}
+}
+
+func domainError(err error) error {
+	switch {
+	case errors.Is(err, evalengine.ErrSyntax):
+		return fmt.Errorf("%w: %w", domain.ErrInvalidRule, err)
+	case errors.Is(err, evalengine.ErrUnknownIdentifier), errors.Is(err, evalengine.ErrTypeMismatch):
+		return fmt.Errorf("%w: %w", domain.ErrInvalidData, err)
+	}
+	return err
 }
 
 func (e *Engine) Validate(_ context.Context, rule string) error {

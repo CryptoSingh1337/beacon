@@ -58,6 +58,23 @@ type FlagResponse struct {
 	UpdatedAt       *time.Time      `json:"updated_at"`
 }
 
+type TestFlagRequest struct {
+	Data map[string]any `json:"data"`
+}
+
+type FlagTestResponse struct {
+	Reason domain.FlagTestReason `json:"reason"`
+	RuleId *string               `json:"rule_id"`
+	Value  json.RawMessage       `json:"value"`
+	Rules  []RuleResultBody      `json:"rules"`
+}
+
+type RuleResultBody struct {
+	Id      string  `json:"id"`
+	Matched bool    `json:"matched"`
+	Error   *string `json:"error"`
+}
+
 type ListFlagsRequest struct {
 	Cursor uint64 `query:"cursor"`
 	Limit  int    `query:"limit"`
@@ -151,6 +168,32 @@ func (h *FlagHandler) Get(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(flag)})
+}
+
+func (h *FlagHandler) Test(c *echo.Context) error {
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+	var req TestFlagRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if req.Data == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "data is required")
+	}
+
+	query := domain.TestFlagQuery{EnvironmentId: environment.Id, FlagId: flagId, Data: req.Data}
+	test, err := h.flags.TestFlag(c.Request().Context(), query)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newFlagTestResponse(test)})
 }
 
 func (h *FlagHandler) Update(c *echo.Context) error {
@@ -265,6 +308,25 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		CreatedAt:       flag.CreatedAt,
 		UpdatedAt:       flag.UpdatedAt,
 	}
+}
+
+func newFlagTestResponse(test domain.FlagTest) FlagTestResponse {
+	response := FlagTestResponse{Reason: test.Reason, Rules: make([]RuleResultBody, 0, len(test.Rules))}
+	if test.RuleId != "" {
+		response.RuleId = &test.RuleId
+	}
+	if test.Value != nil {
+		response.Value = json.RawMessage(*test.Value)
+	}
+	for _, rule := range test.Rules {
+		body := RuleResultBody{Id: rule.Id, Matched: rule.Matched}
+		if rule.Err != nil {
+			message := rule.Err.Error()
+			body.Error = &message
+		}
+		response.Rules = append(response.Rules, body)
+	}
+	return response
 }
 
 func newFlagRules(bodies []FlagRuleBody) []domain.FlagRule {

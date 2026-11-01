@@ -379,14 +379,15 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 
 A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
 
-| Route                                                                    | Body                                                                 | Action             | Success                                               |
-|--------------------------------------------------------------------------|----------------------------------------------------------------------|--------------------|-------------------------------------------------------|
-| `POST /projects/:projectKey/environments/:environmentId/flags`           | `{key, name, description, type, enabled, rules, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                   |
-| `GET /projects/:projectKey/environments/:environmentId/flags`            |                                                                      | `environment:read` | `200` with a page of the environment's flags, by `id` |
-| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                      | `environment:read` | `200` with the flag                                   |
-| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`    | `{version, name, description, rules, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                                   |
-| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`  | `{enabled}`                                                          | `flag:update`      | `200` with the flag                                   |
-| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId` |                                                                      | `flag:delete`      | `200` with no data                                    |
+| Route                                                                       | Body                                                                 | Action             | Success                                               |
+|-----------------------------------------------------------------------------|----------------------------------------------------------------------|--------------------|-------------------------------------------------------|
+| `POST /projects/:projectKey/environments/:environmentId/flags`              | `{key, name, description, type, enabled, rules, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                   |
+| `GET /projects/:projectKey/environments/:environmentId/flags`               |                                                                      | `environment:read` | `200` with a page of the environment's flags, by `id` |
+| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`       |                                                                      | `environment:read` | `200` with the flag                                   |
+| `POST /projects/:projectKey/environments/:environmentId/flags/:flagId/test` | `{data}`                                                             | `environment:read` | `200` with the [test result](#testing-a-flag)         |
+| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`       | `{version, name, description, rules, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                                   |
+| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`     | `{enabled}`                                                          | `flag:update`      | `200` with the flag                                   |
+| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId`    |                                                                      | `flag:delete`      | `200` with no data                                    |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
@@ -395,12 +396,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
        "rules": [{"expression": "Rider.age > 20", "value": true}, {"value": false}]}'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; `enabled` on PATCH), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
-| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                    |
-| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                                                                                                                                                                |
-| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                                                                                                                                                              |
+| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; `enabled` on PATCH; `data` on test), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `404`  | The user isn't a member of the project, or the environment or flag doesn't exist                                                                                                                                                                                                                                                                                                                                                                                |
+| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                                                                                                                                                                              |
 
 - A flag is `{id, environment_id, key, name, description, type, enabled, rules, starts_at, ends_at, last_evaluated_at,
   version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
@@ -429,6 +430,35 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   answer `409`, and a PUT never undoes it.
 - A `:flagId` must belong to `:environmentId`, or the route answers `404`.
 - Deletes are soft and free the key.
+
+#### Testing a flag
+
+`POST .../flags/:flagId/test` evaluates the saved flag's rules against `data`, a JSON object (`{}` is allowed), and
+says what a service would get:
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/7/test \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"data": {"Rider": {"age": 40}}}'
+```
+
+```json
+{"data": {"reason": "MATCHED", "rule_id": "k3VqQ0bXR1y2mJt8aPz4Lw", "value": "green", "rules": [
+  {"id": "a9XcT1nEQe6Wd0LhV3sY7g", "matched": false, "error": "data does not fit rule: unknown identifier: Rider.plan"},
+  {"id": "k3VqQ0bXR1y2mJt8aPz4Lw", "matched": true, "error": null}]}}
+```
+
+- `reason` is the first that applies: `DISABLED` (the flag is off), `NOT_STARTED` (before `starts_at`), `ENDED` (at or
+  after `ends_at`), `NO_MATCH` (no rule matched), then `MATCHED`.
+- The rules are evaluated whatever the reason, so a flag can be tested before it's turned on: `rule_id` names the rule
+  that matched, or is `null`. `value` is that rule's value only when `reason` is `MATCHED`; otherwise it's `null`, and
+  the service uses its own default.
+- `rules` holds each evaluated rule in order, by `id`. Evaluation stops at the first match, so later rules aren't
+  listed. A rule that fails, such as one naming an attribute `data` doesn't have, doesn't match, and its `error` says
+  why; otherwise `error` is `null`.
+- It tests what's saved, not unsaved edits. Rules are compiled once per rule `id` and flag `version`, so a PUT is
+  picked up on the next test.
+- It changes nothing: `version`, `updated_at` and `last_evaluated_at` stay as they were.
 
 ### Invitations
 

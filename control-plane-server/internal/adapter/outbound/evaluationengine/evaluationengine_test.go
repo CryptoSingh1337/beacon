@@ -84,3 +84,51 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("malformed rule err = %v, want %v", err, domain.ErrInvalidRule)
 	}
 }
+
+func TestEvaluateRules(t *testing.T) {
+	data := map[string]any{"Rider": map[string]any{"age": 40}}
+	tests := []struct {
+		name    string
+		rules   []domain.FlagRule
+		want    string
+		results []error
+	}{
+		{"first match wins", []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}, {Id: "b", Expression: new(`Rider.age > 20`)}, {Id: "c"}}, "b", []error{nil, nil}},
+		{"catch-all", []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}, {Id: "b"}}, "b", []error{nil, nil}},
+		{"no match", []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}}, "", []error{nil}},
+		{"failing rules don't match", []domain.FlagRule{{Id: "a", Expression: new(`Rider.plan == "pro"`)}, {Id: "b", Expression: new(`Rider.age >`)}, {Id: "c"}}, "c", []error{domain.ErrInvalidData, domain.ErrInvalidRule, nil}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := New(evalengine.NewEngine()).EvaluateRules(context.Background(), tt.rules, 1, data)
+			if got.RuleId != tt.want || len(got.Rules) != len(tt.results) {
+				t.Fatalf("evaluation = %+v, want rule %q after %d results", got, tt.want, len(tt.results))
+			}
+			for i, result := range got.Rules {
+				if result.Id != tt.rules[i].Id || result.Matched != (result.Id == tt.want) || !errors.Is(result.Err, tt.results[i]) || (tt.results[i] == nil && result.Err != nil) {
+					t.Fatalf("rule %d = %+v, want id %q and error %v", i+1, result, tt.rules[i].Id, tt.results[i])
+				}
+			}
+		})
+	}
+}
+
+func TestEvaluateRules_CachesByVersion(t *testing.T) {
+	e := New(evalengine.NewEngine())
+	data := map[string]any{"Rider": map[string]any{"age": 40}}
+	steps := []struct {
+		expression string
+		version    uint64
+		want       string
+	}{
+		{`Rider.age > 50`, 1, ""},
+		{`Rider.age > 20`, 1, ""},
+		{`Rider.age > 20`, 2, "a"},
+	}
+	for _, step := range steps {
+		got := e.EvaluateRules(context.Background(), []domain.FlagRule{{Id: "a", Expression: new(step.expression)}}, step.version, data)
+		if got.RuleId != step.want {
+			t.Fatalf("version %d, %s: rule = %q, want %q", step.version, step.expression, got.RuleId, step.want)
+		}
+	}
+}

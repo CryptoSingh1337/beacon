@@ -59,6 +59,12 @@ type GetFlagQuery struct {
 	FlagId        uint64
 }
 
+type TestFlagQuery struct {
+	EnvironmentId uint64
+	FlagId        uint64
+	Data          map[string]any
+}
+
 type ListInvitationsQuery struct {
 	ProjectId uint64
 	Page      PageRequest

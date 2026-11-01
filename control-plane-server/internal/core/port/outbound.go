@@ -27,6 +27,7 @@ type Repositories struct {
 
 type EvaluationEngine interface {
 	Evaluate(ctx context.Context, rule string, data map[string]any) (bool, error)
+	EvaluateRules(ctx context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation
 	Validate(ctx context.Context, rule string) error
 }
 

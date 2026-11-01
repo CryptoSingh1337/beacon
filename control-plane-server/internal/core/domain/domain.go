@@ -470,6 +470,34 @@ type FlagRule struct {
 	Value      string
 }
 
+type FlagTestReason string
+
+const (
+	FlagTestDisabled   FlagTestReason = "DISABLED"
+	FlagTestNotStarted FlagTestReason = "NOT_STARTED"
+	FlagTestEnded      FlagTestReason = "ENDED"
+	FlagTestNoMatch    FlagTestReason = "NO_MATCH"
+	FlagTestMatched    FlagTestReason = "MATCHED"
+)
+
+type RuleResult struct {
+	Id      string
+	Matched bool
+	Err     error
+}
+
+type RuleEvaluation struct {
+	RuleId string
+	Rules  []RuleResult
+}
+
+type FlagTest struct {
+	Reason FlagTestReason
+	RuleId string
+	Value  *string
+	Rules  []RuleResult
+}
+
 type FlagVersion struct {
 	Id        uint64
 	FlagId    uint64

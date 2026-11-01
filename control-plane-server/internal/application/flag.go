@@ -33,6 +33,10 @@ func (s *FlagApplicationService) GetFlag(ctx context.Context, query domain.GetFl
 	return s.flags.Get(ctx, query)
 }
 
+func (s *FlagApplicationService) TestFlag(ctx context.Context, query domain.TestFlagQuery) (domain.FlagTest, error) {
+	return s.flags.Test(ctx, query)
+}
+
 func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
 	flag, err := s.flags.Update(ctx, command)
 	if err != nil {
