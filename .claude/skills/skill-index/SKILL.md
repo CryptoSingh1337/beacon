@@ -17,6 +17,7 @@ by invoking it (`/e2e`) or reading its `SKILL.md`.
 | `readme-sync`   | Decide whether a change needs a README update, fix stale mentions and write it             | Tracking problems (`issue-tracker`)         | `.claude/skills/readme-sync/SKILL.md`   |
 | `issue-tracker` | Log, update, resolve or list bugs, gaps, security problems and debt in `docs/issues.md`    | Documenting how things work (`readme-sync`) | `.claude/skills/issue-tracker/SKILL.md` |
 | `build-feature` | Keep `docs/roadmap.md` and build a feature from brief to server, client, tests and docs    | Fixing a bug (`issue-tracker`)              | `.claude/skills/build-feature/SKILL.md` |
+| `design-system` | Build, change or review client UI: surfaces, type, sections, tables, badges, forms, copy   | Data and session logic (client README)      | `.claude/skills/design-system/SKILL.md` |
 
 ## By task
 
@@ -25,6 +26,7 @@ by invoking it (`/e2e`) or reading its `SKILL.md`.
 | Build a feature, or add, reorder or start a roadmap item | `build-feature`                                                    |
 | Verify a server change end to end                        | `e2e-backend`                                                      |
 | Verify a change that touches the client                  | `e2e`                                                              |
+| Build or restyle a page, component, table or form        | `design-system`                                                    |
 | Finished a code change, or about to commit               | `readme-sync`                                                      |
 | Found a real problem outside the current task            | `issue-tracker`                                                    |
 | A test failure that already exists in committed code     | `issue-tracker`                                                    |

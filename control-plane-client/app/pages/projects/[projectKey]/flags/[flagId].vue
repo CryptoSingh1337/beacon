@@ -128,7 +128,7 @@ async function confirmDeleteFlag() {
             :content="{ align: 'end' }"
           >
             <UButton
-              icon="i-lucide-ellipsis-vertical"
+              icon="i-lucide-ellipsis"
               :aria-label="`Actions for ${flag.name}`"
               color="neutral"
               variant="ghost"
@@ -144,7 +144,6 @@ async function confirmDeleteFlag() {
         :environment="environment"
         :flag="flag"
         :readonly="!canUpdate"
-        class="max-w-4xl"
       />
     </template>
   </UDashboardPanel>

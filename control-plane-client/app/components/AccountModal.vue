@@ -129,32 +129,32 @@ async function signOutEverywhere() {
               size="xl"
             />
 
-            <dl class="grid gap-px overflow-hidden border border-default bg-(--ui-border) sm:grid-cols-2">
-              <div class="bg-default p-4">
-                <dt class="font-mono text-[11px] text-muted">
+            <dl class="divide-y divide-default border-y border-default text-sm">
+              <div class="flex min-h-10 items-center justify-between gap-4 py-2">
+                <dt class="text-muted">
                   Email
                 </dt>
-                <dd class="mt-2">
+                <dd>
                   <UBadge
                     v-if="user.email_verified_at"
                     label="Verified"
-                    icon="i-lucide-badge-check"
                     color="success"
+                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
                   />
                   <UBadge
                     v-else
                     label="Not verified"
-                    icon="i-lucide-mail-warning"
                     color="warning"
+                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
                   />
                 </dd>
               </div>
 
-              <div class="bg-default p-4">
-                <dt class="font-mono text-[11px] text-muted">
+              <div class="flex min-h-10 items-center justify-between gap-4 py-2">
+                <dt class="text-muted">
                   Member since
                 </dt>
-                <dd class="mt-2 text-sm font-medium text-highlighted">
+                <dd class="font-medium text-highlighted">
                   <NuxtTime
                     :datetime="user.created_at"
                     month="long"

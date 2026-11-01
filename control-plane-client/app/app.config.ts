@@ -6,6 +6,13 @@ export default defineAppConfig({
       success: 'emerald'
     },
     badge: {
+      variants: {
+        size: {
+          md: {
+            base: 'gap-1.5 px-1.5 py-0.5'
+          }
+        }
+      },
       defaultVariants: {
         color: 'neutral',
         variant: 'subtle'
@@ -59,7 +66,17 @@ export default defineAppConfig({
             leadingIcon: 'size-4'
           }
         }
-      }
+      },
+      compoundVariants: [{
+        orientation: 'horizontal',
+        variant: 'link',
+        class: {
+          root: 'gap-0',
+          list: 'mb-0 bg-default p-0 px-1 sm:px-3',
+          trigger: 'py-2.5 data-[state=active]:text-highlighted',
+          indicator: 'h-0.5'
+        }
+      }]
     },
     formField: {
       slots: {
@@ -85,15 +102,16 @@ export default defineAppConfig({
     },
     table: {
       slots: {
-        root: 'border border-default',
-        thead: 'bg-muted/50',
-        th: 'px-3 py-2 font-mono text-[11px] font-normal text-muted',
-        td: 'px-3 py-2.5 text-sm'
+        th: 'h-8 px-2.5 py-0 text-xs font-medium whitespace-nowrap text-muted first:ps-4 last:pe-4 sm:first:ps-6 sm:last:pe-6',
+        td: 'h-7.5 px-2.5 py-1 text-sm first:ps-4 last:pe-4 sm:first:ps-6 sm:last:pe-6',
+        separator: 'bg-(--ui-border)',
+        empty: 'py-8',
+        loading: 'py-8'
       }
     },
     empty: {
       slots: {
-        root: 'bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[16px_16px]',
+        root: 'flex-1 bg-default bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[16px_16px] py-10 sm:py-12 lg:py-12',
         avatar: 'rounded-none bg-primary/10 ring ring-inset ring-primary/25 [&>[data-slot=icon]]:text-primary'
       },
       variants: {
@@ -102,6 +120,9 @@ export default defineAppConfig({
             title: 'text-sm font-semibold'
           }
         }
+      },
+      defaultVariants: {
+        variant: 'naked'
       }
     },
     pageCard: {
@@ -113,13 +134,14 @@ export default defineAppConfig({
     },
     dashboardSidebar: {
       slots: {
-        root: 'min-h-0 min-w-12 bg-muted/40',
+        root: 'min-h-0 min-w-12 bg-default',
         body: 'gap-0 px-2 py-3'
       }
     },
     dashboardPanel: {
       slots: {
-        root: 'min-h-0'
+        root: 'min-h-0',
+        body: 'gap-0 bg-canvas p-0 sm:gap-0 sm:p-0'
       }
     },
     navigationMenu: {
@@ -160,17 +182,18 @@ export default defineAppConfig({
     },
     pageHeader: {
       slots: {
-        root: 'shrink-0 border-b border-default px-4 py-3 sm:px-6',
-        wrapper: 'flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2',
-        headline: 'mb-1 text-xs font-normal text-muted',
-        title: 'text-lg font-semibold tracking-tight sm:text-lg',
-        description: 'text-sm',
-        links: 'gap-2'
+        root: 'flex min-h-14 shrink-0 flex-col justify-center border-b border-default bg-default px-4 py-3 sm:px-6',
+        container: 'flex flex-wrap items-center gap-x-3 gap-y-1',
+        wrapper: 'contents',
+        headline: 'mb-1 flex flex-wrap items-center gap-1.5 text-xs font-normal text-muted',
+        title: 'min-w-0 text-lg font-semibold tracking-tight sm:text-lg',
+        description: 'order-last w-full text-sm lg:order-none lg:w-auto lg:min-w-0 lg:flex-1 lg:before:me-3 lg:before:text-dimmed lg:before:content-["·"]',
+        links: 'ms-auto gap-2 lg:order-last'
       },
       variants: {
         title: {
           true: {
-            description: 'mt-0.5'
+            description: 'mt-0'
           }
         }
       }

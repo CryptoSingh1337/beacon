@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { TableColumn } from '@nuxt/ui'
+
 const { organization } = defineProps<{
   organization: OrganizationWithRole
 }>()
@@ -12,6 +14,13 @@ const { data: allProjects } = useQuery(projectsQuery())
 
 const projects = computed(() => (allProjects.value ?? []).filter(project => project.organization_id === organization.id))
 const canCreate = computed(() => organizationCan(organization, 'project:create'))
+
+const columns: TableColumn<Project>[] = [
+  { accessorKey: 'name', header: 'Project', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'key', header: 'Key', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'roles', header: 'Your roles' },
+  { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
+]
 </script>
 
 <template>
@@ -33,40 +42,59 @@ const canCreate = computed(() => organizationCan(organization, 'project:create')
     </template>
 
     <template #body>
-      <div
+      <PanelSection
         v-if="projects.length"
-        class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        flush
       >
-        <UPageCard
-          v-for="project in projects"
-          :key="project.id"
-          :title="project.name"
-          :description="project.description ?? 'No description'"
-          :to="`/projects/${project.key}`"
-          variant="outline"
-          :ui="{ description: 'line-clamp-2', footer: 'flex w-full items-center justify-between' }"
+        <UTable
+          :data="projects"
+          :columns="columns"
+          @select="(_, row) => navigateTo(`/projects/${row.original.key}`)"
         >
-          <template #leading>
-            <UAvatar
-              v-bind="tileAvatar(project)"
-              size="md"
-            />
+          <template #name-cell="{ row }">
+            <div class="flex items-center gap-2.5">
+              <UAvatar
+                v-bind="tileAvatar(row.original)"
+                size="sm"
+              />
+              <div class="min-w-0">
+                <p class="font-semibold text-highlighted">
+                  {{ row.original.name }}
+                </p>
+                <p
+                  v-if="row.original.description"
+                  class="line-clamp-1 max-w-md text-muted"
+                >
+                  {{ row.original.description }}
+                </p>
+              </div>
+            </div>
           </template>
 
-          <template #footer>
-            <UBadge
-              v-if="access.roles(project.id)"
-              :label="access.roles(project.id)"
-            />
-            <span class="font-mono text-[11px] text-muted">
-              Created <NuxtTime
-                :datetime="project.created_at"
-                date-style="medium"
-              />
-            </span>
+          <template #key-cell="{ row }">
+            <CopyableKey :value="row.original.key" />
           </template>
-        </UPageCard>
-      </div>
+
+          <template #roles-cell="{ row }">
+            <UBadge
+              v-if="access.roles(row.original.id)"
+              :label="access.roles(row.original.id)"
+            />
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
+          </template>
+
+          <template #created_at-cell="{ row }">
+            <NuxtTime
+              :datetime="row.original.created_at"
+              date-style="medium"
+              class="text-muted"
+            />
+          </template>
+        </UTable>
+      </PanelSection>
 
       <UEmpty
         v-else-if="canCreate"
@@ -79,7 +107,7 @@ const canCreate = computed(() => organizationCan(organization, 'project:create')
         </template>
 
         <template #footer>
-          <p class="font-mono text-[11px] text-muted">
+          <p class="text-xs text-muted">
             Have an invitation? Open the link in the email to join.
           </p>
         </template>

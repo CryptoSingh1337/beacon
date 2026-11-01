@@ -85,18 +85,12 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
     :schema="schema"
     :state="state"
     :disabled="readonly"
-    class="flex flex-col gap-6"
+    class="flex flex-col"
     @submit="onSubmit"
     @error="submitted = true"
   >
-    <section class="border border-default">
-      <div class="border-b border-default bg-muted/40 px-4 py-2.5">
-        <h2 class="font-mono text-[11px] text-muted">
-          Details
-        </h2>
-      </div>
-
-      <div class="flex flex-col gap-4 p-4">
+    <PanelSection title="Details">
+      <div class="flex max-w-4xl flex-col gap-4">
         <div
           class="grid gap-4"
           :class="{ 'sm:grid-cols-2': !flag }"
@@ -158,16 +152,13 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
           />
         </UFormField>
       </div>
-    </section>
+    </PanelSection>
 
-    <section class="border border-default">
-      <div class="border-b border-default bg-muted/40 px-4 py-2.5">
-        <h2 class="font-mono text-[11px] text-muted">
-          Schedule
-        </h2>
-      </div>
-
-      <div class="grid gap-4 p-4 sm:grid-cols-2">
+    <PanelSection
+      title="Schedule"
+      description="In your time zone."
+    >
+      <div class="grid max-w-4xl gap-4 sm:grid-cols-2">
         <UFormField
           label="Starts"
           name="starts_at"
@@ -196,15 +187,13 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
           />
         </UFormField>
       </div>
-    </section>
+    </PanelSection>
 
-    <section class="border border-default">
-      <div class="border-b border-default bg-muted/40 px-4 py-2.5">
-        <h2 class="font-mono text-[11px] text-muted">
-          Rules, checked in order. The first match decides.
-        </h2>
-      </div>
-
+    <PanelSection
+      title="Rules"
+      description="Checked in order. The first match decides."
+      flush
+    >
       <FlagRulesField
         v-model="state.rules"
         :type="state.type"
@@ -212,20 +201,13 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
         :disabled="readonly"
         :eager-validation="submitted"
       />
-    </section>
+    </PanelSection>
 
-    <section class="border border-default">
-      <div class="border-b border-default bg-muted/40 px-4 py-2.5">
-        <h2 class="font-mono text-[11px] text-muted">
-          Everyone else
-        </h2>
-      </div>
-
-      <div class="flex flex-col gap-4 p-4">
-        <p class="text-sm text-muted">
-          What a request gets when no rule matches it.
-        </p>
-
+    <PanelSection
+      title="Everyone else"
+      description="What a request gets when no rule matches it."
+    >
+      <div class="flex max-w-4xl flex-col gap-4">
         <URadioGroup
           v-model="state.fallback.serve"
           :items="fallbackItems"
@@ -250,41 +232,43 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
           </UFormField>
         </div>
       </div>
-    </section>
+    </PanelSection>
 
     <div
       v-if="!readonly"
-      class="flex flex-wrap items-center justify-end gap-3 border border-default bg-muted/40 px-4 py-3.5"
+      class="sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6"
     >
-      <template v-if="flag">
-        <UButton
-          label="Discard changes"
-          color="neutral"
-          variant="subtle"
-          :disabled="!dirty || isLoading"
-          @click="reset(flag)"
-        />
-        <UButton
-          type="submit"
-          label="Save changes"
-          :disabled="!dirty"
-          :loading="isLoading"
-        />
-      </template>
+      <div class="flex max-w-4xl flex-wrap items-center justify-end gap-2">
+        <template v-if="flag">
+          <UButton
+            label="Discard changes"
+            color="neutral"
+            variant="subtle"
+            :disabled="!dirty || isLoading"
+            @click="reset(flag)"
+          />
+          <UButton
+            type="submit"
+            label="Save changes"
+            :disabled="!dirty"
+            :loading="isLoading"
+          />
+        </template>
 
-      <template v-else>
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="subtle"
-          :to="listLocation"
-        />
-        <UButton
-          type="submit"
-          label="Create flag"
-          :loading="isLoading"
-        />
-      </template>
+        <template v-else>
+          <UButton
+            label="Cancel"
+            color="neutral"
+            variant="subtle"
+            :to="listLocation"
+          />
+          <UButton
+            type="submit"
+            label="Create flag"
+            :loading="isLoading"
+          />
+        </template>
+      </div>
     </div>
   </UForm>
 </template>

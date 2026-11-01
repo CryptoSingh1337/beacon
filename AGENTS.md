@@ -6,8 +6,9 @@ known problems are in `docs/issues.md`, and the features to build next, by miles
 
 ## Skills
 
-`skill-index` maps tasks to skills; load only the one you need. Build a new feature with `build-feature`. After a
-change, run `readme-sync`. Log problems outside the task with `issue-tracker`.
+`skill-index` maps tasks to skills; load only the one you need. Build a new feature with `build-feature`. Build or
+change client UI with `design-system`. After a change, run `readme-sync`. Log problems outside the task with
+`issue-tracker`.
 
 ## Code
 

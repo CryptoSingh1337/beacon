@@ -137,17 +137,20 @@ async function confirmDeleteFlag(flag: Flag) {
         :actions="canCreateEnvironment ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
       />
 
-      <div
+      <PanelSection
         v-else
-        class="flex flex-col gap-4"
+        flush
       >
-        <USelect
-          v-model="environmentKey"
-          :items="environmentItems"
-          icon="i-lucide-layers"
-          aria-label="Environment"
-          class="w-full sm:w-64"
-        />
+        <template #header>
+          <USelect
+            v-model="environmentKey"
+            :items="environmentItems"
+            icon="i-lucide-layers"
+            aria-label="Environment"
+            size="sm"
+            class="w-full sm:w-56"
+          />
+        </template>
 
         <UEmpty
           v-if="!canRead"
@@ -176,7 +179,7 @@ async function confirmDeleteFlag(flag: Flag) {
           </template>
 
           <template #name-cell="{ row }">
-            <p class="font-medium text-highlighted">
+            <p class="font-semibold text-highlighted">
               {{ row.original.name }}
             </p>
             <p
@@ -217,10 +220,11 @@ async function confirmDeleteFlag(flag: Flag) {
               :content="{ align: 'end' }"
             >
               <UButton
-                icon="i-lucide-ellipsis-vertical"
+                icon="i-lucide-ellipsis"
                 :aria-label="`Actions for ${row.original.name}`"
                 color="neutral"
                 variant="ghost"
+                size="sm"
               />
             </UDropdownMenu>
           </template>
@@ -239,7 +243,7 @@ async function confirmDeleteFlag(flag: Flag) {
           :loading="isLoading"
           @load="loadNextPage()"
         />
-      </div>
+      </PanelSection>
     </template>
   </UDashboardPanel>
 </template>

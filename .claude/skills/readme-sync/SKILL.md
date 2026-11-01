@@ -14,10 +14,13 @@ the README in the same change. A README that is wrong is worse than one that is 
 | `README.md`                      | What Beacon is, how it works, the Status table, the repository layout                   |
 | `evaluation-engine/README.md`    | The engine's Go API, errors, the rule language, development                             |
 | `control-plane-server/README.md` | Running the server, configuration, the HTTP API contract, authorization, architecture   |
-| `control-plane-client/README.md` | Running the client, its auth and session handling, app shell, data layer, design system |
+| `control-plane-client/README.md` | Running the client, its auth and session handling, app shell, data layer, shared pieces |
 
 The server README owns the API contract. The client README links to it rather than repeating routes, status codes or
 limits.
+
+The client's look and feel (tokens, component defaults, building blocks, layout and copy rules) lives in the
+`design-system` skill, `.claude/skills/design-system/SKILL.md`, not in the client README. Keep it in sync the same way.
 
 ## 1. Collect the change
 
@@ -60,7 +63,7 @@ If the tree is clean, use what the user names (a commit, a range or a branch), o
 | Permission checks in pages (`access.can`)                               | Project access table                                            |
 | `members.vue`, `MemberRoleModal.vue`, `MemberPermissionsModal.vue`      | Members                                                         |
 | `members.vue`, `accept-invitation.vue`, `InvitationModal.vue`           | Invitations                                                     |
-| `app/assets/css/main.css`, `app/app.config.ts`, shared components       | Design system                                                   |
+| `app/assets/css/main.css`, `app/app.config.ts`, shared components       | The `design-system` skill; Shared pieces                        |
 | `.env.example`, `runtimeConfig` in `nuxt.config.ts`                     | Configuration                                                   |
 | `package.json` scripts, Node version                                    | Quick start                                                     |
 | **Engine**                                                              |                                                                 |
@@ -87,7 +90,7 @@ Read the sections you found before deciding anything.
 - Where something lives or how to extend it, when the "Adding a …" steps change.
 - A tunable constant: its value and the file it's in.
 - A known gap: add it when one appears, remove it when it's fixed.
-- A shared component, recipe, token or copy rule that new UI should reuse.
+- A shared component, recipe, token or copy rule that new UI should reuse (in the `design-system` skill).
 
 **Leave it out** when the change is invisible from outside the code:
 

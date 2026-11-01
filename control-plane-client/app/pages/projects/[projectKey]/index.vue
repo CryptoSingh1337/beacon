@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TableColumn } from '@nuxt/ui'
 import { LazyEnvironmentModal } from '#components'
 
 const { project } = defineProps<{
@@ -14,6 +15,11 @@ const { data: environments } = useQuery(environmentsQuery(project.key))
 
 const roles = computed(() => access.roles(project.id))
 const canCreate = computed(() => access.can(project, 'environment:create'))
+
+const columns: TableColumn<Environment>[] = [
+  { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'key', header: 'Key' }
+]
 
 function openEnvironmentModal() {
   environmentModal.open({ projectKey: project.key })
@@ -39,33 +45,30 @@ function openEnvironmentModal() {
     </template>
 
     <template #body>
-      <dl class="grid gap-px overflow-hidden border border-default bg-(--ui-border) sm:grid-cols-3">
-        <div class="bg-default p-4">
-          <dt class="font-mono text-[11px] text-muted">
+      <dl class="grid gap-px border-b border-default bg-border sm:grid-cols-3">
+        <div class="bg-default px-4 py-3.5 sm:px-6">
+          <dt class="text-xs font-medium text-muted">
             Environments
           </dt>
-          <dd class="mt-2 font-mono text-2xl font-semibold tracking-tight text-highlighted">
+          <dd class="mt-1 font-mono text-lg font-semibold text-highlighted tabular-nums">
             {{ environments?.length ?? 0 }}
           </dd>
         </div>
 
-        <div class="bg-default p-4">
-          <dt class="font-mono text-[11px] text-muted">
+        <div class="bg-default px-4 py-3.5 sm:px-6">
+          <dt class="text-xs font-medium text-muted">
             Your roles
           </dt>
-          <dd
-            v-if="roles"
-            class="mt-2 text-lg font-semibold text-highlighted"
-          >
-            {{ roles }}
+          <dd class="mt-1 text-lg font-semibold text-highlighted">
+            {{ roles || '—' }}
           </dd>
         </div>
 
-        <div class="bg-default p-4">
-          <dt class="font-mono text-[11px] text-muted">
+        <div class="bg-default px-4 py-3.5 sm:px-6">
+          <dt class="text-xs font-medium text-muted">
             Created
           </dt>
-          <dd class="mt-2 text-lg font-semibold text-highlighted">
+          <dd class="mt-1 text-lg font-semibold text-highlighted">
             <NuxtTime
               :datetime="project.created_at"
               date-style="medium"
@@ -74,43 +77,43 @@ function openEnvironmentModal() {
         </div>
       </dl>
 
-      <section
+      <PanelSection
         v-if="environments?.length"
-        class="border border-default"
+        title="Environments"
+        flush
       >
-        <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/40 px-4 py-2.5">
-          <h2 class="font-mono text-[11px] text-muted">
-            Environments
-          </h2>
-          <ULink
+        <template #actions>
+          <UButton
+            label="View all"
+            trailing-icon="i-lucide-arrow-right"
             :to="`/projects/${project.key}/environments`"
-            class="text-sm text-muted hover:text-highlighted"
-          >
-            View all
-          </ULink>
-        </div>
+            color="neutral"
+            variant="link"
+            size="sm"
+          />
+        </template>
 
-        <ul class="divide-y divide-default">
-          <li
-            v-for="environment in environments.slice(0, 5)"
-            :key="environment.id"
-            class="flex items-center justify-between gap-4 px-4 py-3"
-          >
-            <div class="min-w-0">
-              <p class="truncate text-sm font-medium text-highlighted">
-                {{ environment.name }}
-              </p>
-              <p
-                v-if="environment.description"
-                class="truncate text-sm text-muted"
-              >
-                {{ environment.description }}
-              </p>
-            </div>
-            <CopyableKey :value="environment.key" />
-          </li>
-        </ul>
-      </section>
+        <UTable
+          :data="environments.slice(0, 5)"
+          :columns="columns"
+        >
+          <template #name-cell="{ row }">
+            <p class="font-semibold text-highlighted">
+              {{ row.original.name }}
+            </p>
+            <p
+              v-if="row.original.description"
+              class="line-clamp-1 max-w-md text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+          </template>
+
+          <template #key-cell="{ row }">
+            <CopyableKey :value="row.original.key" />
+          </template>
+        </UTable>
+      </PanelSection>
 
       <UEmpty
         v-else

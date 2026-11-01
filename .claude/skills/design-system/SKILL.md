@@ -1,0 +1,364 @@
+---
+name: design-system
+description: Beacon's look and feel for the signed-in web app, the auth pages and modals - surfaces and palette, type scale, spacing, page anatomy, sections, tables, badges, buttons, forms, empty states and copy, with the tokens, Nuxt UI defaults and building blocks that implement them. Use when building, changing or reviewing any client UI, adding a page or component, styling a table or form, or when asked how something in the app should look.
+---
+
+# Beacon design system
+
+Beacon's console reads like a technical tool: dense 13px type, hairlines instead of boxes and shadows, raised
+sections stacked on a canvas, mono for anything a machine reads, and amber only where it signals something. The theme
+is amber on zinc, Space Grotesk and Geist Mono, with square corners.
+
+Paths are relative to `control-plane-client/`.
+
+| File                      | Holds                                             |
+|---------------------------|---------------------------------------------------|
+| `app/assets/css/main.css` | Fonts, the type token, surface colours, keyframes |
+| `app/app.config.ts`       | Nuxt UI colours and component defaults            |
+| `app/components/`         | The [building blocks](#building-blocks)           |
+
+This covers the signed-in app, the auth pages and every modal. The landing page (`app/components/landing/`) has its
+own marketing look and keeps Nuxt UI's defaults. App shell behaviour (switchers, search, shortcuts, the account modal)
+is in the client README's App shell section.
+
+## Principles
+
+- **Hairlines, not boxes.** Structure comes from 1px `border-default` lines between full-width slabs. No shadows, no
+  cards floating in padding, no outer box around a table.
+- **One gutter.** Page titles, section titles, the first table column and form fields all start 24px from the panel
+  edge (16px on phones): `px-4 sm:px-6`.
+- **Dense.** 13px text, 30px table rows, 32px controls, 48px top bar.
+- **Amber is a signal:** the primary action, the active nav item, focus and selection. Never decoration.
+- **Mono for machines.** Keys, IDs, actions, numbers and code are `font-mono`; everything people read is sans.
+- **Square things, round people.** `--ui-radius` is `0`; only avatars and status dots are round.
+- **Real or nothing.** Never show placeholder data as if it were real.
+
+## Surfaces and palette
+
+| Token                     | Light            | Dark       | Use                                                   |
+|---------------------------|------------------|------------|-------------------------------------------------------|
+| `bg-canvas`               | `zinc-50`        | `black`    | Behind sections; auth page; search field              |
+| `bg-default`              | white            | `zinc-950` | Raised: chrome, header band, tabs, sections, overlays |
+| `bg-muted`, `bg-elevated` | `zinc-50`, `100` | `zinc-900` | Hover, selection, subtle buttons, nested bars         |
+| `bg-border`               | `zinc-200`       | `zinc-800` | Hairline colour as a fill (stat strip)                |
+| `border-default`          | `zinc-200`       | `zinc-800` | Every hairline                                        |
+| `ring-accented`           | `zinc-300`       | `zinc-700` | Control outlines (Nuxt UI's default)                  |
+
+- Sections stack edge to edge, each with `border-b`. The canvas shows below the last one, which marks the end of the
+  page.
+- `--ui-bg-canvas` is defined in `main.css` for `:root`/`.light` and `.dark`, and exposed as `bg-canvas` by an
+  `@theme inline` entry. Dark mode keeps the deeper zinc surfaces (`neutral-950` to `800`).
+- **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is zinc, `success` is emerald (700 light, so small
+  text stays readable on white); `error`, `warning` and `info` are Nuxt UI's.
+- **Text:** `text-highlighted` for names, titles and values; `text-default` for body; `text-muted` for anything that
+  must be read; `text-dimmed` only for decoration such as separators (too faint for small text on white);
+  `text-primary` for signals; `text-error` for destructive headings.
+
+## Type
+
+`--text-sm` is 13px/20px in `main.css`, so body text, controls, navigation, menus and table cells, which Nuxt UI sets
+in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones and iOS doesn't zoom on focus.
+
+| Class                                  | Size | Use                                                     |
+|----------------------------------------|------|---------------------------------------------------------|
+| `text-xl font-semibold`                | 20px | Auth card titles                                        |
+| `text-lg font-semibold tracking-tight` | 18px | Page titles; stat values                                |
+| `text-base font-semibold`              | 16px | Modal titles                                            |
+| `text-sm font-semibold`                | 13px | Section titles, names in tables, empty-state titles     |
+| `text-sm`                              | 13px | Body, controls, cells, descriptions                     |
+| `text-xs font-medium text-muted`       | 12px | Captions: table heads, stat labels, nested panel labels |
+| `text-xs`                              | 12px | Help, hints, errors, badges                             |
+
+- Fonts: Space Grotesk (`font-sans`) and Geist Mono (`font-mono`), both in `@theme static`.
+- Labels are sentence-case sans captions. Mono 11px labels belong to the landing page only.
+- Numbers that line up get `tabular-nums`. `tracking-tight` only on titles.
+
+## Spacing and sizes
+
+| Element          | Size                                                              |
+|------------------|-------------------------------------------------------------------|
+| Gutter           | `px-4 sm:px-6` (16 / 24px)                                        |
+| Top bar          | `h-12` (48px)                                                     |
+| Page header band | `min-h-14` (56px), `py-3`                                         |
+| Section header   | `min-h-11`, `pt-3 pb-2`                                           |
+| Section body     | `pt-2 pb-5` under a header, `py-5` without                        |
+| Table head / row | 32px / at least 30px                                              |
+| Controls         | `md` 32px, `sm` 28px, `xs` 24px; `lg` 36px on auth pages          |
+| Nav row          | 30px                                                              |
+| Icons            | 16px (`size-4`) in controls and nav                               |
+| Form field gap   | `gap-4`                                                           |
+| Content width    | Forms `max-w-2xl`, the flag form `max-w-4xl`; always left-aligned |
+
+## Page anatomy
+
+```
+UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
+├─ #header  UPageHeader    raised band: Title · description             [primary action]
+└─ #body
+   ├─ UTabs variant=link   raised tab bar, only when the page has tabs
+   ├─ <dl> stat strip      optional key figures
+   ├─ PanelSection         raised slab with border-b
+   ├─ PanelSection
+   └─                      canvas shows below
+```
+
+- **Panel:** every signed-in page renders its own `UDashboardPanel`. The parent routes (`projects/[projectKey].vue`,
+  `organizations/[orgKey].vue`) render only `NuxtPage`.
+- **Header band:** the `pageHeader` defaults put the title and its one-line description on one line, separated by a
+  dimmed `·` from `lg`, with the description wrapping under the title on smaller screens. At most one primary action
+  goes in `#links`, beside the page-level controls (the flag's Enabled switch and ⋯ menu).
+- **Nested pages:** `#headline` holds a link back to the section with the same query (`← Flags`), then badges that
+  identify the object (environment, type) and its `CopyableKey`.
+- **Tabs:** a page made of independent sections shows them as `UTabs variant="link"`, one at a time. The defaults
+  make the tab list a raised bar under the header with a 2px amber indicator. The tab lives in `?tab=`, set with
+  `router.replace`; an unknown value opens the first tab. Hidden tabs unmount, so a tab loads its data only when
+  opened, unless the page needs it for another tab, as Access does. The account modal follows the same rules with
+  `?account=`.
+- **Actions per tab:** each tab's content is a titled `PanelSection` whose `#actions` hold that tab's "New" button, so
+  the page header keeps only page-wide actions.
+
+## Sections
+
+`PanelSection` (`app/components/PanelSection.vue`) is the slab every page body is built from: `bg-default` with a
+`border-b`.
+
+| Prop or slot  | Does                                                                                  |
+|---------------|---------------------------------------------------------------------------------------|
+| `title`       | 13px semibold heading                                                                 |
+| `description` | Muted sentence on the same line as the title                                          |
+| `#header`     | Replaces the title block, for a toolbar such as the flags page's environment picker   |
+| `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →") or a muted note |
+| `flush`       | No body padding, for a table or list that reaches the edges                           |
+
+- **Table section:** `flush`, with the table and its `ListMore` inside. A page whose only content is one table uses an
+  untitled flush section, so the table starts right under the header band.
+- **Form section:** titled, not flush; the form inside is `class="flex max-w-2xl flex-col gap-4"` with the submit
+  button right-aligned at its end.
+- **Danger row:** an untitled section holding `flex max-w-2xl flex-wrap items-center justify-between gap-4`, with an
+  `h2.text-sm.font-semibold.text-error` naming the action, one muted sentence on its consequence, and the error subtle
+  button on the right.
+- **Long forms** (the flag page): one section per group, content in `max-w-4xl`, and a sticky action bar after the
+  last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
+- **Nested panel**, inside a modal or a section only (policy statements): `border border-default`, a bar with
+  `border-b border-default bg-muted/40 px-4 py-2.5` and a caption label, then the content.
+
+## Tables
+
+`UTable` defaults (`app.config.ts`) give the layout; pages don't restyle tables.
+
+- No outer border and no tinted head. Heads are 12px medium muted, sentence case, 32px. Cells are `px-2.5 py-1`, at
+  least 30px. The first and last cells pad to the gutter, so the table lines up with the titles above it. Hairlines
+  separate the head and each row.
+- **Short columns only.** A table shows short fields; long content (rules, values, statements) is on the row's page or
+  in the modal a row click opens.
+- **Primary column:** the name in `font-semibold text-highlighted`, with an optional description under it in
+  `text-muted line-clamp-1` or `line-clamp-2 max-w-sm`; `meta: { class: { td: 'whitespace-normal' } }`. People are a
+  `UUser` with avatar and email; projects lead with their `tileAvatar`.
+- **Keys and IDs:** `CopyableKey`. **Actions and other machine values:** badges with `class="font-mono"`.
+- **Numbers:** `font-mono tabular-nums`, right-aligned with `meta: { class: { th: 'text-end', td: 'text-end' } }`.
+- **Dates:** `NuxtTime date-style="medium"` in `text-muted`; expiry is relative (`relative`).
+- **Missing values:** a muted `—`. Write the word only when it means something ("Never" used, "Never" expires).
+- **State:** a [state badge](#badges).
+- **Row menu:** the last column, `{ id: 'actions', meta: { class: { td: 'text-end' } } }`, holding a `UDropdownMenu`
+  with `:content="{ align: 'end' }"` around a `⋯` button. Add the column only when some row has an action, and give a
+  row without actions no button.
+- **Small screens:** hide secondary columns with `meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }`.
+- **Row click:** `@select="(_, row) => navigateTo(...)"` opens the row's page. Buttons inside the row, such as copy,
+  don't trigger it.
+- **Paged lists:** `ListMore` goes right under the table, inside the same section.
+
+```vue
+<PanelSection flush>
+  <UTable :data="rows" :columns="columns">
+    <template #name-cell="{ row }">
+      <p class="font-semibold text-highlighted">{{ row.original.name }}</p>
+      <p v-if="row.original.description" class="line-clamp-2 max-w-sm text-muted">{{ row.original.description }}</p>
+    </template>
+    <template #key-cell="{ row }">
+      <CopyableKey :value="row.original.key" />
+    </template>
+    <template #actions-cell="{ row }">
+      <UDropdownMenu :items="rowActions(row.original)" :content="{ align: 'end' }">
+        <UButton icon="i-lucide-ellipsis" :aria-label="`Actions for ${row.original.name}`"
+                 color="neutral" variant="ghost" size="sm" />
+      </UDropdownMenu>
+    </template>
+  </UTable>
+  <ListMore :has-next-page="hasNextPage" :loading="isLoading" @load="loadNextPage()" />
+</PanelSection>
+```
+
+## Badges
+
+Badges default to neutral and subtle, 20px high with 12px medium text.
+
+| Kind    | How                                                                          | Examples                |
+|---------|------------------------------------------------------------------------------|-------------------------|
+| Tag     | Default                                                                      | Roles, policies         |
+| Kind    | `variant="outline"`                                                          | Flag type, "Built-in"   |
+| Machine | `class="font-mono"`                                                          | Actions, API key scopes |
+| State   | A `color` and the dot class below                                            | Expired, Verified       |
+| Effect  | `success` + `i-lucide-plus`, or `error` + `i-lucide-minus`; `sr-only` effect | Policy statements       |
+
+- State badges carry a dot, never an icon:
+  `class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"`. Use `error` for expired or failed,
+  `warning` for pending or unverified, and `success` for verified or healthy.
+- Built-in roles show their Title Case label through `roleLabel`, never the raw value.
+
+## Buttons
+
+| Role                | Props                                                                           |
+|---------------------|---------------------------------------------------------------------------------|
+| Page primary        | Default (solid primary, `md`), usually `icon="i-lucide-plus"`                   |
+| Section action      | `color="neutral" variant="outline" size="sm"`                                   |
+| Secondary (Cancel)  | `color="neutral" variant="subtle"`                                              |
+| Navigation link     | `color="neutral" variant="link" size="sm" trailing-icon="i-lucide-arrow-right"` |
+| Row menu            | `icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm"`            |
+| Icon button         | `color="neutral" variant="ghost"`                                               |
+| Destructive trigger | `color="error" variant="subtle"`, with `i-lucide-trash` when it deletes         |
+| Destructive confirm | Solid `error`, in `ConfirmModal`                                                |
+
+Buttons show `:loading` while their mutation runs.
+
+## Key figures and key-value lists
+
+A **stat strip** sits straight under the header band or tab bar:
+
+```vue
+<dl class="grid gap-px border-b border-default bg-border sm:grid-cols-3">
+  <div class="bg-default px-4 py-3.5 sm:px-6">
+    <dt class="text-xs font-medium text-muted">Environments</dt>
+    <dd class="mt-1 font-mono text-lg font-semibold text-highlighted tabular-nums">3</dd>
+  </div>
+</dl>
+```
+
+- Use it for a fixed number of cells; a variable number leaves a grey block in a half-filled last row.
+- Numbers are mono; words and dates are sans at the same size. A missing value is `—`.
+
+A **key-value list** shows a few facts about one thing, such as the account modal's profile:
+
+```vue
+<dl class="divide-y divide-default border-y border-default text-sm">
+  <div class="flex min-h-10 items-center justify-between gap-4 py-2">
+    <dt class="text-muted">Member since</dt>
+    <dd class="font-medium text-highlighted">November 2026</dd>
+  </div>
+</dl>
+```
+
+## Empty, loading and coming-soon states
+
+- **Empty:** every list has a `UEmpty` that says what's missing and offers the action, or says who has to act. The
+  defaults fill the rest of the panel (`flex-1`) on the raised surface with the dot grid, a square amber-tinted icon
+  tile and a 13px title. Inside a section it sits under the section header.
+- **First run and waiting:** `BeaconPulse` in the `#leading` slot replaces the icon, for "Create your first project"
+  and "Joining the project".
+- **Failed load:** a `UEmpty` or `UAlert` with the server's message and a "Try again" action.
+- **Loading:** the bar at the top of the window shows page loads; a table passes `:loading` with a `#loading` slot;
+  buttons spin while their mutation runs.
+- **Coming soon:** a `border border-dashed border-accented` panel with an outline "Coming soon" badge.
+
+## Forms and modals
+
+- Fields are `UFormField` with 13px labels and 12px descriptions, hints, help and errors; inputs take
+  `class="w-full"`. Optional fields show `hint="Optional"`. Key inputs use `:ui="{ base: 'font-mono' }"`.
+- **Validation:** a field shows its error on blur or submit. After a failed submit, `@error` sets `submitted`, which
+  turns on `eagerValidation` so errors clear as the user types. Without it, the stale error would clear only when the
+  submit click blurs the field, moving the button before the click lands.
+- **Read-only:** a form the user can't change stays visible but `disabled`, with a muted lock note
+  (`i-lucide-lock`) where the submit button would be.
+- **Modals:** 20px padding with hairlines between header, body and footer. The form sits in the body with an `id`;
+  the footer holds Cancel and the submit button linked by `form="…"`, end-aligned, so Enter still submits. A modal
+  that shows a secret closes only from its "Done" button.
+- **Confirmations** go through `ConfirmModal`: the title is a question naming the object ("Delete Staging?"), the
+  confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first.
+
+## Shell and navigation
+
+- The top bar (`h-12`) and the sidebar (`14rem`, a 48px rail when collapsed) are raised, with hairlines between them
+  and the panel. The logo block in the top bar is as wide as the open sidebar.
+- Navigation rows are 30px with 16px icons; the active item is `font-medium text-highlighted` with a 2px amber bar.
+  Groups have muted labels, and the rail shows a divider between groups.
+- Menus use 16px icons and muted 12px group labels; a switcher item's description holds the user's role.
+
+## Auth pages
+
+Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`:
+
+- **Layout:** a page of its own with no landing header or footer. The dot grid fills the canvas, with the logo above a
+  400px column.
+- **Card:** each page renders a raised `UPageCard` with `container: 'p-6 sm:p-8'` around its `UAuthForm`, whose
+  defaults left-align a 20px title and 13px description.
+- **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
+
+## Motion
+
+The landing keyframes in `main.css`, such as `animate-beacon-radiate`, are the only animations besides Nuxt UI's own.
+Anything that moves on its own carries `motion-reduce:hidden`.
+
+## Copy
+
+- Sentence case everywhere, with contractions.
+- "New X" opens a form, "Create X" submits it, "Save changes" saves an edit.
+- Built-in roles are shown in Title Case through `roleLabel` ("Owner"); custom roles keep their name. Organization
+  roles go through `organizationRoleLabel` ("Admin").
+- Toasts are past tense and name the object: "Project created", "Invitation resent", "You joined Checkout".
+- Dates are absolute ("Oct 23, 2026"), except expiry, which is relative ("in 7 days").
+- Descriptions are one sentence that says what the thing is for, not how to use the screen.
+
+## Building blocks
+
+| File                               | Use                                                                           |
+|------------------------------------|-------------------------------------------------------------------------------|
+| `app/components/PanelSection.vue`  | The raised [section](#sections) every page body is built from                 |
+| `app/components/CopyableKey.vue`   | Mono key with a copy button; `block` fills the width                          |
+| `app/components/ListMore.vue`      | Loads the next page of an infinite list when it scrolls into view             |
+| `app/components/BeaconPulse.vue`   | The beacon mark with radiating rings, for first-run and waiting states        |
+| `app/components/ConfirmModal.vue`  | Confirms destructive actions; with `confirmText`, the user types a value      |
+| `app/components/DateTimeInput.vue` | Date and time input with a calendar and a clear button; `v-model` is ISO 8601 |
+| `app/utils/avatar.ts`              | `tileAvatar`, the square initials tile for a project or organization          |
+
+## Component defaults
+
+`app/app.config.ts` sets these for the signed-in app and the auth pages:
+
+| Component                                | Default                                                                        |
+|------------------------------------------|--------------------------------------------------------------------------------|
+| `badge`                                  | Neutral and subtle; 20px with 12px text                                        |
+| `button`, `input`, `inputMenu`, `select` | 16px icons at the default size                                                 |
+| `tabs`                                   | 16px icons; `link` is a raised bar with a 2px indicator and no gap below       |
+| `formField`                              | 12px descriptions, hints, help and errors                                      |
+| `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
+| `table`                                  | No box or tint; 12px muted heads, 30px rows, edge cells padded to the gutter   |
+| `empty`                                  | Fills the panel, raised, dot grid, square amber icon tile, 13px title          |
+| `pageCard`                               | 20px padding, 13px title and description (auth cards)                          |
+| `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
+| `dashboardPanel`                         | Sits below the top bar; the body is the canvas, with no padding or gap         |
+| `navigationMenu`                         | Vertical: 30px rows, 16px icons, amber active bar; rail dividers               |
+| `modal`                                  | 20px padding, footer buttons aligned to the end                                |
+| `pageHeader`                             | Raised band: inline title · description, actions at the end                    |
+| `authForm`                               | Left-aligned 20px title and 13px description                                   |
+
+## Changing the system
+
+- **Change the default, not the page.** A look that should apply everywhere goes in `app.config.ts` or `main.css`.
+  When a Nuxt UI default has a responsive class, such as `sm:p-6`, the override restates it (`sm:p-5`), because
+  tailwind-merge only replaces classes with the same breakpoint. Check the default in `.nuxt/ui/<component>.ts`.
+- **No custom utility classes.** Repeated patterns are inline Tailwind, or a component in `app/components/` once a
+  layout repeats across pages, as `PanelSection` does.
+- **Keep this skill true.** A change to a token, default, building block or rule updates this file in the same change;
+  `readme-sync` checks it.
+- **Look at it.** Run the `e2e` skill and check the change at 1440×900 and 390×844, in light and dark mode.
+
+## Checklist
+
+- The page renders its own panel, with a `UPageHeader` band and `PanelSection` slabs on the canvas.
+- Titles, the first table column and form fields share the gutter.
+- Tables use the defaults: short columns, names semibold, keys in `CopyableKey`, numbers mono and right-aligned, `—`
+  for missing values, a `⋯` row menu only where a row has actions.
+- One primary button per page; section actions are small outline buttons.
+- Every list has an empty state that offers the next step or says who can take it.
+- Mono only for machine values; captions are 12px sans.
+- Amber appears only on the primary action, the active item, focus and selection.
+- Light and dark mode, desktop and phone, all checked.

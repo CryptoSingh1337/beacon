@@ -85,7 +85,7 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
         class="flex items-start justify-between gap-4 p-4"
       >
         <div class="min-w-0 space-y-2">
-          <p class="break-words font-medium text-highlighted">
+          <p class="break-words font-semibold text-highlighted">
             {{ apiKey.name }}
           </p>
           <p class="font-mono text-xs text-muted">
@@ -103,6 +103,7 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
               v-else-if="isExpired(apiKey.expires_at)"
               label="Expired"
               color="error"
+              class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
             />
             <span v-else>
               Expires <NuxtTime
@@ -117,10 +118,11 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
           :content="{ align: 'end' }"
         >
           <UButton
-            icon="i-lucide-ellipsis-vertical"
+            icon="i-lucide-ellipsis"
             :aria-label="`Actions for ${apiKey.name}`"
             color="neutral"
             variant="ghost"
+            size="sm"
           />
         </UDropdownMenu>
       </li>

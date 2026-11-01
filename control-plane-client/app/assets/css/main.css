@@ -97,10 +97,15 @@
   }
 }
 
+@theme inline {
+  --background-color-canvas: var(--ui-bg-canvas);
+}
+
 :root,
 .light {
   --ui-primary: var(--ui-color-primary-700);
   --ui-success: var(--ui-color-success-700);
+  --ui-bg-canvas: var(--ui-color-neutral-50);
 }
 
 :root {
@@ -114,6 +119,7 @@
   --ui-bg-elevated: var(--ui-color-neutral-900);
   --ui-bg-accented: var(--ui-color-neutral-800);
   --ui-border-muted: var(--ui-color-neutral-800);
+  --ui-bg-canvas: #000;
 }
 
 html {

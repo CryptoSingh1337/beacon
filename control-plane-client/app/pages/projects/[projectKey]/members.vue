@@ -218,107 +218,108 @@ async function confirmRevokeInvitation(invitation: Invitation) {
     </template>
 
     <template #body>
-      <UTable
-        :data="members"
-        :columns="memberColumns"
-      >
-        <template #name-cell="{ row }">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <UUser
-              :name="row.original.name"
-              :description="row.original.email"
-              :avatar="{ src: row.original.image, alt: row.original.name }"
-              :chip="isYou(row.original)"
-            />
-          </div>
-        </template>
+      <PanelSection flush>
+        <UTable
+          :data="members"
+          :columns="memberColumns"
+        >
+          <template #name-cell="{ row }">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <UUser
+                :name="row.original.name"
+                :description="row.original.email"
+                :avatar="{ src: row.original.image, alt: row.original.name }"
+                :chip="isYou(row.original)"
+              />
+            </div>
+          </template>
 
-        <template #roles-cell="{ row }">
-          <div class="flex flex-wrap items-center gap-1">
-            <UBadge
-              v-for="role in row.original.roles"
-              :key="role.id"
-              :label="roleLabel(role.name)"
-            />
-          </div>
-        </template>
+          <template #roles-cell="{ row }">
+            <div class="flex flex-wrap items-center gap-1">
+              <UBadge
+                v-for="role in row.original.roles"
+                :key="role.id"
+                :label="roleLabel(role.name)"
+              />
+            </div>
+          </template>
 
-        <template #policy-cell="{ row }">
-          <div
-            v-if="policyStatements(row.original).length"
-            class="flex flex-wrap items-center gap-1"
-          >
-            <UBadge
-              v-for="statement in visibleStatements(row.original)"
-              :key="statement.key"
-              :color="statement.effect === 'ALLOW' ? 'success' : 'error'"
-              :icon="statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
-              class="font-mono"
+          <template #policy-cell="{ row }">
+            <div
+              v-if="policyStatements(row.original).length"
+              class="flex flex-wrap items-center gap-1"
             >
-              <span class="sr-only">{{ statement.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
-              {{ statement.label }}
-            </UBadge>
-            <UButton
-              v-if="policyStatements(row.original).length > statementPreviewCount"
-              :label="expandedPolicies.has(row.original.user_id) ? 'Show less' : `+${policyStatements(row.original).length - statementPreviewCount} more`"
-              :aria-expanded="expandedPolicies.has(row.original.user_id)"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              @click="toggleStatements(row.original)"
+              <UBadge
+                v-for="statement in visibleStatements(row.original)"
+                :key="statement.key"
+                :color="statement.effect === 'ALLOW' ? 'success' : 'error'"
+                :icon="statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
+                class="font-mono"
+              >
+                <span class="sr-only">{{ statement.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
+                {{ statement.label }}
+              </UBadge>
+              <UButton
+                v-if="policyStatements(row.original).length > statementPreviewCount"
+                :label="expandedPolicies.has(row.original.user_id) ? 'Show less' : `+${policyStatements(row.original).length - statementPreviewCount} more`"
+                :aria-expanded="expandedPolicies.has(row.original.user_id)"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                @click="toggleStatements(row.original)"
+              />
+            </div>
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
+          </template>
+
+          <template #joined_at-cell="{ row }">
+            <NuxtTime
+              :datetime="row.original.joined_at"
+              date-style="medium"
+              class="text-muted"
             />
-          </div>
-          <span
-            v-else
-            class="text-muted"
-          >None</span>
-        </template>
+          </template>
 
-        <template #joined_at-cell="{ row }">
-          <NuxtTime
-            :datetime="row.original.joined_at"
-            date-style="medium"
-            class="text-muted"
-          />
-        </template>
+          <template #actions-cell="{ row }">
+            <UDropdownMenu
+              v-if="memberActions(row.original).length"
+              :items="memberActions(row.original)"
+              :content="{ align: 'end' }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis"
+                :aria-label="`Actions for ${row.original.name}`"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+              />
+            </UDropdownMenu>
+          </template>
+        </UTable>
 
-        <template #actions-cell="{ row }">
-          <UDropdownMenu
-            v-if="memberActions(row.original).length"
-            :items="memberActions(row.original)"
-            :content="{ align: 'end' }"
-          >
-            <UButton
-              icon="i-lucide-ellipsis-vertical"
-              :aria-label="`Actions for ${row.original.name}`"
-              color="neutral"
-              variant="ghost"
-            />
-          </UDropdownMenu>
-        </template>
-      </UTable>
+        <ListMore
+          :has-next-page="hasMoreMembers"
+          :loading="membersLoading"
+          @load="loadMoreMembers()"
+        />
+      </PanelSection>
 
-      <ListMore
-        :has-next-page="hasMoreMembers"
-        :loading="membersLoading"
-        @load="loadMoreMembers()"
-      />
-
-      <section
+      <PanelSection
         v-if="canInvite"
-        class="flex flex-col gap-3"
+        title="Pending invitations"
+        description="Each emailed link works for 7 days."
+        flush
       >
-        <h2 class="text-sm font-semibold text-highlighted">
-          Pending invitations
-        </h2>
-
         <UTable
           v-if="invitations?.length"
           :data="invitations"
           :columns="invitationColumns"
         >
           <template #email-cell="{ row }">
-            <span class="font-medium text-highlighted">{{ row.original.email }}</span>
+            <span class="font-semibold text-highlighted">{{ row.original.email }}</span>
           </template>
 
           <template #role-cell="{ row }">
@@ -330,6 +331,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
               v-if="isExpired(row.original.expires_at)"
               label="Expired"
               color="error"
+              class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
             />
             <NuxtTime
               v-else
@@ -345,10 +347,11 @@ async function confirmRevokeInvitation(invitation: Invitation) {
               :content="{ align: 'end' }"
             >
               <UButton
-                icon="i-lucide-ellipsis-vertical"
+                icon="i-lucide-ellipsis"
                 :aria-label="`Actions for ${row.original.email}`"
                 color="neutral"
                 variant="ghost"
+                size="sm"
               />
             </UDropdownMenu>
           </template>
@@ -367,14 +370,13 @@ async function confirmRevokeInvitation(invitation: Invitation) {
           :loading="invitationsLoading"
           @load="loadMoreInvitations()"
         />
-      </section>
+      </PanelSection>
 
-      <p
-        v-else
-        class="text-sm text-muted"
-      >
-        You don't have permission to invite people to this project.
-      </p>
+      <PanelSection v-else>
+        <p class="text-sm text-muted">
+          You don't have permission to invite people to this project.
+        </p>
+      </PanelSection>
     </template>
   </UDashboardPanel>
 </template>

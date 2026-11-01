@@ -158,68 +158,69 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
     </template>
 
     <template #body>
-      <UTable
-        :data="members"
-        :columns="memberColumns"
-      >
-        <template #name-cell="{ row }">
-          <UUser
-            :name="row.original.name"
-            :description="row.original.email"
-            :avatar="{ src: row.original.image, alt: row.original.name }"
-            :chip="isYou(row.original)"
-          />
-        </template>
-
-        <template #role-cell="{ row }">
-          <UBadge :label="organizationRoleLabel(row.original.role)" />
-        </template>
-
-        <template #joined_at-cell="{ row }">
-          <NuxtTime
-            :datetime="row.original.joined_at"
-            date-style="medium"
-            class="text-muted"
-          />
-        </template>
-
-        <template #actions-cell="{ row }">
-          <UDropdownMenu
-            v-if="memberActions(row.original).length"
-            :items="memberActions(row.original)"
-            :content="{ align: 'end' }"
-          >
-            <UButton
-              icon="i-lucide-ellipsis-vertical"
-              :aria-label="`Actions for ${row.original.name}`"
-              color="neutral"
-              variant="ghost"
+      <PanelSection flush>
+        <UTable
+          :data="members"
+          :columns="memberColumns"
+        >
+          <template #name-cell="{ row }">
+            <UUser
+              :name="row.original.name"
+              :description="row.original.email"
+              :avatar="{ src: row.original.image, alt: row.original.name }"
+              :chip="isYou(row.original)"
             />
-          </UDropdownMenu>
-        </template>
-      </UTable>
+          </template>
 
-      <ListMore
-        :has-next-page="hasMoreMembers"
-        :loading="membersLoading"
-        @load="loadMoreMembers()"
-      />
+          <template #role-cell="{ row }">
+            <UBadge :label="organizationRoleLabel(row.original.role)" />
+          </template>
 
-      <section
+          <template #joined_at-cell="{ row }">
+            <NuxtTime
+              :datetime="row.original.joined_at"
+              date-style="medium"
+              class="text-muted"
+            />
+          </template>
+
+          <template #actions-cell="{ row }">
+            <UDropdownMenu
+              v-if="memberActions(row.original).length"
+              :items="memberActions(row.original)"
+              :content="{ align: 'end' }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis"
+                :aria-label="`Actions for ${row.original.name}`"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+              />
+            </UDropdownMenu>
+          </template>
+        </UTable>
+
+        <ListMore
+          :has-next-page="hasMoreMembers"
+          :loading="membersLoading"
+          @load="loadMoreMembers()"
+        />
+      </PanelSection>
+
+      <PanelSection
         v-if="canManage"
-        class="flex flex-col gap-3"
+        title="Pending invitations"
+        description="Each emailed link works for 7 days."
+        flush
       >
-        <h2 class="text-sm font-semibold text-highlighted">
-          Pending invitations
-        </h2>
-
         <UTable
           v-if="invitations?.length"
           :data="invitations"
           :columns="invitationColumns"
         >
           <template #email-cell="{ row }">
-            <span class="font-medium text-highlighted">{{ row.original.email }}</span>
+            <span class="font-semibold text-highlighted">{{ row.original.email }}</span>
           </template>
 
           <template #role-cell="{ row }">
@@ -231,6 +232,7 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
               v-if="isExpired(row.original.expires_at)"
               label="Expired"
               color="error"
+              class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
             />
             <NuxtTime
               v-else
@@ -246,10 +248,11 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
               :content="{ align: 'end' }"
             >
               <UButton
-                icon="i-lucide-ellipsis-vertical"
+                icon="i-lucide-ellipsis"
                 :aria-label="`Actions for ${row.original.email}`"
                 color="neutral"
                 variant="ghost"
+                size="sm"
               />
             </UDropdownMenu>
           </template>
@@ -268,14 +271,13 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
           :loading="invitationsLoading"
           @load="loadMoreInvitations()"
         />
-      </section>
+      </PanelSection>
 
-      <p
-        v-else
-        class="text-sm text-muted"
-      >
-        Only owners and admins can invite people to this organization.
-      </p>
+      <PanelSection v-else>
+        <p class="text-sm text-muted">
+          Only owners and admins can invite people to this organization.
+        </p>
+      </PanelSection>
     </template>
   </UDashboardPanel>
 </template>

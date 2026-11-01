@@ -29,7 +29,7 @@ const links = computed(() => [
           <UError
             :error="error"
             :clear="false"
-            class="min-h-0 flex-1"
+            class="min-h-0 flex-1 bg-default"
           >
             <template #links>
               <UButton

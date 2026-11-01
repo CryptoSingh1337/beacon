@@ -64,7 +64,7 @@ function effectColor(effect: Effect) {
       class="border border-default"
     >
       <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/40 px-4 py-2.5">
-        <h3 class="font-mono text-[11px] text-muted">
+        <h3 class="text-xs font-medium text-muted">
           Statement {{ index + 1 }}
         </h3>
 
@@ -106,7 +106,7 @@ function effectColor(effect: Effect) {
         class="flex flex-col gap-3 p-4"
       >
         <div>
-          <dt class="font-mono text-[11px] text-muted">
+          <dt class="text-xs font-medium text-muted">
             Actions
           </dt>
           <dd class="mt-1.5 flex flex-wrap gap-1">
@@ -119,7 +119,7 @@ function effectColor(effect: Effect) {
           </dd>
         </div>
         <div>
-          <dt class="font-mono text-[11px] text-muted">
+          <dt class="text-xs font-medium text-muted">
             Resources
           </dt>
           <dd class="mt-1.5 flex flex-wrap gap-1">

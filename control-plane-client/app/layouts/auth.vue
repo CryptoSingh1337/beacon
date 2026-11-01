@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-svh flex-col items-center bg-default bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[16px_16px] px-4 pt-10 pb-8 text-sm sm:pt-[12vh]">
+  <div class="flex min-h-svh flex-col items-center bg-canvas bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[16px_16px] px-4 pt-10 pb-8 text-sm sm:pt-[12vh]">
     <ULink
       to="/"
       aria-label="Beacon home"

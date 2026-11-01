@@ -134,7 +134,7 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
               label-key="name"
               value-key="id"
               variant="table"
-              :ui="{ label: 'font-mono', legend: 'font-mono text-[11px] font-normal text-muted' }"
+              :ui="{ label: 'font-mono', legend: 'text-xs font-medium text-muted' }"
             />
           </div>
 

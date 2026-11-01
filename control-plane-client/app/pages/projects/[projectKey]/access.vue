@@ -140,16 +140,7 @@ async function confirmDeletePolicy(policy: Policy) {
       <UPageHeader
         title="Access"
         description="Roles hold policies, and policies decide what members can do."
-      >
-        <template #links>
-          <UButton
-            v-if="isOwner"
-            :label="tab === 'roles' ? 'New role' : 'New policy'"
-            icon="i-lucide-plus"
-            @click="tab === 'roles' ? openRoleModal() : openPolicyModal()"
-          />
-        </template>
-      </UPageHeader>
+      />
     </template>
 
     <template #body>
@@ -157,130 +148,173 @@ async function confirmDeletePolicy(policy: Policy) {
         v-model="tab"
         :items="tabs"
         variant="link"
-        :ui="{ leadingIcon: 'max-sm:hidden', list: 'mb-4' }"
+        :ui="{ leadingIcon: 'max-sm:hidden' }"
       >
         <template #roles>
-          <UTable
-            :data="roles"
-            :columns="roleColumns"
+          <PanelSection
+            title="Roles"
+            description="Members get what their roles' policies allow."
+            flush
           >
-            <template #name-cell="{ row }">
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="font-medium text-highlighted">
-                  {{ roleLabel(row.original.name) }}
-                </p>
-                <UBadge
-                  v-if="isBuiltIn(row.original)"
-                  label="Built-in"
-                  variant="outline"
-                />
-              </div>
+            <template #actions>
+              <UButton
+                v-if="isOwner"
+                label="New role"
+                icon="i-lucide-plus"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                @click="openRoleModal()"
+              />
               <p
-                v-if="row.original.description"
-                class="line-clamp-2 max-w-sm text-muted"
+                v-else
+                class="text-xs text-muted"
               >
-                {{ row.original.description }}
+                Only owners can change roles.
               </p>
             </template>
 
-            <template #policies-cell="{ row }">
-              <div
-                v-if="row.original.policies.length"
-                class="flex flex-wrap gap-1"
-              >
-                <UBadge
-                  v-for="policy in row.original.policies"
-                  :key="policy.id"
-                  :label="policy.name"
-                />
-              </div>
-              <span
-                v-else
-                class="text-muted"
-              >None</span>
-            </template>
+            <UTable
+              :data="roles"
+              :columns="roleColumns"
+            >
+              <template #name-cell="{ row }">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="font-semibold text-highlighted">
+                    {{ roleLabel(row.original.name) }}
+                  </p>
+                  <UBadge
+                    v-if="isBuiltIn(row.original)"
+                    label="Built-in"
+                    variant="outline"
+                  />
+                </div>
+                <p
+                  v-if="row.original.description"
+                  class="line-clamp-2 max-w-sm text-muted"
+                >
+                  {{ row.original.description }}
+                </p>
+              </template>
 
-            <template #actions-cell="{ row }">
-              <UDropdownMenu
-                v-if="canEdit(row.original)"
-                :items="roleActions(row.original)"
-                :content="{ align: 'end' }"
-              >
-                <UButton
-                  icon="i-lucide-ellipsis-vertical"
-                  :aria-label="`Actions for ${row.original.name}`"
-                  color="neutral"
-                  variant="ghost"
-                />
-              </UDropdownMenu>
-            </template>
-          </UTable>
+              <template #policies-cell="{ row }">
+                <div
+                  v-if="row.original.policies.length"
+                  class="flex flex-wrap gap-1"
+                >
+                  <UBadge
+                    v-for="policy in row.original.policies"
+                    :key="policy.id"
+                    :label="policy.name"
+                  />
+                </div>
+                <span
+                  v-else
+                  class="text-muted"
+                >—</span>
+              </template>
+
+              <template #actions-cell="{ row }">
+                <UDropdownMenu
+                  v-if="canEdit(row.original)"
+                  :items="roleActions(row.original)"
+                  :content="{ align: 'end' }"
+                >
+                  <UButton
+                    icon="i-lucide-ellipsis"
+                    :aria-label="`Actions for ${row.original.name}`"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                  />
+                </UDropdownMenu>
+              </template>
+            </UTable>
+          </PanelSection>
         </template>
 
         <template #policies>
-          <UTable
-            :data="policies"
-            :columns="policyColumns"
+          <PanelSection
+            title="Policies"
+            description="Each policy allows or denies actions on resources."
+            flush
           >
-            <template #name-cell="{ row }">
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="font-medium text-highlighted">
-                  {{ row.original.name }}
-                </p>
-                <UBadge
-                  v-if="isBuiltIn(row.original)"
-                  label="Built-in"
-                  variant="outline"
-                />
-              </div>
+            <template #actions>
+              <UButton
+                v-if="isOwner"
+                label="New policy"
+                icon="i-lucide-plus"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                @click="openPolicyModal()"
+              />
               <p
-                v-if="row.original.description"
-                class="line-clamp-2 max-w-sm text-muted"
+                v-else
+                class="text-xs text-muted"
               >
-                {{ row.original.description }}
+                Only owners can change policies.
               </p>
             </template>
 
-            <template #roles-cell="{ row }">
-              <div
-                v-if="policyRoles(row.original).length"
-                class="flex flex-wrap gap-1"
-              >
-                <UBadge
-                  v-for="role in policyRoles(row.original)"
-                  :key="role.id"
-                  :label="roleLabel(role.name)"
-                />
-              </div>
-              <span
-                v-else
-                class="text-muted"
-              >None</span>
-            </template>
+            <UTable
+              :data="policies"
+              :columns="policyColumns"
+            >
+              <template #name-cell="{ row }">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="font-semibold text-highlighted">
+                    {{ row.original.name }}
+                  </p>
+                  <UBadge
+                    v-if="isBuiltIn(row.original)"
+                    label="Built-in"
+                    variant="outline"
+                  />
+                </div>
+                <p
+                  v-if="row.original.description"
+                  class="line-clamp-2 max-w-sm text-muted"
+                >
+                  {{ row.original.description }}
+                </p>
+              </template>
 
-            <template #actions-cell="{ row }">
-              <UDropdownMenu
-                :items="policyActions(row.original)"
-                :content="{ align: 'end' }"
-              >
-                <UButton
-                  icon="i-lucide-ellipsis-vertical"
-                  :aria-label="`Actions for ${row.original.name}`"
-                  color="neutral"
-                  variant="ghost"
-                />
-              </UDropdownMenu>
-            </template>
-          </UTable>
+              <template #roles-cell="{ row }">
+                <div
+                  v-if="policyRoles(row.original).length"
+                  class="flex flex-wrap gap-1"
+                >
+                  <UBadge
+                    v-for="role in policyRoles(row.original)"
+                    :key="role.id"
+                    :label="roleLabel(role.name)"
+                  />
+                </div>
+                <span
+                  v-else
+                  class="text-muted"
+                >—</span>
+              </template>
+
+              <template #actions-cell="{ row }">
+                <UDropdownMenu
+                  :items="policyActions(row.original)"
+                  :content="{ align: 'end' }"
+                >
+                  <UButton
+                    icon="i-lucide-ellipsis"
+                    :aria-label="`Actions for ${row.original.name}`"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                  />
+                </UDropdownMenu>
+              </template>
+            </UTable>
+          </PanelSection>
         </template>
       </UTabs>
-
-      <p
-        v-if="!isOwner"
-        class="text-sm text-muted"
-      >
-        Only owners can change roles and policies.
-      </p>
     </template>
   </UDashboardPanel>
 </template>

@@ -38,7 +38,7 @@ if (organization) {
         </template>
 
         <template #footer>
-          <p class="font-mono text-[11px] text-muted">
+          <p class="text-xs text-muted">
             Have an invitation? Open the link in the email to join.
           </p>
         </template>

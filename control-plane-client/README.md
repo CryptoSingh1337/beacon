@@ -224,7 +224,8 @@ page:
 1. Add an entry to a group in `projectSectionGroups` in `app/utils/navigation.ts` with a label, icon, path and `g`
    shortcut.
 2. Add the page under `app/pages/projects/[projectKey]/`. It receives `project` as a prop and renders a
-   `UDashboardPanel` with a `UPageHeader` in `#header` (see [Pages](#pages)).
+   `UDashboardPanel` with a `UPageHeader` in `#header` and `PanelSection`s in `#body`, as the
+   [`design-system` skill](../.claude/skills/design-system/SKILL.md#page-anatomy) lays out.
 
 The sidebar, search and shortcuts pick it up from the array.
 
@@ -339,9 +340,10 @@ The user's role comes with each organization in `['organizations']`. `organizati
 | Invite as, change or remove an Owner, or resend an Owner invite | An owner       |
 | The Settings danger zone                                        | An owner       |
 
-- **Projects** lists the organization's projects the user can open. Members who aren't on any project are told an
-  owner or admin has to add them.
-- **Members** lists each member's role and when they joined. The ⋮ menu holds Change role, Remove, or "Leave
+- **Projects** lists the organization's projects the user can open, with each key, the user's roles and the creation
+  date; clicking a row opens the project. Members who aren't on any project are told an owner or admin has to add
+  them.
+- **Members** lists each member's role and when they joined. The ⋯ menu holds Change role, Remove, or "Leave
   organization" on the user's own row. Removing, demoting or leaving as the last owner shows Beacon's `409` as a toast,
   since the page sees only the members loaded so far. Changing the user's own role also refetches `['organizations']`
   and `['projects']`, since an owner or admin owns every project.
@@ -392,7 +394,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   and `flag:*`.
 - Access is keyed by the numeric `project.id`; URLs, API calls and resources use `project.key`.
 - A missing action removes the control, except in Settings, where the form stays visible but disabled with a note.
-  A table with no actions left hides its actions column, and a row with none has no ⋮ menu.
+  A table with no actions left hides its actions column, and a row with none has no ⋯ menu.
 - Access is refetched whenever `['projects']` is invalidated and on window focus, so a role or policy changed by
   someone else shows up when the user returns to the tab.
 - It only hides controls; Beacon still decides every request.
@@ -407,7 +409,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 - **The switch** saves straight away: it sends only `enabled` (`toggleFlag` in `useFlags`), which doesn't change the
   flag's `version`.
 - **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.
-  Delete is in the ⋮ menu and asks for confirmation.
+  Delete is in the ⋯ menu and asks for confirmation.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
 - The rules are in the server's [Flags](../control-plane-server/README.md#flags).
@@ -418,10 +420,10 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 `FlagForm.vue`. An unknown environment or flag shows a `404`; missing `environment:read`, or `flag:create` for a new
 flag, a `403`.
 
-- **Header:** the name, description, environment, type and key, with the Enabled switch and a ⋮ menu holding Delete.
+- **Header:** the name, description, environment, type and key, with the Enabled switch and a ⋯ menu holding Delete.
   The Flags link above the name returns to the same environment.
-- **Panels:** Details, Schedule, Rules, Everyone else, then the action bar. A new flag's Details also hold the key,
-  filled from the name until edited, and the type; neither can change later.
+- **Sections:** Details, Schedule, Rules, Everyone else, then an action bar that stays at the bottom of the window. A
+  new flag's Details also hold the key, filled from the name until edited, and the type; neither can change later.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
   value, and moves up, down or out. The value input follows the type (`FlagValueInput.vue`): `true` or `false`, text,
   a number, or a JSON object or array, checked before sending.
@@ -453,7 +455,7 @@ flag, a `403`.
   comes first, and three show with "+N more" to expand the row.
 - When they joined.
 
-The ⋮ menu holds what the user may do:
+The ⋯ menu holds what the user may do:
 
 - **Change roles** (owners) checks any of the project's roles, built-in and custom, from `GET .../roles`. At least one
   is required, and it saves only when the set changed.
@@ -510,8 +512,8 @@ with the page, unlike the account modal's sections, because the Policies tab nam
 - **Policies** lists each policy with its description and the roles that hold it ("Used by").
 - Built-in roles and policies are marked "Built-in" and are read-only. They also mean neither list is ever empty, so
   there's no empty state.
-- Owners get "New role" or "New policy", following the tab, and Edit and Delete on custom ones. Other policies have
-  View, which shows the statements read-only. Non-owners see that only owners can change roles and policies.
+- Owners get "New role" or "New policy" beside the open tab's heading, and Edit and Delete on custom ones. Other
+  policies have View, which shows the statements read-only. Non-owners see that only owners can change them.
 - **Role form** (`RoleModal.vue`): name, description, and any of the project's policies. Saving an edit sends the
   `version` it read, and a role changed since is handled as for policies.
 - **Policy form** (`PolicyModal.vue`): name, description and statements. Saving sends the `version` it read. If the
@@ -569,68 +571,18 @@ shows a retry action inside the section, leaving the rest of the modal usable.
 
 ## Design system
 
-The signed-in app uses the landing page's visual language: square panels with hairline borders, round accents, Geist
-Mono for machine values, and amber as a signal rather than decoration.
-
-### Tokens
-
-Every token is in `app/assets/css/main.css` and `app/app.config.ts`. There are no custom utility classes; repeated
-patterns are inline Tailwind.
-
-- **Fonts:** Space Grotesk for text; Geist Mono (`font-mono`) for keys, IDs, labels and metadata.
-- **Type scale:** `--text-sm` is 13px, so body text, controls, navigation, menus and table cells, which Nuxt UI sets
-  in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones, which stops iOS zooming in on
-  focus. The sizes in use:
-
-  | Class                         | Size | Use                                       |
-  |-------------------------------|------|-------------------------------------------|
-  | `text-xl`                     | 20px | Auth card titles                          |
-  | `text-lg`                     | 18px | Page titles                               |
-  | `text-base`                   | 16px | Modal titles                              |
-  | `text-sm`                     | 13px | Body, controls; semibold for headings     |
-  | `text-xs`                     | 12px | Help, hints, badges                       |
-  | `font-mono text-[11px]`       | 11px | Mono labels and table heads               |
-- **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is zinc, `success` is emerald (700 light, so small
-  text stays readable on white). Dark mode uses deeper zinc surfaces (`neutral-950` to `800`).
-- **Radius:** `--ui-radius` is `0`, so every `rounded-*` except `rounded-full` is square. People (avatars) are round;
-  things (panels, tiles, buttons) are square.
-- **Text:** `text-highlighted` for titles and values, `text-muted` for anything that must be read, `text-dimmed` only
-  for decoration (too faint for small text on white), `text-primary` for signals.
-- **Tints:** `bg-muted/40` for chrome such as the sidebar and panel bars, `bg-muted/50` for table heads.
-- **Motion:** the landing keyframes, such as `animate-beacon-radiate`. Anything that moves on its own carries
-  `motion-reduce:hidden`.
-
-### Component defaults
-
-`app/app.config.ts` sets defaults for the components the signed-in app and the auth pages use; the landing page keeps
-Nuxt UI's. When a default has a responsive class, such as `sm:p-6`, the override restates it (`sm:p-5`), because
-tailwind-merge only replaces classes with the same breakpoint.
-
-| Component                                    | Default                                                            |
-|----------------------------------------------|--------------------------------------------------------------------|
-| `badge`                                      | Neutral and subtle                                                 |
-| `button`, `input`, `inputMenu`, `select`     | 16px icons at the default size                                     |
-| `formField`                                  | 12px descriptions, hints, help and errors                          |
-| `dropdownMenu`                               | 16px icons, muted 12px labels                                      |
-| `table`                                      | Hairline border, tinted head, mono column labels, compact cells    |
-| `empty`                                      | Dot-grid background, a square amber-tinted icon tile, 13px title   |
-| `pageCard`                                   | 20px padding, 13px title and description                           |
-| `dashboardSidebar`                           | Tinted background, a 48px rail; sits below the top bar             |
-| `dashboardPanel`                             | Sits below the top bar                                             |
-| `navigationMenu`                             | Vertical: 30px rows, 16px icons, amber active bar; rail dividers   |
-| `modal`                                      | 20px padding, footer buttons aligned to the end                    |
-| `pageHeader`                                 | A band under a border: 18px title, description, actions beside it  |
-| `authForm`                                   | Left-aligned 20px title and 13px description                       |
+The look and feel of the signed-in app, the auth pages and modals is the
+[`design-system` skill](../.claude/skills/design-system/SKILL.md): surfaces and palette, type scale, spacing, page
+anatomy, sections, tables, badges, buttons, forms, empty states and copy. Its tokens are in `app/assets/css/main.css`,
+its Nuxt UI defaults in `app/app.config.ts` and its building blocks, such as `PanelSection` and `CopyableKey`, in
+`app/components/`. Follow it for every UI change and update it in the same change. The landing page keeps its own
+look and Nuxt UI's defaults.
 
 ### Shared pieces
 
 | File                                       | Use                                                                               |
 |--------------------------------------------|-----------------------------------------------------------------------------------|
-| `app/components/CopyableKey.vue`           | Mono key with a copy button; `block` fills the width                              |
-| `app/components/BeaconPulse.vue`           | The beacon mark with radiating rings, for empty and waiting states                |
 | `app/components/AppSearch.vue`             | The search palette                                                                |
-| `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
-| `app/components/DateTimeInput.vue`         | Date and time input with a calendar and a clear button; `v-model` is ISO 8601     |
 | `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it |
 | `app/components/AccountModal.vue`          | The [account modal](#account-modal): Profile, API keys and Security               |
 | `app/composables/useAccountModal.ts`       | `section`, `open` and `close` for the account modal, kept in `?account=`          |
@@ -638,7 +590,6 @@ tailwind-merge only replaces classes with the same breakpoint.
 | `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
 | `app/utils/navigation.ts`                  | `projectSectionGroups`, `projectSections`, `organizationSections`                 |
-| `app/utils/avatar.ts`                      | `tileAvatar`, the square initials tile for a project or organization              |
 | `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                 |
 | `app/utils/keys.ts`                        | Query keys                                                                        |
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
@@ -647,61 +598,3 @@ tailwind-merge only replaces classes with the same breakpoint.
 | `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value, key and form state helpers       |
 | `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
 | `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |
-
-### Recipes
-
-- **Hairline grid** for a fixed number of cells, such as stats: `grid gap-px overflow-hidden border border-default
-  bg-(--ui-border)` with `bg-default` cells. With a variable number of cells a half-filled last row shows as a grey
-  block, so card lists use `gap-4`.
-- **Panel with a bar:** `border border-default`, then a bar with `border-b border-default bg-muted/40 px-4 py-2.5` and
-  a mono label.
-- **Mono label:** `font-mono text-[11px] text-muted`.
-- **Coming soon:** a `border border-dashed border-accented` panel with an outline "Coming soon" badge. Never show
-  placeholder data as if it were real.
-
-### Pages
-
-- **Panel:** every signed-in page renders its own `UDashboardPanel`. The parent routes
-  (`projects/[projectKey].vue`, `organizations/[orgKey].vue`) render only `NuxtPage`.
-- **Header:** the panel's `#header` is a `UPageHeader`: title, one line of description, at most one primary action.
-  It stays put while the body scrolls. Below a section, such as on a flag's page, `#headline` holds a link back to the
-  section with the same query.
-- **Width:**
-  - The body fills the panel.
-  - Settings pages wrap their content in `max-w-2xl`; the flag form uses `max-w-4xl`.
-  - Both stay left-aligned, so they line up with the title.
-- **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no
-  action sits at the bottom of a long scroll. Access's tabs are `roles` and `policies`. The tab lives in `?tab=`, set
-  with `router.replace` so switching adds no history; an unknown value opens the first tab. Hidden tabs unmount, so a
-  section loads its data only when it's opened, unless the page needs it for another tab, as Access does. The
-  [account modal](#account-modal) follows the same rules with `?account=`.
-- **Buttons:** primary actions solid primary; secondary ones (Cancel) neutral subtle; icon buttons and row menus
-  neutral ghost; a destructive trigger error subtle, and its confirm button solid error.
-- **Modals:** the form sits in the body with an `id`; the footer holds Cancel and the submit button linked by
-  `form="…"`, so Enter still submits.
-- **Validation:** a field shows its error on blur or submit. After a failed submit, `@error` sets `submitted`, which
-  turns on `eagerValidation` so errors clear as the user types. Without it, the stale error would clear only when the
-  submit click blurs the field, moving the button before the click lands.
-- **Rows:** actions live in a ⋮ menu built from the permitted actions.
-- **Empty states:** every list has a `UEmpty` that says what's missing and offers the action, or says someone with
-  permission has to act.
-- **Loading:** the bar at the top of the window shows page loads; buttons spin while their mutation runs.
-
-### Auth pages
-
-Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`:
-- **Layout:** a page of its own with no landing header or footer. The dot grid fills the background, with the logo
-  above a 400px column.
-- **Card:** each page renders a `UPageCard` with `container: 'p-6 sm:p-8'` around its `UAuthForm`.
-- **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
-
-### Copy
-
-- Sentence case everywhere, with contractions.
-- Built-in roles are shown in Title Case through `roleLabel` ("Owner"), never as raw values; custom roles keep their
-  name. Organization roles go through `organizationRoleLabel` ("Admin").
-- "New X" opens a form, "Create X" submits it, "Save changes" saves an edit.
-- Confirmation titles are questions naming the object ("Delete Staging?"); the confirm button repeats the verb
-  ("Delete environment").
-- Toasts are past tense and name the object: "Project created", "Invitation resent", "You joined Checkout".
-- Dates are absolute ("Oct 23, 2026"), except expiry, which is relative ("in 7 days").

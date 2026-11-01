@@ -45,7 +45,6 @@ if (!access.can(project, 'flag:create', environment.key)) {
       <FlagForm
         :project="project"
         :environment="environment"
-        class="max-w-4xl"
       />
     </template>
   </UDashboardPanel>

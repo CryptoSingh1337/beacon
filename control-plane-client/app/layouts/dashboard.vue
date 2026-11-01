@@ -129,7 +129,7 @@ defineShortcuts(computed(() => ({
     unit="rem"
     class="group/shell flex-col text-sm"
   >
-    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-default bg-muted/40 px-3 sm:gap-3">
+    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-default bg-default px-3 sm:gap-3">
       <div class="flex shrink-0 items-center gap-2 border-default sm:gap-3 sm:border-e sm:pe-3 lg:group-has-[[data-collapsed=false]]/shell:w-[calc(14rem-0.75rem)]">
         <template v-if="navigationItems.length">
           <UDashboardSidebarToggle />
@@ -206,7 +206,7 @@ defineShortcuts(computed(() => ({
         </template>
       </div>
 
-      <UDashboardSearchButton class="ms-2 hidden w-full max-w-xs bg-transparent ring-default md:flex" />
+      <UDashboardSearchButton class="ms-2 hidden w-full max-w-xs bg-canvas ring-default md:flex" />
 
       <div class="ms-auto flex shrink-0 items-center gap-1">
         <UDashboardSearchButton

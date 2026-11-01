@@ -1,0 +1,55 @@
+<script setup lang="ts">
+const { title, description, flush } = defineProps<{
+  title?: string
+  description?: string
+  flush?: boolean
+}>()
+
+const slots = defineSlots<{
+  header?: () => unknown
+  actions?: () => unknown
+  default?: () => unknown
+}>()
+
+const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
+</script>
+
+<template>
+  <section class="border-b border-default bg-default">
+    <div
+      v-if="hasHeader"
+      class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2 sm:px-6"
+    >
+      <slot name="header">
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <h2 class="text-sm font-semibold text-highlighted">
+            {{ title }}
+          </h2>
+          <p
+            v-if="description"
+            class="text-sm text-muted"
+          >
+            {{ description }}
+          </p>
+        </div>
+      </slot>
+
+      <div
+        v-if="slots.actions"
+        class="ms-auto flex shrink-0 items-center gap-2"
+      >
+        <slot name="actions" />
+      </div>
+    </div>
+
+    <slot v-if="flush" />
+
+    <div
+      v-else
+      class="px-4 pb-5 sm:px-6"
+      :class="hasHeader ? 'pt-2' : 'pt-5'"
+    >
+      <slot />
+    </div>
+  </section>
+</template>

@@ -159,8 +159,9 @@ Start only when the user asks.
    `app/utils/keys.ts`. Writes send the CSRF headers.
 3. Pages and components call `useQuery` and `useMutation`; a mutation's hooks toast, invalidate the changed keys,
    then close or navigate. Controls show only when `useProjectAccess().can(...)` allows their action.
-4. Reuse the client README's design system: shared pieces, recipes and copy rules. Tables show short columns only;
-   a row click opens the modal with the long content. A new project section follows "Adding a project section".
+4. Follow the `design-system` skill for layout, tables, forms and copy, and reuse the client README's shared pieces.
+   Tables show short columns only; a row click opens the long content. A new project section follows "Adding a
+   project section".
 
 Verify in `control-plane-client/` with `pnpm lint` and `pnpm typecheck`, then run `e2e`.
 

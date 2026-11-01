@@ -77,50 +77,55 @@ async function confirmDeleteEnvironment(environment: Environment) {
     </template>
 
     <template #body>
-      <UTable
+      <PanelSection
         v-if="environments?.length"
-        :data="environments"
-        :columns="columns"
+        flush
       >
-        <template #name-cell="{ row }">
-          <p class="font-medium text-highlighted">
-            {{ row.original.name }}
-          </p>
-          <p
-            v-if="row.original.description"
-            class="line-clamp-2 max-w-sm text-muted"
-          >
-            {{ row.original.description }}
-          </p>
-        </template>
+        <UTable
+          :data="environments"
+          :columns="columns"
+        >
+          <template #name-cell="{ row }">
+            <p class="font-semibold text-highlighted">
+              {{ row.original.name }}
+            </p>
+            <p
+              v-if="row.original.description"
+              class="line-clamp-2 max-w-sm text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+          </template>
 
-        <template #key-cell="{ row }">
-          <CopyableKey :value="row.original.key" />
-        </template>
+          <template #key-cell="{ row }">
+            <CopyableKey :value="row.original.key" />
+          </template>
 
-        <template #created_at-cell="{ row }">
-          <NuxtTime
-            :datetime="row.original.created_at"
-            date-style="medium"
-            class="text-muted"
-          />
-        </template>
-
-        <template #actions-cell="{ row }">
-          <UDropdownMenu
-            v-if="environmentActions(row.original).length"
-            :items="environmentActions(row.original)"
-            :content="{ align: 'end' }"
-          >
-            <UButton
-              icon="i-lucide-ellipsis-vertical"
-              :aria-label="`Actions for ${row.original.name}`"
-              color="neutral"
-              variant="ghost"
+          <template #created_at-cell="{ row }">
+            <NuxtTime
+              :datetime="row.original.created_at"
+              date-style="medium"
+              class="text-muted"
             />
-          </UDropdownMenu>
-        </template>
-      </UTable>
+          </template>
+
+          <template #actions-cell="{ row }">
+            <UDropdownMenu
+              v-if="environmentActions(row.original).length"
+              :items="environmentActions(row.original)"
+              :content="{ align: 'end' }"
+            >
+              <UButton
+                icon="i-lucide-ellipsis"
+                :aria-label="`Actions for ${row.original.name}`"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+              />
+            </UDropdownMenu>
+          </template>
+        </UTable>
+      </PanelSection>
 
       <UEmpty
         v-else
