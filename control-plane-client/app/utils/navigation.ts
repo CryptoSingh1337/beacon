@@ -22,7 +22,7 @@ export function projectSectionGroups(projectKey: string, openSettings: () => voi
     {
       label: 'Release',
       sections: [
-        { label: 'Overview', icon: 'i-lucide-layout-dashboard', to: base, exact: true, kbds: ['g', 'o'] },
+        { label: 'Overview', icon: 'i-lucide-activity', to: base, exact: true, kbds: ['g', 'o'] },
         { label: 'Flags', icon: 'i-lucide-flag', to: `${base}/flags`, kbds: ['g', 'f'] },
         { label: 'Environments', icon: 'i-lucide-layers', to: `${base}/environments`, kbds: ['g', 'e'] }
       ]
