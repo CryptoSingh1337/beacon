@@ -68,6 +68,7 @@ function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
         <UFormField
           v-if="environment"
           label="Key"
+          orientation="horizontal"
         >
           <CopyableKey :value="environment.key" />
         </UFormField>
