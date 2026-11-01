@@ -105,7 +105,7 @@ func TestEvaluateRules(t *testing.T) {
 				t.Fatalf("evaluation = %+v, want rule %q after %d results", got, tt.want, len(tt.results))
 			}
 			for i, result := range got.Rules {
-				if result.Id != tt.rules[i].Id || result.Matched != (result.Id == tt.want) || !errors.Is(result.Err, tt.results[i]) || (tt.results[i] == nil && result.Err != nil) {
+				if result.Id != tt.rules[i].Id || result.Matched != (result.Id == tt.want) || !errors.Is(result.Err, tt.results[i]) {
 					t.Fatalf("rule %d = %+v, want id %q and error %v", i+1, result, tt.rules[i].Id, tt.results[i])
 				}
 			}

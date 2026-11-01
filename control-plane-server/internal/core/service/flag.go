@@ -90,6 +90,7 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 		for _, rule := range flag.Rules {
 			if rule.Id == evaluation.RuleId {
 				test.Value = &rule.Value
+				break
 			}
 		}
 	}

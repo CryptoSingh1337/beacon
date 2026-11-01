@@ -37,11 +37,7 @@ func (e *Engine) EvaluateRules(_ context.Context, rules []domain.FlagRule, versi
 	evaluation := e.engine.Evaluate(engineRules, data)
 	results := make([]domain.RuleResult, 0, len(evaluation.Rules))
 	for _, result := range evaluation.Rules {
-		var err error
-		if result.Err != nil {
-			err = domainError(result.Err)
-		}
-		results = append(results, domain.RuleResult{Id: result.Id, Matched: result.Matched, Err: err})
+		results = append(results, domain.RuleResult{Id: result.Id, Matched: result.Matched, Err: domainError(result.Err)})
 	}
 	return domain.RuleEvaluation{RuleId: evaluation.RuleId, Rules: results}
 }
