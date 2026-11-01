@@ -14,21 +14,31 @@ const { testFlag } = useFlags()
 const state = reactive({ data: '{}' })
 
 const { mutate: run, data: result, isLoading, reset } = useMutation({
-  mutation: (data: FlagTestInput['data']) => testFlag(project.key, environment.id, flag.id, { data }),
+  mutation: (body: FlagTestInput) => testFlag(project.key, environment.id, flag.id, body),
   onError: notifyFailure
 })
 
 watch(() => flag.version, () => reset())
 
-const matchedRule = computed(() => result.value?.rule_id ? flagRuleLabel(flag, result.value.rule_id) : undefined)
-
 const rules = computed(() => {
   const results = new Map(result.value?.rules.map(rule => [rule.id, rule]))
-  return flag.rules.map(rule => ({ ...rule, label: flagRuleLabel(flag, rule.id), result: results.get(rule.id) }))
+  return flag.rules.map((rule, index) => ({ ...rule, label: flagRuleLabel(rule, index), result: results.get(rule.id) }))
+})
+
+const summary = computed(() => {
+  if (!result.value) {
+    return ''
+  }
+  const matched = rules.value.find(rule => rule.id === result.value?.rule_id)?.label
+  if (result.value.reason === 'MATCHED') {
+    return `${matched} matched.`
+  }
+  const why = flagDefaultReasons[result.value.reason]
+  return matched ? `${why} ${matched} would match.` : why
 })
 
 function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
-  run(event.data.data)
+  run(event.data)
 }
 </script>
 
@@ -104,15 +114,7 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
             The service's default
           </p>
           <p class="mt-1 text-muted">
-            <template v-if="result.reason === 'MATCHED'">
-              {{ matchedRule }} matched.
-            </template>
-            <template v-else>
-              {{ flagDefaultReasons[result.reason] }}
-              <template v-if="matchedRule">
-                {{ matchedRule }} would match.
-              </template>
-            </template>
+            {{ summary }}
           </p>
         </div>
 

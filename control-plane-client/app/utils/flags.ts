@@ -94,7 +94,6 @@ export const flagDefaultReasons: Record<Exclude<FlagTestReason, 'MATCHED'>, stri
   NO_MATCH: 'No rule matched.'
 }
 
-export function flagRuleLabel(flag: Flag, ruleId: string) {
-  const index = flag.rules.findIndex(rule => rule.id === ruleId)
-  return flag.rules[index]?.expression === null ? 'Everyone else' : `Rule ${index + 1}`
+export function flagRuleLabel(rule: FlagRule, index: number) {
+  return rule.expression === null ? 'Everyone else' : `Rule ${index + 1}`
 }

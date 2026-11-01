@@ -147,7 +147,12 @@ function isJsonObject(text: string) {
 }
 
 function isJsonRecord(text: string) {
-  return isJsonObject(text) && !Array.isArray(JSON.parse(text))
+  try {
+    const value = JSON.parse(text)
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+  } catch {
+    return false
+  }
 }
 
 export const flagTestSchema = z.object({ data: z.record(z.string(), z.json()) })
