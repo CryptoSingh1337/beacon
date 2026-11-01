@@ -20,39 +20,43 @@ const isOwner = computed(() => member.roles.some(role => role.name === 'OWNER'))
     :ui="{ content: 'sm:max-w-2xl', footer: 'flex-wrap' }"
   >
     <template #body>
-      <div class="flex flex-col gap-6">
-        <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
-          <dt class="text-muted">
+      <dl class="grid gap-4 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="font-medium text-default">
             Roles
           </dt>
-          <dd class="flex flex-wrap gap-1">
+          <dd class="mt-1 flex flex-wrap gap-1">
             <UBadge
               v-for="role in member.roles"
               :key="role.id"
               :label="roleLabel(role.name)"
             />
           </dd>
+        </div>
 
-          <dt class="text-muted">
+        <div>
+          <dt class="font-medium text-default">
             Joined
           </dt>
-          <dd class="font-medium text-highlighted">
+          <dd class="mt-1 text-highlighted">
             <NuxtTime
               :datetime="member.joined_at"
               date-style="medium"
             />
           </dd>
-        </dl>
+        </div>
 
-        <section class="flex flex-col gap-3">
-          <h3 class="text-sm font-semibold text-highlighted">
+        <div class="sm:col-span-2">
+          <dt class="font-medium text-default">
             Inline policy
-          </h3>
-
-          <template v-if="statements.length">
+          </dt>
+          <dd
+            v-if="statements.length"
+            class="mt-1 flex flex-col gap-3"
+          >
             <p
               v-if="isOwner"
-              class="flex items-center gap-1.5 text-sm text-muted"
+              class="flex items-center gap-1.5 text-muted"
             >
               <UIcon
                 name="i-lucide-info"
@@ -66,16 +70,15 @@ const isOwner = computed(() => member.roles.some(role => role.name === 'OWNER'))
               :project-key="projectKey"
               disabled
             />
-          </template>
-
-          <p
+          </dd>
+          <dd
             v-else
-            class="text-sm text-muted"
+            class="mt-1 text-muted"
           >
             None. {{ member.name }} can do only what their roles allow.
-          </p>
-        </section>
-      </div>
+          </dd>
+        </div>
+      </dl>
     </template>
 
     <template #footer>

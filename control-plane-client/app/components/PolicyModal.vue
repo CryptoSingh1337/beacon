@@ -64,15 +64,15 @@ function onSubmit(event: FormSubmitEvent<PolicyInput>) {
     <template #body>
       <div
         v-if="readonly"
-        class="flex flex-col gap-5"
+        class="flex flex-col gap-4"
       >
-        <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
-          <dt class="text-muted">
+        <dl class="text-sm">
+          <dt class="font-medium text-default">
             Used by
           </dt>
           <dd
             v-if="roles?.length"
-            class="flex flex-wrap gap-1"
+            class="mt-1 flex flex-wrap gap-1"
           >
             <UBadge
               v-for="role in roles"
@@ -82,7 +82,7 @@ function onSubmit(event: FormSubmitEvent<PolicyInput>) {
           </dd>
           <dd
             v-else
-            class="text-muted"
+            class="mt-1 text-muted"
           >
             —
           </dd>

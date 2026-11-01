@@ -129,35 +129,39 @@ async function signOutEverywhere() {
               size="xl"
             />
 
-            <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
-              <dt class="text-muted">
-                Email
-              </dt>
-              <dd>
-                <UBadge
-                  v-if="user.email_verified_at"
-                  label="Verified"
-                  color="success"
-                  class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                />
-                <UBadge
-                  v-else
-                  label="Not verified"
-                  color="warning"
-                  class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                />
-              </dd>
+            <dl class="grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt class="font-medium text-default">
+                  Email
+                </dt>
+                <dd class="mt-1">
+                  <UBadge
+                    v-if="user.email_verified_at"
+                    label="Verified"
+                    color="success"
+                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+                  />
+                  <UBadge
+                    v-else
+                    label="Not verified"
+                    color="warning"
+                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+                  />
+                </dd>
+              </div>
 
-              <dt class="text-muted">
-                Member since
-              </dt>
-              <dd class="font-medium text-highlighted">
-                <NuxtTime
-                  :datetime="user.created_at"
-                  month="long"
-                  year="numeric"
-                />
-              </dd>
+              <div>
+                <dt class="font-medium text-default">
+                  Member since
+                </dt>
+                <dd class="mt-1 text-highlighted">
+                  <NuxtTime
+                    :datetime="user.created_at"
+                    month="long"
+                    year="numeric"
+                  />
+                </dd>
+              </div>
             </dl>
           </section>
 
@@ -190,8 +194,8 @@ async function signOutEverywhere() {
 
             <USeparator />
 
-            <section class="flex flex-col gap-4">
-              <div>
+            <section class="flex flex-wrap items-center justify-between gap-4">
+              <div class="min-w-0 flex-1 basis-64">
                 <h3 class="text-sm font-semibold text-highlighted">
                   Sessions
                 </h3>
@@ -205,7 +209,6 @@ async function signOutEverywhere() {
                 icon="i-lucide-log-out"
                 color="error"
                 variant="subtle"
-                class="w-fit"
                 @click="signOutEverywhere"
               />
             </section>

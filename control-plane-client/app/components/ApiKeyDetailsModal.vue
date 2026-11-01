@@ -17,30 +17,34 @@ const actionGroups = computed(() => groupActions(apiKey.scopes.map(scope => ({ i
     :ui="{ content: 'sm:max-w-xl' }"
   >
     <template #body>
-      <div class="flex flex-col gap-6">
-        <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
-          <dt class="text-muted">
+      <dl class="grid gap-4 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="font-medium text-default">
             Key
           </dt>
-          <dd class="font-mono text-highlighted">
+          <dd class="mt-1 font-mono text-highlighted">
             {{ apiKey.key_prefix }}…
           </dd>
+        </div>
 
-          <dt class="text-muted">
+        <div>
+          <dt class="font-medium text-default">
             Created
           </dt>
-          <dd class="font-medium text-highlighted">
+          <dd class="mt-1 text-highlighted">
             <NuxtTime
               :datetime="apiKey.created_at"
               date-style="medium"
             />
-            <span class="font-normal text-muted"> by {{ apiKey.created_by }}</span>
+            <span class="text-muted"> by {{ apiKey.created_by }}</span>
           </dd>
+        </div>
 
-          <dt class="text-muted">
+        <div>
+          <dt class="font-medium text-default">
             Last used
           </dt>
-          <dd class="font-medium text-highlighted">
+          <dd class="mt-1 text-highlighted">
             <NuxtTime
               v-if="apiKey.last_used_at"
               :datetime="apiKey.last_used_at"
@@ -48,11 +52,13 @@ const actionGroups = computed(() => groupActions(apiKey.scopes.map(scope => ({ i
             />
             <span v-else>Never</span>
           </dd>
+        </div>
 
-          <dt class="text-muted">
+        <div>
+          <dt class="font-medium text-default">
             Expires
           </dt>
-          <dd class="font-medium text-highlighted">
+          <dd class="mt-1 text-highlighted">
             <span v-if="!apiKey.expires_at">Never</span>
             <UBadge
               v-else-if="isExpired(apiKey.expires_at)"
@@ -66,33 +72,32 @@ const actionGroups = computed(() => groupActions(apiKey.scopes.map(scope => ({ i
               relative
             />
           </dd>
-        </dl>
+        </div>
 
-        <section class="flex flex-col gap-3">
-          <h3 class="text-sm font-semibold text-highlighted">
+        <div class="sm:col-span-2">
+          <dt class="font-medium text-default">
             Actions
-          </h3>
-
-          <dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
-            <template
+          </dt>
+          <dd class="mt-1 flex flex-col gap-3">
+            <div
               v-for="group in actionGroups"
               :key="group.resource"
             >
-              <dt class="text-muted">
+              <p class="text-xs font-medium text-muted">
                 {{ group.label }}
-              </dt>
-              <dd class="flex flex-wrap gap-1">
+              </p>
+              <div class="mt-1.5 flex flex-wrap gap-1">
                 <UBadge
                   v-for="action in group.actions"
                   :key="action.id"
                   :label="action.name"
                   class="font-mono"
                 />
-              </dd>
-            </template>
-          </dl>
-        </section>
-      </div>
+              </div>
+            </div>
+          </dd>
+        </div>
+      </dl>
     </template>
 
     <template #footer>

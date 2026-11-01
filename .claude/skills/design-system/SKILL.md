@@ -27,7 +27,7 @@ is in the client README's App shell section.
   cards floating in padding, no outer box around a table.
 - **One gutter.** Page titles, section titles, the first table column and form fields all start 24px from the panel
   edge (16px on phones): `px-4 sm:px-6`.
-- **Dense.** 13px text, 30px table rows, 32px controls, 48px top bar.
+- **Dense.** 13px text, 37px table rows, 32px controls, 48px top bar.
 - **Amber is a signal:** the primary action, the active nav item, focus and selection. Never decoration.
 - **Mono for machines.** Keys, IDs, actions, numbers and code are `font-mono`; everything people read is sans.
 - **Square things, round people.** `--ui-radius` is `0`; only avatars and status dots are round.
@@ -82,7 +82,7 @@ in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones an
 | Page header band | `min-h-14` (56px), `py-3`                                         |
 | Section header   | `min-h-11`, `pt-3 pb-2`                                           |
 | Section body     | `pt-2 pb-5` under a header, `py-5` without                        |
-| Table head / row | 32px / at least 30px                                              |
+| Table head / row | 32px / at least 37px, hairline included                           |
 | Controls         | `md` 32px, `sm` 28px, `xs` 24px; `lg` 36px on auth pages          |
 | Nav row          | 30px                                                              |
 | Icons            | 16px (`size-4`) in controls and nav                               |
@@ -143,9 +143,10 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 
 `UTable` defaults (`app.config.ts`) give the layout; pages don't restyle tables.
 
-- No outer border and no tinted head. Heads are 12px medium muted, sentence case, 32px. Cells are `px-2.5 py-1`, at
-  least 30px. The first and last cells pad to the gutter, so the table lines up with the titles above it. Hairlines
-  separate the head and each row.
+- No outer border and no tinted head. Heads are 12px medium muted, sentence case, 32px. Cells are `px-2.5 py-1` and
+  `h-9.25`: 37px, the height of a row with a `⋯` button and its hairline (borders collapse into the row), so rows
+  with and without one match. The first and last cells pad to the gutter, so the table lines up with the titles
+  above it. Hairlines separate the head and each row.
 - **Short columns only.** A table shows short fields; long content (rules, values, statements) is on the row's page or
   in the modal a row click opens.
 - **Primary column:** the name alone, in `font-semibold text-highlighted`, with
@@ -229,7 +230,7 @@ Badges default to neutral and subtle, 20px high with 12px medium text.
 
 Buttons show `:loading` while their mutation runs.
 
-## Key figures and key-value lists
+## Key figures and read-only fields
 
 A **stat strip** sits straight under the header band or tab bar:
 
@@ -245,18 +246,27 @@ A **stat strip** sits straight under the header band or tab bar:
 - Use it for a fixed number of cells; a variable number leaves a grey block in a half-filled last row.
 - Numbers are mono; words and dates are sans at the same size. A missing value is `—`.
 
-A **key-value list** shows a few facts about one thing, such as the account modal's profile or a details modal. Labels
-sit in a `7rem` column with each value beside them, left-aligned, and there are no hairlines between rows: a modal
-already has them around its body.
+**Read-only fields** show facts about one thing, such as the account modal's profile or a details modal. They look
+like form fields without the input: the label above, the value 4px below, 16px between fields, and no hairlines. Short
+facts sit two to a row from `sm`; a list or a long value spans both columns.
 
 ```vue
-<dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
-  <dt class="text-muted">Member since</dt>
-  <dd class="font-medium text-highlighted">November 2026</dd>
-  <dt class="text-muted">Roles</dt>
-  <dd class="flex flex-wrap gap-1"><UBadge label="Editor" /></dd>
+<dl class="grid gap-4 text-sm sm:grid-cols-2">
+  <div>
+    <dt class="font-medium text-default">Member since</dt>
+    <dd class="mt-1 text-highlighted">November 2026</dd>
+  </div>
+  <div class="sm:col-span-2">
+    <dt class="font-medium text-default">Roles</dt>
+    <dd class="mt-1 flex flex-wrap gap-1"><UBadge label="Editor" /></dd>
+  </div>
 </dl>
 ```
+
+- Never put a label beside its value in a view. Forms are the exception, for a read-only value among inputs (see
+  [Forms and modals](#forms-and-modals)).
+- A grouped list labels each group with a 12px muted caption, as the forms that edit it do (an API key's actions by
+  resource).
 
 ## Empty, loading and coming-soon states
 
@@ -274,6 +284,8 @@ already has them around its body.
 
 - Fields are `UFormField` with 13px labels and 12px descriptions, hints, help and errors; inputs take
   `class="w-full"`. Optional fields show `hint="Optional"`. Key inputs use `:ui="{ base: 'font-mono' }"`.
+- **Read-only values in a form**, such as a key or the roles using a policy, are a `UFormField` with
+  `orientation="horizontal"`: the label on the left and the value at the end of the row, so they don't read as inputs.
 - **Validation:** a field shows its error on blur or submit. After a failed submit, `@error` sets `submitted`, which
   turns on `eagerValidation` so errors clear as the user types. Without it, the stale error would clear only when the
   submit click blurs the field, moving the button before the click lands.
@@ -290,9 +302,8 @@ already has them around its body.
   `h3.text-sm.font-semibold.text-error` naming the action, one muted sentence on its consequence, and the error subtle
   button on the right, in `flex flex-wrap items-center justify-between gap-4`. Opening resets the forms to the saved
   values. With several sections, a list on the left picks one, as the account modal does.
-- **Details modals** show a row in full, read-only: the object's name as the title, a key-value list, then each
-  long list under an `h3.text-sm.font-semibold.text-highlighted` title, grouped where it helps (an API key's actions
-  by resource, as another key-value list). The footer holds a solid
+- **Details modals** show a row in full, read-only: the object's name as the title, then
+  [read-only fields](#key-figures-and-read-only-fields), long lists last and full width. The footer holds a solid
   "Close" and, for those who may edit, outline buttons that close it and open the edit form.
 - **Confirmations** go through `ConfirmModal`: the title is a question naming the object ("Delete Staging?"), the
   confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first.
@@ -354,7 +365,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `tabs`                                   | 16px icons; `link` is a raised bar with a 2px indicator and no gap below       |
 | `formField`                              | 12px descriptions, hints, help and errors                                      |
 | `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
-| `table`                                  | No box or tint; 12px muted heads, 30px rows, edge cells padded to the gutter   |
+| `table`                                  | No box or tint; 12px muted heads, 37px rows, edge cells padded to the gutter   |
 | `empty`                                  | Fills the panel, raised, dot grid, square amber icon tile, 13px title          |
 | `pageCard`                               | 20px padding, 13px title and description (auth cards)                          |
 | `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
