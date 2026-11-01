@@ -16,7 +16,7 @@ const projects = computed(() => (allProjects.value ?? []).filter(project => proj
 const canCreate = computed(() => organizationCan(organization, 'project:create'))
 
 const columns: TableColumn<Project>[] = [
-  { accessorKey: 'name', header: 'Project', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'name', header: 'Project' },
   { accessorKey: 'key', header: 'Key', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { id: 'roles', header: 'Your roles' },

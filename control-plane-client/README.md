@@ -157,13 +157,14 @@ Every signed-in page uses `app/layouts/dashboard.vue`, a Nuxt UI dashboard with 
 and the sidebar below it.
 
 The **top bar**, from left to right:
-- **Sidebar buttons:** the collapse button, or below `lg` the button that opens the sidebar.
-- **Logo:** links to `/dashboard`.
-- **Organization switcher:** lists the user's organizations, each with the user's role, and "New organization".
-  Switching keeps the current organization section.
+- **Sidebar button:** a menu icon that collapses the sidebar to its rail or expands it again, or below `lg` opens it.
+- **Logo:** links to `/dashboard`. Below `lg` it moves into the sidebar's header.
+- **Organization switcher** (`OrganizationSwitcher.vue`): lists the user's organizations, each with the user's role,
+  and "New organization". Switching keeps the current organization section. Below `lg` it moves to the top of the
+  sidebar, leaving the top bar room for the project's name.
 - **Project switcher:** lists the current organization's projects, each with the user's roles, then "All projects"
   (the organization's projects page) and, for owners and admins, "New project". Switching keeps the current section.
-  It reads `Organization / Project`.
+  From `lg` it reads `Organization / Project`.
 - **Search** (`app/components/AppSearch.vue`): lists the current sections, the project's environments, the current
   organization's projects, every organization, a few actions and a theme switcher.
 - **Theme button.**
@@ -172,10 +173,10 @@ The **top bar**, from left to right:
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
-- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments; Team: Members, Access;
-  Connect: API keys; then Settings) and show under their group names.
-- **Organization sections** come from `organizationSections` (Projects, Members, Settings) and show under
-  "Organization".
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments; Team: Members &
+  invitations, Access; Connect: API keys; then Settings) and show under their group names.
+- **Organization sections** come from `organizationSections` (Projects, Members & invitations, Settings) and
+  show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
   and shortcuts.
 - **Settings** opens a [settings modal](#settings-modals) rather than a page: its entry has the `openSettings` callback
@@ -187,7 +188,7 @@ The current organization is the open project's, else the one in the URL, else th
 
 The sidebar collapses to a 48px icon rail, remembered in the `dashboard-sidebar-nav` cookie so SSR renders the same
 width. The rail centers the icons and puts a divider between groups. Below `lg` it becomes a slideover opened from the
-top bar.
+top bar, with the logo and a close button in its header and the organization switcher above the sections.
 
 While the sidebar is open, the top bar's logo block is as wide as it (`14rem`, less the bar's padding), so the
 divider after the logo lines up with the sidebar's edge. The block reads the sidebar's `data-collapsed` with
@@ -198,8 +199,9 @@ divider after the logo lines up with the sidebar's edge. The block reads the sid
 | Ctrl K / ⌘K                           | Open search                                                                        |
 | `[`                                   | Collapse or expand the sidebar                                                     |
 | `g` `a`                               | Open the account modal                                                             |
-| `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members or Settings                         |
-| `g` `o`, `f`, `e`, `m`, `r`, `k`, `s` | The project's Overview, Flags, Environments, Members, Access, API keys or Settings |
+| `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members & invitations or Settings           |
+| `g` `o`, `f`, `e`                     | The project's Overview, Flags or Environments                                      |
+| `g` `m`, `r`, `k`, `s`                | The project's Members & invitations, Access, API keys or Settings                  |
 
 Shortcuts don't fire while typing in a field.
 
@@ -340,8 +342,8 @@ from `shared/utils/pages.ts`.
 ## Organizations
 
 Every project belongs to an organization, and the user works in one organization at a time (see
-[App shell](#app-shell)). Each organization has two sections under `/organizations/:orgKey`, Projects and Members,
-and a [settings modal](#settings-modals).
+[App shell](#app-shell)). Each organization has two sections under `/organizations/:orgKey`, Projects and Members &
+invitations, and a [settings modal](#settings-modals).
 
 The user's role comes with each organization in `['organizations']`. `organizationCan(organization, action)` in
 `app/utils/organizations.ts` mirrors the server's
@@ -359,17 +361,19 @@ The user's role comes with each organization in `['organizations']`. `organizati
 - **Projects** lists the organization's projects the user can open, with each key, description, the user's roles and
   the creation date; clicking a row opens the project. Members who aren't on any project are told an owner or admin
   has to add them.
+- **Members & invitations** has a Members tab and an Invitations tab, kept in `?tab=` as on the project's
+  [Members & invitations](#members) page.
 - **Members** lists each member's role and when they joined. The ⋯ menu holds Change role, Remove, or "Leave
   organization" on the user's own row. Removing, demoting or leaving as the last owner shows Beacon's `409` as a toast,
   since the page sees only the members loaded so far. Changing the user's own role also refetches `['organizations']`
   and `['projects']`, since an owner or admin owns every project.
-- **Invitations** work like [project invitations](#invitations), with the role picked from Owner, Admin and Member and
-  the link going to `/accept-organization-invitation?token=...`. That page answers like `/accept-invitation`, except
-  that `409` says "You're already a member of this organization".
+- **Invitations**, for owners and admins, work like [project invitations](#invitations), with the role picked from
+  Owner, Admin and Member and the link going to `/accept-organization-invitation?token=...`. That page answers like
+  `/accept-invitation`, except that `409` says "You're already a member of this organization".
 - **Settings** ([settings modal](#settings-modals)) edits the name. Deleting the organization asks for its name and
   deletes its projects too.
 - Owners and admins of a project's organization are owners of the project without being its members: `owner` is true
-  in its access, and they don't appear on its Members page.
+  in its access, and they don't appear on its members list.
 
 ## Project access
 
@@ -466,7 +470,12 @@ flag, a `403`.
 
 ## Members
 
-`/projects/:projectKey/members` lists the project's members, with a chip on the user's own avatar. Each row shows:
+`/projects/:projectKey/members` is **Members & invitations**: the project's members and its pending
+[invitations](#invitations), in two tabs, `members` and `invitations`, kept in `?tab=` like [Access](#access). Both
+lists load with the page, because "Invite member" in the header hides on an empty Invitations tab, where the empty
+state offers it instead.
+
+The Members tab lists the project's members, with a chip on the user's own avatar. Each row shows:
 
 - The member's roles, as badges.
 - Their inline policy, one badge per statement, such as "flag:* · Production" (Allow in green, Deny in red), Deny
@@ -496,7 +505,7 @@ The ⋯ menu holds what the user may do:
 
 ## Invitations
 
-People with `member:invite` manage invitations on `/projects/:projectKey/members`:
+People with `member:invite` manage invitations on the Invitations tab of [Members & invitations](#members):
 
 - **Invite member** posts an email and a `role_id`. Beacon emails a link to `/accept-invitation?token=...` that works
   for 7 days. If the email fails, the invitation is still saved and the inviter sees an error toast.
@@ -510,7 +519,8 @@ People with `member:invite` manage invitations on `/projects/:projectKey/members
   Owner invitation.
 - **Revoke** asks for confirmation; the emailed link then stops working.
 
-Without `member:invite`, the page skips the invitations request and says the user can't invite people.
+Without `member:invite`, the page skips the invitations request, and the Invitations tab says the user can't see
+invitations.
 
 The invitee opens `/accept-invitation`, which needs a signed-in user. A signed-out invitee goes to `/login` and comes
 back through the `redirect` cookie; someone without an account signs up with the invited email first. The page posts

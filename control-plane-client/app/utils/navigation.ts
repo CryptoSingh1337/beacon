@@ -11,7 +11,7 @@ export function organizationSections(organizationKey: string, openSettings: () =
   const base = `/organizations/${organizationKey}`
   return [
     { label: 'Projects', icon: 'i-lucide-folders', to: base, exact: true, kbds: ['g', 'p'] },
-    { label: 'Members', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
+    { label: 'Members & invitations', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
     { label: 'Settings', icon: 'i-lucide-settings', onSelect: openSettings, kbds: ['g', 's'] }
   ]
 }
@@ -30,7 +30,7 @@ export function projectSectionGroups(projectKey: string, openSettings: () => voi
     {
       label: 'Team',
       sections: [
-        { label: 'Members', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
+        { label: 'Members & invitations', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
         { label: 'Access', icon: 'i-lucide-shield-check', to: `${base}/access`, kbds: ['g', 'r'] }
       ]
     },

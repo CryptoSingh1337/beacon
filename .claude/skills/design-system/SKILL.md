@@ -112,8 +112,8 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 - **Tabs:** a page made of independent sections shows them as `UTabs variant="link"`, one at a time. The defaults
   make the tab list a raised bar under the header with a 2px amber indicator. The tab lives in `?tab=`, set with
   `router.replace`; an unknown value opens the first tab. Hidden tabs unmount, so a tab loads its data only when
-  opened, unless the page needs it for another tab, as Access does. The account modal follows the same rules with
-  `?account=`.
+  opened, unless the page needs it for another tab or its header, as Access and Members & invitations do. The account
+  modal follows the same rules with `?account=`.
 - **Actions per tab:** each tab's content is a titled `PanelSection` whose `#actions` hold that tab's "New" button, so
   the page header keeps only page-wide actions.
 - **No settings pages.** The user's, a project's and an organization's settings open in a
@@ -149,9 +149,10 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   above it. Hairlines separate the head and each row.
 - **Short columns only.** A table shows short fields; long content (rules, values, statements) is on the row's page or
   in the modal a row click opens.
-- **Primary column:** the name alone, in `font-semibold text-highlighted`, with
-  `meta: { class: { td: 'whitespace-normal' } }`. People are a `UUser` with avatar and email; projects lead with their
-  `tileAvatar`.
+- **Primary column:** the name alone, in `font-semibold text-highlighted`. People are a `UUser` with avatar and email;
+  projects lead with their `tileAvatar`.
+- **Cells never wrap**, names included: a table too wide for its section scrolls sideways inside it (the table root is
+  `overflow-auto`), and rows stay one line. Never add `whitespace-normal` or `flex-wrap` to a cell.
 - **Optional fields get their own column.** Nothing a row may lack sits under another value: a description or a flag's
   schedule is a column of its own, with a muted `—` where it's missing. A description is one line,
   `max-w-xs truncate text-muted` with the full text in `title`, hidden on small screens.
@@ -313,6 +314,9 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 
 - The top bar (`h-12`) and the sidebar (`14rem`, a 48px rail when collapsed) are raised, with hairlines between them
   and the panel. The logo block in the top bar is as wide as the open sidebar.
+- Below `lg` the sidebar is a slideover. Its `h-12` header holds the logo on the left and the close button on the
+  right, and the organization switcher sits above the sections with no hairline. The top bar then shows only the menu
+  button and the project switcher on the left, so the project's name has room.
 - Navigation rows are 30px with 16px icons; the active item is `font-medium text-highlighted` with a 2px amber bar.
   Groups have muted labels, and the rail shows a divider between groups.
 - Menus use 16px icons and muted 12px group labels; a switcher item's description holds the user's role.

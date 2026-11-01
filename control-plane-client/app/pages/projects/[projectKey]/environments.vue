@@ -29,7 +29,7 @@ const { mutate: removeEnvironment } = useMutation({
 const canCreate = computed(() => access.can(project, 'environment:create'))
 
 const columns = computed<TableColumn<Environment>[]>(() => [
-  { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'key', header: 'Key' },
   { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },

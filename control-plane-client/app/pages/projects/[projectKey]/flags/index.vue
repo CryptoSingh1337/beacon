@@ -77,7 +77,7 @@ const { mutate: removeFlag } = useMutation({
 })
 
 const columns = computed<TableColumn<Flag>[]>(() => [
-  { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'key', header: 'Key' },
   { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'type', header: 'Type', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },

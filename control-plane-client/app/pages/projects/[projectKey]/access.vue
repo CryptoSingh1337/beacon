@@ -64,14 +64,14 @@ const { mutate: removePolicy } = useMutation({
 })
 
 const roleColumns = computed<TableColumn<Role>[]>(() => [
-  { accessorKey: 'name', header: 'Role', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'name', header: 'Role' },
   { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'policies', header: 'Policies', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(roles.value?.some(canEdit) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
 const policyColumns: TableColumn<Policy>[] = [
-  { accessorKey: 'name', header: 'Policy', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'name', header: 'Policy' },
   { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { id: 'roles', header: 'Used by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { id: 'actions', meta: { class: { td: 'text-end' } } }
@@ -182,7 +182,7 @@ async function confirmDeletePolicy(policy: Policy) {
               @select="(_, row) => openRoleModal(row.original)"
             >
               <template #name-cell="{ row }">
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2">
                   <p class="font-semibold text-highlighted">
                     {{ roleLabel(row.original.name) }}
                   </p>
@@ -268,7 +268,7 @@ async function confirmDeletePolicy(policy: Policy) {
               @select="(_, row) => openPolicyModal(row.original)"
             >
               <template #name-cell="{ row }">
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2">
                   <p class="font-semibold text-highlighted">
                     {{ row.original.name }}
                   </p>

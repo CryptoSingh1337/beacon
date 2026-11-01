@@ -131,53 +131,43 @@ defineShortcuts(computed(() => ({
     class="group/shell flex-col text-sm"
   >
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-default bg-default px-3 sm:gap-3">
-      <div class="flex shrink-0 items-center gap-2 border-default sm:gap-3 sm:border-e sm:pe-3 lg:group-has-[[data-collapsed=false]]/shell:w-[calc(14rem-0.75rem)]">
+      <div
+        class="flex shrink-0 items-center gap-2 border-default sm:gap-3 lg:group-has-[[data-collapsed=false]]/shell:w-[calc(14rem-0.75rem)]"
+        :class="navigationItems.length ? 'lg:border-e lg:pe-3' : 'sm:border-e sm:pe-3'"
+      >
         <template v-if="navigationItems.length">
           <UDashboardSidebarToggle />
-          <UDashboardSidebarCollapse />
+          <UDashboardSidebarCollapse icon="i-lucide-menu" />
         </template>
 
         <ULink
           to="/dashboard"
           aria-label="Home"
           class="flex shrink-0 items-center gap-2"
+          :class="{ 'max-lg:hidden': navigationItems.length }"
         >
           <BeaconMark class="size-5 text-primary" />
-          <span class="text-base font-semibold tracking-tight text-highlighted max-sm:hidden">beacon</span>
+          <span class="text-base font-semibold tracking-tight text-highlighted">beacon</span>
         </ULink>
       </div>
 
       <div class="flex min-w-0 items-center gap-1">
-        <UDropdownMenu
-          :items="organizationItems"
-          :content="{ align: 'start' }"
-          :ui="{ content: 'w-64' }"
+        <div
+          class="flex min-w-0 items-center gap-1"
+          :class="{ 'max-lg:hidden': navigationItems.length }"
         >
-          <UButton
-            color="neutral"
-            variant="ghost"
-            trailing-icon="i-lucide-chevrons-up-down"
-            :aria-label="organization ? `Switch organization, current organization ${organization.name}` : 'Select an organization'"
-            class="min-w-0 font-semibold text-highlighted data-[state=open]:bg-elevated"
-            :ui="{ trailingIcon: 'text-dimmed' }"
-          >
-            <UAvatar
-              v-if="organization"
-              v-bind="tileAvatar(organization)"
-              size="2xs"
-            />
-            <UIcon
-              v-else
-              name="i-lucide-building-2"
-              class="size-4 text-muted"
-            />
-            <span class="max-w-48 truncate max-sm:hidden">{{ organization?.name ?? 'Select an organization' }}</span>
-          </UButton>
-        </UDropdownMenu>
+          <OrganizationSwitcher
+            :organization="organization"
+            :items="organizationItems"
+          />
+
+          <span
+            v-if="organization"
+            class="text-dimmed"
+          >/</span>
+        </div>
 
         <template v-if="organization">
-          <span class="text-dimmed">/</span>
-
           <UDropdownMenu
             :items="projectItems"
             :content="{ align: 'start' }"
@@ -207,7 +197,7 @@ defineShortcuts(computed(() => ({
         </template>
       </div>
 
-      <UDashboardSearchButton class="ms-2 hidden w-full max-w-xs bg-canvas ring-default md:flex" />
+      <UDashboardSearchButton class="ms-2 hidden min-w-40 max-w-md flex-1 bg-canvas ring-default md:flex" />
 
       <div class="ms-auto flex shrink-0 items-center gap-1">
         <UDashboardSearchButton
@@ -242,8 +232,29 @@ defineShortcuts(computed(() => ({
         v-model:collapsed="collapsed"
         collapsible
         :default-size="14"
+        toggle-side="right"
+        :ui="{ header: 'h-12 justify-between border-b border-default px-3 sm:px-3 lg:hidden' }"
       >
+        <template #header>
+          <ULink
+            to="/dashboard"
+            aria-label="Home"
+            class="flex items-center gap-2"
+          >
+            <BeaconMark class="size-5 text-primary" />
+            <span class="text-base font-semibold tracking-tight text-highlighted">beacon</span>
+          </ULink>
+        </template>
+
         <template #default="{ collapsed: rail }">
+          <div class="mb-3 lg:hidden">
+            <OrganizationSwitcher
+              :organization="organization"
+              :items="organizationItems"
+              block
+            />
+          </div>
+
           <UNavigationMenu
             :items="navigationItems"
             :collapsed="rail"

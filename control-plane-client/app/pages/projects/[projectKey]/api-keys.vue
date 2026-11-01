@@ -40,7 +40,7 @@ const { mutate: revoke } = useMutation({
 })
 
 const columns = computed<TableColumn<ApiKey>[]>(() => [
-  { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
+  { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'scopes', header: 'Actions', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'last_used_at', header: 'Last used', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
