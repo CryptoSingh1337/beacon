@@ -36,5 +36,6 @@ func New(deps Dependencies) port.Services {
 		OrganizationService:           NewOrganizationApplicationService(deps.DomainServices.Organization, deps.DomainServices.Project, deps.Transactor),
 		OrganizationMemberService:     NewOrganizationMemberApplicationService(deps.DomainServices.OrganizationMember, deps.Transactor),
 		OrganizationInvitationService: NewOrganizationInvitationApplicationService(deps.DomainServices.OrganizationInvitation, deps.Transactor, deps.Mailer),
+		ContextAttributeService:       NewContextAttributeApplicationService(deps.DomainServices.ContextAttribute, deps.Transactor),
 	}
 }

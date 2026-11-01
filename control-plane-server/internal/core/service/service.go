@@ -24,6 +24,7 @@ type Services struct {
 	Organization           *OrganizationDomainService
 	OrganizationMember     *OrganizationMemberDomainService
 	OrganizationInvitation *OrganizationInvitationDomainService
+	ContextAttribute       *ContextAttributeDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -50,6 +51,7 @@ func New(deps Dependencies) Services {
 			deps.Repositories.AccessRepository,
 			deps.Repositories.InvitationRepository,
 			deps.Repositories.ApiKeyRepository,
+			deps.Repositories.ContextAttributeRepository,
 		),
 		Environment: NewEnvironmentDomainService(
 			deps.Repositories.EnvironmentRepository,
@@ -95,6 +97,13 @@ func New(deps Dependencies) Services {
 			deps.Repositories.OrganizationInvitationRepository,
 			deps.Repositories.OrganizationRepository,
 			deps.Repositories.UserRepository,
+		),
+		ContextAttribute: NewContextAttributeDomainService(
+			deps.Repositories.ContextAttributeRepository,
+			deps.Repositories.ProjectRepository,
+			deps.Repositories.EnvironmentRepository,
+			deps.Repositories.FlagRepository,
+			deps.EvaluationEngine,
 		),
 	}
 }

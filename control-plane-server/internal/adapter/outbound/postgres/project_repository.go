@@ -55,6 +55,10 @@ func (r *ProjectRepository) FindByOrganization(ctx context.Context, organization
 	)
 }
 
+func (r *ProjectRepository) LockById(ctx context.Context, id uint64) (domain.Project, error) {
+	return queryOne(ctx, r.pool, toProjectDomain, `SELECT `+projectColumns+` FROM projects WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, id)
+}
+
 func (r *ProjectRepository) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
 	e := toProjectEntity(project)
 	return queryOne(ctx, r.pool, toProjectDomain, `

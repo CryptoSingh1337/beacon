@@ -63,14 +63,41 @@ err := engine.Validate(`Rider.age >`)
 // errors.Is(err, evalengine.ErrSyntax) == true
 ```
 
+`Attributes` compiles one expression, like `Validate`, and lists what it compares, so a caller can check a rule against
+the attributes it expects without data:
+
+```go
+attributes, err := engine.Attributes(`Rider.age > 20 and Rider.tags in all of ["vip", "new"]`)
+// attributes == []evalengine.Attribute{
+//     {Path: "Rider.age", Type: evalengine.AttributeNumber, Values: []any{20.0}},
+//     {Path: "Rider.tags", Type: evalengine.AttributeStringList, Values: []any{"vip", "new"}},
+// }
+```
+
+- There is one `Attribute` per comparison, in the order they appear, so a path compared twice is listed twice.
+- `Type` is what the comparison expects the value to be:
+
+  | Comparison                                     | `Type`                |
+  |------------------------------------------------|-----------------------|
+  | `>`, `<`, `>=`, `<=`, `==` against a number    | `AttributeNumber`     |
+  | `==` against a string                          | `AttributeString`     |
+  | `in one of` a list of numbers                  | `AttributeNumber`     |
+  | `in one of` a list of strings                  | `AttributeString`     |
+  | `in all of` a list of numbers                  | `AttributeNumberList` |
+  | `in all of` a list of strings                  | `AttributeStringList` |
+
+- `Values` holds the literals compared against, as `float64` or `string`, the types `encoding/json` decodes to. A
+  literal that can't be parsed, such as `"\q"` or a number out of range, is left out.
+- Nothing is cached: each call compiles the expression again.
+
 The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested
 objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
 `encoding/json` produces.
 
 ### Errors
 
-Errors come back on a rule's `RuleResult.Err`, and `Validate` returns only `ErrSyntax`. Each wraps one of these
-sentinel errors, so check for them with `errors.Is`.
+Errors come back on a rule's `RuleResult.Err`, and `Validate` and `Attributes` return only `ErrSyntax`. Each wraps one
+of these sentinel errors, so check for them with `errors.Is`.
 
 | Error                             | When                                                                                                                                                 |
 |-----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -126,14 +153,14 @@ through the default `slog` logger. It never configures logging itself; the appli
 
 ### Layout
 
-| Path                     | Description                                                                      |
-|--------------------------|----------------------------------------------------------------------------------|
-| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate` and errors               |
-| `input.go`, `output.go`  | `Rule` in, `Evaluation` and `RuleResult` out, aliased from `internal/rules`      |
-| `internal/rules/`        | The rule compiler and evaluator, and the compiled rules the engine keeps         |
-| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                            |
-| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                          |
-| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                              |
+| Path                     | Description                                                                               |
+|--------------------------|-------------------------------------------------------------------------------------------|
+| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes` and errors          |
+| `input.go`, `output.go`  | `Rule` in, `Evaluation`, `RuleResult` and `Attribute` out, aliased from `internal/rules`  |
+| `internal/rules/`        | The rule compiler, evaluator and attribute lister, and the compiled rules the engine keeps |
+| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                     |
+| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                                   |
+| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                       |
 
 Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
 without affecting callers.

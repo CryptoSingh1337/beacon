@@ -54,6 +54,7 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 | API keys                           | Project-scoped and personal key management; key authentication is planned                                                         |
 | Web client                         | Auth, account, organizations, projects, flags and flag testing, environments, members, invitations, access, API keys; paged lists |
 | Flag and rule management API       | Flags with ordered targeting rules, each with its own value, schedules and a test route; version history and rollouts planned     |
+| Context schema                     | API: per-project attributes, import from sample JSON, rule checks that warn, and the flags using each; client planned             |
 | Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                             |
 | Service SDK                        | Planned                                                                                                                           |
 

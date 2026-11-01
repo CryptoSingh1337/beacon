@@ -23,12 +23,14 @@ type Repositories struct {
 	UserApiKeyRepository             UserApiKeyRepository
 	OrganizationRepository           OrganizationRepository
 	OrganizationInvitationRepository OrganizationInvitationRepository
+	ContextAttributeRepository       ContextAttributeRepository
 }
 
 type EvaluationEngine interface {
 	Evaluate(ctx context.Context, rule string, data map[string]any) (bool, error)
 	EvaluateRules(ctx context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation
 	Validate(ctx context.Context, rule string) error
+	Attributes(ctx context.Context, rule string) ([]domain.RuleAttribute, error)
 }
 
 type Transactor interface {
@@ -61,6 +63,7 @@ type ProjectRepository interface {
 	FindByKey(ctx context.Context, key string) (domain.Project, error)
 	FindByIds(ctx context.Context, ids []uint64) ([]domain.Project, error)
 	FindByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error)
+	LockById(ctx context.Context, id uint64) (domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)
 }
@@ -78,10 +81,21 @@ type FlagRepository interface {
 	Create(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	FindByEnvironment(ctx context.Context, environmentId uint64, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
+	FindByRuleText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error)
 	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type ContextAttributeRepository interface {
+	Create(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error)
+	FindByProject(ctx context.Context, projectId uint64) ([]domain.ContextAttribute, error)
+	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ContextAttribute], error)
+	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ContextAttribute, error)
+	Update(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error)
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ContextAttribute, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 

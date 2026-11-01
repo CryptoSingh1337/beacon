@@ -1,8 +1,8 @@
 # Control plane server
 
 The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per
-organization and project, stores users, organizations, projects, environments, flags and API keys in PostgreSQL, and
-evaluates rules with the [evaluation engine](../evaluation-engine/README.md).
+organization and project, stores users, organizations, projects, environments, flags, context attributes and API keys
+in PostgreSQL, and evaluates rules with the [evaluation engine](../evaluation-engine/README.md).
 
 ## Quick start
 
@@ -145,10 +145,13 @@ curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 
 - `next_cursor` is `null` on the last page. Pass it back as `cursor` as it is: some lists page by an id the response
   doesn't hold.
-- Pages keep each list's order: by `id`, except organizations and members, which follow the order users joined.
+- Pages keep each list's order: by `id`, except organizations and members, which follow the order users joined, and
+  context attributes, which are by `path`.
 - Paging is by keyset, so a row added or deleted between two requests never shifts the rest into a repeat or a gap.
 - `GET /projects` and `GET /organizations/:orgKey/projects` drop the projects the user can't read after reading a page,
   so a page can hold fewer than `limit` items, even none, while `next_cursor` is set. Only `null` means the end.
+  `GET .../attributes/:attributeId/flags` does the same with the flags it reads (see
+  [Flags using an attribute](#flags-using-an-attribute)).
 
 ### Evaluate
 
@@ -371,9 +374,9 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
 - An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any authorization.
-- Deletes are soft. Deleting a project also deletes its environments, flags, pending invitations, API keys, members,
-  and its own roles and policies. Deleting an environment deletes its flags and frees its key; statements naming the
-  key stay, so an environment created later with that key falls under them.
+- Deletes are soft. Deleting a project also deletes its environments, flags, context attributes, pending invitations,
+  API keys, members, and its own roles and policies. Deleting an environment deletes its flags and frees its key;
+  statements naming the key stay, so an environment created later with that key falls under them.
 
 ### Flags
 
@@ -417,6 +420,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   engine's `Validate`, so a malformed rule, or one past the [size limits](#evaluate), answers
   `400 rule N: invalid rule: ...`. A rule with no expression, or a blank one, matches everyone and is returned with
   `"expression": null`; only the last rule may leave it out.
+- Saving doesn't compare rules with the project's [context attributes](#context-attributes);
+  `POST .../attributes/check` reports mismatches as warnings.
 - A rule sent without `id` gets a new one. Send a rule's `id` back to keep it across edits; an `id` that isn't one of
   the flag's current rules, or that appears twice, answers `400`.
 - A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
@@ -459,6 +464,103 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - It tests what's saved, not unsaved edits. Rules are compiled once per rule `id` and flag `version`, so a PUT is
   picked up on the next test.
 - It changes nothing: `version`, `updated_at` and `last_evaluated_at` stay as they were.
+
+### Context attributes
+
+A project declares the attributes its services send in the data rules are evaluated against, such as `Rider.city`.
+Rules are checked against them for warnings only: saving a flag never depends on them.
+
+| Route                                                     | Body                                                       | Action             | Success                                                      |
+|-----------------------------------------------------------|------------------------------------------------------------|--------------------|--------------------------------------------------------------|
+| `GET /projects/:projectKey/attributes`                    |                                                            | `project:read`     | `200` with a page of the project's attributes, by `path`     |
+| `POST /projects/:projectKey/attributes`                   | `{path, type, description, allowed_values, identifier}`    | `attribute:manage` | `201` with the attribute                                     |
+| `POST /projects/:projectKey/attributes/import`            | `{sample}`                                                 | `attribute:manage` | `200` with `{added, skipped}`                                |
+| `POST /projects/:projectKey/attributes/check`             | `{expressions}`                                            | `project:read`     | `200` with `{results}`, one per expression                   |
+| `PUT /projects/:projectKey/attributes/:attributeId`       | `{version, type, description, allowed_values, identifier}` | `attribute:manage` | `200` with the attribute                                     |
+| `DELETE /projects/:projectKey/attributes/:attributeId`    |                                                            | `attribute:manage` | `200` with no data                                           |
+| `GET /projects/:projectKey/attributes/:attributeId/flags` |                                                            | `project:read`     | `200` with a page of the flags whose rules use the attribute |
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"expressions": ["Rider.city == \"MUM\" and Rider.plan == \"pro\"", "Rider.age >"]}'
+```
+
+```json
+{"data": {"results": [
+  {"error": null, "warnings": [
+    {"code": "UNEXPECTED_VALUE", "path": "Rider.city", "message": "\"MUM\" isn't an allowed value of Rider.city"},
+    {"code": "UNKNOWN_ATTRIBUTE", "path": "Rider.plan", "message": "Rider.plan isn't a declared attribute"}]},
+  {"error": "invalid rule: invalid expression \"Rider.age >\": syntax error: line 1:11 missing NUMBER at '<EOF>'",
+   "warnings": []}]}}
+```
+
+| Status | When                                                                                                                                                                                                                                    |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`path` and `type` on create; `version` and `type` on PUT; `sample`; `expressions`), an invalid path, an unknown type, allowed values or an identifier mark the type can't have, `expressions` outside 1 to 50, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action                                                                                                                                                                                               |
+| `404`  | The user isn't a member of the project, or the attribute doesn't exist                                                                                                                                                                  |
+| `409`  | The project already has an attribute with that path, the path overlaps a declared one, the project has 500 attributes, or `version` isn't the attribute's current one (`attribute was changed since you read it`)                       |
+
+- An attribute is `{id, project_id, path, type, description, allowed_values, identifier, version, created_at,
+  updated_at}`.
+- `path` is an identifier as rules write it: dot-separated segments of letters and digits, each starting with a
+  letter, at most 255 characters. A one-segment path can't be a reserved word such as `in`. It is case-sensitive like
+  rule lookups, set on create and never changes.
+- No path is a dotted prefix of another in the project, so `Rider` and `Rider.city` can't both be declared: one would
+  be a value and the other an object.
+- `type` is `NUMBER`, `STRING`, `NUMBER_LIST` or `STRING_LIST`, the types a comparison can expect (see the engine's
+  [`Attributes`](../evaluation-engine/README.md#usage)). Booleans are sent and compared as strings.
+- `allowed_values` is only for `STRING` and `STRING_LIST`: 1 to 250 unique, non-empty values of at most 255
+  characters. `[]` or none is stored as `null`.
+- `identifier` marks an attribute that identifies a subject; only `STRING` and `NUMBER` attributes can have it.
+- A project has at most 500 attributes (`maxContextAttributes` in `internal/core/service/context_attribute.go`).
+- The list is ordered by `path` byte by byte, so capitals sort first and paths sharing a first segment stay together.
+- PUT replaces `type`, `description`, `allowed_values` and `identifier`, and must send the `version` it read. Each PUT
+  adds 1 in the same conditional `UPDATE` (`ContextAttributeRepository.Update`), like flags.
+- Deletes are soft and free the path.
+- Creates and imports lock the project row (`ProjectRepository.LockById`, `FOR NO KEY UPDATE`) before checking paths
+  and the limit, so concurrent requests can't declare overlapping paths or pass 500.
+
+#### Importing from sample data
+
+`POST .../attributes/import` takes `sample`, a JSON object a service would send, and declares every attribute in it
+that isn't declared yet, in one transaction. `added` holds the new attributes, and `skipped` lists `{path, reason}` for
+the rest. It answers `200` even when it adds nothing.
+
+- Nested objects become dotted paths, and keys are read in sorted order, so the same sample always gives the same
+  result.
+- A string becomes `STRING` and a number `NUMBER`. A non-empty array of only strings becomes `STRING_LIST`, and one of
+  only numbers `NUMBER_LIST`.
+- Skipped, with a reason: booleans (rules compare them as strings, so services must send `"true"`), `null`, empty or
+  mixed arrays and arrays of objects, keys that aren't valid segments, paths over 255 characters or that are a
+  reserved word, paths already declared or overlapping a declared one, and anything past 500 attributes.
+
+#### Checking rules
+
+`POST .../attributes/check` takes 1 to 50 rule expressions, such as a flag's rules as the user types them, and compares
+each with the declared attributes. It saves nothing.
+
+| Code                | When                                                                                                 |
+|---------------------|------------------------------------------------------------------------------------------------------|
+| `UNKNOWN_ATTRIBUTE` | The rule names a path the project doesn't declare                                                    |
+| `WRONG_TYPE`        | The comparison expects another type than the attribute's, such as `Rider.age == "40"` for a `NUMBER` |
+| `UNEXPECTED_VALUE`  | A string the rule compares with isn't one of the attribute's `allowed_values`                        |
+
+- Each result has `error` and `warnings`. A blank expression has neither. A malformed one, or one past the engine's
+  size limits, has `error` set and no warnings.
+- An attribute of the wrong type gets no `UNEXPECTED_VALUE` warning, and a warning repeated in one rule is listed once.
+
+#### Flags using an attribute
+
+`GET .../attributes/:attributeId/flags` lists `{id, key, name, environment_id, environment_key}` for each flag, by
+`id`, with a rule that compares the attribute's path.
+
+- It covers only the environments where the user is allowed `environment:read`, so a `DENY` on one environment hides
+  its flags.
+- A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the path's
+  text in a rule's expression, then confirmed with the engine's `Attributes`, which drops a rule naming `Rider.cityCode`
+  when the path is `Rider.city`.
 
 ### Invitations
 
@@ -677,11 +779,11 @@ the next request without signing in again.
 - **Organizations**: an `OWNER` or `ADMIN` of the project's organization is an owner of the project without being its
   member. Organization routes use [fixed roles](#organization-roles) instead of policies.
 
-| Built-in role | Built-in policy | Grants                                                                                                                         |
-|---------------|-----------------|--------------------------------------------------------------------------------------------------------------------------------|
-| `OWNER`       | Full access     | Everything, and owners skip evaluation altogether                                                                              |
-| `EDITOR`      | Editor access   | `project:read`, `environment:create`, `environment:read`, `environment:update`, `flag:create` and `flag:update` on `project/*` |
-| `VIEWER`      | Viewer access   | `project:read` and `environment:read` on `project/*`                                                                           |
+| Built-in role | Built-in policy | Grants                                                                                                                                             |
+|---------------|-----------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `OWNER`       | Full access     | Everything, and owners skip evaluation altogether                                                                                                  |
+| `EDITOR`      | Editor access   | `project:read`, `environment:create`, `environment:read`, `environment:update`, `flag:create`, `flag:update` and `attribute:manage` on `project/*` |
+| `VIEWER`      | Viewer access   | `project:read` and `environment:read` on `project/*`                                                                                               |
 
 A request is decided in this order (`decide` in `internal/core/service/policy.go`):
 
@@ -699,10 +801,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 `GET /actions` lists the actions policies can name, as `{id, name, description, resource_type}` by `id`.
 `resource_type` (`ActionResourceTypes` in `internal/core/domain/domain.go`) says what the action acts on:
 
-| Resource type | Actions                                                                                                                                                        | Resource                                    |
-|---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke` | `project/<projectKey>`                      |
-| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                    | `project/<projectKey>/environment/<envKey>` |
+| Resource type | Actions                                                                                                                                                                            | Resource                                    |
+|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
+| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage` | `project/<projectKey>`                      |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                        | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
@@ -740,7 +842,7 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 ```json
 {"data": {"project_id": 1, "owner": false, "roles": ["EDITOR"], "statements": [
   {"effect": "ALLOW", "actions": ["project:read", "environment:create", "environment:read", "environment:update",
-    "flag:create", "flag:update"], "resources": ["project/*"]}]}}
+    "flag:create", "flag:update", "attribute:manage"], "resources": ["project/*"]}]}}
 ```
 
 - `owner` is `true` when the user holds `OWNER` or is an `OWNER` or `ADMIN` of the project's organization; an owner may
@@ -900,5 +1002,6 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
      `NextCursor` from the last row it keeps, through the `cursorOf` function it's given.
    - To report a unique constraint as a `domain` error, add the index name and error to `uniqueErrors` in `postgres.go`.
 3. Add a field to `service.Dependencies` and pass it to the services that use it in `service.New`.
-4. Construct it in `cmd/init.go`. If it holds a resource such as a pool, close it with a `defer` in `App.Run`, which
-   returns after the HTTP server has shut down.
+4. Construct it with the others in `postgres.New` (`postgres/repository.go`), which `cmd/init.go` calls with the pool.
+   A repository on another technology is constructed in `cmd/init.go`; if it holds a resource such as a connection,
+   close it with a `defer` in `App.Run`, which returns after the HTTP server has shut down.

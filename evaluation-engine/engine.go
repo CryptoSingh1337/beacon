@@ -39,6 +39,14 @@ func (engine *EvaluationEngine) Validate(expression string) error {
 	return err
 }
 
+func (engine *EvaluationEngine) Attributes(expression string) ([]Attribute, error) {
+	compiled, err := rules.Compile(expression)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.Attributes(), nil
+}
+
 func (engine *EvaluationEngine) compile(rule Rule) (*rules.CompiledRule, error) {
 	if rule.Id == "" {
 		return rules.CompileRule(rule)

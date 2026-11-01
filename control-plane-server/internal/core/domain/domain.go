@@ -44,6 +44,23 @@ const (
 	JSON    FlagType = "JSON"
 )
 
+type ContextAttributeType string
+
+const (
+	AttributeNumber     ContextAttributeType = "NUMBER"
+	AttributeString     ContextAttributeType = "STRING"
+	AttributeNumberList ContextAttributeType = "NUMBER_LIST"
+	AttributeStringList ContextAttributeType = "STRING_LIST"
+)
+
+type RuleWarningCode string
+
+const (
+	RuleWarningUnknownAttribute RuleWarningCode = "UNKNOWN_ATTRIBUTE"
+	RuleWarningWrongType        RuleWarningCode = "WRONG_TYPE"
+	RuleWarningUnexpectedValue  RuleWarningCode = "UNEXPECTED_VALUE"
+)
+
 type RolloutStrategyType string
 
 const (
@@ -78,6 +95,7 @@ const (
 	FlagCreate        = "flag:create"
 	FlagUpdate        = "flag:update"
 	FlagDelete        = "flag:delete"
+	AttributeManage   = "attribute:manage"
 )
 
 const (
@@ -110,6 +128,7 @@ var ActionResourceTypes = map[string]ResourceType{
 	ApiKeyRead:        PROJECT,
 	ApiKeyCreate:      PROJECT,
 	ApiKeyRevoke:      PROJECT,
+	AttributeManage:   PROJECT,
 	EnvironmentRead:   ENVIRONMENT,
 	EnvironmentUpdate: ENVIRONMENT,
 	EnvironmentDelete: ENVIRONMENT,
@@ -505,6 +524,57 @@ type FlagVersion struct {
 	Snapshot  string
 	CreatedBy uint64
 	CreatedAt time.Time
+}
+
+type ContextAttribute struct {
+	Id            uint64
+	ProjectId     uint64
+	Path          string
+	Type          ContextAttributeType
+	Description   *string
+	AllowedValues []string
+	Identifier    bool
+	Version       uint64
+	IsDeleted     bool
+	CreatedBy     uint64
+	UpdatedBy     *uint64
+	CreatedAt     time.Time
+	UpdatedAt     *time.Time
+}
+
+type ContextAttributeImport struct {
+	Added   []ContextAttribute
+	Skipped []SkippedAttribute
+}
+
+type SkippedAttribute struct {
+	Path   string
+	Reason string
+}
+
+type RuleAttribute struct {
+	Path   string
+	Type   ContextAttributeType
+	Values []any
+}
+
+type FlagRef struct {
+	Id             uint64
+	Key            string
+	Name           string
+	EnvironmentId  uint64
+	EnvironmentKey string
+}
+
+type RuleCheck struct {
+	Err      error
+	Warnings []RuleWarning
+}
+
+type RuleWarning struct {
+	Code    RuleWarningCode
+	Path    string
+	Message string
 }
 
 type RolloutStrategy struct {

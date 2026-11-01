@@ -13,7 +13,7 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 
 ### FEAT-026 · Context schema
 
-**Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-29
+**Area:** engine, server, client · **Status:** In progress · **Added:** 2026-10-29
 
 - **Goal:** Users see which attributes their services send, pick them while writing a rule, and are warned about an
   unknown attribute, a wrong type or an unexpected value before saving.

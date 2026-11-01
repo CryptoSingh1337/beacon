@@ -17,6 +17,7 @@ import (
 type fakeProjects struct {
 	projects map[uint64]domain.Project
 	nextId   uint64
+	locked   []uint64
 }
 
 func (f *fakeProjects) Create(_ context.Context, project domain.Project) (domain.Project, error) {
@@ -61,6 +62,11 @@ func (f *fakeProjects) FindByOrganization(_ context.Context, organizationId uint
 		}
 	}
 	return projects, nil
+}
+
+func (f *fakeProjects) LockById(ctx context.Context, id uint64) (domain.Project, error) {
+	f.locked = append(f.locked, id)
+	return f.FindById(ctx, id)
 }
 
 func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
@@ -222,6 +228,7 @@ type projectFixture struct {
 	access       *fakeAccess
 	invitations  *fakeInvitations
 	apiKeys      *fakeApiKeys
+	attributes   *fakeContextAttributes
 }
 
 func newProjectFixture(roles *fakeRoles) projectFixture {
@@ -234,8 +241,9 @@ func newProjectFixture(roles *fakeRoles) projectFixture {
 		access:       &fakeAccess{},
 		invitations:  &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
 		apiKeys:      &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
+		attributes:   &fakeContextAttributes{attributes: map[uint64]domain.ContextAttribute{}},
 	}
-	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys)
+	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys, f.attributes)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -375,6 +383,7 @@ func TestDeleteProject(t *testing.T) {
 		"invitations": f.invitations.deletedProjects,
 		"API keys":    f.apiKeys.deletedProjects,
 		"flags":       f.flags.deletedProjects,
+		"attributes":  f.attributes.deletedProjects,
 	}
 	for kind, projects := range deleted {
 		if !slices.Equal(projects, []uint64{project.Id}) {

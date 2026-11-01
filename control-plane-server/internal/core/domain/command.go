@@ -192,6 +192,39 @@ type DeletePolicyCommand struct {
 	PolicyId  uint64
 }
 
+type CreateContextAttributeCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	Path          string
+	Type          ContextAttributeType
+	Description   *string
+	AllowedValues []string
+	Identifier    bool
+}
+
+type ImportContextAttributesCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	Sample    map[string]any
+}
+
+type UpdateContextAttributeCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	AttributeId   uint64
+	Version       uint64
+	Type          ContextAttributeType
+	Description   *string
+	AllowedValues []string
+	Identifier    bool
+}
+
+type DeleteContextAttributeCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	AttributeId uint64
+}
+
 type CreateRoleCommand struct {
 	UserId      uint64
 	ProjectId   uint64

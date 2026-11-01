@@ -22,6 +22,7 @@ type Services struct {
 	OrganizationService           OrganizationService
 	OrganizationMemberService     OrganizationMemberService
 	OrganizationInvitationService OrganizationInvitationService
+	ContextAttributeService       ContextAttributeService
 }
 
 type EvaluatorService interface {
@@ -96,6 +97,16 @@ type PolicyService interface {
 	CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error)
 	UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error)
 	DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error
+}
+
+type ContextAttributeService interface {
+	ListContextAttributes(ctx context.Context, query domain.ListContextAttributesQuery) (domain.Page[domain.ContextAttribute], error)
+	CreateContextAttribute(ctx context.Context, command domain.CreateContextAttributeCommand) (domain.ContextAttribute, error)
+	ImportContextAttributes(ctx context.Context, command domain.ImportContextAttributesCommand) (domain.ContextAttributeImport, error)
+	UpdateContextAttribute(ctx context.Context, command domain.UpdateContextAttributeCommand) (domain.ContextAttribute, error)
+	DeleteContextAttribute(ctx context.Context, command domain.DeleteContextAttributeCommand) error
+	ListContextAttributeFlags(ctx context.Context, query domain.ListContextAttributeFlagsQuery) (domain.Page[domain.FlagRef], error)
+	CheckRules(ctx context.Context, query domain.CheckRulesQuery) ([]domain.RuleCheck, error)
 }
 
 type RoleService interface {

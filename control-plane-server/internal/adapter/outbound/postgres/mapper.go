@@ -422,6 +422,42 @@ func toFlagEntity(d domain.Flag) FlagEntity {
 	}
 }
 
+func toContextAttributeDomain(e ContextAttributeEntity) domain.ContextAttribute {
+	return domain.ContextAttribute{
+		Id:            e.Id,
+		ProjectId:     e.ProjectId,
+		Path:          e.Path,
+		Type:          e.Type,
+		Description:   e.Description,
+		AllowedValues: e.AllowedValues,
+		Identifier:    e.Identifier,
+		Version:       e.Version,
+		IsDeleted:     e.IsDeleted,
+		CreatedBy:     e.CreatedBy,
+		UpdatedBy:     e.UpdatedBy,
+		CreatedAt:     e.CreatedAt,
+		UpdatedAt:     e.UpdatedAt,
+	}
+}
+
+func toContextAttributeEntity(d domain.ContextAttribute) ContextAttributeEntity {
+	return ContextAttributeEntity{
+		Id:            d.Id,
+		ProjectId:     d.ProjectId,
+		Path:          d.Path,
+		Type:          d.Type,
+		Description:   d.Description,
+		AllowedValues: d.AllowedValues,
+		Identifier:    d.Identifier,
+		Version:       d.Version,
+		IsDeleted:     d.IsDeleted,
+		CreatedBy:     d.CreatedBy,
+		UpdatedBy:     d.UpdatedBy,
+		CreatedAt:     d.CreatedAt,
+		UpdatedAt:     d.UpdatedAt,
+	}
+}
+
 func toFlagRulesDomain(e []FlagRuleEntity) []domain.FlagRule {
 	rules := make([]domain.FlagRule, 0, len(e))
 	for _, r := range e {

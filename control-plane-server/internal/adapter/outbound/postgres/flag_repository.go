@@ -49,6 +49,18 @@ func (r *FlagRepository) FindById(ctx context.Context, environmentId uint64, id 
 	)
 }
 
+func (r *FlagRepository) FindByRuleText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
+		SELECT `+flagColumns+` FROM flags
+		WHERE environment_id = ANY($1::bigint[]) AND NOT is_deleted
+			AND EXISTS (SELECT 1 FROM jsonb_array_elements(rules) rule WHERE strpos(rule ->> 'expression', $2) > 0)
+			AND id > $3
+		ORDER BY id
+		LIMIT $4`,
+		environmentIds, text,
+	)
+}
+
 func (r *FlagRepository) Update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	e := toFlagEntity(flag)
 	return queryOne(ctx, r.pool, toFlagDomain, `

@@ -3,6 +3,7 @@ package evaluationengine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -130,5 +131,23 @@ func TestEvaluateRules_CachesByVersion(t *testing.T) {
 		if got.RuleId != step.want {
 			t.Fatalf("version %d, %s: rule = %q, want %q", step.version, step.expression, got.RuleId, step.want)
 		}
+	}
+}
+
+func TestAttributes(t *testing.T) {
+	e := New(evalengine.NewEngine())
+	got, err := e.Attributes(context.Background(), `Rider.age > 20 and Rider.tags in all of ["vip"]`)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []domain.RuleAttribute{
+		{Path: "Rider.age", Type: domain.AttributeNumber, Values: []any{20.0}},
+		{Path: "Rider.tags", Type: domain.AttributeStringList, Values: []any{"vip"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("attributes = %+v, want %+v", got, want)
+	}
+	if _, err := e.Attributes(context.Background(), `Rider.age >`); !errors.Is(err, domain.ErrInvalidRule) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidRule)
 	}
 }

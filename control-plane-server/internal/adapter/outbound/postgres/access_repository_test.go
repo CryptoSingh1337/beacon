@@ -16,7 +16,7 @@ import (
 
 var (
 	fullAccess   = document(statement(domain.ALLOW, []string{"*"}, "*"))
-	editorAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentRead, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate}, "project/*"))
+	editorAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentRead, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate, domain.AttributeManage}, "project/*"))
 	viewerAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentRead}, "project/*"))
 )
 
@@ -666,6 +666,10 @@ func TestProjectRepository(t *testing.T) {
 		t.Fatalf("Create with a taken key succeeded, want an error")
 	}
 
+	if locked, err := projects.LockById(ctx, checkout.Id); err != nil || locked.Id != checkout.Id {
+		t.Fatalf("LockById = %+v, %v, want project %d", locked, err, checkout.Id)
+	}
+
 	checkout.Name, checkout.Description, checkout.UpdatedBy = "Billing", new("Invoices"), &user.Id
 	updated, err := projects.Update(ctx, checkout)
 	if err != nil || updated.Name != "Billing" || *updated.Description != "Invoices" || *updated.UpdatedBy != user.Id || updated.UpdatedAt == nil {
@@ -686,6 +690,9 @@ func TestProjectRepository(t *testing.T) {
 	}
 	if _, err := projects.Delete(ctx, checkout.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := projects.LockById(ctx, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if found, _ := projects.FindByIds(ctx, []uint64{checkout.Id}); len(found) != 0 {
 		t.Fatalf("FindByIds after Delete = %+v, want none", found)

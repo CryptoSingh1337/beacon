@@ -85,6 +85,22 @@ type ListPoliciesQuery struct {
 	Page      PageRequest
 }
 
+type ListContextAttributesQuery struct {
+	ProjectId uint64
+	Page      PageRequest
+}
+
+type ListContextAttributeFlagsQuery struct {
+	Access      Access
+	AttributeId uint64
+	Page        PageRequest
+}
+
+type CheckRulesQuery struct {
+	ProjectId   uint64
+	Expressions []string
+}
+
 type ListRolesQuery struct {
 	ProjectId uint64
 	Page      PageRequest

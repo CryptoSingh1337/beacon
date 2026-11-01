@@ -185,3 +185,43 @@ func sameRules(got []domain.FlagRule, want []domain.FlagRule) bool {
 	}
 	return true
 }
+
+func TestFlagRepository_FindByRuleText(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	flags := NewFlagRepository(pool)
+	project := newProject(t, pool, user.Id, "Checkout")
+	production := newEnvironment(t, pool, user.Id, project.Id, "production")
+	staging := newEnvironment(t, pool, user.Id, project.Id, "staging")
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	create := func(environmentId uint64, key string, rules ...domain.FlagRule) domain.Flag {
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+		if err != nil {
+			t.Fatalf("Create %s: %v", key, err)
+		}
+		return flag
+	}
+	first := create(production.Id, "first", domain.FlagRule{Id: "r1", Expression: new("Rider.age > 20"), Value: `"a"`}, domain.FlagRule{Id: "r2", Expression: new(`Rider.city == "BLR"`), Value: `"b"`})
+	create(production.Id, "in-value", domain.FlagRule{Id: "r1", Value: `"Rider.city"`})
+	create(production.Id, "in-id", domain.FlagRule{Id: "Rider.city", Expression: new("Rider.age > 20"), Value: `"a"`})
+	create(staging.Id, "staging", domain.FlagRule{Id: "r1", Expression: new(`Rider.city == "BLR"`), Value: `"a"`})
+	deleted := create(production.Id, "deleted", domain.FlagRule{Id: "r1", Expression: new(`Rider.city == "BLR"`), Value: `"a"`})
+	if _, err := flags.Delete(ctx, production.Id, deleted.Id, user.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	last := create(production.Id, "last", domain.FlagRule{Id: "r1", Expression: new(`Rider.cityCode == "BLR"`), Value: `"a"`})
+
+	found, err := flags.FindByRuleText(ctx, []uint64{production.Id}, "Rider.city", firstPage)
+	if err != nil || found.NextCursor != nil || len(found.Items) != 2 || found.Items[0].Id != first.Id || found.Items[1].Id != last.Id {
+		t.Fatalf("FindByRuleText = %+v, %v, want flags %d and %d", found, err, first.Id, last.Id)
+	}
+	found, err = flags.FindByRuleText(ctx, []uint64{production.Id, staging.Id}, "Rider.city", domain.PageRequest{Cursor: first.Id, Limit: 1})
+	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.NextCursor == nil {
+		t.Fatalf("FindByRuleText page = %+v, %v, want staging and a next cursor", found, err)
+	}
+	if none, err := flags.FindByRuleText(ctx, []uint64{}, "Rider.city", firstPage); err != nil || len(none.Items) != 0 {
+		t.Fatalf("FindByRuleText without environments = %+v, %v, want none", none, err)
+	}
+}

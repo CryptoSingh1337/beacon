@@ -58,3 +58,15 @@ func (e *Engine) Validate(_ context.Context, rule string) error {
 	}
 	return nil
 }
+
+func (e *Engine) Attributes(_ context.Context, rule string) ([]domain.RuleAttribute, error) {
+	attributes, err := e.engine.Attributes(rule)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidRule, err)
+	}
+	result := make([]domain.RuleAttribute, 0, len(attributes))
+	for _, attribute := range attributes {
+		result = append(result, domain.RuleAttribute{Path: attribute.Path, Type: domain.ContextAttributeType(attribute.Type), Values: attribute.Values})
+	}
+	return result, nil
+}

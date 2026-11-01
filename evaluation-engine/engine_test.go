@@ -3,6 +3,7 @@ package evaluation_engine
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -95,6 +96,26 @@ func TestEvaluationEngine_Validate(t *testing.T) {
 	}
 	if err := engine.Validate(`Rider.age >`); !errors.Is(err, ErrSyntax) {
 		t.Fatalf("malformed rule err = %v, want %v", err, ErrSyntax)
+	}
+}
+
+func TestEvaluationEngine_Attributes(t *testing.T) {
+	engine := NewEngine()
+	got, err := engine.Attributes(`Rider.city == "Bangalore" and Rider.tags in all of ["vip"]`)
+	if err != nil {
+		t.Fatalf("valid rule: %v", err)
+	}
+	want := []Attribute{
+		{Path: "Rider.city", Type: AttributeString, Values: []any{"Bangalore"}},
+		{Path: "Rider.tags", Type: AttributeStringList, Values: []any{"vip"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("attributes = %+v, want %+v", got, want)
+	}
+	for _, expression := range []string{``, `Rider.age >`} {
+		if _, err := engine.Attributes(expression); !errors.Is(err, ErrSyntax) {
+			t.Fatalf("Attributes(%q) err = %v, want %v", expression, err, ErrSyntax)
+		}
 	}
 }
 

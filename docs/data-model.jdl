@@ -104,7 +104,7 @@ entity OrganizationAttribute {
 }
 
 /**
- * Deleting a project soft-deletes its environments, flags, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
+ * Deleting a project soft-deletes its environments, flags, context attributes, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
  */
 entity Project {
     id Long
@@ -288,6 +288,30 @@ entity Environment {
     updatedAt Instant
 }
 
+/**
+ * An attribute the project's services send in the data rules are evaluated against. A rule naming an undeclared attribute, a wrong type or a value outside allowedValues gets a warning; saving is never blocked.
+ * Unique (projectId, path) among non-deleted rows, case-sensitively. No path is a dotted prefix of another in the same project, and a project has at most 500.
+ */
+entity ContextAttribute {
+    id Long
+    projectId Long required
+    /** A rule identifier such as Rider.city: dot-separated segments of letters and digits, each starting with a letter. Set at creation and never changes. */
+    path String required maxlength(255) pattern(/^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/)
+    type ContextAttributeType required
+    description String
+    /** JSONB list of 1 to 250 unique strings, or null. Only for STRING and STRING_LIST. */
+    allowedValues TextBlob
+    /** Marks an attribute that identifies a subject, for rollouts to bucket by. Only for STRING and NUMBER. */
+    identifier Boolean required
+    /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
+    version Integer required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
 /** startsAt defaults to the current time; endsAt must be after startsAt when set. */
 entity Flag {
     id Long
@@ -349,6 +373,10 @@ enum FlagType {
     BOOLEAN, STRING, NUMBER, JSON
 }
 
+enum ContextAttributeType {
+    NUMBER, STRING, NUMBER_LIST, STRING_LIST
+}
+
 enum RolloutStrategyType {
     PERCENTAGE, GRADUAL
 }
@@ -373,6 +401,7 @@ relationship OneToMany {
     Project{id} to Role{projectId}
     Project{id} to Policy{projectId}
     Project{id} to Environment{projectId}
+    Project{id} to ContextAttribute{projectId}
     Project{id} to ApiKey{projectId}
     Project{id} to Invitation{projectId}
     ApiKey{id} to ApiKeyScope{apiKeyId}

@@ -222,6 +222,22 @@ type FlagEntity struct {
 	UpdatedAt       *time.Time       `db:"updated_at"`
 }
 
+type ContextAttributeEntity struct {
+	Id            uint64                      `db:"id"`
+	ProjectId     uint64                      `db:"project_id"`
+	Path          string                      `db:"path"`
+	Type          domain.ContextAttributeType `db:"type"`
+	Description   *string                     `db:"description"`
+	AllowedValues []string                    `db:"allowed_values"`
+	Identifier    bool                        `db:"identifier"`
+	Version       uint64                      `db:"version"`
+	IsDeleted     bool                        `db:"is_deleted"`
+	CreatedBy     uint64                      `db:"created_by"`
+	UpdatedBy     *uint64                     `db:"updated_by"`
+	CreatedAt     time.Time                   `db:"created_at"`
+	UpdatedAt     *time.Time                  `db:"updated_at"`
+}
+
 type FlagRuleEntity struct {
 	Id         string          `json:"id"`
 	Expression *string         `json:"expression"`

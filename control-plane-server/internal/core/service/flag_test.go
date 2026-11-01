@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 
 type fakeFlags struct {
 	flags               map[uint64]domain.Flag
+	searched            []uint64
 	nextId              uint64
 	updateErr           error
 	deletedEnvironments []uint64
@@ -40,6 +43,29 @@ func (f *fakeFlags) FindById(_ context.Context, environmentId uint64, id uint64)
 		return domain.Flag{}, domain.ErrNotFound
 	}
 	return stored, nil
+}
+
+func (f *fakeFlags) FindByRuleText(_ context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	f.searched = environmentIds
+	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
+	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
+		flag := f.flags[id]
+		if flag.IsDeleted || id <= page.Cursor || !slices.Contains(environmentIds, flag.EnvironmentId) {
+			continue
+		}
+		if !slices.ContainsFunc(flag.Rules, func(rule domain.FlagRule) bool {
+			return rule.Expression != nil && strings.Contains(*rule.Expression, text)
+		}) {
+			continue
+		}
+		if len(result.Items) == page.Limit {
+			cursor := result.Items[page.Limit-1].Id
+			result.NextCursor = &cursor
+			break
+		}
+		result.Items = append(result.Items, flag)
+	}
+	return result, nil
 }
 
 func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
@@ -89,6 +115,7 @@ func (f *fakeFlags) DeleteByProject(_ context.Context, projectId uint64, _ uint6
 
 type fakeEngine struct {
 	validated  []string
+	attributes map[string][]domain.RuleAttribute
 	evaluation domain.RuleEvaluation
 	evaluated  []domain.FlagRule
 	version    uint64
@@ -110,6 +137,13 @@ func (f *fakeEngine) Validate(_ context.Context, rule string) error {
 		return domain.ErrInvalidRule
 	}
 	return nil
+}
+
+func (f *fakeEngine) Attributes(_ context.Context, rule string) ([]domain.RuleAttribute, error) {
+	if strings.HasSuffix(rule, ">") {
+		return nil, domain.ErrInvalidRule
+	}
+	return f.attributes[rule], nil
 }
 
 type flagFixture struct {

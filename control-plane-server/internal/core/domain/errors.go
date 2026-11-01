@@ -28,4 +28,8 @@ var (
 	ErrRoleInUse                 = errors.New("role is held by a member or offered by a pending invitation")
 	ErrAlreadyOrganizationMember = errors.New("user is already a member of the organization")
 	ErrLastOrganizationOwner     = errors.New("an organization must keep at least one owner")
+	ErrAttributePathTaken        = errors.New("an attribute with this path already exists in the project")
+	ErrAttributePathConflict     = errors.New("attribute path overlaps a declared attribute")
+	ErrAttributeChanged          = errors.New("attribute was changed since you read it")
+	ErrTooManyAttributes         = errors.New("too many attributes")
 )

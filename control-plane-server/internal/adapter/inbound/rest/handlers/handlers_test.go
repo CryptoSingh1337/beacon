@@ -145,6 +145,16 @@ func TestLists_Page(t *testing.T) {
 			status, _, res := servePolicies[any](t, s, http.MethodGet, path, "")
 			return status, res, s.called, s.list.Page
 		}},
+		{"/projects/checkout/attributes", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
+			s := &stubContextAttributes{}
+			status, _, res := serveContextAttributes[any](t, s, http.MethodGet, path, "")
+			return status, res, s.called, s.list.Page
+		}},
+		{"/projects/checkout/attributes/9/flags", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
+			s := &stubContextAttributes{}
+			status, _, res := serveContextAttributes[any](t, s, http.MethodGet, path, "")
+			return status, res, s.called, s.listFlags.Page
+		}},
 		{"/projects/checkout/api-keys", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
 			s := &stubApiKeys{}
 			status, _, res := serveApiKeys[any](t, s, http.MethodGet, path, "")
