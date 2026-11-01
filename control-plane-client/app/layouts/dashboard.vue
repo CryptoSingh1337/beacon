@@ -196,10 +196,14 @@ defineShortcuts(computed(() => ({
         </UDropdownMenu>
       </div>
 
-      <UDashboardSearchButton class="ms-2 hidden min-w-40 max-w-md flex-1 bg-canvas ring-default md:flex" />
+      <UDashboardSearchButton
+        label="Search or jump to..."
+        class="ms-2 hidden min-w-40 max-w-md flex-1 bg-canvas ring-default md:flex"
+      />
 
       <div class="ms-auto flex shrink-0 items-center gap-1">
         <UDashboardSearchButton
+          label="Search or jump to..."
           collapsed
           class="md:hidden"
         />

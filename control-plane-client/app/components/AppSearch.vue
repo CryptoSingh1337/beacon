@@ -69,6 +69,6 @@ const groups = computed<CommandPaletteGroup[]>(() => [
 <template>
   <UDashboardSearch
     :groups="groups"
-    placeholder="Search projects, organizations and actions"
+    placeholder="Search or jump to..."
   />
 </template>
