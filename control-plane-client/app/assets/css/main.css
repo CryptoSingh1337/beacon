@@ -109,7 +109,7 @@
 }
 
 :root {
-  --ui-radius: 0;
+  --ui-radius: 0.125rem;
 }
 
 .dark {

@@ -37,7 +37,7 @@ function move(index: number, offset: number) {
         class="px-4 py-3.5 sm:px-6"
       >
         <div class="flex max-w-4xl gap-3">
-          <span class="mt-1.5 flex size-6 shrink-0 items-center justify-center border border-inverted font-mono text-xs text-highlighted">
+          <span class="mt-1.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-inverted font-mono text-xs text-highlighted">
             {{ index + 1 }}
           </span>
 

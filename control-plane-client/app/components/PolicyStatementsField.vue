@@ -61,7 +61,7 @@ function effectColor(effect: Effect) {
     <section
       v-for="(statement, index) in statements"
       :key="index"
-      class="border border-default"
+      class="overflow-hidden rounded-md border border-default"
     >
       <div class="flex items-center justify-between gap-3 border-b border-default bg-muted/40 px-4 py-2.5">
         <h3 class="text-xs font-medium text-muted">

@@ -7,7 +7,7 @@ description: Beacon's look and feel for the signed-in web app, the auth pages an
 
 Beacon's console reads like a technical tool: dense 13px type, hairlines instead of boxes and shadows, raised
 sections stacked on a canvas, mono for anything a machine reads, and amber only where it signals something. The theme
-is amber on zinc, Space Grotesk and Geist Mono, with square corners.
+is amber on zinc, Space Grotesk and Geist Mono, with barely rounded corners.
 
 Paths are relative to `control-plane-client/`.
 
@@ -30,7 +30,8 @@ is in the client README's App shell section.
 - **Dense.** 13px text, 37px table rows, 32px controls, 48px top bar.
 - **Amber is a signal:** the primary action, the active nav item, focus and selection. Never decoration.
 - **Mono for machines.** Keys, IDs, actions, numbers and code are `font-mono`; everything people read is sans.
-- **Square things, round people.** `--ui-radius` is `0`; only avatars and status dots are round.
+- **Barely rounded.** `--ui-radius` is `0.125rem`, so controls, badges and tiles are 3px (`rounded-md`) and modals
+  and menus 4px. Full-width sections and tables stay square; only avatars and status dots are round.
 - **Real or nothing.** Never show placeholder data as if it were real.
 
 ## Surfaces and palette
@@ -136,8 +137,9 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   untitled flush section, so the table starts right under the header band.
 - **Long forms** (the flag page): one section per group, content in `max-w-4xl`, and a sticky action bar after the
   last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
-- **Nested panel**, inside a modal or a section only (policy statements): `border border-default`, a bar with
-  `border-b border-default bg-muted/40 px-4 py-2.5` and a caption label, then the content.
+- **Nested panel**, inside a modal or a section only (policy statements):
+  `overflow-hidden rounded-md border border-default`, a bar with `border-b border-default bg-muted/40 px-4 py-2.5`
+  and a caption label, then the content.
 
 ## Tables
 
@@ -273,8 +275,8 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 ## Empty, loading and coming-soon states
 
 - **Empty:** every list has a `UEmpty` that says what's missing and offers the action, or says who has to act. The
-  defaults fill the rest of the panel (`flex-1`) on the raised surface with the dot grid, a square amber-tinted icon
-  tile and a 13px title. Inside a section it sits under the section header.
+  defaults fill the rest of the panel (`flex-1`) on the raised surface with the dot grid, an amber-tinted icon tile
+  and a 13px title. Inside a section it sits under the section header.
 - **First run and waiting:** `BeaconPulse` in the `#leading` slot replaces the icon, for "Create your first project"
   and "Joining the project".
 - **Failed load:** a `UEmpty` or `UAlert` with the server's message and a "Try again" action.
@@ -357,7 +359,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `app/components/ConfirmModal.vue`  | Confirms destructive actions; with `confirmText`, the user types a value      |
 | `app/components/BadgeSummary.vue`  | A list of badges in a table cell: two, then `+N` with the rest in a tooltip   |
 | `app/components/DateTimeInput.vue` | Date and time input with a calendar and a clear button; `v-model` is ISO 8601 |
-| `app/utils/avatar.ts`              | `tileAvatar`, the square initials tile for a project or organization          |
+| `app/utils/avatar.ts`              | `tileAvatar`, the initials tile for a project or organization                 |
 
 ## Component defaults
 
@@ -371,7 +373,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `formField`                              | 12px descriptions, hints, help and errors                                      |
 | `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
 | `table`                                  | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows |
-| `empty`                                  | Fills the panel, raised, dot grid, square amber icon tile, 13px title          |
+| `empty`                                  | Fills the panel, raised, dot grid, amber icon tile, 13px title                 |
 | `pageCard`                               | 20px padding, 13px title and description (auth cards)                          |
 | `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
 | `dashboardPanel`                         | Sits below the top bar; the body is the canvas, with no padding or gap         |

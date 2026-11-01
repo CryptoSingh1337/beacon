@@ -77,7 +77,7 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
 
     <ul
       v-else-if="apiKeys?.length"
-      class="divide-y divide-default border border-default"
+      class="divide-y divide-default overflow-hidden rounded-md border border-default"
     >
       <li
         v-for="apiKey in apiKeys"

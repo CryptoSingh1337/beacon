@@ -113,7 +113,7 @@ export default defineAppConfig({
     empty: {
       slots: {
         root: 'flex-1 bg-default bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[16px_16px] py-10 sm:py-12 lg:py-12',
-        avatar: 'rounded-none bg-primary/10 ring ring-inset ring-primary/25 [&>[data-slot=icon]]:text-primary'
+        avatar: 'rounded-md bg-primary/10 ring ring-inset ring-primary/25 [&>[data-slot=icon]]:text-primary'
       },
       variants: {
         size: {
