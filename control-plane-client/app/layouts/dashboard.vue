@@ -9,6 +9,7 @@ const access = useProjectAccess()
 const lastOrganizationKey = useLastOrganizationKey()
 const createOrganization = useCreateOrganization()
 const createProject = useCreateProject()
+const accountModal = useAccountModal()
 
 const { data: organizations, error: organizationsError, isPending: organizationsPending, refresh: refreshOrganizations, refetch: refetchOrganizations } = useQuery(organizationsQuery())
 const { data: projects, error: projectsError, isPending: projectsPending, refresh: refreshProjects, refetch: refetchProjects } = useQuery(projectsQuery())
@@ -104,7 +105,7 @@ const projectItems = computed<DropdownMenuItem[][]>(() => {
 const userMenuItems = computed<DropdownMenuItem[][]>(() => [
   [{ label: user.value?.name, description: user.value?.email, type: 'label', class: 'text-sm font-semibold text-highlighted' }],
   [
-    ...appLinks,
+    { label: 'Account', icon: 'i-lucide-user', kbds: ['g', 'a'], onSelect: () => accountModal.open() },
     { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: signOut }
   ]
 ])
@@ -118,7 +119,8 @@ defineShortcuts(computed(() => ({
   '[': () => {
     collapsed.value = !collapsed.value
   },
-  ...Object.fromEntries([...appLinks, ...sections.value].map(link => [link.kbds.join('-'), () => navigateTo(link.to)]))
+  'g-a': () => accountModal.open(),
+  ...Object.fromEntries(sections.value.map(link => [link.kbds.join('-'), () => navigateTo(link.to)]))
 })))
 </script>
 
@@ -222,11 +224,9 @@ defineShortcuts(computed(() => ({
         >
           <UButton
             :avatar="{ src: user.image, alt: user.name, loading: 'lazy', size: 'xs' }"
-            :active="route.path === '/account'"
             aria-label="Account menu"
             color="neutral"
             variant="ghost"
-            active-variant="soft"
             square
             class="p-1 data-[state=open]:bg-elevated"
           />
@@ -277,5 +277,7 @@ defineShortcuts(computed(() => ({
       :projects="organizationProjects"
       :sections="sections"
     />
+
+    <AccountModal v-if="user" />
   </UDashboardGroup>
 </template>

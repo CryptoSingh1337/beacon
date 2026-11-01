@@ -93,20 +93,20 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 - The user isn't stored in the cookie. Every session read calls `GET /me` (`server/plugins/session.ts`), so the app
   always shows the current name, email and image.
 - Signing out only clears the cookie. Beacon's tokens are stateless and stay valid until they expire; "Sign out
-  everywhere" on `/account?tab=sessions` ends them all.
+  everywhere" in the [account modal](#account-modal)'s Security section ends them all.
 
 ## Authentication
 
-| Page                             | Nuxt route                  | Beacon route            | Result                                           |
-|----------------------------------|-----------------------------|-------------------------|--------------------------------------------------|
-| `/signup`                        | `/api/auth/sign-up`         | `POST /sign-up`         | Beacon emails a verification link; not signed in |
-| `/verify-email?token=`           | `/api/auth/verify-email`    | `POST /verify-email`    | Goes to `/login`                                 |
-| `/login`                         | `/api/auth/sign-in`         | `POST /sign-in`         | Signed in. `403` until the email is verified     |
-| `/login` → Google                | `/auth/google`              | `POST /sign-in/google`  | Signed in                                        |
-| `/forgot-password`               | `/api/auth/forgot-password` | `POST /forgot-password` | Beacon emails a reset link                       |
-| `/reset-password?token=`         | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end             |
-| `/account` → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end     |
-| `/account` → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`          |
+| Page                                     | Nuxt route                  | Beacon route            | Result                                           |
+|------------------------------------------|-----------------------------|-------------------------|--------------------------------------------------|
+| `/signup`                                | `/api/auth/sign-up`         | `POST /sign-up`         | Beacon emails a verification link; not signed in |
+| `/verify-email?token=`                   | `/api/auth/verify-email`    | `POST /verify-email`    | Goes to `/login`                                 |
+| `/login`                                 | `/api/auth/sign-in`         | `POST /sign-in`         | Signed in. `403` until the email is verified     |
+| `/login` → Google                        | `/auth/google`              | `POST /sign-in/google`  | Signed in                                        |
+| `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password` | Beacon emails a reset link                       |
+| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end             |
+| Account → Security → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end     |
+| Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`          |
 
 - `/verify-email` and `/reset-password` first check that the token looks like an unexpired JWT of the right
   `token_type` (`isWellFormedToken` in `shared/utils/jwt.ts`). If not, they show an error without calling Beacon. They
@@ -167,8 +167,8 @@ The **top bar**, from left to right:
 - **Search** (`app/components/AppSearch.vue`): lists the current sections, the project's environments, the current
   organization's projects, every organization, a few actions and a theme switcher.
 - **Theme button.**
-- **User's avatar:** opens the user menu with Account (`appLinks`) and "Sign out", and is highlighted on the account
-  page.
+- **User's avatar:** opens the user menu with Account, which opens the [account modal](#account-modal), and "Sign
+  out".
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
@@ -195,11 +195,29 @@ divider after the logo lines up with the sidebar's edge. The block reads the sid
 |---------------------------------------|------------------------------------------------------------------------------------|
 | Ctrl K / ⌘K                           | Open search                                                                        |
 | `[`                                   | Collapse or expand the sidebar                                                     |
-| `g` `a`                               | Account                                                                            |
+| `g` `a`                               | Open the account modal                                                             |
 | `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members or Settings                         |
 | `g` `o`, `f`, `e`, `m`, `r`, `k`, `s` | The project's Overview, Flags, Environments, Members, Access, API keys or Settings |
 
 Shortcuts don't fire while typing in a field.
+
+### Account modal
+
+The user's account settings live in `app/components/AccountModal.vue`, which the layout renders on every signed-in
+page:
+- **Opening it:** Account in the user menu, `g` `a` or search. The open section lives in `?account=`, so the modal
+  opens on whatever page the user is on and survives a reload.
+- **The query:** `useAccountModal` reads `?account=`, and its `open` and `close` set and clear it with
+  `router.replace`, keeping the rest of the query, so opening and switching add no history. An unknown value opens
+  Profile.
+- **Layout:** sections are listed on the left, or as a scrolling row on small screens, with the open section on the
+  right. Its height is fixed (`36rem`, or the viewport), so switching sections doesn't resize it.
+
+| Section    | `?account=` | Holds                                                                         |
+|------------|-------------|-------------------------------------------------------------------------------|
+| Profile    | `profile`   | Name, email and picture, email verification and member-since date             |
+| API keys   | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                    |
+| Security   | `security`  | Change password; sign out everywhere                                          |
 
 ### Adding a project section
 
@@ -242,7 +260,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['roles', :key, 'invitation']`      | `InvitationModal.vue`                                      | The roles the user may invite with                           |
 | `['policies', :key]`                 | `app/pages/projects/[projectKey]/access.vue`               | The built-in and project's policies                          |
 | `['api-keys', :key]`                 | `app/pages/projects/[projectKey]/api-keys.vue`             | Pages of the project's API keys, only with `api_key:read`    |
-| `['user-api-keys']`                  | `app/components/UserApiKeys.vue` on `/account`             | Pages of the signed-in user's personal API keys              |
+| `['user-api-keys']`                  | `app/components/UserApiKeys.vue` in the account modal      | Pages of the signed-in user's personal API keys              |
 | `['actions']`                        | `PolicyStatementsField.vue`, `ApiKeyModal.vue`             | Every action, for policy statements and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
@@ -486,7 +504,7 @@ since accepting adds the invitee to the project's organization. Otherwise:
 ## Access
 
 `/projects/:projectKey/access` shows the project's roles and policies in two tabs, `roles` and `policies`. Both load
-with the page, unlike Account's tabs, because the Policies tab names the roles that hold each policy.
+with the page, unlike the account modal's sections, because the Policies tab names the roles that hold each policy.
 
 - **Roles** lists each role with its description and policies.
 - **Policies** lists each policy with its description and the roles that hold it ("Used by").
@@ -537,9 +555,9 @@ Without `api_key:read`, the page skips the API keys request and says the user ca
 
 ### Personal API keys
 
-The Account page's **API keys** tab (`app/components/UserApiKeys.vue`) is available to every signed-in user. It lists
-only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list request shows a
-retry action inside the tab, leaving the rest of Account usable.
+The account modal's **API keys** section (`app/components/UserApiKeys.vue`) is available to every signed-in user. It
+lists only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list request
+shows a retry action inside the section, leaving the rest of the modal usable.
 
 - **New API key** (`app/components/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or none).
   There is no permission picker: personal keys are intended to use the user's current permissions.
@@ -614,10 +632,12 @@ tailwind-merge only replaces classes with the same breakpoint.
 | `app/components/ConfirmModal.vue`          | Confirms destructive actions; with `confirmText`, the user types a value first    |
 | `app/components/DateTimeInput.vue`         | Date and time input with a calendar and a clear button; `v-model` is ISO 8601     |
 | `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it |
+| `app/components/AccountModal.vue`          | The [account modal](#account-modal): Profile, API keys and Security               |
+| `app/composables/useAccountModal.ts`       | `section`, `open` and `close` for the account modal, kept in `?account=`          |
 | `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                      |
 | `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
-| `app/utils/navigation.ts`                  | `appLinks`, `projectSectionGroups`, `projectSections`, `organizationSections`     |
+| `app/utils/navigation.ts`                  | `projectSectionGroups`, `projectSections`, `organizationSections`                 |
 | `app/utils/avatar.ts`                      | `tileAvatar`, the square initials tile for a project or organization              |
 | `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                 |
 | `app/utils/keys.ts`                        | Query keys                                                                        |
@@ -648,21 +668,13 @@ tailwind-merge only replaces classes with the same breakpoint.
   section with the same query.
 - **Width:**
   - The body fills the panel.
-  - Settings pages and Account wrap their content in `max-w-2xl`; the flag form uses `max-w-4xl`.
+  - Settings pages wrap their content in `max-w-2xl`; the flag form uses `max-w-4xl`.
   - Both stay left-aligned, so they line up with the title.
-
-### Auth pages
-
-Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`:
-- **Layout:** a page of its own with no landing header or footer. The dot grid fills the background, with the logo
-  above a 400px column.
-- **Card:** each page renders a `UPageCard` with `container: 'p-6 sm:p-8'` around its `UAuthForm`.
-- **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
 - **Sections:** a page made of independent sections shows them as `UTabs` (`variant="link"`), one at a time, so no
-  action sits at the bottom of a long scroll. Account's tabs are `profile`, `api-keys`, `password` and `sessions`;
-  Access's are `roles` and `policies`. The tab lives in `?tab=`, set with `router.replace` so switching adds no
-  history; an unknown value opens the first tab. Hidden tabs unmount, so a section loads its data only when it's
-  opened, unless the page needs it for another tab, as Access does.
+  action sits at the bottom of a long scroll. Access's tabs are `roles` and `policies`. The tab lives in `?tab=`, set
+  with `router.replace` so switching adds no history; an unknown value opens the first tab. Hidden tabs unmount, so a
+  section loads its data only when it's opened, unless the page needs it for another tab, as Access does. The
+  [account modal](#account-modal) follows the same rules with `?account=`.
 - **Buttons:** primary actions solid primary; secondary ones (Cancel) neutral subtle; icon buttons and row menus
   neutral ghost; a destructive trigger error subtle, and its confirm button solid error.
 - **Modals:** the form sits in the body with an `id`; the footer holds Cancel and the submit button linked by
@@ -674,6 +686,14 @@ Login, sign-up, forgot and reset password and email verification use `app/layout
 - **Empty states:** every list has a `UEmpty` that says what's missing and offers the action, or says someone with
   permission has to act.
 - **Loading:** the bar at the top of the window shows page loads; buttons spin while their mutation runs.
+
+### Auth pages
+
+Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`:
+- **Layout:** a page of its own with no landing header or footer. The dot grid fills the background, with the logo
+  above a 400px column.
+- **Card:** each page renders a `UPageCard` with `container: 'p-6 sm:p-8'` around its `UAuthForm`.
+- **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
 
 ### Copy
 

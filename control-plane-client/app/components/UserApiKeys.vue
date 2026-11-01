@@ -37,11 +37,11 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
 </script>
 
 <template>
-  <UPageCard
-    title="Personal API keys"
-    description="Keys for your own automation, with your current permissions once authentication is available."
-    variant="outline"
-  >
+  <section class="flex flex-col gap-4">
+    <p class="text-sm text-muted">
+      Keys for your own automation, with your current permissions once authentication is available.
+    </p>
+
     <UAlert
       title="API key authentication is coming later"
       description="You can create and revoke keys now, but they can't authenticate requests yet."
@@ -138,5 +138,5 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
       :loading="isLoading"
       @load="loadNextPage()"
     />
-  </UPageCard>
+  </section>
 </template>

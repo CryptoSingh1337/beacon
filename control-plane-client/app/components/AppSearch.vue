@@ -10,6 +10,7 @@ const { organization, project, projects, sections } = defineProps<{
 
 const createOrganization = useCreateOrganization()
 const createProject = useCreateProject()
+const accountModal = useAccountModal()
 const { organizationsQuery } = useOrganizations()
 const { environmentsQuery } = useEnvironments()
 const { data: organizations } = useQuery(organizationsQuery())
@@ -59,7 +60,7 @@ const groups = computed<CommandPaletteGroup[]>(() => [
     items: [
       ...(organization && organizationCan(organization, 'project:create') ? [{ label: 'New project', icon: 'i-lucide-plus', onSelect: () => createProject(organization) }] : []),
       { label: 'New organization', icon: 'i-lucide-plus', onSelect: createOrganization },
-      ...appLinks
+      { label: 'Account', icon: 'i-lucide-user', kbds: ['g', 'a'], onSelect: () => accountModal.open() }
     ]
   }
 ].filter(group => group.items?.length))

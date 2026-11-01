@@ -6,10 +6,6 @@ interface Section {
   kbds: string[]
 }
 
-export const appLinks = [
-  { label: 'Account', icon: 'i-lucide-user', to: '/account', kbds: ['g', 'a'] }
-]
-
 export function organizationSections(organizationKey: string) {
   const base = `/organizations/${organizationKey}`
   return [
