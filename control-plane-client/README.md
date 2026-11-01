@@ -183,8 +183,13 @@ The current organization is the open project's, else the one in the URL, else th
 (`lastOrganization`). The layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so
 `/dashboard` reopens it.
 
-The sidebar collapses to an icon rail, remembered in the `dashboard-sidebar-nav` cookie so SSR renders the same width.
-Below `lg` it becomes a slideover opened from the top bar.
+The sidebar collapses to a 48px icon rail, remembered in the `dashboard-sidebar-nav` cookie so SSR renders the same
+width. The rail centers the icons and puts a divider between groups. Below `lg` it becomes a slideover opened from the
+top bar.
+
+While the sidebar is open, the top bar's logo block is as wide as it (`14rem`, less the bar's padding), so the
+divider after the logo lines up with the sidebar's edge. The block reads the sidebar's `data-collapsed` with
+`group-has-*`, so SSR renders the right width without waiting for the sidebar's state.
 
 | Shortcut                              | Does                                                                               |
 |---------------------------------------|------------------------------------------------------------------------------------|
@@ -592,9 +597,9 @@ tailwind-merge only replaces classes with the same breakpoint.
 | `table`                                      | Hairline border, tinted head, mono column labels, compact cells    |
 | `empty`                                      | Dot-grid background, a square amber-tinted icon tile, 13px title   |
 | `pageCard`                                   | 20px padding, 13px title and description                           |
-| `dashboardSidebar`                           | Tinted background; sits below the top bar                          |
+| `dashboardSidebar`                           | Tinted background, a 48px rail; sits below the top bar             |
 | `dashboardPanel`                             | Sits below the top bar                                             |
-| `navigationMenu`                             | Vertical: 30px rows, 16px icons, amber bar beside the active link  |
+| `navigationMenu`                             | Vertical: 30px rows, 16px icons, amber active bar; rail dividers   |
 | `modal`                                      | 20px padding, footer buttons aligned to the end                    |
 | `pageHeader`                                 | A band under a border: 18px title, description, actions beside it  |
 | `authForm`                                   | Left-aligned 20px title and 13px description                       |

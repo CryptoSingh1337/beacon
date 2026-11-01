@@ -125,27 +125,24 @@ defineShortcuts(computed(() => ({
 <template>
   <UDashboardGroup
     unit="rem"
-    class="flex-col text-sm"
+    class="group/shell flex-col text-sm"
   >
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-default bg-muted/40 px-3 sm:gap-3">
-      <template v-if="navigationItems.length">
-        <UDashboardSidebarToggle />
-        <UDashboardSidebarCollapse />
-      </template>
+      <div class="flex shrink-0 items-center gap-2 border-default sm:gap-3 sm:border-e sm:pe-3 lg:group-has-[[data-collapsed=false]]/shell:w-[calc(14rem-0.75rem)]">
+        <template v-if="navigationItems.length">
+          <UDashboardSidebarToggle />
+          <UDashboardSidebarCollapse />
+        </template>
 
-      <ULink
-        to="/dashboard"
-        aria-label="Home"
-        class="flex shrink-0 items-center gap-2"
-      >
-        <BeaconMark class="size-5 text-primary" />
-        <span class="text-base font-semibold tracking-tight text-highlighted max-sm:hidden">beacon</span>
-      </ULink>
-
-      <USeparator
-        orientation="vertical"
-        class="h-5 max-sm:hidden"
-      />
+        <ULink
+          to="/dashboard"
+          aria-label="Home"
+          class="flex shrink-0 items-center gap-2"
+        >
+          <BeaconMark class="size-5 text-primary" />
+          <span class="text-base font-semibold tracking-tight text-highlighted max-sm:hidden">beacon</span>
+        </ULink>
+      </div>
 
       <div class="flex min-w-0 items-center gap-1">
         <UDropdownMenu

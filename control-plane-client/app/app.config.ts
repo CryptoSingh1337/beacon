@@ -113,7 +113,7 @@ export default defineAppConfig({
     },
     dashboardSidebar: {
       slots: {
-        root: 'min-h-0 bg-muted/40',
+        root: 'min-h-0 min-w-12 bg-muted/40',
         body: 'gap-0 px-2 py-3'
       }
     },
@@ -141,6 +141,13 @@ export default defineAppConfig({
         active: true,
         class: {
           link: 'font-medium text-highlighted after:absolute after:inset-y-1.5 after:start-0 after:w-0.5 after:bg-primary'
+        }
+      }, {
+        orientation: 'vertical',
+        collapsed: true,
+        class: {
+          link: 'justify-center',
+          separator: 'my-2 h-px bg-(--ui-border)'
         }
       }]
     },
