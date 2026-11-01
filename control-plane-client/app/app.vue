@@ -19,16 +19,28 @@ useSeoMeta({
   ogDescription: description,
   twitterCard: 'summary'
 })
+
+const route = useRoute()
+const signedInProps = {
+  button: { size: 'sm' },
+  input: { size: 'sm' },
+  inputMenu: { size: 'sm' },
+  select: { size: 'sm' },
+  textarea: { size: 'sm' }
+}
+const themeProps = computed(() => route.meta.layout === 'dashboard' ? signedInProps : {})
 </script>
 
 <template>
-  <UApp :toaster="{ expand: false }">
-    <NuxtLoadingIndicator
-      color="var(--ui-primary)"
-      :height="2"
-    />
-    <NuxtLayout>
-      <NuxtPage />
-    </NuxtLayout>
-  </UApp>
+  <UTheme :props="themeProps">
+    <UApp :toaster="{ expand: false }">
+      <NuxtLoadingIndicator
+        color="var(--ui-primary)"
+        :height="2"
+      />
+      <NuxtLayout>
+        <NuxtPage />
+      </NuxtLayout>
+    </UApp>
+  </UTheme>
 </template>

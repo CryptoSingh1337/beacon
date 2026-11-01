@@ -2,7 +2,7 @@ export default defineAppConfig({
   ui: {
     colors: {
       primary: 'amber',
-      neutral: 'zinc',
+      neutral: 'graphite',
       success: 'emerald'
     },
     badge: {
@@ -31,6 +31,9 @@ export default defineAppConfig({
     input: {
       variants: {
         size: {
+          sm: {
+            base: 'text-base/4'
+          },
           md: {
             leadingIcon: 'size-4',
             trailingIcon: 'size-4'
@@ -41,6 +44,9 @@ export default defineAppConfig({
     inputMenu: {
       variants: {
         size: {
+          sm: {
+            base: 'text-base/4'
+          },
           md: {
             leadingIcon: 'size-4',
             trailingIcon: 'size-4'
@@ -51,9 +57,21 @@ export default defineAppConfig({
     select: {
       variants: {
         size: {
+          sm: {
+            base: 'text-base/4'
+          },
           md: {
             leadingIcon: 'size-4',
             trailingIcon: 'size-4'
+          }
+        }
+      }
+    },
+    textarea: {
+      variants: {
+        size: {
+          sm: {
+            base: 'text-base/5'
           }
         }
       }

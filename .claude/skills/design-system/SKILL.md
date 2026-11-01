@@ -7,19 +7,19 @@ description: Beacon's look and feel for the signed-in web app, the auth pages an
 
 Beacon's console reads like a technical tool: dense 13px type, hairlines instead of boxes and shadows, raised
 sections stacked on a canvas, mono for anything a machine reads, and amber only where it signals something. The theme
-is amber on zinc, Space Grotesk and Geist Mono, with barely rounded corners.
+is amber on graphite, Hanken Grotesk and JetBrains Mono, with barely rounded corners.
 
 Paths are relative to `control-plane-client/`.
 
-| File                      | Holds                                             |
-|---------------------------|---------------------------------------------------|
-| `app/assets/css/main.css` | Fonts, the type token, surface colours, keyframes |
-| `app/app.config.ts`       | Nuxt UI colours and component defaults            |
-| `app/components/`         | The [building blocks](#building-blocks)           |
+| File                      | Holds                                                                     |
+|---------------------------|---------------------------------------------------------------------------|
+| `app/assets/css/main.css` | Fonts, the `graphite` palette, the type token, surface colours, keyframes |
+| `app/app.config.ts`       | Nuxt UI colours and component defaults                                    |
+| `app/components/`         | The [building blocks](#building-blocks)                                   |
 
 This covers the signed-in app, the auth pages and every modal. The landing page (`app/components/landing/`) has its
-own marketing look and keeps Nuxt UI's defaults. App shell behaviour (switchers, search, shortcuts, the account modal)
-is in the client README's App shell section.
+own marketing look in Space Grotesk and keeps Nuxt UI's defaults. App shell behaviour (switchers, search, shortcuts,
+the account modal) is in the client README's App shell section.
 
 ## Principles
 
@@ -36,21 +36,24 @@ is in the client README's App shell section.
 
 ## Surfaces and palette
 
-| Token                     | Light            | Dark       | Use                                                   |
-|---------------------------|------------------|------------|-------------------------------------------------------|
-| `bg-canvas`               | `zinc-50`        | `black`    | Behind sections; auth page; search field              |
-| `bg-default`              | white            | `zinc-950` | Raised: chrome, header band, tabs, sections, overlays |
-| `bg-muted`, `bg-elevated` | `zinc-50`, `100` | `zinc-900` | Hover, selection, subtle buttons, nested bars         |
-| `bg-border`               | `zinc-200`       | `zinc-800` | Hairline colour as a fill (stat strip)                |
-| `border-default`          | `zinc-200`       | `zinc-800` | Every hairline                                        |
-| `ring-accented`           | `zinc-300`       | `zinc-700` | Control outlines (Nuxt UI's default)                  |
+| Token                     | Light                    | Dark                     | Use                                                   |
+|---------------------------|--------------------------|--------------------------|-------------------------------------------------------|
+| `bg-canvas`               | `graphite-50`            | `graphite-950`, 30% down | Behind sections; auth page; search field              |
+| `bg-default`              | white                    | `graphite-950`           | Raised: chrome, header band, tabs, sections, overlays |
+| `bg-muted`, `bg-elevated` | `graphite-50`, `100`     | `graphite-900`           | Hover, selection, subtle buttons, nested bars         |
+| `bg-border`               | `graphite-200`           | `graphite-800`           | Hairline colour as a fill (stat strip)                |
+| `border-default`          | `graphite-200`           | `graphite-800`           | Every hairline                                        |
+| `ring-accented`           | `graphite-300`           | `graphite-700`           | Control outlines (Nuxt UI's default)                  |
 
 - Sections stack edge to edge, each with `border-b`. The canvas shows below the last one, which marks the end of the
   page.
+- `graphite` is Beacon's own neutral palette, a cool grey whose `950` is `#161819`, defined shade by shade (`50` to
+  `950`) in `@theme static` in `main.css`. Change a shade there to retint every surface, border and text colour.
 - `--ui-bg-canvas` is defined in `main.css` for `:root`/`.light` and `.dark`, and exposed as `bg-canvas` by an
-  `@theme inline` entry. Dark mode keeps the deeper zinc surfaces (`neutral-950` to `800`).
-- **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is zinc, `success` is emerald (700 light, so small
-  text stays readable on white); `error`, `warning` and `info` are Nuxt UI's.
+  `@theme inline` entry. In dark mode it mixes `neutral-950` with 30% black, so the canvas stays a step below the
+  raised surface as it does in light mode. Dark mode's surfaces are one step deeper than Nuxt UI's (`950` to `800`).
+- **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is `graphite`, `success` is emerald (700 light, so
+  small text stays readable on white); `error`, `warning` and `info` are Nuxt UI's.
 - **Text:** `text-highlighted` for names, titles and values; `text-default` for body; `text-muted` for anything that
   must be read; `text-dimmed` only for decoration such as separators (too faint for small text on white);
   `text-primary` for signals; `text-error` for destructive headings.
@@ -58,7 +61,10 @@ is in the client README's App shell section.
 ## Type
 
 `--text-sm` is 13px/20px in `main.css`, so body text, controls, navigation, menus and table cells, which Nuxt UI sets
-in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones and iOS doesn't zoom on focus.
+in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones and iOS doesn't zoom on focus: Nuxt UI
+sets inputs, selects and textareas in `text-base` and shrinks them from `md` (`md:text-sm` for `md`, `md:text-xs` for
+`sm`). Its `sm` size starts at `text-sm` instead, so `app.config.ts` gives `sm` `text-base` too: the signed-in pages'
+`sm` controls are 16px below `md` and 12px from it.
 
 | Class                                  | Size | Use                                                     |
 |----------------------------------------|------|---------------------------------------------------------|
@@ -70,8 +76,13 @@ in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones an
 | `text-xs font-medium text-muted`       | 12px | Captions: table heads, stat labels, nested panel labels |
 | `text-xs`                              | 12px | Help, hints, errors, badges                             |
 
-- Fonts: Space Grotesk (`font-sans`) and Geist Mono (`font-mono`), both in `@theme static`.
-- Labels are sentence-case sans captions. Mono 11px labels belong to the landing page only.
+- Fonts: Hanken Grotesk (`font-sans`) and JetBrains Mono (`font-mono`), both in `@theme static`. Hanken's figures are
+  tabular by default, so number columns line up.
+- The landing page keeps Space Grotesk: its layout (`app/layouts/default.vue`) puts `landing` on `<html>` with
+  `useHead`, and the `.landing` rule in `main.css` sets its fonts (Space Grotesk, and JetBrains Mono like the rest).
+  Being on `<html>`, it covers overlays teleported to `<body>`, and it's in the server-rendered HTML, so the font never
+  flashes.
+- Labels are sentence-case captions in `font-sans`. 11px `font-mono` labels belong to the landing page only.
 - Numbers that line up get `tabular-nums`. `tracking-tight` only on titles.
 
 ## Spacing and sizes
@@ -85,6 +96,7 @@ in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones an
 | Section body     | `pt-2 pb-5` under a header, `py-5` without                        |
 | Table head / row | 32px / at least 37px, hairline included                           |
 | Controls         | `md` 32px, `sm` 28px, `xs` 24px; `lg` 36px on auth pages          |
+| Signed in        | Buttons, inputs, selects and textareas default to `sm` (28px)     |
 | Nav row          | 30px                                                              |
 | Icons            | 16px (`size-4`) in controls and nav                               |
 | Form field gap   | `gap-4`                                                           |
@@ -227,9 +239,13 @@ Badges default to neutral and subtle, 20px high with 12px medium text.
 
 ## Buttons
 
+Every page with the `dashboard` layout, and every modal opened from one, gives buttons `size: 'sm'` by default, as it
+does inputs, input menus, selects and textareas: `app.vue` wraps `UApp` in a `UTheme` whose `props` set it while
+`route.meta.layout` is `dashboard`. Auth pages and the landing page keep their own sizes.
+
 | Role                | Props                                                                           |
 |---------------------|---------------------------------------------------------------------------------|
-| Page primary        | Default (solid primary, `md`), usually `icon="i-lucide-plus"`                   |
+| Page primary        | Default (solid primary), usually `icon="i-lucide-plus"`                         |
 | Section action      | `color="neutral" variant="outline" size="sm"`                                   |
 | Secondary (Cancel)  | `color="neutral" variant="subtle"`                                              |
 | Navigation link     | `color="neutral" variant="link" size="sm" trailing-icon="i-lucide-arrow-right"` |
@@ -375,6 +391,8 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 |------------------------------------------|--------------------------------------------------------------------------------|
 | `badge`                                  | Neutral and subtle; 20px with 12px text                                        |
 | `button`, `input`, `inputMenu`, `select` | 16px icons at the default size                                                 |
+| `input`, `inputMenu`, `select`           | `sm`: 16px text below `md`, 12px from it (Nuxt UI's `md:text-xs`)              |
+| `textarea`                               | `sm`: 16px text on 20px lines below `md`, 12px from it                         |
 | `tabs`                                   | 16px icons; `link` is a raised bar with a 2px indicator and no gap below       |
 | `formField`                              | 12px descriptions, hints, help and errors                                      |
 | `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
@@ -387,6 +405,9 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `modal`                                  | 20px padding, footer buttons aligned to the end                                |
 | `pageHeader`                             | Raised band: inline title · description, actions at the end                    |
 | `authForm`                               | Left-aligned 20px title and 13px description                                   |
+
+`app/app.vue` adds defaults for signed-in pages only, through `UTheme`: `button`, `input`, `inputMenu`, `select` and
+`textarea` are `sm`.
 
 ## Changing the system
 
@@ -410,6 +431,6 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 - Settings are in a modal, never a page.
 - One primary button per page; section actions are small outline buttons.
 - Every list has an empty state that offers the next step or says who can take it.
-- Mono only for machine values; captions are 12px sans.
+- `font-mono` only on machine values; captions are 12px `font-sans`.
 - Amber appears only on the primary action, the active item, focus and selection.
 - Light and dark mode, desktop and phone, all checked.

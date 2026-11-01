@@ -1,3 +1,9 @@
+<script setup lang="ts">
+useHead({
+  htmlAttrs: { class: 'landing' }
+})
+</script>
+
 <template>
   <div>
     <AppHeader />

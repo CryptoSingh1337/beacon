@@ -2,8 +2,20 @@
 @import "@nuxt/ui";
 
 @theme static {
-  --font-sans: 'Space Grotesk', sans-serif;
-  --font-mono: 'Geist Mono', monospace;
+  --font-sans: 'Hanken Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --color-graphite-50: #f8f9fa;
+  --color-graphite-100: #f1f2f3;
+  --color-graphite-200: #e2e4e6;
+  --color-graphite-300: #cfd3d6;
+  --color-graphite-400: #9da2a6;
+  --color-graphite-500: #6f7479;
+  --color-graphite-600: #52575b;
+  --color-graphite-700: #3b3f42;
+  --color-graphite-800: #2a2d2f;
+  --color-graphite-900: #1f2123;
+  --color-graphite-950: #161819;
 }
 
 @theme {
@@ -112,6 +124,11 @@
   --ui-radius: 0.125rem;
 }
 
+.landing {
+  --font-sans: 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
 .dark {
   --ui-primary: var(--ui-color-primary-400);
   --ui-bg: var(--ui-color-neutral-950);
@@ -119,7 +136,7 @@
   --ui-bg-elevated: var(--ui-color-neutral-900);
   --ui-bg-accented: var(--ui-color-neutral-800);
   --ui-border-muted: var(--ui-color-neutral-800);
-  --ui-bg-canvas: #000;
+  --ui-bg-canvas: color-mix(in srgb, var(--ui-color-neutral-950) 70%, black);
 }
 
 html {
