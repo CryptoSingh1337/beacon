@@ -329,7 +329,7 @@ Login, sign-up, forgot and reset password and email verification use `app/layout
 
 - **Layout:** a page of its own with no landing header or footer. The dot grid fills the canvas, with the logo above a
   400px column.
-- **Card:** each page renders a raised `UPageCard` with `container: 'p-6 sm:p-8'` around its `UAuthForm`, whose
+- **Card:** each page renders a raised `UPageCard` (24px padding, 32px from `sm`) around its `UAuthForm`, whose
   defaults left-align a 20px title and 13px description.
 - **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
 
@@ -374,7 +374,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
 | `table`                                  | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows |
 | `empty`                                  | Fills the panel, raised, dot grid, amber icon tile, 13px title                 |
-| `pageCard`                               | 20px padding, 13px title and description (auth cards)                          |
+| `pageCard`                               | 24px padding, 32px from `sm`; 13px title and description (auth cards)          |
 | `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
 | `dashboardPanel`                         | Sits below the top bar; the body is the canvas, with no padding or gap         |
 | `navigationMenu`                         | Vertical: 30px rows, 16px icons, amber active bar; rail dividers               |

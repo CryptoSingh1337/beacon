@@ -59,7 +59,6 @@ function onSubmit(event: FormSubmitEvent<SignIn>) {
 <template>
   <UPageCard
     class="w-full"
-    :ui="{ container: 'p-6 sm:p-8' }"
   >
     <UAuthForm
       :schema="signInSchema"

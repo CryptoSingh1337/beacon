@@ -51,7 +51,6 @@ function onSubmit(event: FormSubmitEvent<Pick<ResetPassword, 'password'>>) {
   <UPageCard
     v-if="validToken"
     class="w-full"
-    :ui="{ container: 'p-6 sm:p-8' }"
   >
     <UAuthForm
       :schema="schema"

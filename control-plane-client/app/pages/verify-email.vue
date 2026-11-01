@@ -32,7 +32,7 @@ onMounted(async () => {
     title="Verifying your email"
     description="You'll be taken to the login page in a moment."
     icon="i-lucide-loader-circle"
-    :ui="{ container: 'p-6 sm:p-8', leadingIcon: 'animate-spin' }"
+    :ui="{ leadingIcon: 'animate-spin' }"
     class="w-full"
   />
 </template>

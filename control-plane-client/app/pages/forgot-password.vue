@@ -43,7 +43,6 @@ function onSubmit(event: FormSubmitEvent<ForgotPassword>) {
 <template>
   <UPageCard
     class="w-full"
-    :ui="{ container: 'p-6 sm:p-8' }"
   >
     <UAuthForm
       :schema="forgotPasswordSchema"

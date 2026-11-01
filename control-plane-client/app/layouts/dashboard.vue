@@ -167,34 +167,33 @@ defineShortcuts(computed(() => ({
           >/</span>
         </div>
 
-        <template v-if="organization">
-          <UDropdownMenu
-            :items="projectItems"
-            :content="{ align: 'start' }"
-            :ui="{ content: 'w-64' }"
+        <UDropdownMenu
+          v-if="organization"
+          :items="projectItems"
+          :content="{ align: 'start' }"
+          :ui="{ content: 'w-64' }"
+        >
+          <UButton
+            color="neutral"
+            variant="ghost"
+            trailing-icon="i-lucide-chevrons-up-down"
+            :aria-label="project ? `Switch project, current project ${project.name}` : 'Select a project'"
+            class="min-w-0 font-semibold text-highlighted data-[state=open]:bg-elevated"
+            :ui="{ trailingIcon: 'text-dimmed' }"
           >
-            <UButton
-              color="neutral"
-              variant="ghost"
-              trailing-icon="i-lucide-chevrons-up-down"
-              :aria-label="project ? `Switch project, current project ${project.name}` : 'Select a project'"
-              class="min-w-0 font-semibold text-highlighted data-[state=open]:bg-elevated"
-              :ui="{ trailingIcon: 'text-dimmed' }"
-            >
-              <UAvatar
-                v-if="project"
-                v-bind="tileAvatar(project)"
-                size="2xs"
-              />
-              <UIcon
-                v-else
-                name="i-lucide-box"
-                class="size-4 text-muted"
-              />
-              <span class="max-w-48 truncate">{{ project?.name ?? 'Select a project' }}</span>
-            </UButton>
-          </UDropdownMenu>
-        </template>
+            <UAvatar
+              v-if="project"
+              v-bind="tileAvatar(project)"
+              size="2xs"
+            />
+            <UIcon
+              v-else
+              name="i-lucide-box"
+              class="size-4 text-muted"
+            />
+            <span class="max-w-48 truncate">{{ project?.name ?? 'Select a project' }}</span>
+          </UButton>
+        </UDropdownMenu>
       </div>
 
       <UDashboardSearchButton class="ms-2 hidden min-w-40 max-w-md flex-1 bg-canvas ring-default md:flex" />

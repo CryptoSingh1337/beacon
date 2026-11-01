@@ -85,8 +85,18 @@ function canEdit(item: Role | Policy) {
   return isOwner.value && !isBuiltIn(item)
 }
 
+const rolesByPolicy = computed(() => {
+  const map = new Map<Policy['id'], Role[]>()
+  for (const role of roles.value ?? []) {
+    for (const { id } of role.policies) {
+      map.set(id, [...(map.get(id) ?? []), role])
+    }
+  }
+  return map
+})
+
 function policyRoles(policy: Policy) {
-  return roles.value?.filter(role => role.policies.some(candidate => candidate.id === policy.id)) ?? []
+  return rolesByPolicy.value.get(policy.id) ?? []
 }
 
 function roleActions(role: Role): DropdownMenuItem[] {

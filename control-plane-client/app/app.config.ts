@@ -128,7 +128,7 @@ export default defineAppConfig({
     },
     pageCard: {
       slots: {
-        container: 'p-4 sm:p-5',
+        container: 'p-6 sm:p-8',
         title: 'text-sm',
         description: 'text-sm'
       }
