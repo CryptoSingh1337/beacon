@@ -397,7 +397,8 @@ Anything that moves on its own carries `motion-reduce:hidden`.
   layout repeats across pages, as `PanelSection` does.
 - **Keep this skill true.** A change to a token, default, building block or rule updates this file in the same change;
   `readme-sync` checks it.
-- **Look at it.** Run the `e2e` skill and check the change at 1440×900 and 390×844, in light and dark mode.
+- **Look at it.** Run the `e2e` skill and check the change at every viewport in its Viewports table, `xs` to `xl`, in
+  light and dark mode.
 
 ## Checklist
 

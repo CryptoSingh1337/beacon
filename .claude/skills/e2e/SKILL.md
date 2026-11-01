@@ -158,6 +158,33 @@ For every feature, check:
 - **Auth guards:** logged out, protected pages redirect to `/login`; logged in, guest-only pages redirect away.
 - **Session ending in the background:** with `curl` and a cookie jar, GET `/login` and take the `csrf-token` meta tag's `content`, then sign in as the same user against the client's `/api/auth/sign-in` and post to `/api/auth/sign-out-all`, both with that value in a `csrf-token` header, then submit a write in the browser tab. Expect one toast, `/login`, and the same page again after logging in.
 - **Database state:** confirm every write with `psql` in the container, not only in the UI.
+- **Layout:** every page and component the change touches, at every [viewport](#viewports), in light and dark mode.
+
+### Viewports
+
+The breakpoints are Tailwind's defaults; `app/assets/css/main.css` defines none of its own. `xs` is everything below
+`sm`, where classes have no prefix. Test each at its narrowest width, where content is tightest, and `xl` again at a
+wide size, where a column that grows past its content leaves an empty band.
+
+| Viewport | Range       | Size                   | What changes there                                                                                        |
+|----------|-------------|------------------------|-----------------------------------------------------------------------------------------------------------|
+| `xs`     | under 640px | 390×844                | 16px gutters, one-column forms, secondary table columns hidden (`max-sm:hidden`)                          |
+| `sm`     | 640–767px   | 640×900                | 24px gutters (`sm:px-6`), two-column form rows (`sm:grid-cols-2`)                                         |
+| `md`     | 768–1023px  | 768×1024               | The full search button shows in the top bar                                                               |
+| `lg`     | 1024–1279px | 1024×768               | The sidebar sits beside the page; below `lg` it opens from the menu toggle with the organization switcher |
+| `xl`     | 1280px up   | 1280×800 and 1920×1080 | Side panels sit beside long forms, such as the flag page's Test                                           |
+
+At each one:
+- **No sideways page scroll:** `document.documentElement.scrollWidth <= innerWidth`. A wide table scrolls inside its
+  section instead.
+- **Nothing overlaps, clips or wraps** where the `design-system` skill says it shouldn't: table rows stay one line, and
+  headers, badges and buttons stay readable.
+- **No empty bands:** a section's dividers and action bar end where its content ends, or its content fills it. Compare
+  right edges with `getBoundingClientRect()`, such as the flag form's Save button against the Test panel at 1920.
+- **Controls that move** between breakpoints (sidebar, switchers, search, side panels) open and work, not only render.
+- **Screenshot it** and look at the image.
+
+Resize with `browser_resize`, or `page.setViewportSize` inside `browser_run_code_unsafe` to loop over the sizes.
 
 Browser (Playwright MCP) tips:
 - **Snapshots:** take a fresh one before using element refs. Refs go stale after navigation or a re-render.
@@ -166,7 +193,6 @@ Browser (Playwright MCP) tips:
 - **Layout:** the dashboard layout has no `<main>`, so read text from `body` there.
 - **Cache:** before testing a rebuilt client on a port the browser has used, clear its cache with `(await page.context().newCDPSession(page)).send('Network.clearBrowserCache')`. Chunks are served `immutable`, and a chunk can keep its name while its content changes, so a stale copy fails the SRI check and the app never hydrates.
 - **Full-card links:** links such as `UPageCard` with `to` render as a zero-size `<a>` with an absolutely positioned overlay `span`. Click the overlay.
-- **Viewport:** below the `lg` breakpoint the dashboard sidebar collapses behind a toggle. Resize to at least 1024px wide to test the desktop layout.
 - **Artifacts:** the tool writes snapshots, console logs and screenshots to `.playwright-mcp/` in the repo root, which is also the only place it can save screenshots. Delete that folder when you finish.
 
 ## 7. Check the logs
@@ -197,6 +223,7 @@ git archive HEAD control-plane-client | tar -x --strip-components=1 -C "$E2E/hea
 ## Report
 
 - What was covered, with pass or fail for each area.
+- A page-by-viewport matrix (`xs` to `xl`, light and dark), with pass or fail.
 - The exact error text for every failure, and whether it's new or already in the committed code.
 - Things you noticed that aren't failures.
 - Anything you couldn't clean up, with its full path.
