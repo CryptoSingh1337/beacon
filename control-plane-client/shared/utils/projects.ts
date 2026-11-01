@@ -146,6 +146,18 @@ function isJsonObject(text: string) {
   }
 }
 
+function isJsonRecord(text: string) {
+  return isJsonObject(text) && !Array.isArray(JSON.parse(text))
+}
+
+export const flagTestSchema = z.object({ data: z.record(z.string(), z.json()) })
+
+export const flagTestFormSchema = z.object({
+  data: z.string()
+    .refine(isJsonRecord, 'Enter a JSON object')
+    .transform(value => JSON.parse(value))
+})
+
 const flagValueSchemas = {
   BOOLEAN: z.enum(['true', 'false']).transform(value => value === 'true'),
   STRING: z.string(),
@@ -189,6 +201,8 @@ export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type FlagInput = z.output<typeof flagSchema>
 export type FlagUpdateInput = z.output<typeof flagUpdateSchema>
 export type FlagToggleInput = z.output<typeof flagToggleSchema>
+export type FlagTestInput = z.output<typeof flagTestSchema>
+export type FlagTestFormInput = z.output<typeof flagTestFormSchema>
 export type FlagFormInput = z.output<ReturnType<typeof flagFormSchema>>
 export type FlagType = FlagInput['type']
 export type FlagValue = z.output<typeof flagRuleSchema>['value']
@@ -242,6 +256,21 @@ export interface FlagRule {
   id: string
   expression: string | null
   value: FlagValue
+}
+
+export type FlagTestReason = 'DISABLED' | 'NOT_STARTED' | 'ENDED' | 'NO_MATCH' | 'MATCHED'
+
+export interface FlagRuleResult {
+  id: string
+  matched: boolean
+  error: string | null
+}
+
+export interface FlagTest {
+  reason: FlagTestReason
+  rule_id: string | null
+  value: FlagValue | null
+  rules: FlagRuleResult[]
 }
 
 export interface Invitation {

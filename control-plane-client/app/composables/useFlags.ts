@@ -35,5 +35,9 @@ export function useFlags() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'DELETE', headers })
   }
 
-  return { flagsQuery, flagQuery, createFlag, updateFlag, toggleFlag, deleteFlag }
+  function testFlag(projectKey: string, environmentId: number, flagId: number, body: FlagTestInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/test`, { method: 'POST', body, headers })
+  }
+
+  return { flagsQuery, flagQuery, createFlag, updateFlag, toggleFlag, deleteFlag, testFlag }
 }

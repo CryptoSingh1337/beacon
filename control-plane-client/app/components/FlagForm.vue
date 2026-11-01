@@ -81,194 +81,206 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
 </script>
 
 <template>
-  <UForm
-    :schema="schema"
-    :state="state"
-    :disabled="readonly"
-    class="flex flex-col"
-    @submit="onSubmit"
-    @error="submitted = true"
-  >
-    <PanelSection title="Details">
-      <div class="flex max-w-4xl flex-col gap-4">
-        <div
-          class="grid gap-4"
-          :class="{ 'sm:grid-cols-2': !flag }"
-        >
-          <UFormField
-            label="Name"
-            name="name"
-            required
-            :eager-validation="submitted"
+  <div class="flex flex-col xl:flex-row xl:items-start">
+    <UForm
+      :schema="schema"
+      :state="state"
+      :disabled="readonly"
+      class="flex min-w-0 flex-1 flex-col"
+      :class="{ 'xl:flex-[0_1_59rem]': flag }"
+      @submit="onSubmit"
+      @error="submitted = true"
+    >
+      <PanelSection title="Details">
+        <div class="flex max-w-4xl flex-col gap-4">
+          <div
+            class="grid gap-4"
+            :class="{ 'sm:grid-cols-2': !flag }"
           >
-            <UInput
-              v-model="state.name"
-              placeholder="New checkout"
-              class="w-full"
-            />
-          </UFormField>
+            <UFormField
+              label="Name"
+              name="name"
+              required
+              :eager-validation="submitted"
+            >
+              <UInput
+                v-model="state.name"
+                placeholder="New checkout"
+                class="w-full"
+              />
+            </UFormField>
+
+            <UFormField
+              v-if="!flag"
+              label="Key"
+              name="key"
+              required
+              help="Services read the flag by its key."
+              :eager-validation="submitted"
+            >
+              <UInput
+                v-model="state.key"
+                placeholder="new_checkout"
+                class="w-full"
+                :ui="{ base: 'font-mono' }"
+                @update:model-value="keyEdited = true"
+              />
+            </UFormField>
+          </div>
 
           <UFormField
             v-if="!flag"
-            label="Key"
-            name="key"
+            label="Type"
+            name="type"
             required
-            help="Services read the flag by its key."
-            :eager-validation="submitted"
           >
-            <UInput
-              v-model="state.key"
-              placeholder="new_checkout"
-              class="w-full"
-              :ui="{ base: 'font-mono' }"
-              @update:model-value="keyEdited = true"
+            <USelect
+              v-model="state.type"
+              :items="flagTypeItems"
+              class="w-full sm:w-48"
             />
           </UFormField>
-        </div>
 
-        <UFormField
-          v-if="!flag"
-          label="Type"
-          name="type"
-          required
-        >
-          <USelect
-            v-model="state.type"
-            :items="flagTypeItems"
-            class="w-full sm:w-48"
-          />
-        </UFormField>
-
-        <UFormField
-          label="Description"
-          name="description"
-          hint="Optional"
-          :eager-validation="submitted"
-        >
-          <UTextarea
-            v-model="state.description"
-            :rows="2"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-    </PanelSection>
-
-    <PanelSection
-      title="Schedule"
-      description="In your time zone."
-    >
-      <div class="grid max-w-4xl gap-4 sm:grid-cols-2">
-        <UFormField
-          label="Starts"
-          name="starts_at"
-          hint="Optional"
-          help="Blank means now."
-          :eager-validation="submitted"
-        >
-          <DateTimeInput
-            v-model="state.starts_at"
-            :disabled="readonly"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField
-          label="Ends"
-          name="ends_at"
-          hint="Optional"
-          help="Blank means never."
-          :eager-validation="submitted"
-        >
-          <DateTimeInput
-            v-model="state.ends_at"
-            :disabled="readonly"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-    </PanelSection>
-
-    <PanelSection
-      title="Rules"
-      description="Checked in order. The first match decides."
-      flush
-    >
-      <FlagRulesField
-        v-model="state.rules"
-        :type="state.type"
-        :max="maxRules"
-        :disabled="readonly"
-        :eager-validation="submitted"
-      />
-    </PanelSection>
-
-    <PanelSection
-      title="Everyone else"
-      description="What a request gets when no rule matches it."
-    >
-      <div class="flex max-w-4xl flex-col gap-4">
-        <URadioGroup
-          v-model="state.fallback.serve"
-          :items="fallbackItems"
-          aria-label="What everyone else gets"
-        />
-
-        <div
-          v-if="state.fallback.serve === 'value'"
-          class="flex items-start gap-3"
-        >
-          <span class="mt-1.5 text-sm text-muted">Serve</span>
           <UFormField
-            name="fallback.value"
+            label="Description"
+            name="description"
+            hint="Optional"
             :eager-validation="submitted"
-            class="min-w-0 flex-1"
           >
-            <FlagValueInput
-              v-model="state.fallback.value"
-              :type="state.type"
-              aria-label="Value for everyone else"
+            <UTextarea
+              v-model="state.description"
+              :rows="2"
+              class="w-full"
             />
           </UFormField>
         </div>
-      </div>
-    </PanelSection>
+      </PanelSection>
 
-    <div
-      v-if="!readonly"
-      class="sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6"
-    >
-      <div class="flex max-w-4xl flex-wrap items-center justify-end gap-2">
-        <template v-if="flag">
-          <UButton
-            label="Discard changes"
-            color="neutral"
-            variant="subtle"
-            :disabled="!dirty || isLoading"
-            @click="reset(flag)"
-          />
-          <UButton
-            type="submit"
-            label="Save changes"
-            :disabled="!dirty"
-            :loading="isLoading"
-          />
-        </template>
+      <PanelSection
+        title="Schedule"
+        description="In your time zone."
+      >
+        <div class="grid max-w-4xl gap-4 sm:grid-cols-2">
+          <UFormField
+            label="Starts"
+            name="starts_at"
+            hint="Optional"
+            help="Blank means now."
+            :eager-validation="submitted"
+          >
+            <DateTimeInput
+              v-model="state.starts_at"
+              :disabled="readonly"
+              class="w-full"
+            />
+          </UFormField>
 
-        <template v-else>
-          <UButton
-            label="Cancel"
-            color="neutral"
-            variant="subtle"
-            :to="listLocation"
+          <UFormField
+            label="Ends"
+            name="ends_at"
+            hint="Optional"
+            help="Blank means never."
+            :eager-validation="submitted"
+          >
+            <DateTimeInput
+              v-model="state.ends_at"
+              :disabled="readonly"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+      </PanelSection>
+
+      <PanelSection
+        title="Rules"
+        description="Checked in order. The first match decides."
+        flush
+      >
+        <FlagRulesField
+          v-model="state.rules"
+          :type="state.type"
+          :max="maxRules"
+          :disabled="readonly"
+          :eager-validation="submitted"
+        />
+      </PanelSection>
+
+      <PanelSection
+        title="Everyone else"
+        description="What a request gets when no rule matches it."
+      >
+        <div class="flex max-w-4xl flex-col gap-4">
+          <URadioGroup
+            v-model="state.fallback.serve"
+            :items="fallbackItems"
+            aria-label="What everyone else gets"
           />
-          <UButton
-            type="submit"
-            label="Create flag"
-            :loading="isLoading"
-          />
-        </template>
+
+          <div
+            v-if="state.fallback.serve === 'value'"
+            class="flex items-start gap-3"
+          >
+            <span class="mt-1.5 text-sm text-muted">Serve</span>
+            <UFormField
+              name="fallback.value"
+              :eager-validation="submitted"
+              class="min-w-0 flex-1"
+            >
+              <FlagValueInput
+                v-model="state.fallback.value"
+                :type="state.type"
+                aria-label="Value for everyone else"
+              />
+            </UFormField>
+          </div>
+        </div>
+      </PanelSection>
+
+      <div
+        v-if="!readonly"
+        class="sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6"
+      >
+        <div class="flex max-w-4xl flex-wrap items-center justify-end gap-2">
+          <template v-if="flag">
+            <UButton
+              label="Discard changes"
+              color="neutral"
+              variant="subtle"
+              :disabled="!dirty || isLoading"
+              @click="reset(flag)"
+            />
+            <UButton
+              type="submit"
+              label="Save changes"
+              :disabled="!dirty"
+              :loading="isLoading"
+            />
+          </template>
+
+          <template v-else>
+            <UButton
+              label="Cancel"
+              color="neutral"
+              variant="subtle"
+              :to="listLocation"
+            />
+            <UButton
+              type="submit"
+              label="Create flag"
+              :loading="isLoading"
+            />
+          </template>
+        </div>
       </div>
-    </div>
-  </UForm>
+    </UForm>
+
+    <FlagTestPanel
+      v-if="flag"
+      :project="project"
+      :environment="environment"
+      :flag="flag"
+      :stale="dirty"
+      class="xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default"
+    />
+  </div>
 </template>

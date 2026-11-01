@@ -137,6 +137,12 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   untitled flush section, so the table starts right under the header band.
 - **Long forms** (the flag page): one section per group, content in `max-w-4xl`, and a sticky action bar after the
   last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
+- **Side panel** (the flag page's Test): a `PanelSection` beside a long form, in a `flex flex-col xl:flex-row
+  xl:items-start` wrapper. From `xl` the form is `xl:flex-[0_1_59rem]`, its `max-w-4xl` content plus gutters, so
+  no empty band opens after its fields and action bar; it shrinks first when the row is narrow. The panel is
+  `xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default` and takes the rest of the row, with its
+  content in `max-w-2xl`. Below `xl` it follows the form. It sits outside the form's `UForm`, so a read-only form
+  doesn't disable it.
 - **Nested panel**, inside a modal or a section only (policy statements):
   `overflow-hidden rounded-md border border-default`, a bar with `border-b border-default bg-muted/40 px-4 py-2.5`
   and a caption label, then the content.

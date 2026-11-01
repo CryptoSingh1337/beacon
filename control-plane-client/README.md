@@ -467,6 +467,15 @@ flag, a `403`.
   `isVersionConflict` in `app/utils/errors.ts` tells this `409` from others by Beacon's message ending in `was changed
   since you read it`.
 - Without `flag:update` the fields and switch are disabled and the action bar is hidden.
+- **Test** (`FlagTestPanel.vue`) sits beside the form from `xl` and under it on smaller screens. It's outside the
+  form, so anyone who can open the flag can test it, with `flag:update` or without.
+- It sends the Data field, which must be a JSON object, as `data` (`testFlag` in `useFlags`). It shows what a service
+  would get: the matched rule's value, or the service's default and why, naming the rule that would match when the flag
+  is off or outside its schedule.
+- Every saved rule is listed in order as Matched, No match, Failed with Beacon's message, or Not reached, since
+  evaluation stops at the first match. Labels follow the form's numbering, with Everyone else last (`flagRuleLabel`).
+- It tests the saved flag: while the form has unsaved changes it says so, and saving clears the last result. The
+  contract is in the server's [Testing a flag](../control-plane-server/README.md#testing-a-flag).
 
 ## Members
 
@@ -618,22 +627,22 @@ look and Nuxt UI's defaults.
 
 ### Shared pieces
 
-| File                                       | Use                                                                               |
-|--------------------------------------------|-----------------------------------------------------------------------------------|
-| `app/components/AppSearch.vue`             | The search palette                                                                |
-| `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it |
-| `app/components/AccountModal.vue`          | The [account modal](#account-modal): Profile, API keys and Security               |
-| `app/composables/useAccountModal.ts`       | `section`, `open` and `close` for the account modal, kept in `?account=`          |
-| `app/composables/useSettingsModal.ts`      | `target`, `open` and `close` for the settings modals, kept in `?settings=`        |
-| `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                      |
-| `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
-| `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
-| `app/utils/navigation.ts`                  | `projectSectionGroups`, `projectSections`, `organizationSections`                 |
-| `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                 |
-| `app/utils/keys.ts`                        | Query keys                                                                        |
-| `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
-| `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
-| `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms      |
-| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key and form helpers     |
-| `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
-| `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |
+| File                                       | Use                                                                                 |
+|--------------------------------------------|-------------------------------------------------------------------------------------|
+| `app/components/AppSearch.vue`             | The search palette                                                                  |
+| `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it   |
+| `app/components/AccountModal.vue`          | The [account modal](#account-modal): Profile, API keys and Security                 |
+| `app/composables/useAccountModal.ts`       | `section`, `open` and `close` for the account modal, kept in `?account=`            |
+| `app/composables/useSettingsModal.ts`      | `target`, `open` and `close` for the settings modals, kept in `?settings=`          |
+| `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                        |
+| `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                                 |
+| `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast   |
+| `app/utils/navigation.ts`                  | `projectSectionGroups`, `projectSections`, `organizationSections`                   |
+| `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                   |
+| `app/utils/keys.ts`                        | Query keys                                                                          |
+| `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges        |
+| `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`                 |
+| `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms        |
+| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key, form and test helpers |
+| `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                         |
+| `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                                |

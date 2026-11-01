@@ -11,19 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-015 · Flag testing
-
-**Area:** engine, server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** Users see what a flag returns for sample data, and why, before services rely on it.
-- **Scope:** Ordered rule evaluation in `evaluation-engine` (first match wins, a failing rule doesn't match) for the
-  server and the SDK to reuse; a route that checks `enabled` and the schedule, evaluates a flag's rules against JSON
-  data and returns each rule's result by `id`, the matched rule and its value, or why the caller's default applies;
-  and a test panel on the flag page.
-- **Out of scope:** Testing unsaved edits; the route tests the saved flag.
-- **Depends on:** `FEAT-014`.
-- **Resolves:** `ISS-039`.
-
 ### FEAT-026 · Context schema
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-29
@@ -269,6 +256,7 @@ attributes they use.
 
 | ID       | Title                                | Date       |
 |----------|--------------------------------------|------------|
+| FEAT-015 | Flag testing                         | 2026-11-02 |
 | FEAT-014 | Targeting rules                      | 2026-10-31 |
 | FEAT-001 | Paginated lists with infinite scroll | 2026-10-28 |
 | FEAT-009 | Organization pages                   | 2026-10-27 |

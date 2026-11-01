@@ -86,3 +86,15 @@ export function flagSchedule(flag: Flag) {
   }
   return undefined
 }
+
+export const flagDefaultReasons: Record<Exclude<FlagTestReason, 'MATCHED'>, string> = {
+  DISABLED: 'The flag is off.',
+  NOT_STARTED: 'The schedule hasn\'t started.',
+  ENDED: 'The schedule has ended.',
+  NO_MATCH: 'No rule matched.'
+}
+
+export function flagRuleLabel(flag: Flag, ruleId: string) {
+  const index = flag.rules.findIndex(rule => rule.id === ruleId)
+  return flag.rules[index]?.expression === null ? 'Everyone else' : `Rule ${index + 1}`
+}
