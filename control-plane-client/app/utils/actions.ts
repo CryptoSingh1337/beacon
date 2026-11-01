@@ -6,8 +6,8 @@ const actionGroupLabels: Record<string, string> = {
   api_key: 'API keys'
 }
 
-export function groupActions(actions: ActionInfo[]) {
-  const groups = new Map<string, ActionInfo[]>()
+export function groupActions<T extends { name: string }>(actions: T[]) {
+  const groups = new Map<string, T[]>()
   for (const action of actions) {
     const resource = action.name.split(':')[0]!
     groups.set(resource, [...(groups.get(resource) ?? []), action])

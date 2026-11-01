@@ -40,6 +40,23 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found by the `e2e-backend` run; organization, project and environment names already enforce the limit.
   Related to `ISS-009`.
 
+### ISS-042 · A rate-limited session read signs the user out
+
+**Type:** Bug · **Area:** client/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-01
+
+- **Problem:** nuxt-security's default rate limiter (150 requests per 5 minutes per IP, not configured in
+  `nuxt.config.ts`) answers `429` on the Nuxt server, and when the session read gets it, the route guard treats the user
+  as signed out and sends them to `/login` with no message. It should keep the session and show the error.
+- **Repro:** In a production build, send about 150 requests to `/api/_auth/session` from one IP within 5 minutes, then
+  reload a signed-in page: it lands on `/login`, and no request reaches Beacon.
+- **Where:** `app/middleware/auth.global.ts` (`fetchSession`, then `!loggedIn`), and the `security` options in
+  `nuxt.config.ts`.
+- **Impact:** Heavy users, and everyone behind one shared IP such as an office, are bounced to the login page
+  mid-task.
+- **Fix:** Tell a failed session read from a missing session in the guard, and set the limiter's budget, or its key,
+  deliberately.
+- **Notes:** Found during an `e2e` run.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

@@ -119,7 +119,10 @@ async function confirmDeleteFlag() {
               :loading="toggling"
               @update:model-value="toggle"
             />
-            <FlagSchedule :flag="flag" />
+            <FlagSchedule
+              :flag="flag"
+              class="text-xs"
+            />
           </div>
 
           <UDropdownMenu

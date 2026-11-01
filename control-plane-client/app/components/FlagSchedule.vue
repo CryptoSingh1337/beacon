@@ -3,21 +3,13 @@ const { flag } = defineProps<{
   flag: Flag
 }>()
 
-const schedule = computed(() => {
-  if (Date.parse(flag.starts_at) > Date.now()) {
-    return { label: 'Starts', date: flag.starts_at }
-  }
-  if (flag.ends_at) {
-    return { label: isExpired(flag.ends_at) ? 'Ended' : 'Ends', date: flag.ends_at }
-  }
-  return undefined
-})
+const schedule = computed(() => flagSchedule(flag))
 </script>
 
 <template>
   <p
     v-if="schedule"
-    class="text-xs text-muted"
+    class="text-muted"
   >
     {{ schedule.label }}
     <NuxtTime

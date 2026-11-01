@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
-import { LazyApiKeyModal, LazyConfirmModal } from '#components'
+import { LazyApiKeyDetailsModal, LazyApiKeyModal, LazyConfirmModal } from '#components'
 
 const { project } = defineProps<{
   project: Project
@@ -14,6 +14,7 @@ const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
 const apiKeyModal = overlay.create(LazyApiKeyModal)
+const apiKeyDetailsModal = overlay.create(LazyApiKeyDetailsModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 
 const canRead = computed(() => access.can(project, 'api_key:read'))
@@ -40,7 +41,7 @@ const { mutate: revoke } = useMutation({
 
 const columns = computed<TableColumn<ApiKey>[]>(() => [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'scopes', header: 'Actions', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'scopes', header: 'Actions', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'last_used_at', header: 'Last used', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'expires_at', header: 'Expires' },
@@ -95,6 +96,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
         <UTable
           :data="apiKeys"
           :columns="columns"
+          @select="(_, row) => apiKeyDetailsModal.open({ apiKey: row.original })"
         >
           <template #name-cell="{ row }">
             <p class="font-semibold text-highlighted">
@@ -106,14 +108,10 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
           </template>
 
           <template #scopes-cell="{ row }">
-            <div class="flex flex-wrap gap-1">
-              <UBadge
-                v-for="scope in row.original.scopes"
-                :key="scope.action_id"
-                :label="scope.action"
-                class="font-mono"
-              />
-            </div>
+            <BadgeSummary
+              :items="row.original.scopes.map(scope => ({ key: scope.action_id, label: scope.action }))"
+              mono
+            />
           </template>
 
           <template #created_at-cell="{ row }">

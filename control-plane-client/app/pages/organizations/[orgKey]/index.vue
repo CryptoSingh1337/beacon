@@ -18,6 +18,7 @@ const canCreate = computed(() => organizationCan(organization, 'project:create')
 const columns: TableColumn<Project>[] = [
   { accessorKey: 'name', header: 'Project', meta: { class: { td: 'whitespace-normal' } } },
   { accessorKey: 'key', header: 'Key', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { id: 'roles', header: 'Your roles' },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
 ]
@@ -57,22 +58,26 @@ const columns: TableColumn<Project>[] = [
                 v-bind="tileAvatar(row.original)"
                 size="sm"
               />
-              <div class="min-w-0">
-                <p class="font-semibold text-highlighted">
-                  {{ row.original.name }}
-                </p>
-                <p
-                  v-if="row.original.description"
-                  class="line-clamp-1 max-w-md text-muted"
-                >
-                  {{ row.original.description }}
-                </p>
-              </div>
+              <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
             </div>
           </template>
 
           <template #key-cell="{ row }">
             <CopyableKey :value="row.original.key" />
+          </template>
+
+          <template #description-cell="{ row }">
+            <p
+              v-if="row.original.description"
+              :title="row.original.description"
+              class="max-w-xs truncate text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
           </template>
 
           <template #roles-cell="{ row }">

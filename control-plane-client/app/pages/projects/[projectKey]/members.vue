@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
-import { LazyConfirmModal, LazyInvitationModal, LazyMemberPolicyModal, LazyMemberRoleModal } from '#components'
+import type { BadgeSummaryItem } from '~/components/BadgeSummary.vue'
+import { LazyConfirmModal, LazyInvitationModal, LazyMemberDetailsModal, LazyMemberPolicyModal, LazyMemberRoleModal } from '#components'
 
 const { project } = defineProps<{
   project: Project
@@ -17,6 +18,7 @@ const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
 const invitationModal = overlay.create(LazyInvitationModal)
+const memberDetailsModal = overlay.create(LazyMemberDetailsModal)
 const memberRoleModal = overlay.create(LazyMemberRoleModal)
 const memberPolicyModal = overlay.create(LazyMemberPolicyModal)
 const confirmModal = overlay.create(LazyConfirmModal)
@@ -76,8 +78,8 @@ const { mutate: revoke } = useMutation({
 
 const memberColumns = computed<TableColumn<Member>[]>(() => [
   { accessorKey: 'name', header: 'Member', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'roles', header: 'Roles', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'policy', header: 'Inline policy', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'roles', header: 'Roles' },
+  { accessorKey: 'policy', header: 'Inline policy', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'joined_at', header: 'Joined', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(members.value?.some(member => memberActions(member).length) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
@@ -102,29 +104,28 @@ function canRemoveMember(member: Member) {
   return isYou(member) || (canRemove.value && (isOwner.value || !isMemberOwner(member)))
 }
 
-const statementPreviewCount = 3
-const expandedPolicies = reactive(new Set<number>())
+function roleBadges(member: Member): BadgeSummaryItem[] {
+  return member.roles.map(role => ({ key: role.id, label: roleLabel(role.name) }))
+}
 
-function policyStatements(member: Member) {
+function statementBadges(member: Member): BadgeSummaryItem[] {
   return (member.policy?.statements ?? [])
     .map((statement, index) => ({
       key: index,
       label: `${statement.actions.join(', ')} · ${statement.resources.map(resource => resourceLabel(resource, environments.value ?? [])).join(', ')}`,
-      effect: statement.effect
+      color: statement.effect === 'ALLOW' ? 'success' as const : 'error' as const,
+      icon: statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus',
+      hint: statement.effect === 'ALLOW' ? 'Allow' : 'Deny'
     }))
-    .toSorted((a, b) => Number(b.effect === 'DENY') - Number(a.effect === 'DENY'))
+    .toSorted((a, b) => Number(b.hint === 'Deny') - Number(a.hint === 'Deny'))
 }
 
-function visibleStatements(member: Member) {
-  const statements = policyStatements(member)
-  return expandedPolicies.has(member.user_id) ? statements : statements.slice(0, statementPreviewCount)
-}
-
-function toggleStatements(member: Member) {
-  if (expandedPolicies.has(member.user_id)) {
-    expandedPolicies.delete(member.user_id)
-  } else {
-    expandedPolicies.add(member.user_id)
+async function openMember(member: Member) {
+  const action = await memberDetailsModal.open({ projectKey: project.key, member, canEdit: isOwner.value })
+  if (action === 'roles') {
+    memberRoleModal.open({ projectKey: project.key, member })
+  } else if (action === 'policy') {
+    memberPolicyModal.open({ projectKey: project.key, member })
   }
 }
 
@@ -222,6 +223,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
         <UTable
           :data="members"
           :columns="memberColumns"
+          @select="(_, row) => openMember(row.original)"
         >
           <template #name-cell="{ row }">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -235,40 +237,15 @@ async function confirmRevokeInvitation(invitation: Invitation) {
           </template>
 
           <template #roles-cell="{ row }">
-            <div class="flex flex-wrap items-center gap-1">
-              <UBadge
-                v-for="role in row.original.roles"
-                :key="role.id"
-                :label="roleLabel(role.name)"
-              />
-            </div>
+            <BadgeSummary :items="roleBadges(row.original)" />
           </template>
 
           <template #policy-cell="{ row }">
-            <div
-              v-if="policyStatements(row.original).length"
-              class="flex flex-wrap items-center gap-1"
-            >
-              <UBadge
-                v-for="statement in visibleStatements(row.original)"
-                :key="statement.key"
-                :color="statement.effect === 'ALLOW' ? 'success' : 'error'"
-                :icon="statement.effect === 'ALLOW' ? 'i-lucide-plus' : 'i-lucide-minus'"
-                class="font-mono"
-              >
-                <span class="sr-only">{{ statement.effect === 'ALLOW' ? 'Allow' : 'Deny' }}</span>
-                {{ statement.label }}
-              </UBadge>
-              <UButton
-                v-if="policyStatements(row.original).length > statementPreviewCount"
-                :label="expandedPolicies.has(row.original.user_id) ? 'Show less' : `+${policyStatements(row.original).length - statementPreviewCount} more`"
-                :aria-expanded="expandedPolicies.has(row.original.user_id)"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                @click="toggleStatements(row.original)"
-              />
-            </div>
+            <BadgeSummary
+              v-if="row.original.policy?.statements.length"
+              :items="statementBadges(row.original)"
+              mono
+            />
             <span
               v-else
               class="text-muted"

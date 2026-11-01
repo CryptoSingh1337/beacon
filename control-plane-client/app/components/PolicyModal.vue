@@ -4,6 +4,7 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 const props = defineProps<{
   projectKey: string
   policy?: Policy
+  roles?: Role[]
   readonly?: boolean
 }>()
 
@@ -61,12 +62,40 @@ function onSubmit(event: FormSubmitEvent<PolicyInput>) {
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
-      <PolicyStatementsField
+      <div
         v-if="readonly"
-        v-model="state.document.statements"
-        :project-key="projectKey"
-        disabled
-      />
+        class="flex flex-col gap-5"
+      >
+        <dl class="divide-y divide-default border-y border-default text-sm">
+          <div class="flex min-h-10 items-start justify-between gap-4 py-2">
+            <dt class="pt-px text-muted">
+              Used by
+            </dt>
+            <dd
+              v-if="roles?.length"
+              class="flex flex-wrap justify-end gap-1"
+            >
+              <UBadge
+                v-for="role in roles"
+                :key="role.id"
+                :label="roleLabel(role.name)"
+              />
+            </dd>
+            <dd
+              v-else
+              class="text-muted"
+            >
+              —
+            </dd>
+          </div>
+        </dl>
+
+        <PolicyStatementsField
+          v-model="state.document.statements"
+          :project-key="projectKey"
+          disabled
+        />
+      </div>
 
       <UForm
         v-else
@@ -77,6 +106,27 @@ function onSubmit(event: FormSubmitEvent<PolicyInput>) {
         @submit="onSubmit"
         @error="submitted = true"
       >
+        <UFormField
+          v-if="policy"
+          label="Used by"
+          orientation="horizontal"
+        >
+          <div
+            v-if="roles?.length"
+            class="flex flex-wrap justify-end gap-1"
+          >
+            <UBadge
+              v-for="role in roles"
+              :key="role.id"
+              :label="roleLabel(role.name)"
+            />
+          </div>
+          <span
+            v-else
+            class="text-muted"
+          >—</span>
+        </UFormField>
+
         <UFormField
           label="Name"
           name="name"

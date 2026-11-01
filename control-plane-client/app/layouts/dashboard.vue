@@ -10,6 +10,7 @@ const lastOrganizationKey = useLastOrganizationKey()
 const createOrganization = useCreateOrganization()
 const createProject = useCreateProject()
 const accountModal = useAccountModal()
+const settingsModal = useSettingsModal()
 
 const { data: organizations, error: organizationsError, isPending: organizationsPending, refresh: refreshOrganizations, refetch: refetchOrganizations } = useQuery(organizationsQuery())
 const { data: projects, error: projectsError, isPending: projectsPending, refresh: refreshProjects, refetch: refetchProjects } = useQuery(projectsQuery())
@@ -45,17 +46,17 @@ watch(organization, (current) => {
 
 const sections = computed(() => {
   if (project.value) {
-    return projectSections(project.value.key)
+    return projectSections(project.value.key, () => settingsModal.open('project'))
   }
   if (organization.value) {
-    return organizationSections(organization.value.key)
+    return organizationSections(organization.value.key, () => settingsModal.open('organization'))
   }
   return []
 })
 
 const navigationItems = computed<NavigationMenuItem[][]>(() => {
   if (project.value) {
-    return projectSectionGroups(project.value.key).map(group => group.label
+    return projectSectionGroups(project.value.key, () => settingsModal.open('project')).map(group => group.label
       ? [{ label: group.label, type: 'label' }, ...group.sections]
       : group.sections)
   }
@@ -120,7 +121,7 @@ defineShortcuts(computed(() => ({
     collapsed.value = !collapsed.value
   },
   'g-a': () => accountModal.open(),
-  ...Object.fromEntries(sections.value.map(link => [link.kbds.join('-'), () => navigateTo(link.to)]))
+  ...Object.fromEntries(sections.value.map(link => [link.kbds.join('-'), () => link.onSelect ? link.onSelect() : navigateTo(link.to)]))
 })))
 </script>
 
@@ -279,5 +280,15 @@ defineShortcuts(computed(() => ({
     />
 
     <AccountModal v-if="user" />
+
+    <ProjectSettingsModal
+      v-if="project"
+      :project="project"
+    />
+
+    <OrganizationSettingsModal
+      v-if="organization"
+      :organization="organization"
+    />
   </UDashboardGroup>
 </template>

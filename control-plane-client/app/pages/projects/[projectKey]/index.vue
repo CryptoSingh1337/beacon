@@ -18,7 +18,8 @@ const canCreate = computed(() => access.can(project, 'environment:create'))
 
 const columns: TableColumn<Environment>[] = [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'key', header: 'Key' }
+  { accessorKey: 'key', header: 'Key' },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
 ]
 
 function openEnvironmentModal() {
@@ -98,19 +99,25 @@ function openEnvironmentModal() {
           :columns="columns"
         >
           <template #name-cell="{ row }">
-            <p class="font-semibold text-highlighted">
-              {{ row.original.name }}
-            </p>
-            <p
-              v-if="row.original.description"
-              class="line-clamp-1 max-w-md text-muted"
-            >
-              {{ row.original.description }}
-            </p>
+            <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
           </template>
 
           <template #key-cell="{ row }">
             <CopyableKey :value="row.original.key" />
+          </template>
+
+          <template #description-cell="{ row }">
+            <p
+              v-if="row.original.description"
+              :title="row.original.description"
+              class="max-w-xs truncate text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
           </template>
         </UTable>
       </PanelSection>

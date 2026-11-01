@@ -79,7 +79,9 @@ const { mutate: removeFlag } = useMutation({
 const columns = computed<TableColumn<Flag>[]>(() => [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
   { accessorKey: 'key', header: 'Key' },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'type', header: 'Type', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'schedule', header: 'Schedule', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'enabled', header: 'Enabled' },
   ...(canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
@@ -179,19 +181,25 @@ async function confirmDeleteFlag(flag: Flag) {
           </template>
 
           <template #name-cell="{ row }">
-            <p class="font-semibold text-highlighted">
-              {{ row.original.name }}
-            </p>
-            <p
-              v-if="row.original.description"
-              class="line-clamp-2 max-w-sm text-muted"
-            >
-              {{ row.original.description }}
-            </p>
+            <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
           </template>
 
           <template #key-cell="{ row }">
             <CopyableKey :value="row.original.key" />
+          </template>
+
+          <template #description-cell="{ row }">
+            <p
+              v-if="row.original.description"
+              :title="row.original.description"
+              class="max-w-xs truncate text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
           </template>
 
           <template #type-cell="{ row }">
@@ -201,17 +209,25 @@ async function confirmDeleteFlag(flag: Flag) {
             />
           </template>
 
+          <template #schedule-cell="{ row }">
+            <FlagSchedule
+              v-if="flagSchedule(row.original)"
+              :flag="row.original"
+            />
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
+          </template>
+
           <template #enabled-cell="{ row }">
-            <div class="flex flex-col items-start gap-1">
-              <USwitch
-                :model-value="row.original.enabled"
-                :disabled="!canUpdate"
-                :loading="toggling && toggled?.id === row.original.id"
-                :aria-label="`Enable ${row.original.name}`"
-                @update:model-value="toggle(row.original)"
-              />
-              <FlagSchedule :flag="row.original" />
-            </div>
+            <USwitch
+              :model-value="row.original.enabled"
+              :disabled="!canUpdate"
+              :loading="toggling && toggled?.id === row.original.id"
+              :aria-label="`Enable ${row.original.name}`"
+              @update:model-value="toggle(row.original)"
+            />
           </template>
 
           <template #actions-cell="{ row }">

@@ -5,6 +5,7 @@ const props = defineProps<{
   projectKey: string
   policies: Policy[]
   role?: Role
+  readonly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -52,11 +53,39 @@ function onSubmit(event: FormSubmitEvent<RoleInput>) {
 
 <template>
   <UModal
-    :title="role ? 'Edit role' : 'New role'"
-    description="Members with this role can do what its policies allow."
+    :title="readonly && role ? roleLabel(role.name) : role ? 'Edit role' : 'New role'"
+    :description="readonly ? role?.description ?? undefined : 'Members with this role can do what its policies allow.'"
   >
     <template #body>
+      <dl
+        v-if="readonly"
+        class="divide-y divide-default border-y border-default text-sm"
+      >
+        <div class="flex min-h-10 items-start justify-between gap-4 py-2">
+          <dt class="pt-px text-muted">
+            Policies
+          </dt>
+          <dd
+            v-if="role?.policies.length"
+            class="flex flex-wrap justify-end gap-1"
+          >
+            <UBadge
+              v-for="policy in role.policies"
+              :key="policy.id"
+              :label="policy.name"
+            />
+          </dd>
+          <dd
+            v-else
+            class="text-muted"
+          >
+            —
+          </dd>
+        </div>
+      </dl>
+
       <UForm
+        v-else
         id="role-form"
         :schema="roleSchema"
         :state="state"
@@ -105,18 +134,26 @@ function onSubmit(event: FormSubmitEvent<RoleInput>) {
 
     <template #footer>
       <UButton
-        label="Cancel"
-        color="neutral"
-        variant="subtle"
+        v-if="readonly"
+        label="Close"
         @click="emit('close')"
       />
 
-      <UButton
-        type="submit"
-        form="role-form"
-        :label="role ? 'Save changes' : 'Create role'"
-        :loading="isLoading"
-      />
+      <template v-else>
+        <UButton
+          label="Cancel"
+          color="neutral"
+          variant="subtle"
+          @click="emit('close')"
+        />
+
+        <UButton
+          type="submit"
+          form="role-form"
+          :label="role ? 'Save changes' : 'Create role'"
+          :loading="isLoading"
+        />
+      </template>
     </template>
   </UModal>
 </template>

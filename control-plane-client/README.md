@@ -178,6 +178,8 @@ there are none:
   "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
   and shortcuts.
+- **Settings** opens a [settings modal](#settings-modals) rather than a page: its entry has the `openSettings` callback
+  the layout passes in as `onSelect`, where the others have a `to`.
 
 The current organization is the open project's, else the one in the URL, else the last one used, else the first
 (`lastOrganization`). The layout keeps its key in the `last-organization` cookie (`useLastOrganizationKey`), so
@@ -218,6 +220,20 @@ page:
 | Profile    | `profile`   | Name, email and picture, email verification and member-since date             |
 | API keys   | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                    |
 | Security   | `security`  | Change password; sign out everywhere                                          |
+
+### Settings modals
+
+A project's and an organization's settings are modals too, which the layout renders on every signed-in page:
+`ProjectSettingsModal.vue` for the open project and `OrganizationSettingsModal.vue` for the current organization.
+
+- **Opening them:** Settings in the sidebar, `g` `s` or search. `?settings=project` or `?settings=organization` holds
+  the open one; `useSettingsModal` sets and clears it with `router.replace`, as `useAccountModal` does `?account=`. Any
+  other value opens nothing.
+- **Contents:** General, with the key, the name and a project's description, then the danger row for those who may
+  delete. Opening resets the form to the saved values, and saving keeps the modal open.
+- **Deleting a project** goes to `/dashboard`, which closes the modal, then invalidates `['projects']`.
+- **Deleting an organization** closes the modal before invalidating, so it never shows the organization the layout
+  falls back to while the deleted one drops out of the list.
 
 ### Adding a project section
 
@@ -324,8 +340,8 @@ from `shared/utils/pages.ts`.
 ## Organizations
 
 Every project belongs to an organization, and the user works in one organization at a time (see
-[App shell](#app-shell)). Each organization has three sections under `/organizations/:orgKey`: Projects, Members and
-Settings.
+[App shell](#app-shell)). Each organization has two sections under `/organizations/:orgKey`, Projects and Members,
+and a [settings modal](#settings-modals).
 
 The user's role comes with each organization in `['organizations']`. `organizationCan(organization, action)` in
 `app/utils/organizations.ts` mirrors the server's
@@ -340,9 +356,9 @@ The user's role comes with each organization in `['organizations']`. `organizati
 | Invite as, change or remove an Owner, or resend an Owner invite | An owner       |
 | The Settings danger zone                                        | An owner       |
 
-- **Projects** lists the organization's projects the user can open, with each key, the user's roles and the creation
-  date; clicking a row opens the project. Members who aren't on any project are told an owner or admin has to add
-  them.
+- **Projects** lists the organization's projects the user can open, with each key, description, the user's roles and
+  the creation date; clicking a row opens the project. Members who aren't on any project are told an owner or admin
+  has to add them.
 - **Members** lists each member's role and when they joined. The ⋯ menu holds Change role, Remove, or "Leave
   organization" on the user's own row. Removing, demoting or leaving as the last owner shows Beacon's `409` as a toast,
   since the page sees only the members loaded so far. Changing the user's own role also refetches `['organizations']`
@@ -350,7 +366,8 @@ The user's role comes with each organization in `['organizations']`. `organizati
 - **Invitations** work like [project invitations](#invitations), with the role picked from Owner, Admin and Member and
   the link going to `/accept-organization-invitation?token=...`. That page answers like `/accept-invitation`, except
   that `409` says "You're already a member of this organization".
-- **Settings** edits the name. Deleting the organization asks for its name and deletes its projects too.
+- **Settings** ([settings modal](#settings-modals)) edits the name. Deleting the organization asks for its name and
+  deletes its projects too.
 - Owners and admins of a project's organization are owners of the project without being its members: `owner` is true
   in its access, and they don't appear on its Members page.
 
@@ -404,8 +421,9 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 `/projects/:projectKey/flags` lists one environment's flags. The environment picker keeps its choice in
 `?environment=`, set with `router.replace`; without one, the page opens the first environment the user can read.
 
-- The table shows each flag's name, key, type and an Enabled switch, with "Starts", "Ends" or "Ended" and a date under
-  the switch when a schedule applies. Rules and values can be long, so they show only on the flag's page.
+- The table shows each flag's name, key, description, type, schedule and an Enabled switch. The schedule is "Starts",
+  "Ends" or "Ended" and a date (`flagSchedule` in `app/utils/flags.ts`), or `—` when none applies. Rules and values
+  can be long, so they show only on the flag's page.
 - **The switch** saves straight away: it sends only `enabled` (`toggleFlag` in `useFlags`), which doesn't change the
   flag's `version`.
 - **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.
@@ -451,9 +469,13 @@ flag, a `403`.
 `/projects/:projectKey/members` lists the project's members, with a chip on the user's own avatar. Each row shows:
 
 - The member's roles, as badges.
-- Their inline policy, one badge per statement, such as "flag:* · Production" (Allow in green, Deny in red). Deny
-  comes first, and three show with "+N more" to expand the row.
+- Their inline policy, one badge per statement, such as "flag:* · Production" (Allow in green, Deny in red), Deny
+  first.
 - When they joined.
+
+Roles and statements show two badges and a `+N` for the rest (`BadgeSummary.vue`), so rows stay one line. **Clicking a
+row** opens `MemberDetailsModal.vue` with every role, the join date and each statement of the inline policy. For
+owners it also holds Change roles and Add or Edit inline policy, which close it and open those forms.
 
 The ⋯ menu holds what the user may do:
 
@@ -510,14 +532,18 @@ with the page, unlike the account modal's sections, because the Policies tab nam
 
 - **Roles** lists each role with its description and policies.
 - **Policies** lists each policy with its description and the roles that hold it ("Used by").
+- Policies and Used by show two badges and a `+N` for the rest (`BadgeSummary.vue`). **Clicking a row** opens the
+  edit form for an owner's custom role or policy, and a read-only view otherwise: a role's policies, or a policy's
+  roles and statements.
 - Built-in roles and policies are marked "Built-in" and are read-only. They also mean neither list is ever empty, so
   there's no empty state.
 - Owners get "New role" or "New policy" beside the open tab's heading, and Edit and Delete on custom ones. Other
   policies have View, which shows the statements read-only. Non-owners see that only owners can change them.
 - **Role form** (`RoleModal.vue`): name, description, and any of the project's policies. Saving an edit sends the
   `version` it read, and a role changed since is handled as for policies.
-- **Policy form** (`PolicyModal.vue`): name, description and statements. Saving sends the `version` it read. If the
-  policy changed since, a toast says so and the modal closes. A taken name keeps the modal open.
+- **Policy form** (`PolicyModal.vue`): name, description and statements, with every role that uses it. Saving sends
+  the `version` it read. If the policy changed since, a toast says so and the modal closes. A taken name keeps the
+  modal open.
 - Deleting asks for confirmation. A role that a member or pending invitation uses can't be deleted, and Beacon's `409`
   shows as a toast. Deleting a policy removes it from every role.
 - The rules are in the server's [Roles](../control-plane-server/README.md#roles) and
@@ -546,6 +572,8 @@ with the page, unlike the account modal's sections, because the Policies tab nam
 expired ones marked "Expired". Scopes and secrets follow the server's
 [API keys](../control-plane-server/README.md#api-keys) rules.
 
+- The Actions column shows two actions and a `+N` for the rest (`BadgeSummary.vue`). **Clicking a row** opens
+  `ApiKeyDetailsModal.vue` with the key's prefix, creator, last use, expiry and every action grouped by resource.
 - **New API key** (`app/components/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or none) and at
   least one action, grouped by resource. It lists only the actions the user may grant, checked as the server does:
   a project action on the project, and an environment action on every environment, both `*` and each one.
@@ -586,6 +614,7 @@ look and Nuxt UI's defaults.
 | `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it |
 | `app/components/AccountModal.vue`          | The [account modal](#account-modal): Profile, API keys and Security               |
 | `app/composables/useAccountModal.ts`       | `section`, `open` and `close` for the account modal, kept in `?account=`          |
+| `app/composables/useSettingsModal.ts`      | `target`, `open` and `close` for the settings modals, kept in `?settings=`        |
 | `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                      |
 | `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                               |
 | `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast |
@@ -595,6 +624,6 @@ look and Nuxt UI's defaults.
 | `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges      |
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`               |
 | `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms      |
-| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, and the value, key and form state helpers       |
+| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key and form helpers     |
 | `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                       |
 | `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                              |

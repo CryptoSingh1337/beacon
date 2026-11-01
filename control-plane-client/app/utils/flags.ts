@@ -76,3 +76,13 @@ export function flagInput({ fallback, ...flag }: FlagFormInput): FlagInput {
       : flag.rules
   }
 }
+
+export function flagSchedule(flag: Flag) {
+  if (Date.parse(flag.starts_at) > Date.now()) {
+    return { label: 'Starts', date: flag.starts_at }
+  }
+  if (flag.ends_at) {
+    return { label: isExpired(flag.ends_at) ? 'Ended' : 'Ends', date: flag.ends_at }
+  }
+  return undefined
+}

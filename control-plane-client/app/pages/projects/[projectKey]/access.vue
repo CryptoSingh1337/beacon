@@ -65,13 +65,15 @@ const { mutate: removePolicy } = useMutation({
 
 const roleColumns = computed<TableColumn<Role>[]>(() => [
   { accessorKey: 'name', header: 'Role', meta: { class: { td: 'whitespace-normal' } } },
-  { accessorKey: 'policies', header: 'Policies', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'policies', header: 'Policies', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(roles.value?.some(canEdit) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
 const policyColumns: TableColumn<Policy>[] = [
   { accessorKey: 'name', header: 'Policy', meta: { class: { td: 'whitespace-normal' } } },
-  { id: 'roles', header: 'Used by', meta: { class: { th: 'max-sm:hidden', td: 'whitespace-normal max-sm:hidden' } } },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'roles', header: 'Used by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { id: 'actions', meta: { class: { td: 'text-end' } } }
 ]
 
@@ -104,11 +106,11 @@ function policyActions(policy: Policy): DropdownMenuItem[] {
 }
 
 function openRoleModal(role?: Role) {
-  roleModal.open({ projectKey: project.key, policies: policies.value ?? [], role })
+  roleModal.open({ projectKey: project.key, policies: policies.value ?? [], role, readonly: !!role && !canEdit(role) })
 }
 
 function openPolicyModal(policy?: Policy) {
-  policyModal.open({ projectKey: project.key, policy, readonly: !!policy && !canEdit(policy) })
+  policyModal.open({ projectKey: project.key, policy, roles: policy ? policyRoles(policy) : [], readonly: !!policy && !canEdit(policy) })
 }
 
 async function confirmDeleteRole(role: Role) {
@@ -177,6 +179,7 @@ async function confirmDeletePolicy(policy: Policy) {
             <UTable
               :data="roles"
               :columns="roleColumns"
+              @select="(_, row) => openRoleModal(row.original)"
             >
               <template #name-cell="{ row }">
                 <div class="flex flex-wrap items-center gap-2">
@@ -189,25 +192,27 @@ async function confirmDeletePolicy(policy: Policy) {
                     variant="outline"
                   />
                 </div>
+              </template>
+
+              <template #description-cell="{ row }">
                 <p
                   v-if="row.original.description"
-                  class="line-clamp-2 max-w-sm text-muted"
+                  :title="row.original.description"
+                  class="max-w-xs truncate text-muted"
                 >
                   {{ row.original.description }}
                 </p>
+                <span
+                  v-else
+                  class="text-muted"
+                >—</span>
               </template>
 
               <template #policies-cell="{ row }">
-                <div
+                <BadgeSummary
                   v-if="row.original.policies.length"
-                  class="flex flex-wrap gap-1"
-                >
-                  <UBadge
-                    v-for="policy in row.original.policies"
-                    :key="policy.id"
-                    :label="policy.name"
-                  />
-                </div>
+                  :items="row.original.policies.map(policy => ({ key: policy.id, label: policy.name }))"
+                />
                 <span
                   v-else
                   class="text-muted"
@@ -260,6 +265,7 @@ async function confirmDeletePolicy(policy: Policy) {
             <UTable
               :data="policies"
               :columns="policyColumns"
+              @select="(_, row) => openPolicyModal(row.original)"
             >
               <template #name-cell="{ row }">
                 <div class="flex flex-wrap items-center gap-2">
@@ -272,25 +278,27 @@ async function confirmDeletePolicy(policy: Policy) {
                     variant="outline"
                   />
                 </div>
+              </template>
+
+              <template #description-cell="{ row }">
                 <p
                   v-if="row.original.description"
-                  class="line-clamp-2 max-w-sm text-muted"
+                  :title="row.original.description"
+                  class="max-w-xs truncate text-muted"
                 >
                   {{ row.original.description }}
                 </p>
+                <span
+                  v-else
+                  class="text-muted"
+                >—</span>
               </template>
 
               <template #roles-cell="{ row }">
-                <div
+                <BadgeSummary
                   v-if="policyRoles(row.original).length"
-                  class="flex flex-wrap gap-1"
-                >
-                  <UBadge
-                    v-for="role in policyRoles(row.original)"
-                    :key="role.id"
-                    :label="roleLabel(role.name)"
-                  />
-                </div>
+                  :items="policyRoles(row.original).map(role => ({ key: role.id, label: roleLabel(role.name) }))"
+                />
                 <span
                   v-else
                   class="text-muted"

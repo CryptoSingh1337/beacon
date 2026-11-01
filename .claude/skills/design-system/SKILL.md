@@ -87,7 +87,7 @@ in `text-sm`, are 13px. `text-base` stays 16px, so inputs stay 16px on phones an
 | Nav row          | 30px                                                              |
 | Icons            | 16px (`size-4`) in controls and nav                               |
 | Form field gap   | `gap-4`                                                           |
-| Content width    | Forms `max-w-2xl`, the flag form `max-w-4xl`; always left-aligned |
+| Content width    | Flag form `max-w-4xl`, left-aligned; settings modal `sm:max-w-xl` |
 
 ## Page anatomy
 
@@ -116,6 +116,8 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   `?account=`.
 - **Actions per tab:** each tab's content is a titled `PanelSection` whose `#actions` hold that tab's "New" button, so
   the page header keeps only page-wide actions.
+- **No settings pages.** The user's, a project's and an organization's settings open in a
+  [settings modal](#forms-and-modals) over the current page.
 
 ## Sections
 
@@ -132,11 +134,6 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 
 - **Table section:** `flush`, with the table and its `ListMore` inside. A page whose only content is one table uses an
   untitled flush section, so the table starts right under the header band.
-- **Form section:** titled, not flush; the form inside is `class="flex max-w-2xl flex-col gap-4"` with the submit
-  button right-aligned at its end.
-- **Danger row:** an untitled section holding `flex max-w-2xl flex-wrap items-center justify-between gap-4`, with an
-  `h2.text-sm.font-semibold.text-error` naming the action, one muted sentence on its consequence, and the error subtle
-  button on the right.
 - **Long forms** (the flag page): one section per group, content in `max-w-4xl`, and a sticky action bar after the
   last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
 - **Nested panel**, inside a modal or a section only (policy statements): `border border-default`, a bar with
@@ -151,9 +148,12 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   separate the head and each row.
 - **Short columns only.** A table shows short fields; long content (rules, values, statements) is on the row's page or
   in the modal a row click opens.
-- **Primary column:** the name in `font-semibold text-highlighted`, with an optional description under it in
-  `text-muted line-clamp-1` or `line-clamp-2 max-w-sm`; `meta: { class: { td: 'whitespace-normal' } }`. People are a
-  `UUser` with avatar and email; projects lead with their `tileAvatar`.
+- **Primary column:** the name alone, in `font-semibold text-highlighted`, with
+  `meta: { class: { td: 'whitespace-normal' } }`. People are a `UUser` with avatar and email; projects lead with their
+  `tileAvatar`.
+- **Optional fields get their own column.** Nothing a row may lack sits under another value: a description or a flag's
+  schedule is a column of its own, with a muted `—` where it's missing. A description is one line,
+  `max-w-xs truncate text-muted` with the full text in `title`, hidden on small screens.
 - **Keys and IDs:** `CopyableKey`. **Actions and other machine values:** badges with `class="font-mono"`.
 - **Numbers:** `font-mono tabular-nums`, right-aligned with `meta: { class: { th: 'text-end', td: 'text-end' } }`.
 - **Dates:** `NuxtTime date-style="medium"` in `text-muted`; expiry is relative (`relative`).
@@ -163,16 +163,25 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   with `:content="{ align: 'end' }"` around a `⋯` button. Add the column only when some row has an action, and give a
   row without actions no button.
 - **Small screens:** hide secondary columns with `meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }`.
-- **Row click:** `@select="(_, row) => navigateTo(...)"` opens the row's page. Buttons inside the row, such as copy,
-  don't trigger it.
+- **Lists in a cell:** `BadgeSummary` shows two badges and an outline `+N` for the rest, on one line, with the rest in
+  a tooltip and to screen readers; `mono` for machine values. The row click opens the whole list. Never let a list
+  wrap or expand a row.
+- **Row click:** `@select="(_, row) => navigateTo(...)"` opens the row's page. Without one it opens a modal: a details
+  modal (API keys, members), or the edit form for those who may edit and a read-only view for the rest (roles,
+  policies). Buttons inside the row, such as copy, don't trigger it.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
 
 ```vue
 <PanelSection flush>
   <UTable :data="rows" :columns="columns">
     <template #name-cell="{ row }">
-      <p class="font-semibold text-highlighted">{{ row.original.name }}</p>
-      <p v-if="row.original.description" class="line-clamp-2 max-w-sm text-muted">{{ row.original.description }}</p>
+      <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
+    </template>
+    <template #description-cell="{ row }">
+      <p v-if="row.original.description" :title="row.original.description" class="max-w-xs truncate text-muted">
+        {{ row.original.description }}
+      </p>
+      <span v-else class="text-muted">—</span>
     </template>
     <template #key-cell="{ row }">
       <CopyableKey :value="row.original.key" />
@@ -271,6 +280,17 @@ A **key-value list** shows a few facts about one thing, such as the account moda
 - **Modals:** 20px padding with hairlines between header, body and footer. The form sits in the body with an `id`;
   the footer holds Cancel and the submit button linked by `form="…"`, end-aligned, so Enter still submits. A modal
   that shows a secret closes only from its "Done" button.
+- **Settings modals** (`ProjectSettingsModal`, `OrganizationSettingsModal`, `AccountModal`) open from a menu or the
+  sidebar and live in the query (`?settings=`, `?account=`), set with `router.replace`, so they open over any page and
+  survive a reload. The body stacks groups with `gap-7` and a `USeparator` between them. Each group has an
+  `h3.text-sm.font-semibold.text-highlighted` title, one muted sentence, and its form (`flex flex-col gap-4`) with its
+  own submit button right-aligned at its end, so there's no footer. A danger row comes last: an
+  `h3.text-sm.font-semibold.text-error` naming the action, one muted sentence on its consequence, and the error subtle
+  button on the right, in `flex flex-wrap items-center justify-between gap-4`. Opening resets the forms to the saved
+  values. With several sections, a list on the left picks one, as the account modal does.
+- **Details modals** show a row in full, read-only: the object's name as the title, a key-value list, then each
+  long list under a caption, grouped where it helps (an API key's actions by resource). The footer holds a solid
+  "Close" and, for those who may edit, outline buttons that close it and open the edit form.
 - **Confirmations** go through `ConfirmModal`: the title is a question naming the object ("Delete Staging?"), the
   confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first.
 
@@ -316,6 +336,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `app/components/ListMore.vue`      | Loads the next page of an infinite list when it scrolls into view             |
 | `app/components/BeaconPulse.vue`   | The beacon mark with radiating rings, for first-run and waiting states        |
 | `app/components/ConfirmModal.vue`  | Confirms destructive actions; with `confirmText`, the user types a value      |
+| `app/components/BadgeSummary.vue`  | A list of badges in a table cell: two, then `+N` with the rest in a tooltip   |
 | `app/components/DateTimeInput.vue` | Date and time input with a calendar and a clear button; `v-model` is ISO 8601 |
 | `app/utils/avatar.ts`              | `tileAvatar`, the square initials tile for a project or organization          |
 
@@ -355,8 +376,10 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 
 - The page renders its own panel, with a `UPageHeader` band and `PanelSection` slabs on the canvas.
 - Titles, the first table column and form fields share the gutter.
-- Tables use the defaults: short columns, names semibold, keys in `CopyableKey`, numbers mono and right-aligned, `—`
-  for missing values, a `⋯` row menu only where a row has actions.
+- Tables use the defaults: short columns, names semibold and alone, optional fields in their own column, lists in a
+  `BadgeSummary`, keys in `CopyableKey`, numbers mono and right-aligned, `—` for missing values, a `⋯` row menu only
+  where a row has actions.
+- Settings are in a modal, never a page.
 - One primary button per page; section actions are small outline buttons.
 - Every list has an empty state that offers the next step or says who can take it.
 - Mono only for machine values; captions are 12px sans.

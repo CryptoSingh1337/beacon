@@ -31,6 +31,7 @@ const canCreate = computed(() => access.can(project, 'environment:create'))
 const columns = computed<TableColumn<Environment>[]>(() => [
   { accessorKey: 'name', header: 'Name', meta: { class: { td: 'whitespace-normal' } } },
   { accessorKey: 'key', header: 'Key' },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(environments.value?.some(environment => environmentActions(environment).length) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
@@ -86,19 +87,25 @@ async function confirmDeleteEnvironment(environment: Environment) {
           :columns="columns"
         >
           <template #name-cell="{ row }">
-            <p class="font-semibold text-highlighted">
-              {{ row.original.name }}
-            </p>
-            <p
-              v-if="row.original.description"
-              class="line-clamp-2 max-w-sm text-muted"
-            >
-              {{ row.original.description }}
-            </p>
+            <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
           </template>
 
           <template #key-cell="{ row }">
             <CopyableKey :value="row.original.key" />
+          </template>
+
+          <template #description-cell="{ row }">
+            <p
+              v-if="row.original.description"
+              :title="row.original.description"
+              class="max-w-xs truncate text-muted"
+            >
+              {{ row.original.description }}
+            </p>
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
           </template>
 
           <template #created_at-cell="{ row }">
