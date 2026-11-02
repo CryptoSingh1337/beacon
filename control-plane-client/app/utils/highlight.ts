@@ -11,6 +11,8 @@ type GroupKind = TokenKind | ((word: string) => TokenKind)
 
 const goKeywords = new Set(['package', 'import', 'func', 'return', 'if', 'nil', 'map', 'any', 'var', 'string', 'bool'])
 
+const ruleBooleans = new Set(['true', 'false'])
+
 function tokenize(code: string, pattern: RegExp, kinds: GroupKind[]): Token[] {
   return Array.from(code.matchAll(pattern), ([text, ...groups]): Token => {
     const kind = kinds[groups.findIndex(Boolean)] ?? 'text'
@@ -20,7 +22,7 @@ function tokenize(code: string, pattern: RegExp, kinds: GroupKind[]): Token[] {
 
 function tokenizeRule(code: string): Token[] {
   const pattern = /("(?:[^"\\]|\\.)*")|(-?\d+(?:\.\d+)?)|(>=|<=|==|>|<)|([A-Za-z][\w.]*)|([()[\],])|(\s+|.)/g
-  return tokenize(code, pattern, ['string', 'number', 'operator', word => ruleKeywords.has(word) ? 'keyword' : 'identifier', 'punctuation'])
+  return tokenize(code, pattern, ['string', 'number', 'operator', word => ruleKeywords.has(word) || ruleBooleans.has(word) ? 'keyword' : 'identifier', 'punctuation'])
 }
 
 function tokenizeJson(code: string): Token[] {

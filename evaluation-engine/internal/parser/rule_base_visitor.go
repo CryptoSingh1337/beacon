@@ -39,6 +39,10 @@ func (v *BaseRuleVisitor) VisitStringComparison(ctx *StringComparisonContext) in
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseRuleVisitor) VisitBooleanComparison(ctx *BooleanComparisonContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseRuleVisitor) VisitInOneOfComparison(ctx *InOneOfComparisonContext) interface{} {
 	return v.VisitChildren(ctx)
 }

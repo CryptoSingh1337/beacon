@@ -8,6 +8,7 @@ const riders = [{
   "Rider": {
     "city": "BANGALORE",
     "age": 34,
+    "verified": true,
     "tags": ["vip"]
   }
 }`
@@ -18,6 +19,7 @@ const riders = [{
   "Rider": {
     "city": "DELHI",
     "age": 19,
+    "verified": false,
     "tags": ["new", "vip"]
   }
 }`
@@ -25,6 +27,7 @@ const riders = [{
 
 const rules: { source: string, outcomes: Record<string, Outcome> }[] = [
   { source: 'Rider.city == "BANGALORE" and Rider.age > 20', outcomes: { asha: true, vikram: false } },
+  { source: 'Rider.verified == true', outcomes: { asha: true, vikram: false } },
   { source: 'Rider.city in one of ["BANGALORE", "DELHI"]', outcomes: { asha: true, vikram: true } },
   { source: 'Rider.tags in all of ["vip", "new"]', outcomes: { asha: false, vikram: true } },
   { source: '(Rider.age < 25 or Rider.age > 60) and not(Rider.city == "MUMBAI")', outcomes: { asha: false, vikram: true } },

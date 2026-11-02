@@ -75,6 +75,7 @@ attributes, err := engine.Attributes(`Rider.age > 20 and Rider.tags in all of ["
 ```
 
 - There is one `Attribute` per comparison, in the order they appear, so a path compared twice is listed twice.
+  Comparisons against `true` or `false` aren't listed.
 - `Type` is what the comparison expects the value to be:
 
   | Comparison                                     | `Type`                |
@@ -111,30 +112,31 @@ A rule stops at its first error.
 
 ```
 Rider.age > 20 and Rider.age < 60
-(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
+(Rider.age > 20 or Rider.age < 18) and Rider.active == true
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 Rider.city in one of ["BANGALORE", "DELHI"] and Rider.age in one of [18, 21]
 Rider.tags in all of ["vip", "new"]
 ```
 
-| Element           | Syntax                                                           | Notes                                                                                                                                                                                                 |
-|-------------------|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Identifier        | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive                                                                           |
-| Number comparison | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                                                                                                |
-| String comparison | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                                                                                                      |
-| One of            | `in one of [...]` against a list of numbers or strings           | True when the value equals any element, using the same rules as `==`. The list must be non-empty and hold one type only                                                                               |
-| All of            | `in all of [...]` against a list of numbers or strings           | The value must be an array or slice. True when it contains every element, in any order; extra values are allowed. Elements are compared like `==`, and the list follows the same rules as `in one of` |
-| Logical operators | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                                                                                                        |
-| Grouping          | `( ... )`                                                        |                                                                                                                                                                                                       |
+| Element            | Syntax                                                           | Notes                                                                                                                                                                                                 |
+|--------------------|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Identifier         | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive                                                                           |
+| Number comparison  | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                                                                                                |
+| String comparison  | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                                                                                                      |
+| Boolean comparison | `==` against `true` or `false`                                   | Lowercase only. The value must be a `bool`, so a string such as `"true"` does not match                                                                                                               |
+| One of             | `in one of [...]` against a list of numbers or strings           | True when the value equals any element, using the same rules as `==`. The list must be non-empty and hold one type only                                                                               |
+| All of             | `in all of [...]` against a list of numbers or strings           | The value must be an array or slice. True when it contains every element, in any order; extra values are allowed. Elements are compared like `==`, and the list follows the same rules as `in one of` |
+| Logical operators  | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                                                                                                        |
+| Grouping           | `( ... )`                                                        |                                                                                                                                                                                                       |
 
-`and`, `or`, `not`, `in`, `one`, `all` and `of` are reserved, so they cannot be used as a bare identifier. They
-can still appear as one segment of a dotted path, as in `Rider.in` or `one.value`.
+`and`, `or`, `not`, `in`, `one`, `all`, `of`, `true` and `false` are reserved, so they cannot be used as a bare
+identifier. They can still appear as one segment of a dotted path, as in `Rider.in` or `true.value`.
 
 Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
 in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.
 
-The language does not support `!=`, ordering comparisons on strings, booleans, or comparing two identifiers.
-Booleans can be stored as strings and compared with `==`, as in `Rider.active == "true"`.
+The language does not support `!=`, ordering comparisons on strings or booleans, lists of booleans, or comparing two
+identifiers.
 
 A rule is at most 16 KiB (`maxExpressionLength`) and nests parentheses, `not(...)` included, at most 64 deep
 (`maxNestingDepth`), both in `internal/rules/compiler.go`. A longer or deeper rule fails with `ErrSyntax` before it is

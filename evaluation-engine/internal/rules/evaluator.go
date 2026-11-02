@@ -209,6 +209,41 @@ func (e *evaluator) VisitStringComparison(
 	return result
 }
 
+func (e *evaluator) VisitBooleanComparison(
+	ctx *ruleparser.BooleanComparisonContext,
+) any {
+	key := ctx.VARIABLE().GetText()
+
+	actual, err := resolve(e.data, key)
+	if err != nil {
+		e.err = err
+		return false
+	}
+
+	expected, err := strconv.ParseBool(ctx.BOOLEAN().GetText())
+	if err != nil {
+		e.err = err
+		return false
+	}
+
+	value, ok := actual.(bool)
+	if !ok {
+		e.err = fmt.Errorf(
+			"variable %s must be a boolean, got %T: %w",
+			key, actual, ErrTypeMismatch,
+		)
+		return false
+	}
+	result := value == expected
+	slog.Debug("boolean comparison",
+		"identifier", key,
+		"actual", value,
+		"expected", expected,
+		"result", result,
+	)
+	return result
+}
+
 func (e *evaluator) VisitInOneOfComparison(
 	ctx *ruleparser.InOneOfComparisonContext,
 ) any {

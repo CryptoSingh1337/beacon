@@ -21,6 +21,7 @@ unary_expr
 comparison
     : VARIABLE (GT | LT | EQ | GTE | LTE) NUMBER        # NumberComparison
     | VARIABLE EQ STRING                                # StringComparison
+    | VARIABLE EQ BOOLEAN                               # BooleanComparison
     | VARIABLE IN ONE OF array_value                    # InOneOfComparison
     | VARIABLE IN ALL OF array_value                    # InAllOfComparison
     ;
@@ -44,6 +45,10 @@ LTE : '<=';
 EQ  : '==';
 GT  : '>';
 LT  : '<';
+
+BOOLEAN
+    : 'true'|'false'
+    ;
 
 VARIABLE
     : [a-zA-Z] [a-zA-Z0-9]* ('.' [a-zA-Z] [a-zA-Z0-9]*)*

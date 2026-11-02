@@ -510,7 +510,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
 - No path is a dotted prefix of another in the project, so `Rider` and `Rider.city` can't both be declared: one would
   be a value and the other an object.
 - `type` is `NUMBER`, `STRING`, `NUMBER_LIST` or `STRING_LIST`, the types a comparison can expect (see the engine's
-  [`Attributes`](../evaluation-engine/README.md#usage)). Booleans are sent and compared as strings.
+  [`Attributes`](../evaluation-engine/README.md#usage)). There is no boolean type, so comparisons against `true` or
+  `false` aren't checked.
 - `allowed_values` is only for `STRING` and `STRING_LIST`: 1 to 250 unique, non-empty values of at most 255
   characters. `[]` or none is stored as `null`.
 - `identifier` marks an attribute that identifies a subject; only `STRING` and `NUMBER` attributes can have it.
@@ -532,9 +533,9 @@ the rest. It answers `200` even when it adds nothing.
   result.
 - A string becomes `STRING` and a number `NUMBER`. A non-empty array of only strings becomes `STRING_LIST`, and one of
   only numbers `NUMBER_LIST`.
-- Skipped, with a reason: booleans (rules compare them as strings, so services must send `"true"`), `null`, empty or
-  mixed arrays and arrays of objects, keys that aren't valid segments, paths over 255 characters or that are a
-  reserved word, paths already declared or overlapping a declared one, and anything past 500 attributes.
+- Skipped, with a reason: booleans (there is no boolean type), `null`, empty or mixed arrays and arrays of objects,
+  keys that aren't valid segments, paths over 255 characters or that are a reserved word, paths already declared or
+  overlapping a declared one, and anything past 500 attributes.
 
 #### Checking rules
 

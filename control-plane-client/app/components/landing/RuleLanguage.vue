@@ -3,7 +3,7 @@ const syntax = [{
   icon: 'i-lucide-equal',
   title: 'Compare',
   operators: ['==', '>', '<', '>=', '<='],
-  description: 'Numbers and strings, reached with dotted paths like Rider.address.city.'
+  description: 'Numbers, strings and booleans, reached with dotted paths like Rider.address.city.'
 }, {
   icon: 'i-lucide-list-checks',
   title: 'Match lists',

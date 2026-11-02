@@ -176,6 +176,8 @@ var validExpressions = []struct {
 	{"comparison/less or equal", `Rider.age <= 60`},
 	{"comparison/equals number", `Rider.age == 30`},
 	{"comparison/equals string", `Rider.city == "BANGALORE"`},
+	{"comparison/equals true", `Rider.active == true`},
+	{"comparison/equals false", `Rider.active == false`},
 
 	{"number/decimal", `Rider.rating > 4.5`},
 	{"number/zero", `Rider.age > 0`},
@@ -202,6 +204,10 @@ var validExpressions = []struct {
 	{"identifier/in one of as later segment", `Rider.in.one.of == "x"`},
 	{"identifier/in one of as first segment", `in.value > 1 and one.value < 2 and of.value == "x"`},
 	{"identifier/uppercase in one of", `IN > 1 and ONE < 2 and OF == "x"`},
+	{"identifier/boolean prefix", `trueish > 1 and falsey == "x"`},
+	{"identifier/boolean as later segment", `Rider.true == "x" and Rider.false > 1`},
+	{"identifier/boolean as first segment", `true.value > 1 and false.value == "x"`},
+	{"identifier/capitalized booleans", `True > 1 and FALSE == "x"`},
 
 	{"string/empty", `x == ""`},
 	{"string/whitespace only", `x == "   "`},
@@ -214,6 +220,7 @@ var validExpressions = []struct {
 	{"string/keywords inside", `x == "a and b or not c"`},
 	{"string/operators inside", `x == ">= <= == > < ( )"`},
 	{"string/numeric content", `x == "20"`},
+	{"string/boolean content", `x == "true"`},
 	{"string/unicode", `Rider.city == "बेंगलुरु"`},
 	{"string/emoji", `x == "🚀"`},
 
@@ -234,7 +241,7 @@ var validExpressions = []struct {
 	{"logical/and chain", `a > 1 and b < 2 and c == 3 and d >= 4`},
 	{"logical/or chain", `a > 1 or b < 2 or c == 3 or d >= 4`},
 	{"logical/mixed without parens", `a > 1 or b > 2 and c > 3`},
-	{"logical/mixed with parens", `(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"`},
+	{"logical/mixed with parens", `(Rider.age > 20 or Rider.age < 18) and Rider.active == true`},
 
 	{"grouping/single", `(a > 1)`},
 	{"grouping/redundant nesting", `((((a > 1))))`},
@@ -254,6 +261,7 @@ var validExpressions = []struct {
 	{"whitespace/none around groups", `(a>1)or(b<2)and not(c==3)`},
 	{"whitespace/keyword after number", `a>1and b<2`},
 	{"whitespace/keyword after string", `a == "x"or b < 2`},
+	{"whitespace/none around booleans", `(a==true)or(b==false)`},
 	{"whitespace/keyword after paren", `(a > 1)and(b < 2)`},
 	{"whitespace/leading and trailing", "   a > 1   "},
 	{"whitespace/tabs", "a\t>\t1\tand\tb\t<\t2"},
@@ -275,6 +283,7 @@ var invalidExpressions = []struct {
 	{"incomplete/identifier only", `Rider.age`, syntactic},
 	{"incomplete/number only", `20`, syntactic},
 	{"incomplete/string only", `"BANGALORE"`, syntactic},
+	{"incomplete/boolean only", `true`, syntactic},
 	{"incomplete/missing right operand", `Rider.age >`, syntactic},
 	{"incomplete/missing left operand", `> 20`, syntactic},
 	{"incomplete/missing operator", `Rider.age 20`, syntactic},
@@ -293,6 +302,12 @@ var invalidExpressions = []struct {
 	{"operand/string with less than", `x < "a"`, syntactic},
 	{"operand/string with greater or equal", `x >= "a"`, syntactic},
 	{"operand/string with less or equal", `x <= "a"`, syntactic},
+	{"operand/boolean on left", `true == Rider.active`, syntactic},
+	{"operand/boolean vs boolean", `true == false`, syntactic},
+	{"operand/boolean with greater than", `x > true`, syntactic},
+	{"operand/boolean with less or equal", `x <= false`, syntactic},
+	{"operand/capitalized boolean", `x == True`, syntactic},
+	{"operand/uppercase boolean", `x == FALSE`, syntactic},
 	{"operand/parenthesized value", `x > (1)`, syntactic},
 	{"operand/parenthesized identifier", `(x) > 1`, syntactic},
 	{"operand/chained comparison", `x > 1 > 0`, syntactic},
@@ -340,6 +355,8 @@ var invalidExpressions = []struct {
 	{"identifier/keyword in", `in > 1`, syntactic},
 	{"identifier/keyword one", `one == "x"`, syntactic},
 	{"identifier/keyword of", `of < 2`, syntactic},
+	{"identifier/keyword true", `true > 1`, syntactic},
+	{"identifier/keyword false", `false == "x"`, syntactic},
 
 	{"string/unterminated", `x == "abc`, lexicalAndSyntactic},
 	{"string/closing quote escaped", `x == "abc\"`, lexicalAndSyntactic},
@@ -362,6 +379,8 @@ var invalidExpressions = []struct {
 	{"in one of/parens instead of brackets", `x in one of (1, 2)`, syntactic},
 	{"in one of/identifier element", `x in one of [a, b]`, syntactic},
 	{"in one of/nested array", `x in one of [[1]]`, syntactic},
+	{"in one of/booleans", `x in one of [true, false]`, syntactic},
+	{"in one of/mixed boolean", `x in one of ["a", true]`, syntactic},
 	{"in one of/missing one", `x in of [1]`, syntactic},
 	{"in one of/in only", `x in [1]`, syntactic},
 	{"in one of/wrong order", `x one of in [1]`, syntactic},
@@ -383,6 +402,7 @@ var invalidExpressions = []struct {
 	{"logical/uppercase AND", `a > 1 AND b < 2`, syntactic},
 	{"logical/capitalized Or", `a > 1 Or b < 2`, syntactic},
 	{"logical/keyword glued to identifier", `a > 1 andb < 2`, syntactic},
+	{"logical/keyword glued to boolean", `a == trueand b < 2`, syntactic},
 	{"logical/symbolic and", `a > 1 && b < 2`, lexicalAndSyntactic},
 	{"logical/symbolic or", `a > 1 || b < 2`, lexicalAndSyntactic},
 	{"logical/bang negation", `!(a > 1)`, lexical},
@@ -451,6 +471,7 @@ func TestParseTreeShape(t *testing.T) {
 	}{
 		{"single comparison", `a > 1`, `[a > 1]`},
 		{"string comparison keeps quotes", `a == "x y"`, `[a == "x y"]`},
+		{"boolean comparison", `a == true and b == false`, `(and [a == true] [b == false])`},
 		{"and binds tighter than or", `a > 1 or b > 2 and c > 3`, `(or [a > 1] (and [b > 2] [c > 3]))`},
 		{"and binds tighter than or on the left", `a > 1 and b > 2 or c > 3`, `(or (and [a > 1] [b > 2]) [c > 3])`},
 		{"parens override precedence", `(a > 1 or b > 2) and c > 3`, `(and (or [a > 1] [b > 2]) [c > 3])`},
@@ -467,8 +488,8 @@ func TestParseTreeShape(t *testing.T) {
 		{"in one of inside not", `not(a in one of [1])`, `(not [a in one of [1]])`},
 		{
 			"realistic rule",
-			`Rider.city == "BLR" and (Rider.age >= 18 and Rider.age <= 60) or not(Rider.blocked == "true")`,
-			`(or (and [Rider.city == "BLR"] (and [Rider.age >= 18] [Rider.age <= 60])) (not [Rider.blocked == "true"]))`,
+			`Rider.city == "BLR" and (Rider.age >= 18 and Rider.age <= 60) or not(Rider.blocked == true)`,
+			`(or (and [Rider.city == "BLR"] (and [Rider.age >= 18] [Rider.age <= 60])) (not [Rider.blocked == true]))`,
 		},
 	}
 
@@ -487,22 +508,25 @@ func TestParseTreeShape(t *testing.T) {
 
 func TestComparisonOperands(t *testing.T) {
 	tests := []struct {
-		expr       string
-		wantIdent  string
-		wantOp     int
-		wantValue  string
-		wantString bool
+		expr      string
+		wantIdent string
+		wantOp    int
+		wantValue string
+		wantKind  string
 	}{
-		{`Rider.age > 20`, "Rider.age", parser.RuleParserGT, "20", false},
-		{`Rider.age < 20`, "Rider.age", parser.RuleParserLT, "20", false},
-		{`Rider.age >= 20.5`, "Rider.age", parser.RuleParserGTE, "20.5", false},
-		{`Rider.age <= 0`, "Rider.age", parser.RuleParserLTE, "0", false},
-		{`Rider.age == 30`, "Rider.age", parser.RuleParserEQ, "30", false},
-		{`Rider.age > -20.5`, "Rider.age", parser.RuleParserGT, "-20.5", false},
-		{`Rider.city == "BLR"`, "Rider.city", parser.RuleParserEQ, `"BLR"`, true},
-		{`Rider.city == ""`, "Rider.city", parser.RuleParserEQ, `""`, true},
-		{`Rider.city == "a\"b"`, "Rider.city", parser.RuleParserEQ, `"a\"b"`, true},
-		{`Rider.city == "20"`, "Rider.city", parser.RuleParserEQ, `"20"`, true},
+		{`Rider.age > 20`, "Rider.age", parser.RuleParserGT, "20", "number"},
+		{`Rider.age < 20`, "Rider.age", parser.RuleParserLT, "20", "number"},
+		{`Rider.age >= 20.5`, "Rider.age", parser.RuleParserGTE, "20.5", "number"},
+		{`Rider.age <= 0`, "Rider.age", parser.RuleParserLTE, "0", "number"},
+		{`Rider.age == 30`, "Rider.age", parser.RuleParserEQ, "30", "number"},
+		{`Rider.age > -20.5`, "Rider.age", parser.RuleParserGT, "-20.5", "number"},
+		{`Rider.city == "BLR"`, "Rider.city", parser.RuleParserEQ, `"BLR"`, "string"},
+		{`Rider.city == ""`, "Rider.city", parser.RuleParserEQ, `""`, "string"},
+		{`Rider.city == "a\"b"`, "Rider.city", parser.RuleParserEQ, `"a\"b"`, "string"},
+		{`Rider.city == "20"`, "Rider.city", parser.RuleParserEQ, `"20"`, "string"},
+		{`Rider.active == "true"`, "Rider.active", parser.RuleParserEQ, `"true"`, "string"},
+		{`Rider.active == true`, "Rider.active", parser.RuleParserEQ, "true", "boolean"},
+		{`Rider.active == false`, "Rider.active", parser.RuleParserEQ, "false", "boolean"},
 	}
 
 	for _, tc := range tests {
@@ -518,20 +542,20 @@ func TestComparisonOperands(t *testing.T) {
 				t.Errorf("operator token: got %d, want %d", got, tc.wantOp)
 			}
 
-			var ident, value string
+			var kind, ident, value string
 			switch c := cmp.(type) {
-			case *parser.StringComparisonContext:
-				if !tc.wantString {
-					t.Fatalf("expected a number comparison, got a string comparison")
-				}
-				ident, value = c.VARIABLE().GetText(), c.STRING().GetText()
 			case *parser.NumberComparisonContext:
-				if tc.wantString {
-					t.Fatalf("expected a string comparison, got a number comparison")
-				}
-				ident, value = c.VARIABLE().GetText(), c.NUMBER().GetText()
+				kind, ident, value = "number", c.VARIABLE().GetText(), c.NUMBER().GetText()
+			case *parser.StringComparisonContext:
+				kind, ident, value = "string", c.VARIABLE().GetText(), c.STRING().GetText()
+			case *parser.BooleanComparisonContext:
+				kind, ident, value = "boolean", c.VARIABLE().GetText(), c.BOOLEAN().GetText()
 			default:
 				t.Fatalf("unexpected comparison alternative %T", cmp)
+			}
+
+			if kind != tc.wantKind {
+				t.Fatalf("expected a %s comparison, got a %s comparison", tc.wantKind, kind)
 			}
 
 			if ident != tc.wantIdent {
@@ -625,6 +649,11 @@ func TestLexerTokens(t *testing.T) {
 		{"in one of vs identifiers", `inner oneway often in.x one.x of.x`, "VARIABLE VARIABLE VARIABLE VARIABLE VARIABLE VARIABLE"},
 		{"in one of are case sensitive", `IN One oF`, "VARIABLE VARIABLE VARIABLE"},
 		{"array", `[1, "a"]`, "'[' NUMBER ',' STRING ']'"},
+		{"booleans", `true false`, "BOOLEAN BOOLEAN"},
+		{"booleans vs identifiers", `trueish falsey true.x Rider.false`, "VARIABLE VARIABLE VARIABLE VARIABLE"},
+		{"booleans are case sensitive", `True FALSE`, "VARIABLE VARIABLE"},
+		{"quoted boolean is a string", `"true"`, "STRING"},
+		{"boolean glued to keyword", `trueand`, "VARIABLE"},
 		{"whitespace is skipped", " \t\r\n", ""},
 	}
 

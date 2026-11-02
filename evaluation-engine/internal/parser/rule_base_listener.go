@@ -68,6 +68,12 @@ func (s *BaseRuleListener) EnterStringComparison(ctx *StringComparisonContext) {
 // ExitStringComparison is called when production StringComparison is exited.
 func (s *BaseRuleListener) ExitStringComparison(ctx *StringComparisonContext) {}
 
+// EnterBooleanComparison is called when production BooleanComparison is entered.
+func (s *BaseRuleListener) EnterBooleanComparison(ctx *BooleanComparisonContext) {}
+
+// ExitBooleanComparison is called when production BooleanComparison is exited.
+func (s *BaseRuleListener) ExitBooleanComparison(ctx *BooleanComparisonContext) {}
+
 // EnterInOneOfComparison is called when production InOneOfComparison is entered.
 func (s *BaseRuleListener) EnterInOneOfComparison(ctx *InOneOfComparisonContext) {}
 

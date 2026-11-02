@@ -34,13 +34,14 @@ The control plane and the SDK share one rule compiler and evaluator, `evaluation
 
 ```
 Rider.age > 20 and Rider.age < 60
-(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"
+(Rider.age > 20 or Rider.age < 18) and Rider.active == true
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 Rider.city in one of ["BANGALORE", "DELHI"] and Rider.tags in all of ["vip", "new"]
 ```
 
-Rules compare dotted paths against numbers and strings, test membership with `in one of` and `in all of`, and combine
-conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-engine/README.md#rule-language).
+Rules compare dotted paths against numbers, strings and booleans, test membership with `in one of` and `in all of`,
+and combine conditions with `and`, `or` and `not(...)`. See the
+[full language](evaluation-engine/README.md#rule-language).
 
 ## Status
 

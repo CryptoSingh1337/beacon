@@ -31,6 +31,9 @@ type RuleListener interface {
 	// EnterStringComparison is called when entering the StringComparison production.
 	EnterStringComparison(c *StringComparisonContext)
 
+	// EnterBooleanComparison is called when entering the BooleanComparison production.
+	EnterBooleanComparison(c *BooleanComparisonContext)
+
 	// EnterInOneOfComparison is called when entering the InOneOfComparison production.
 	EnterInOneOfComparison(c *InOneOfComparisonContext)
 
@@ -66,6 +69,9 @@ type RuleListener interface {
 
 	// ExitStringComparison is called when exiting the StringComparison production.
 	ExitStringComparison(c *StringComparisonContext)
+
+	// ExitBooleanComparison is called when exiting the BooleanComparison production.
+	ExitBooleanComparison(c *BooleanComparisonContext)
 
 	// ExitInOneOfComparison is called when exiting the InOneOfComparison production.
 	ExitInOneOfComparison(c *InOneOfComparisonContext)

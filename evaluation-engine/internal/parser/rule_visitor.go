@@ -31,6 +31,9 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#StringComparison.
 	VisitStringComparison(ctx *StringComparisonContext) interface{}
 
+	// Visit a parse tree produced by RuleParser#BooleanComparison.
+	VisitBooleanComparison(ctx *BooleanComparisonContext) interface{}
+
 	// Visit a parse tree produced by RuleParser#InOneOfComparison.
 	VisitInOneOfComparison(ctx *InOneOfComparisonContext) interface{}
 

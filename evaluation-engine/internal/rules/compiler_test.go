@@ -17,10 +17,12 @@ func TestCompile_ValidExpression(t *testing.T) {
 		`Rider.age > 20 or Rider.age < 18`,
 		`not(Rider.gender == "MALE")`,
 		`(Rider.age > 20)`,
-		`(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"`,
+		`(Rider.age > 20 or Rider.age < 18) and Rider.active == true`,
 		`Rider.city == "BANGALORE" and Rider.age > 20 and not(Rider.gender == "MALE")`,
 		`Rider.age > 20 and Rider.age < 60 and Rider.gender == "MALE"`,
-		`not(not(Rider.active == "true"))`,
+		`not(not(Rider.active == true))`,
+		`Rider.active == false`,
+		`Rider.active == "true"`,
 		`Rider.age > 20.5`,
 		`Rider.address.city == "BANGALORE"`,
 		`Rider.age > -20`,
@@ -41,7 +43,7 @@ func TestCompile_ValidExpression(t *testing.T) {
 func TestCompile_InvalidExpression(t *testing.T) {
 	invalid := []string{
 		``,
-		`not Rider.active == "true"`,
+		`not Rider.active == true`,
 		`Rider.age >`,
 		`== 20`,
 		`Rider.age >< 20`,
@@ -59,6 +61,9 @@ func TestCompile_InvalidExpression(t *testing.T) {
 		`Rider.age > 20 > 10`,
 		`Rider.city == BANGALORE`,
 		`Rider.city > BANGALORE`,
+		`Rider.active > true`,
+		`Rider.active == True`,
+		`true == Rider.active`,
 	}
 	for _, expression := range invalid {
 		t.Run(expression, func(t *testing.T) {

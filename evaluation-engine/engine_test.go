@@ -124,10 +124,10 @@ func BenchmarkEvaluationEngine_Evaluate(b *testing.B) {
 	data := map[string]any{
 		"Rider": map[string]any{
 			"age":    40,
-			"active": "true",
+			"active": true,
 		},
 	}
-	rules := []Rule{{Id: "a", Expression: `(Rider.age > 20 or Rider.age < 18) and Rider.active == "true"`}}
+	rules := []Rule{{Id: "a", Expression: `(Rider.age > 20 or Rider.age < 18) and Rider.active == true`}}
 	b.ReportAllocs()
 	for b.Loop() {
 		if !engine.Evaluate(rules, data).Matched {
