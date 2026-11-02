@@ -159,8 +159,10 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   xl:items-start` wrapper. From `xl` the form is `xl:flex-[0_1_59rem]`, its `max-w-4xl` content plus gutters, so
   no empty band opens after its fields and action bar; it shrinks first when the row is narrow. The panel is
   `xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default` and takes the rest of the row, with its
-  content in `max-w-2xl`. Below `xl` it follows the form. It sits outside the form's `UForm`, so a read-only form
-  doesn't disable it.
+  content in `max-w-2xl`. Below `xl` the panel is `max-xl:hidden`, and an outline `xl:hidden` button in the header
+  opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so its state survives
+  closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It sits outside the
+  form's `UForm`, so a read-only form doesn't disable it.
 - **Nested panel**, inside a modal or a section only (policy statements):
   `overflow-hidden rounded-md border border-default`, a bar with `border-b border-default bg-muted/40 px-4 py-2.5`
   and a caption label, then the content.

@@ -8,6 +8,11 @@ const { project, environment, flag } = defineProps<{
   readonly?: boolean
 }>()
 
+const testing = defineModel<boolean>('testing', { default: false })
+
+const testTitle = 'Test'
+const testDescription = 'Run the saved flag against sample data.'
+
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createFlag, updateFlag } = useFlags()
 const queryCache = useQueryCache()
@@ -275,13 +280,35 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
       </div>
     </UForm>
 
-    <FlagTestPanel
-      v-if="flag"
-      :project="project"
-      :environment="environment"
-      :flag="flag"
-      :stale="dirty"
-      class="xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default"
-    />
+    <template v-if="flag">
+      <PanelSection
+        :title="testTitle"
+        :description="testDescription"
+        class="max-xl:hidden xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default"
+      >
+        <FlagTestPanel
+          :project="project"
+          :environment="environment"
+          :flag="flag"
+          :stale="dirty"
+        />
+      </PanelSection>
+
+      <USlideover
+        v-model:open="testing"
+        :title="testTitle"
+        :description="testDescription"
+        :unmount-on-hide="false"
+      >
+        <template #body>
+          <FlagTestPanel
+            :project="project"
+            :environment="environment"
+            :flag="flag"
+            :stale="dirty"
+          />
+        </template>
+      </USlideover>
+    </template>
   </div>
 </template>

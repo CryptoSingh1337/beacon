@@ -39,6 +39,7 @@ if (isPending.value) {
 
 useSeoMeta({ title: () => `${flag.value?.name ?? 'Flag'} · Flags · ${project.name}` })
 
+const testing = ref(false)
 const canUpdate = computed(() => access.can(project, 'flag:update', environment.key))
 const canDelete = computed(() => access.can(project, 'flag:delete', environment.key))
 
@@ -113,6 +114,15 @@ async function confirmDeleteFlag() {
         </template>
 
         <template #links>
+          <UButton
+            label="Test"
+            icon="i-lucide-flask-conical"
+            color="neutral"
+            variant="outline"
+            class="xl:hidden"
+            @click="testing = true"
+          />
+
           <div class="flex flex-col items-end gap-1">
             <USwitch
               :model-value="flag.enabled"
@@ -145,6 +155,7 @@ async function confirmDeleteFlag() {
 
     <template #body>
       <FlagForm
+        v-model:testing="testing"
         :project="project"
         :environment="environment"
         :flag="flag"

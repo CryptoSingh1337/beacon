@@ -50,149 +50,144 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
 </script>
 
 <template>
-  <PanelSection
-    title="Test"
-    description="Run the saved flag against sample data."
-  >
-    <div class="flex max-w-2xl flex-col gap-4">
-      <p
-        v-if="stale"
-        class="flex items-center gap-1.5 text-xs text-muted"
-      >
-        <UIcon
-          name="i-lucide-info"
-          class="size-3.5 shrink-0"
-        />
-        Tests the saved flag. Save to include your changes.
-      </p>
+  <div class="flex max-w-2xl flex-col gap-4 text-sm">
+    <p
+      v-if="stale"
+      class="flex items-center gap-1.5 text-xs text-muted"
+    >
+      <UIcon
+        name="i-lucide-info"
+        class="size-3.5 shrink-0"
+      />
+      Tests the saved flag. Save to include your changes.
+    </p>
 
-      <UForm
-        :schema="flagTestFormSchema"
-        :state="state"
-        class="flex flex-col items-start gap-3"
-        @submit="onSubmit"
+    <UForm
+      :schema="flagTestFormSchema"
+      :state="state"
+      class="flex flex-col items-start gap-3"
+      @submit="onSubmit"
+    >
+      <UFormField
+        label="Data"
+        name="data"
+        help="A JSON object of the attributes your service sends."
+        class="w-full"
       >
-        <UFormField
-          label="Data"
-          name="data"
-          help="A JSON object of the attributes your service sends."
-          class="w-full"
+        <template
+          v-if="Object.keys(sample).length"
+          #hint
         >
-          <template
-            v-if="Object.keys(sample).length"
-            #hint
-          >
-            <UButton
-              label="Fill from attributes"
-              color="neutral"
-              variant="link"
-              size="xs"
-              class="p-0"
-              @click="fillSample"
-            />
-          </template>
-
-          <UTextarea
-            v-model="state.data"
-            :rows="6"
-            placeholder="{&quot;Rider&quot;: {&quot;age&quot;: 40}}"
-            class="w-full"
-            :ui="{ base: 'font-mono' }"
+          <UButton
+            label="Fill from attributes"
+            color="neutral"
+            variant="link"
+            size="xs"
+            class="p-0"
+            @click="fillSample"
           />
-        </UFormField>
+        </template>
 
-        <UButton
-          type="submit"
-          label="Run test"
-          icon="i-lucide-play"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :loading="isLoading"
+        <UTextarea
+          v-model="state.data"
+          :rows="6"
+          placeholder="{&quot;Rider&quot;: {&quot;age&quot;: 40}}"
+          class="w-full"
+          :ui="{ base: 'font-mono' }"
         />
-      </UForm>
+      </UFormField>
+
+      <UButton
+        type="submit"
+        label="Run test"
+        icon="i-lucide-play"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :loading="isLoading"
+      />
+    </UForm>
+
+    <div
+      v-if="result"
+      class="flex flex-col gap-4 border-t border-default pt-4"
+      aria-live="polite"
+    >
+      <div>
+        <p class="text-xs font-medium text-muted">
+          Serves
+        </p>
+        <pre
+          v-if="result.reason === 'MATCHED'"
+          class="mt-1 overflow-x-auto font-mono text-sm"
+        ><HighlightedCode
+          :code="JSON.stringify(result.value, null, 2)"
+          language="json"
+        /></pre>
+        <p
+          v-else
+          class="mt-1 font-semibold text-highlighted"
+        >
+          The service's default
+        </p>
+        <p class="mt-1 text-muted">
+          {{ summary }}
+        </p>
+      </div>
 
       <div
-        v-if="result"
-        class="flex flex-col gap-4 border-t border-default pt-4"
-        aria-live="polite"
+        v-if="rules.length"
+        class="overflow-hidden rounded-md border border-default"
       >
-        <div>
-          <p class="text-xs font-medium text-muted">
-            Serves
-          </p>
-          <pre
-            v-if="result.reason === 'MATCHED'"
-            class="mt-1 overflow-x-auto font-mono text-sm"
-          ><HighlightedCode
-            :code="JSON.stringify(result.value, null, 2)"
-            language="json"
-          /></pre>
-          <p
-            v-else
-            class="mt-1 font-semibold text-highlighted"
+        <p class="border-b border-default bg-muted/40 px-3 py-2 text-xs font-medium text-muted">
+          Rules
+        </p>
+        <ol class="divide-y divide-default">
+          <li
+            v-for="rule in rules"
+            :key="rule.id"
+            class="flex flex-col gap-1 px-3 py-2"
           >
-            The service's default
-          </p>
-          <p class="mt-1 text-muted">
-            {{ summary }}
-          </p>
-        </div>
-
-        <div
-          v-if="rules.length"
-          class="overflow-hidden rounded-md border border-default"
-        >
-          <p class="border-b border-default bg-muted/40 px-3 py-2 text-xs font-medium text-muted">
-            Rules
-          </p>
-          <ol class="divide-y divide-default">
-            <li
-              v-for="rule in rules"
-              :key="rule.id"
-              class="flex flex-col gap-1 px-3 py-2"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium text-default">{{ rule.label }}</span>
-                <UBadge
-                  v-if="rule.result?.error"
-                  label="Failed"
-                  color="error"
-                  class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                />
-                <UBadge
-                  v-else-if="rule.result?.matched"
-                  label="Matched"
-                  color="success"
-                  class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                />
-                <UBadge
-                  v-else-if="rule.result"
-                  label="No match"
-                />
-                <span
-                  v-else
-                  class="text-xs text-dimmed"
-                >Not reached</span>
-              </div>
-              <code
-                v-if="rule.expression"
-                :title="rule.expression"
-                class="truncate font-mono text-xs"
-              ><HighlightedCode
-                :code="rule.expression"
-                language="rule"
-              /></code>
-              <p
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-default">{{ rule.label }}</span>
+              <UBadge
                 v-if="rule.result?.error"
-                class="text-xs break-words text-muted"
-              >
-                {{ rule.result.error }}
-              </p>
-            </li>
-          </ol>
-        </div>
+                label="Failed"
+                color="error"
+                class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+              />
+              <UBadge
+                v-else-if="rule.result?.matched"
+                label="Matched"
+                color="success"
+                class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+              />
+              <UBadge
+                v-else-if="rule.result"
+                label="No match"
+              />
+              <span
+                v-else
+                class="text-xs text-dimmed"
+              >Not reached</span>
+            </div>
+            <code
+              v-if="rule.expression"
+              :title="rule.expression"
+              class="truncate font-mono text-xs"
+            ><HighlightedCode
+              :code="rule.expression"
+              language="rule"
+            /></code>
+            <p
+              v-if="rule.result?.error"
+              class="text-xs break-words text-muted"
+            >
+              {{ rule.result.error }}
+            </p>
+          </li>
+        </ol>
       </div>
     </div>
-  </PanelSection>
+  </div>
 </template>

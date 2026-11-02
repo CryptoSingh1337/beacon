@@ -446,7 +446,8 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 `FlagForm.vue`. An unknown environment or flag shows a `404`; missing `environment:read`, or `flag:create` for a new
 flag, a `403`.
 
-- **Header:** the name, description, environment, type and key, with the Enabled switch and a ⋯ menu holding Delete.
+- **Header:** the name, description, environment, type and key, with Test (below `xl`), the Enabled switch and a ⋯
+  menu holding Delete.
   The Flags link above the name returns to the same environment.
 - **Sections:** Details, Schedule, Rules, Everyone else, then an action bar that stays at the bottom of the window. A
   new flag's Details also hold the key, filled from the name until edited, and the type; neither can change later.
@@ -478,7 +479,8 @@ flag, a `403`.
   `isVersionConflict` in `app/utils/errors.ts` tells this `409` from others by Beacon's message ending in `was changed
   since you read it`.
 - Without `flag:update` the fields and switch are disabled and the action bar is hidden.
-- **Test** (`FlagTestPanel.vue`) sits beside the form from `xl` and under it on smaller screens. It's outside the
+- **Test** (`FlagTestPanel.vue`) sits beside the form from `xl`. On smaller screens, Test in the header opens it in a
+  slideover from the right, which keeps its data and result while closed (`unmount-on-hide` off). It's outside the
   form, so anyone who can open the flag can test it, with `flag:update` or without.
 - **Fill from attributes**, beside Data's label, replaces Data with a sample of the declared attributes whose paths the
   saved rules name (`sampleData` in `app/utils/attributes.ts`): the first allowed value, `""`, `0` or `[]`. It shows
