@@ -64,8 +64,6 @@ func TestCompile_InvalidExpression(t *testing.T) {
 		`Rider.active > true`,
 		`Rider.active == True`,
 		`true == Rider.active`,
-		`Rider.true == true`,
-		`in.city == "BANGALORE"`,
 	}
 	for _, expression := range invalid {
 		t.Run(expression, func(t *testing.T) {

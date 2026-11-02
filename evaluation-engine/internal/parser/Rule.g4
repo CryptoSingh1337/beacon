@@ -64,15 +64,14 @@ fragment SEGMENT
     ;
 
 fragment RESERVED_WORD
-    : 'and'
-    | 'or'
-    | 'not'
-    | 'in'
-    | 'one'
-    | 'all'
-    | 'of'
-    | 'true'
-    | 'false'
+    : AND
+    | OR
+    | NOT
+    | IN
+    | ONE
+    | ALL
+    | OF
+    | BOOLEAN
     ;
 
 STRING
