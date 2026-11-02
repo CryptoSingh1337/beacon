@@ -60,26 +60,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Turn spellcheck off on mono inputs, once, rather than per page.
 - **Notes:** Found during an `e2e` run.
 
-### ISS-044 · Context attributes still treat booleans as strings
-
-**Type:** Gap · **Area:** server/attributes · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-03
-
-- **Problem:** Rules compare booleans with `true` and `false`, but attributes have no boolean type: the engine's
-  `Attributes` leaves those comparisons out, and import skips booleans with "send them as strings", which `== true`
-  won't match.
-- **Where:** `evaluation-engine/internal/rules/attributes.go`; `inferAttributes` and `reservedWords` in
-  `control-plane-server/internal/core/service/context_attribute.go`; `attributeSchema` and `ruleKeywords` in
-  `control-plane-client/shared/utils/projects.ts`; the help text in `AttributeModal.vue` and `AttributeImportModal.vue`.
-- **Impact:** `Rider.active == true` on an undeclared or wrongly typed path gets no warning, the attribute forms give
-  advice that no longer works, and a one-segment path `true` or `false` can be declared but never used in a rule.
-- **Fix:** Add a `BOOLEAN` attribute type through the engine, server and client, add `true` and `false` to both
-  reserved-word lists, and update the help text.
-- **Notes:** Revisits the `FEAT-026` decision that booleans stay strings.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-044 | Context attributes still treat booleans as strings                                         | Fixed                                          | 2026-11-03 |
 | ISS-041 | Sign-up with a name or email over 255 characters answers 500                               | Fixed                                          | 2026-11-02 |
 | ISS-039 | The engine compiles a rule on every evaluation                                             | Fixed                                          | 2026-10-31 |
 | ISS-035 | No CI runs on push                                                                         | Fixed                                          | 2026-10-30 |

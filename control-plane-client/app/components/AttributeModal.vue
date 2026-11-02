@@ -102,7 +102,6 @@ function onSubmit(event: FormSubmitEvent<AttributeInput>) {
           label="Type"
           name="type"
           required
-          help="Send booleans as the strings &quot;true&quot; and &quot;false&quot;."
         >
           <USelect
             v-model="state.type"

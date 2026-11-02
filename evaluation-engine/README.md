@@ -75,20 +75,20 @@ attributes, err := engine.Attributes(`Rider.age > 20 and Rider.tags in all of ["
 ```
 
 - There is one `Attribute` per comparison, in the order they appear, so a path compared twice is listed twice.
-  Comparisons against `true` or `false` aren't listed.
 - `Type` is what the comparison expects the value to be:
 
   | Comparison                                     | `Type`                |
   |------------------------------------------------|-----------------------|
   | `>`, `<`, `>=`, `<=`, `==` against a number    | `AttributeNumber`     |
   | `==` against a string                          | `AttributeString`     |
+  | `==` against `true` or `false`                 | `AttributeBoolean`    |
   | `in one of` a list of numbers                  | `AttributeNumber`     |
   | `in one of` a list of strings                  | `AttributeString`     |
   | `in all of` a list of numbers                  | `AttributeNumberList` |
   | `in all of` a list of strings                  | `AttributeStringList` |
 
-- `Values` holds the literals compared against, as `float64` or `string`, the types `encoding/json` decodes to. A
-  literal that can't be parsed, such as `"\q"` or a number out of range, is left out.
+- `Values` holds the literals compared against, as `float64`, `string` or `bool`, the types `encoding/json` decodes
+  to. A literal that can't be parsed, such as `"\q"` or a number out of range, is left out.
 - Nothing is cached: each call compiles the expression again.
 
 The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested

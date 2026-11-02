@@ -101,13 +101,14 @@ func TestEvaluationEngine_Validate(t *testing.T) {
 
 func TestEvaluationEngine_Attributes(t *testing.T) {
 	engine := NewEngine()
-	got, err := engine.Attributes(`Rider.city == "Bangalore" and Rider.tags in all of ["vip"]`)
+	got, err := engine.Attributes(`Rider.city == "Bangalore" and Rider.tags in all of ["vip"] and Rider.active == false`)
 	if err != nil {
 		t.Fatalf("valid rule: %v", err)
 	}
 	want := []Attribute{
 		{Path: "Rider.city", Type: AttributeString, Values: []any{"Bangalore"}},
 		{Path: "Rider.tags", Type: AttributeStringList, Values: []any{"vip"}},
+		{Path: "Rider.active", Type: AttributeBoolean, Values: []any{false}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("attributes = %+v, want %+v", got, want)

@@ -15,7 +15,7 @@ const queryCache = useQueryCache()
 
 const state = reactive({ sample: '' })
 const submitted = ref(false)
-const placeholder = JSON.stringify({ Rider: { city: 'MUM', age: 40, plans: ['pro'] } }, null, 2)
+const placeholder = JSON.stringify({ Rider: { city: 'MUM', age: 40, verified: true, plans: ['pro'] } }, null, 2)
 
 const { mutate: run, data: result, isLoading } = useMutation({
   mutation: (body: AttributeImportInput) => importAttributes(projectKey, body),
@@ -106,7 +106,7 @@ function onSubmit(event: FormSubmitEvent<AttributeImportFormInput>) {
           label="Sample"
           name="sample"
           required
-          help="A JSON object. Nested objects become dotted paths, such as Rider.city. Booleans are skipped, so send them as strings."
+          help="A JSON object. Nested objects become dotted paths, such as Rider.city."
           :eager-validation="submitted"
         >
           <UTextarea

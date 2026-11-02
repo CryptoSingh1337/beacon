@@ -154,14 +154,14 @@ func TestCreateContextAttribute(t *testing.T) {
 func TestImportContextAttributes(t *testing.T) {
 	attributes := &stubContextAttributes{imported: domain.ContextAttributeImport{
 		Added:   []domain.ContextAttribute{riderCity},
-		Skipped: []domain.SkippedAttribute{{Path: "Rider.active", Reason: "booleans aren't supported; send them as strings"}},
+		Skipped: []domain.SkippedAttribute{{Path: "Rider.phone", Reason: "null has no type"}},
 	}}
-	body := `{"sample": {"Rider": {"city": "BLR", "active": true}}}`
+	body := `{"sample": {"Rider": {"city": "BLR", "phone": null}}}`
 	status, _, res := serveContextAttributes[map[string]any](t, attributes, http.MethodPost, "/projects/checkout/attributes/import", body)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	want := domain.ImportContextAttributesCommand{UserId: 1, ProjectId: 5, Sample: map[string]any{"Rider": map[string]any{"city": "BLR", "active": true}}}
+	want := domain.ImportContextAttributesCommand{UserId: 1, ProjectId: 5, Sample: map[string]any{"Rider": map[string]any{"city": "BLR", "phone": nil}}}
 	if !reflect.DeepEqual(attributes.importCmd, want) {
 		t.Fatalf("command = %+v, want %+v", attributes.importCmd, want)
 	}
@@ -170,7 +170,7 @@ func TestImportContextAttributes(t *testing.T) {
 		t.Fatalf("data = %v, want one added attribute", res.Data)
 	}
 	checkRiderCity(t, added[0].(map[string]any))
-	wantSkipped := []any{map[string]any{"path": "Rider.active", "reason": "booleans aren't supported; send them as strings"}}
+	wantSkipped := []any{map[string]any{"path": "Rider.phone", "reason": "null has no type"}}
 	if !reflect.DeepEqual(res.Data["skipped"], wantSkipped) {
 		t.Fatalf("skipped = %v, want %v", res.Data["skipped"], wantSkipped)
 	}

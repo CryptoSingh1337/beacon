@@ -13,6 +13,7 @@ type AttributeType = rules.AttributeType
 const (
 	AttributeNumber     = rules.AttributeNumber
 	AttributeString     = rules.AttributeString
+	AttributeBoolean    = rules.AttributeBoolean
 	AttributeNumberList = rules.AttributeNumberList
 	AttributeStringList = rules.AttributeStringList
 )

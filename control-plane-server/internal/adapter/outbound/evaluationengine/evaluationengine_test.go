@@ -136,13 +136,14 @@ func TestEvaluateRules_CachesByVersion(t *testing.T) {
 
 func TestAttributes(t *testing.T) {
 	e := New(evalengine.NewEngine())
-	got, err := e.Attributes(context.Background(), `Rider.age > 20 and Rider.tags in all of ["vip"]`)
+	got, err := e.Attributes(context.Background(), `Rider.age > 20 and Rider.tags in all of ["vip"] and Rider.active == true`)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := []domain.RuleAttribute{
 		{Path: "Rider.age", Type: domain.AttributeNumber, Values: []any{20.0}},
 		{Path: "Rider.tags", Type: domain.AttributeStringList, Values: []any{"vip"}},
+		{Path: "Rider.active", Type: domain.AttributeBoolean, Values: []any{true}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("attributes = %+v, want %+v", got, want)

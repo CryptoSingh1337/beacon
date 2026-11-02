@@ -23,10 +23,10 @@ const (
 )
 
 var (
-	contextAttributeTypes = []domain.ContextAttributeType{domain.AttributeNumber, domain.AttributeString, domain.AttributeNumberList, domain.AttributeStringList}
+	contextAttributeTypes = []domain.ContextAttributeType{domain.AttributeNumber, domain.AttributeString, domain.AttributeBoolean, domain.AttributeNumberList, domain.AttributeStringList}
 	pathPattern           = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$`)
 	segmentPattern        = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*$`)
-	reservedWords         = []string{"and", "or", "not", "in", "one", "all", "of"}
+	reservedWords         = []string{"and", "or", "not", "in", "one", "all", "of", "true", "false"}
 )
 
 type ContextAttributeDomainService struct {
@@ -274,7 +274,7 @@ func ruleWarnings(used []domain.RuleAttribute, declared map[string]domain.Contex
 
 func validateAttribute(attributeType domain.ContextAttributeType, allowedValues []string, identifier bool) ([]string, error) {
 	if !slices.Contains(contextAttributeTypes, attributeType) {
-		return nil, fmt.Errorf("%w: type must be NUMBER, STRING, NUMBER_LIST or STRING_LIST", domain.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: type must be NUMBER, STRING, BOOLEAN, NUMBER_LIST or STRING_LIST", domain.ErrInvalidInput)
 	}
 	if identifier && attributeType != domain.AttributeString && attributeType != domain.AttributeNumber {
 		return nil, fmt.Errorf("%w: only STRING and NUMBER attributes can be identifiers", domain.ErrInvalidInput)
@@ -355,7 +355,7 @@ func inferAttributes(prefix string, object map[string]any) []inferredAttribute {
 			}
 			found = append(found, inferredAttribute{path: path, attributeType: attributeType, reason: reason})
 		case bool:
-			found = append(found, inferredAttribute{path: path, reason: "booleans aren't supported; send them as strings"})
+			found = append(found, inferredAttribute{path: path, attributeType: domain.AttributeBoolean, reason: pathProblem(path)})
 		case nil:
 			found = append(found, inferredAttribute{path: path, reason: "null has no type"})
 		}

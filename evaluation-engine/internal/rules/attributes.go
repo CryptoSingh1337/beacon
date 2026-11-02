@@ -13,6 +13,7 @@ type AttributeType string
 const (
 	AttributeNumber     AttributeType = "NUMBER"
 	AttributeString     AttributeType = "STRING"
+	AttributeBoolean    AttributeType = "BOOLEAN"
 	AttributeNumberList AttributeType = "NUMBER_LIST"
 	AttributeStringList AttributeType = "STRING_LIST"
 )
@@ -40,6 +41,10 @@ func (c *attributeCollector) EnterNumberComparison(ctx *ruleparser.NumberCompari
 
 func (c *attributeCollector) EnterStringComparison(ctx *ruleparser.StringComparisonContext) {
 	c.add(ctx.VARIABLE().GetText(), AttributeString, stringValues([]antlr.Token{ctx.STRING().GetSymbol()}))
+}
+
+func (c *attributeCollector) EnterBooleanComparison(ctx *ruleparser.BooleanComparisonContext) {
+	c.add(ctx.VARIABLE().GetText(), AttributeBoolean, []any{ctx.BOOLEAN().GetText() == "true"})
 }
 
 func (c *attributeCollector) EnterInOneOfComparison(ctx *ruleparser.InOneOfComparisonContext) {

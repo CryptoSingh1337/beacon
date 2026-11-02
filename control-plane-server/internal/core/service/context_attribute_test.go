@@ -143,6 +143,11 @@ func TestCreateContextAttribute(t *testing.T) {
 	if err != nil || attribute.AllowedValues != nil {
 		t.Fatalf("Create = %+v, %v, want a reserved word allowed as a later segment and no allowed values", attribute, err)
 	}
+
+	attribute, err = f.svc.Create(context.Background(), createAttributeCommand("Rider.active", domain.AttributeBoolean))
+	if err != nil || attribute.Type != domain.AttributeBoolean {
+		t.Fatalf("Create = %+v, %v, want a BOOLEAN attribute", attribute, err)
+	}
 }
 
 func TestCreateContextAttribute_Invalid(t *testing.T) {
@@ -153,6 +158,8 @@ func TestCreateContextAttribute_Invalid(t *testing.T) {
 	}
 	identifier := createAttributeCommand("Rider.tags", domain.AttributeStringList)
 	identifier.Identifier = true
+	booleanIdentifier := createAttributeCommand("Rider.active", domain.AttributeBoolean)
+	booleanIdentifier.Identifier = true
 	tooMany := make([]string, maxAllowedValues+1)
 	for i := range tooMany {
 		tooMany[i] = fmt.Sprint(i)
@@ -168,9 +175,13 @@ func TestCreateContextAttribute_Invalid(t *testing.T) {
 		{"trailing dot", createAttributeCommand("Rider.", domain.AttributeString)},
 		{"long path", createAttributeCommand("R"+strings.Repeat("a", maxPathLength), domain.AttributeString)},
 		{"reserved word", createAttributeCommand("in", domain.AttributeString)},
-		{"unknown type", createAttributeCommand("Rider.city", "BOOLEAN")},
+		{"reserved word true", createAttributeCommand("true", domain.AttributeBoolean)},
+		{"reserved word false", createAttributeCommand("false", domain.AttributeBoolean)},
+		{"unknown type", createAttributeCommand("Rider.city", "DATE")},
 		{"list identifier", identifier},
+		{"boolean identifier", booleanIdentifier},
 		{"allowed values on a number", withAllowed(domain.AttributeNumber, "1")},
+		{"allowed values on a boolean", withAllowed(domain.AttributeBoolean, "true")},
 		{"empty allowed value", withAllowed(domain.AttributeString, "BLR", "")},
 		{"long allowed value", withAllowed(domain.AttributeString, strings.Repeat("x", maxAllowedValueLength+1))},
 		{"repeated allowed value", withAllowed(domain.AttributeStringList, "vip", "vip")},
@@ -248,6 +259,7 @@ func TestImportContextAttributes(t *testing.T) {
 		},
 		"Device": map[string]any{"os": "android"},
 		"in":     "x",
+		"false":  true,
 	}
 
 	result, err := f.svc.Import(context.Background(), domain.ImportContextAttributesCommand{UserId: 3, ProjectId: 5, Sample: sample})
@@ -264,6 +276,7 @@ func TestImportContextAttributes(t *testing.T) {
 		}
 	}
 	wantAdded := map[string]domain.ContextAttributeType{
+		"Rider.active":          domain.AttributeBoolean,
 		"Rider.address.pincode": domain.AttributeString,
 		"Rider.age":             domain.AttributeNumber,
 		"Rider.city":            domain.AttributeString,
@@ -277,12 +290,12 @@ func TestImportContextAttributes(t *testing.T) {
 	for _, attribute := range result.Skipped {
 		skipped[attribute.Path] = attribute.Reason
 	}
-	wantSkipped := []string{"Device.os", "Rider.active", "Rider.empty", "Rider.home-city", "Rider.mixed", "Rider.orders", "Rider.phone", "Rider.plan", "in"}
+	wantSkipped := []string{"Device.os", "Rider.empty", "Rider.home-city", "Rider.mixed", "Rider.orders", "Rider.phone", "Rider.plan", "false", "in"}
 	if !slices.Equal(slices.Sorted(maps.Keys(skipped)), wantSkipped) {
 		t.Fatalf("skipped = %v, want %v", skipped, wantSkipped)
 	}
-	if !strings.Contains(skipped["Rider.active"], "send them as strings") || skipped["Rider.plan"] != domain.ErrAttributePathTaken.Error() ||
-		!strings.Contains(skipped["Device.os"], "Device") || !strings.Contains(skipped["in"], "reserved") {
+	if skipped["Rider.plan"] != domain.ErrAttributePathTaken.Error() || !strings.Contains(skipped["Device.os"], "Device") ||
+		!strings.Contains(skipped["in"], "reserved") || !strings.Contains(skipped["false"], "reserved") {
 		t.Fatalf("skipped reasons = %v, want each to say why", skipped)
 	}
 	if !slices.Equal(f.projects.locked, []uint64{5}) {
@@ -404,6 +417,7 @@ func TestCheckRules(t *testing.T) {
 	f.declare("Rider.city", domain.AttributeString, "BLR", "DEL")
 	f.declare("Rider.age", domain.AttributeNumber)
 	f.declare("Rider.tags", domain.AttributeStringList)
+	f.declare("Rider.active", domain.AttributeBoolean)
 	uses := func(expression string, used ...domain.RuleAttribute) string {
 		f.engine.attributes[expression] = used
 		return expression
@@ -417,6 +431,9 @@ func TestCheckRules(t *testing.T) {
 		uses(`unknown`, domain.RuleAttribute{Path: "Rider.plan", Type: domain.AttributeString, Values: []any{"pro"}}),
 		uses(`wrong type`, city(domain.AttributeNumber, 3.0)),
 		uses(`unexpected`, city(domain.AttributeString, "BLR", "MUM", "MUM"), city(domain.AttributeString, "MUM")),
+		uses(`boolean`, domain.RuleAttribute{Path: "Rider.active", Type: domain.AttributeBoolean, Values: []any{true}}),
+		uses(`boolean on a string`, city(domain.AttributeBoolean, true)),
+		uses(`string on a boolean`, domain.RuleAttribute{Path: "Rider.active", Type: domain.AttributeString, Values: []any{"true"}}),
 		"  ",
 		`Rider.age >`,
 	}
@@ -429,6 +446,9 @@ func TestCheckRules(t *testing.T) {
 		{{Code: domain.RuleWarningUnknownAttribute, Path: "Rider.plan", Message: "Rider.plan isn't a declared attribute"}},
 		{{Code: domain.RuleWarningWrongType, Path: "Rider.city", Message: "Rider.city is a STRING, but the rule compares it as a NUMBER"}},
 		{{Code: domain.RuleWarningUnexpectedValue, Path: "Rider.city", Message: `"MUM" isn't an allowed value of Rider.city`}},
+		{},
+		{{Code: domain.RuleWarningWrongType, Path: "Rider.city", Message: "Rider.city is a STRING, but the rule compares it as a BOOLEAN"}},
+		{{Code: domain.RuleWarningWrongType, Path: "Rider.active", Message: "Rider.active is a BOOLEAN, but the rule compares it as a STRING"}},
 		{},
 		{},
 	}

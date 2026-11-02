@@ -374,7 +374,7 @@ enum FlagType {
 }
 
 enum ContextAttributeType {
-    NUMBER, STRING, NUMBER_LIST, STRING_LIST
+    NUMBER, STRING, BOOLEAN, NUMBER_LIST, STRING_LIST
 }
 
 enum RolloutStrategyType {

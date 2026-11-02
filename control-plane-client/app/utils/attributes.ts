@@ -1,6 +1,7 @@
 export const attributeTypeItems = [
   { label: 'String', value: 'STRING' },
   { label: 'Number', value: 'NUMBER' },
+  { label: 'Boolean', value: 'BOOLEAN' },
   { label: 'String list', value: 'STRING_LIST' },
   { label: 'Number list', value: 'NUMBER_LIST' }
 ] satisfies { label: string, value: AttributeType }[]
@@ -24,6 +25,8 @@ function sampleValue(attribute: ContextAttribute) {
       return first ?? ''
     case 'NUMBER':
       return 0
+    case 'BOOLEAN':
+      return false
     case 'STRING_LIST':
       return first ? [first] : []
     case 'NUMBER_LIST':

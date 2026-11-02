@@ -49,6 +49,7 @@ type ContextAttributeType string
 const (
 	AttributeNumber     ContextAttributeType = "NUMBER"
 	AttributeString     ContextAttributeType = "STRING"
+	AttributeBoolean    ContextAttributeType = "BOOLEAN"
 	AttributeNumberList ContextAttributeType = "NUMBER_LIST"
 	AttributeStringList ContextAttributeType = "STRING_LIST"
 )
