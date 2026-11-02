@@ -263,29 +263,29 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                                  | Loaded by                                             | Holds                                                       |
-|--------------------------------------|-------------------------------------------------------|-------------------------------------------------------------|
-| `['organizations']`                  | `app/layouts/dashboard.vue`                           | The user's organizations, each with their role              |
-| `['organization-members', :key]`     | `app/pages/organizations/[orgKey]/members.vue`        | Pages of the organization's members and their roles         |
-| `['organization-invitations', :key]` | `app/pages/organizations/[orgKey]/members.vue`        | Pages of pending invitations, only for owners and admins    |
-| `['projects']`                       | `app/layouts/dashboard.vue`                           | The user's projects in every organization                   |
-| `['projects', 'access']`             | `app/layouts/dashboard.vue`                           | Their owner flag, roles and statements on each project      |
-| `['environments', :key]`             | `app/pages/projects/[projectKey].vue`                 | The project's environments                                  |
-| `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags/index.vue`     | Pages of an environment's flags, with `environment:read`    |
-| `['flags', :key, :envId, :flagId]`   | `app/pages/projects/[projectKey]/flags/[flagId].vue`  | One flag; invalidating the environment's flags refetches it |
-| `[…, :flagId, 'versions']`           | `FlagHistory.vue`                                     | Pages of a flag's versions, newest first                    |
-| `[…, :flagId, 'versions', :version]` | `FlagVersionDetail.vue`                               | One version and the one before it                           |
-| `['attributes', :key]`               | `attributes.vue`, the flag page's rules and Test      | The project's context attributes                            |
-| `['attribute-flags', :key, :id]`     | `AttributeFlags.vue`                                  | Pages of the flags whose rules use an attribute             |
-| `['attributes', :key, 'check', …]`   | `FlagRulesField.vue`                                  | Rule checks for the listed expressions, in the browser only |
-| `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`         | Pages of the project's members, roles and inline policies   |
-| `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`         | Pages of pending invitations, only with `member:invite`     |
-| `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`                   | The built-in and project's roles                            |
-| `['roles', :key, 'invitation']`      | `InvitationModal.vue`                                 | The roles the user may invite with                          |
-| `['policies', :key]`                 | `app/pages/projects/[projectKey]/access.vue`          | The built-in and project's policies                         |
-| `['api-keys', :key]`                 | `app/pages/projects/[projectKey]/api-keys.vue`        | Pages of the project's API keys, only with `api_key:read`   |
-| `['user-api-keys']`                  | `app/components/UserApiKeys.vue` in the account modal | Pages of the signed-in user's personal API keys             |
-| `['actions']`                        | `PolicyStatementsField.vue`, `ApiKeyModal.vue`        | Every action, for policy statements and API key scopes      |
+| Key                                        | Loaded by                                             | Holds                                                        |
+|--------------------------------------------|-------------------------------------------------------|--------------------------------------------------------------|
+| `['organizations']`                        | `app/layouts/dashboard.vue`                           | The user's organizations, each with their role               |
+| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`        | Pages of the organization's members and their roles          |
+| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`        | Pages of pending invitations, only for owners and admins     |
+| `['projects']`                             | `app/layouts/dashboard.vue`                           | The user's projects in every organization                    |
+| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                           | Their owner flag, roles and statements on each project       |
+| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                 | The project's environments                                   |
+| `['flags', :key, :environmentId]`          | `app/pages/projects/[projectKey]/flags/index.vue`     | Pages of an environment's flags, with `environment:read`     |
+| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue`  | One flag; invalidating the environment's flags refetches it  |
+| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                     | Pages of a flag's versions, newest first; a toggle leaves it |
+| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                               | One version and the one before it                            |
+| `['attributes', :key]`                     | `attributes.vue`, the flag page's rules and Test      | The project's context attributes                             |
+| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                  | Pages of the flags whose rules use an attribute              |
+| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                  | Rule checks for the listed expressions, in the browser only  |
+| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`         | Pages of the project's members, roles and inline policies    |
+| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`         | Pages of pending invitations, only with `member:invite`      |
+| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                   | The built-in and project's roles                             |
+| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                 | The roles the user may invite with                           |
+| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`          | The built-in and project's policies                          |
+| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`        | Pages of the project's API keys, only with `api_key:read`    |
+| `['user-api-keys']`                        | `app/components/UserApiKeys.vue` in the account modal | Pages of the signed-in user's personal API keys              |
+| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`        | Every action, for policy statements and API key scopes       |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -451,9 +451,9 @@ flag, a `403`.
 - **Header:** the name, description, environment, type and key, with Test (below `xl`), the Enabled switch and a ⋯
   menu holding Delete.
   The Flags link above the name returns to the same environment.
-- **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. The tab bar renders without content
-  (`:content="false"`): the form stays mounted under `v-show`, so unsaved edits survive a look at History, and History
-  mounts only when opened. A new flag has no tabs.
+- **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. `UTabs` keeps hidden panels mounted
+  (`:unmount-on-hide="false"`), so unsaved edits and Test's data survive a look at History; History itself renders only
+  while its tab is open. A new flag has no tabs.
 - **Sections:** Details, Schedule, Rules, Everyone else, then an action bar that stays at the bottom of the window. A
   new flag's Details also hold the key, filled from the name until edited, and the type; neither can change later.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
@@ -481,6 +481,7 @@ flag, a `403`.
   changing the type resets every value. "Create flag" opens the new flag's page.
 - **Save changes** and **Discard changes** stay disabled until something changes. Saving sends the `version` the form
   loaded, never a later refetch's. If the flag changed since, a toast says so and the form reloads the latest version.
+  Without unsaved changes, the form reloads by itself whenever the flag's `version` changes, such as after a restore.
   `isVersionConflict` in `app/utils/errors.ts` tells this `409` from others by Beacon's message ending in `was changed
   since you read it`.
 - Without `flag:update` the fields and switch are disabled and the action bar is hidden.
@@ -514,13 +515,15 @@ create, save and restore is a version; turning the flag on or off isn't. The con
   "Moved from 3 to 2" (the fewest moves that explain the new order), and Everyone else compares on its own. Each
   change shows both sides; unchanged fields open from "Show N unchanged fields". A version with nothing before it
   shows in full.
-- The detail loads its version with `cursor=<version + 1>&limit=2` (`flagVersionQuery` in `useFlags`), which returns
-  it and the one before it, so a deep link works before the list has loaded that far.
+- The detail takes a version and the one before it from the loaded list. Otherwise, as on a deep link, it loads them
+  with `cursor=<version + 1>&limit=2` (`flagVersionQuery` in `useFlags`). Versions never change, so it never refetches
+  one (`staleTime` is infinite).
 - **Restore** sits in the detail's action bar, for `flag:update` and a version other than the current one, and is
   disabled when the version matches the current settings. Without `flag:update` a lock note shows instead. It asks
   first in `ConfirmModal` with a primary button, naming what will change, then sends the current `version`
-  (`restoreFlagVersion`). Success selects the new current version and remounts the form, so Settings and Test show the
-  restored flag. If the flag changed meanwhile, a toast says so and the history refetches.
+  (`restoreFlagVersion`). Success refetches the flag and its history and selects the new current version; Settings
+  shows the restored flag unless it holds unsaved changes. If the flag changed meanwhile, a toast says so and both
+  refetch.
 
 ## Attributes
 

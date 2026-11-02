@@ -9,10 +9,6 @@ const { project, environment, flag, canRestore } = defineProps<{
   canRestore: boolean
 }>()
 
-const emit = defineEmits<{
-  restored: []
-}>()
-
 const route = useRoute()
 const router = useRouter()
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
@@ -40,7 +36,23 @@ const selectedVersion = computed(() => {
   return Number.isInteger(requested) && requested > 0 && requested <= flag.version ? requested : flag.version
 })
 
+const selectedEntry = computed(() => {
+  const index = versions.value.findIndex(version => version.version === selectedVersion.value)
+  const previous = versions.value[index + 1]
+  if (index < 0 || (!previous && hasNextPage.value)) {
+    return undefined
+  }
+  return { version: versions.value[index]!, previous: previous ?? null }
+})
+
 const detailOpen = ref(false)
+
+async function refreshFlag() {
+  await Promise.all([
+    queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) }),
+    queryCache.invalidateQueries({ key: flagVersionsKey(project.key, environment.id, flag.id) })
+  ])
+}
 
 function select(version: number) {
   router.replace({ query: { ...route.query, version: version === flag.version ? undefined : String(version) } })
@@ -51,15 +63,14 @@ const { mutate: restore, isLoading: restoring } = useMutation({
   mutation: (version: FlagVersion) => restoreFlagVersion(project.key, environment.id, flag.id, version.version, { version: flag.version }),
   onSuccess: async (restored, version) => {
     notifySuccess(`Version ${version.version} restored as version ${restored.version}`)
-    await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+    await refreshFlag()
     await router.replace({ query: { ...route.query, version: undefined } })
     detailOpen.value = false
-    emit('restored')
   },
   onError: async (error) => {
     if (isVersionConflict(error)) {
       notifyError('This flag changed since you opened it. History now shows the latest version.')
-      await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+      await refreshFlag()
     } else {
       notifyFailure(error)
     }
@@ -67,7 +78,7 @@ const { mutate: restore, isLoading: restoring } = useMutation({
 })
 
 async function confirmRestore(version: FlagVersion) {
-  const changes = flagChangeSummary(compareFlagSnapshots(flagSnapshot(flag), version))
+  const changes = flagChangeSummary(compareFlagSnapshots(flag, version))
   const confirmed = await confirmModal.open({
     title: `Restore version ${version.version}?`,
     description: `Its name, description, schedule and rules come back as version ${flag.version + 1}, and the flag stays ${flag.enabled ? 'on' : 'off'}. Changes: ${changes}.`,
@@ -171,6 +182,7 @@ async function confirmRestore(version: FlagVersion) {
       :environment="environment"
       :flag="flag"
       :version="selectedVersion"
+      :initial="selectedEntry"
       :can-restore="canRestore"
       :restoring="restoring"
       class="max-xl:hidden xl:sticky xl:top-0 xl:min-w-0 xl:flex-[3] xl:border-s xl:border-default"
@@ -189,6 +201,7 @@ async function confirmRestore(version: FlagVersion) {
           :environment="environment"
           :flag="flag"
           :version="selectedVersion"
+          :initial="selectedEntry"
           :can-restore="canRestore"
           :restoring="restoring"
           class="text-sm"

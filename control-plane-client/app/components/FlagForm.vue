@@ -41,6 +41,12 @@ function reset(loaded?: Flag) {
 
 reset(flag)
 
+watch(() => flag?.version, () => {
+  if (flag && !dirty.value) {
+    reset(flag)
+  }
+})
+
 watch(() => state.name, (name) => {
   if (!keyEdited.value) {
     state.key = flagKeyFromName(name ?? '')

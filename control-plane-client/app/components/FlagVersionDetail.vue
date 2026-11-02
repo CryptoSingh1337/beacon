@@ -1,9 +1,10 @@
 <script setup lang="ts">
-const { project, environment, flag, version, canRestore, restoring } = defineProps<{
+const { project, environment, flag, version, initial, canRestore, restoring } = defineProps<{
   project: Project
   environment: Environment
   flag: Flag
   version: number
+  initial?: { version: FlagVersion, previous: FlagVersion | null }
   canRestore: boolean
   restoring?: boolean
 }>()
@@ -13,7 +14,7 @@ const emit = defineEmits<{
 }>()
 
 const { flagVersionQuery } = useFlags()
-const { data, error, refetch } = useQuery(() => flagVersionQuery(project.key, environment.id, flag.id, version))
+const { data, error, refetch } = useQuery(() => ({ ...flagVersionQuery(project.key, environment.id, flag.id, version), initialData: () => initial }))
 
 const chosen = ref<'previous' | 'current'>('previous')
 const showUnchanged = ref(false)
@@ -24,41 +25,24 @@ watch(() => version, () => {
 })
 
 const isCurrent = computed(() => version === flag.version)
-const selected = computed(() => data.value?.version.version === version ? data.value.version : undefined)
-const previous = computed(() => selected.value ? data.value?.previous ?? null : null)
+const selected = computed(() => data.value?.version)
+const previous = computed(() => data.value?.previous ?? null)
 
 const compareItems = computed(() => [
-  ...(previous.value ? [{ label: `Version ${previous.value.version}`, value: 'previous' as const }] : []),
-  ...(isCurrent.value ? [] : [{ label: `Current, version ${flag.version}`, value: 'current' as const }])
+  ...(previous.value ? [{ label: `Version ${previous.value.version}`, value: 'previous' as const, snapshot: previous.value }] : []),
+  ...(isCurrent.value ? [] : [{ label: `Current, version ${flag.version}`, value: 'current' as const, snapshot: flag }])
 ])
 
-const compareTarget = computed({
-  get: () => compareItems.value.some(item => item.value === chosen.value) ? chosen.value : compareItems.value[0]?.value,
-  set: (value) => {
-    if (value) {
-      chosen.value = value
-    }
-  }
-})
-
-const base = computed(() => {
-  if (compareTarget.value === 'previous' && previous.value) {
-    return { label: `Version ${previous.value.version}`, snapshot: previous.value }
-  }
-  if (compareTarget.value === 'current') {
-    return { label: `Current, version ${flag.version}`, snapshot: flagSnapshot(flag) }
-  }
-  return undefined
-})
+const base = computed(() => compareItems.value.find(item => item.value === chosen.value) ?? compareItems.value[0])
 
 const comparisons = computed(() => selected.value ? compareFlagSnapshots(base.value?.snapshot ?? selected.value, selected.value) : [])
 const changed = computed(() => comparisons.value.filter(comparison => comparison.status !== 'unchanged'))
 const unchanged = computed(() => comparisons.value.filter(comparison => comparison.status === 'unchanged'))
-const sameAsCurrent = computed(() => !!selected.value && !flagChangeSummary(compareFlagSnapshots(flagSnapshot(flag), selected.value)))
+const sameAsCurrent = computed(() => !!selected.value && sameFlagSnapshots(flag, selected.value))
 
 const summary = computed(() => {
   const count = changed.value.length
-  if (compareTarget.value === 'current') {
+  if (base.value?.value === 'current') {
     return count ? `${count} ${count === 1 ? 'difference' : 'differences'} from the current version` : 'Same as the current version'
   }
   return count ? `${count} ${count === 1 ? 'change' : 'changes'} from version ${previous.value?.version}` : `No changes from version ${previous.value?.version}`
@@ -100,7 +84,7 @@ const origin = computed(() => version === 1 ? 'Version 1 created the flag.' : 'H
       <label class="flex items-center gap-2 text-xs text-muted">
         Compare with
         <USelect
-          v-model="compareTarget"
+          v-model="chosen"
           :items="compareItems"
           size="xs"
           class="w-40"

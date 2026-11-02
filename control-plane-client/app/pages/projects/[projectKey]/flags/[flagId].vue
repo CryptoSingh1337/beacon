@@ -41,8 +41,8 @@ if (isPending.value) {
 useSeoMeta({ title: () => `${flag.value?.name ?? 'Flag'} · Flags · ${project.name}` })
 
 const tabs = [
-  { label: 'Settings', icon: 'i-lucide-sliders-horizontal', value: 'settings' },
-  { label: 'History', icon: 'i-lucide-history', value: 'history' }
+  { label: 'Settings', icon: 'i-lucide-sliders-horizontal', value: 'settings', slot: 'settings' as const },
+  { label: 'History', icon: 'i-lucide-history', value: 'history', slot: 'history' as const }
 ] satisfies TabsItem[]
 
 const tab = computed({
@@ -51,7 +51,6 @@ const tab = computed({
 })
 
 const testing = ref(false)
-const formKey = ref(0)
 const canUpdate = computed(() => access.can(project, 'flag:update', environment.key))
 const canDelete = computed(() => access.can(project, 'flag:delete', environment.key))
 
@@ -169,29 +168,30 @@ async function confirmDeleteFlag() {
       <UTabs
         v-model="tab"
         :items="tabs"
-        :content="false"
         variant="link"
-        :ui="{ root: 'flex-none', leadingIcon: 'max-sm:hidden' }"
-      />
+        :unmount-on-hide="false"
+        :ui="{ leadingIcon: 'max-sm:hidden' }"
+      >
+        <template #settings>
+          <FlagForm
+            v-model:testing="testing"
+            :project="project"
+            :environment="environment"
+            :flag="flag"
+            :readonly="!canUpdate"
+          />
+        </template>
 
-      <FlagForm
-        v-show="tab === 'settings'"
-        :key="formKey"
-        v-model:testing="testing"
-        :project="project"
-        :environment="environment"
-        :flag="flag"
-        :readonly="!canUpdate"
-      />
-
-      <FlagHistory
-        v-if="tab === 'history'"
-        :project="project"
-        :environment="environment"
-        :flag="flag"
-        :can-restore="canUpdate"
-        @restored="formKey++"
-      />
+        <template #history>
+          <FlagHistory
+            v-if="tab === 'history'"
+            :project="project"
+            :environment="environment"
+            :flag="flag"
+            :can-restore="canUpdate"
+          />
+        </template>
+      </UTabs>
     </template>
   </UDashboardPanel>
 </template>

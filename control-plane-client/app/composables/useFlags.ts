@@ -51,6 +51,7 @@ export function useFlags() {
   function flagVersionQuery(projectKey: string, environmentId: number, flagId: number, version: number) {
     return {
       key: flagVersionKey(projectKey, environmentId, flagId, version),
+      staleTime: Number.POSITIVE_INFINITY,
       query: async () => {
         const page = await requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/versions`, { query: { cursor: version + 1, limit: 2 } })
         const [found, previous] = page.items

@@ -135,9 +135,9 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   `router.replace`; an unknown value opens the first tab. Hidden tabs unmount, so a tab loads its data only when
   opened, unless the page needs it for another tab or its header, as Access and Members & invitations do. The account
   modal follows the same rules with `?account=`.
-- **A tab holding a form** stays mounted, so switching tabs keeps unsaved edits: the flag page renders `UTabs` with
-  `:content="false"` and `:ui="{ root: 'flex-none' }"` (just the bar), the form under it with `v-show`, and the other
-  tab with `v-if`.
+- **A tab holding a form** stays mounted, so switching tabs keeps unsaved edits: the flag page gives `UTabs`
+  `:unmount-on-hide="false"` and puts the other tab's content behind `v-if="tab === '…'"` inside its slot, so that tab
+  still loads only when opened.
 - **Actions per tab:** each tab's content is a titled `PanelSection` whose `#actions` hold that tab's "New" button, so
   the page header keeps only page-wide actions.
 - **No settings pages.** The user's, a project's and an organization's settings open in a
