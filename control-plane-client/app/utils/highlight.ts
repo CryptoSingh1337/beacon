@@ -9,8 +9,6 @@ interface Token {
 
 type GroupKind = TokenKind | ((word: string) => TokenKind)
 
-const ruleKeywords = new Set(['and', 'or', 'not', 'in', 'one', 'all', 'of'])
-
 const goKeywords = new Set(['package', 'import', 'func', 'return', 'if', 'nil', 'map', 'any', 'var', 'string', 'bool'])
 
 function tokenize(code: string, pattern: RegExp, kinds: GroupKind[]): Token[] {

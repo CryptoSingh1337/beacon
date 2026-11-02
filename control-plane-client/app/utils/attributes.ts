@@ -17,14 +17,6 @@ export function canBeIdentifier(type: AttributeType) {
   return type === 'STRING' || type === 'NUMBER'
 }
 
-export function attributeGroup(path: string) {
-  return path.split('.')[0]!
-}
-
-function mentions(expression: string, path: string) {
-  return new RegExp(`(?<![\\w.])${path.replaceAll('.', '\\.')}(?![\\w.])`).test(expression)
-}
-
 function sampleValue(attribute: ContextAttribute) {
   const first = attribute.allowed_values?.[0]
   switch (attribute.type) {
@@ -40,9 +32,13 @@ function sampleValue(attribute: ContextAttribute) {
 }
 
 export function sampleData(attributes: ContextAttribute[], expressions: string[]) {
+  const used = new Set(expressions
+    .flatMap(expression => highlight(expression, 'rule'))
+    .filter(token => token.kind === 'identifier')
+    .map(token => token.text))
   const sample: Record<string, unknown> = {}
   for (const attribute of attributes) {
-    if (!expressions.some(expression => mentions(expression, attribute.path))) {
+    if (!used.has(attribute.path)) {
       continue
     }
     const segments = attribute.path.split('.')

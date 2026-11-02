@@ -274,7 +274,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags/index.vue`          | Pages of an environment's flags, with `environment:read`     |
 | `['flags', :key, :envId, :flagId]`   | `app/pages/projects/[projectKey]/flags/[flagId].vue`       | One flag; invalidating the environment's flags refetches it  |
 | `['attributes', :key]`               | `attributes.vue`, the flag page's rules and Test           | The project's context attributes                             |
-| `['attributes', :key, :id, 'flags']` | `AttributeFlags.vue`                                       | Pages of the flags whose rules use an attribute              |
+| `['attribute-flags', :key, :id]`     | `AttributeFlags.vue`                                       | Pages of the flags whose rules use an attribute              |
 | `['attributes', :key, 'check', …]`   | `FlagRulesField.vue`                                       | Rule checks for the listed expressions, in the browser only  |
 | `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | Pages of the project's members, roles and inline policies    |
 | `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pages of pending invitations, only with `member:invite`      |

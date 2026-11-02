@@ -339,7 +339,9 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
   [read-only fields](#key-figures-and-read-only-fields), long lists last and full width. The footer holds a solid
   "Close" and, for those who may edit, outline buttons that close it and open the edit form.
 - **Confirmations** go through `ConfirmModal`: the title is a question naming the object ("Delete Staging?"), the
-  confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first.
+  confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first. Its
+  default slot fills the body, such as the flags an attribute's deletion affects; a component wrapping it is opened
+  with `useOverlay`, which passes props but not slots.
 
 ## Shell and navigation
 

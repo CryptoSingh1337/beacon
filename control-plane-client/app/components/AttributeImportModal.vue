@@ -22,8 +22,8 @@ const { mutate: run, data: result, isLoading } = useMutation({
   onSuccess: async ({ added }) => {
     if (added.length) {
       notifySuccess(added.length === 1 ? '1 attribute imported' : `${added.length} attributes imported`)
+      await queryCache.invalidateQueries({ key: attributesKey(projectKey) })
     }
-    await queryCache.invalidateQueries({ key: attributesKey(projectKey) })
   },
   onError: notifyFailure
 })

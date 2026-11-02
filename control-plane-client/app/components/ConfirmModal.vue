@@ -20,10 +20,15 @@ const confirmable = computed(() => !confirmText || typed.value === confirmText)
     :description="description"
   >
     <template
-      v-if="confirmText"
+      v-if="confirmText || $slots.default"
       #body
     >
-      <UFormField :label="`Type ${confirmText} to confirm`">
+      <slot />
+
+      <UFormField
+        v-if="confirmText"
+        :label="`Type ${confirmText} to confirm`"
+      >
         <UInput
           v-model="typed"
           autocomplete="off"

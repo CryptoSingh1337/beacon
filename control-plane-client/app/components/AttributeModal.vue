@@ -33,11 +33,11 @@ watch(() => state.type, (type) => {
 })
 
 const { mutate: save, isLoading } = useMutation({
-  mutation: ({ path, ...body }: AttributeInput) => {
+  mutation: (body: AttributeInput) => {
     const { projectKey, attribute } = props
     return attribute
       ? updateAttribute(projectKey, attribute.id, { ...body, version: attribute.version })
-      : createAttribute(projectKey, { ...body, path })
+      : createAttribute(projectKey, body)
   },
   onSuccess: async () => {
     notifySuccess(props.attribute ? 'Attribute updated' : 'Attribute created')

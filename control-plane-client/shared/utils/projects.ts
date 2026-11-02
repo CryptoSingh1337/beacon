@@ -155,18 +155,24 @@ function isJsonRecord(text: string) {
   }
 }
 
-export const flagTestSchema = z.object({ data: z.record(z.string(), z.json()) })
+const jsonRecord = z.record(z.string(), z.json())
+
+const jsonRecordText = z.string()
+  .refine(isJsonRecord, 'Enter a JSON object')
+  .transform(value => JSON.parse(value))
+
+export const flagTestSchema = z.object({ data: jsonRecord })
+
+export const ruleKeywords = new Set(['and', 'or', 'not', 'in', 'one', 'all', 'of'])
 
 const attributePathPattern = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/
 
-const reservedWords = ['and', 'or', 'not', 'in', 'one', 'all', 'of']
-
-export const maxAllowedValues = 250
+const maxAllowedValues = 250
 
 const attributePath = requiredString('Path')
   .max(255, 'Path must be at most 255 characters')
   .regex(attributePathPattern, 'Use dot-separated letters and digits, each part starting with a letter, such as Rider.city')
-  .refine(path => !reservedWords.includes(path), 'This is a reserved word in rules')
+  .refine(path => !ruleKeywords.has(path), 'This is a reserved word in rules')
 
 const allowedValues = z.array(z.string())
   .max(maxAllowedValues, `Add at most ${maxAllowedValues} values`)
@@ -185,23 +191,15 @@ export const attributeUpdateSchema = attributeSchema
   .omit({ path: true })
   .extend({ version: id })
 
-export const attributeImportSchema = z.object({ sample: z.record(z.string(), z.json()) })
+export const attributeImportSchema = z.object({ sample: jsonRecord })
 
-export const attributeImportFormSchema = z.object({
-  sample: z.string()
-    .refine(isJsonRecord, 'Enter a JSON object')
-    .transform(value => JSON.parse(value))
-})
+export const attributeImportFormSchema = z.object({ sample: jsonRecordText })
 
 export const ruleCheckSchema = z.object({
   expressions: z.array(z.string()).min(1).max(maxFlagRules)
 })
 
-export const flagTestFormSchema = z.object({
-  data: z.string()
-    .refine(isJsonRecord, 'Enter a JSON object')
-    .transform(value => JSON.parse(value))
-})
+export const flagTestFormSchema = z.object({ data: jsonRecordText })
 
 const flagValueSchemas = {
   BOOLEAN: z.enum(['true', 'false']).transform(value => value === 'true'),
@@ -253,7 +251,6 @@ export type AttributeInput = z.output<typeof attributeSchema>
 export type AttributeUpdateInput = z.output<typeof attributeUpdateSchema>
 export type AttributeImportInput = z.output<typeof attributeImportSchema>
 export type AttributeImportFormInput = z.output<typeof attributeImportFormSchema>
-export type RuleCheckInput = z.output<typeof ruleCheckSchema>
 export type AttributeType = AttributeInput['type']
 export type FlagType = FlagInput['type']
 export type FlagValue = z.output<typeof flagRuleSchema>['value']

@@ -21,8 +21,9 @@ export function useAttributes() {
       key: ruleChecksKey(projectKey, expressions),
       query: async () => {
         const { results } = await requestFetch(`/api/projects/${projectKey}/attributes/check`, { method: 'POST', body: { expressions }, headers })
-        return expressions.map((expression, index) => ({ expression, ...results[index]! }))
-      }
+        return new Map(expressions.map((expression, index) => [expression, results[index]!]))
+      },
+      enabled: import.meta.client && expressions.length > 0
     }
   }
 

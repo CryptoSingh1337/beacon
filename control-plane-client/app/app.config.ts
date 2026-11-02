@@ -58,7 +58,7 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: {
-            base: 'text-base/4 md:text-xs'
+            base: 'text-base/4'
           }
         }
       }

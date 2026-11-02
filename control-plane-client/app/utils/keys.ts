@@ -29,7 +29,7 @@ export function attributesKey(projectKey: string) {
 }
 
 export function attributeFlagsKey(projectKey: string, attributeId: number) {
-  return [...attributesKey(projectKey), attributeId, 'flags']
+  return ['attribute-flags', projectKey, attributeId]
 }
 
 export function ruleChecksKey(projectKey: string, expressions: string[]) {

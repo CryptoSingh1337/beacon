@@ -30,7 +30,7 @@ const { mutate: remove } = useMutation({
   mutation: (attribute: ContextAttribute) => deleteAttribute(project.key, attribute.id),
   onSuccess: () => {
     notifySuccess('Attribute deleted')
-    return queryCache.invalidateQueries({ key: attributesKey(project.key), exact: true })
+    return queryCache.invalidateQueries({ key: attributesKey(project.key) })
   },
   onError: notifyFailure
 })

@@ -10,6 +10,8 @@ const { projectKey, type, max, disabled = false, eagerValidation = false } = def
   eagerValidation?: boolean
 }>()
 
+type TextareaInstance = { textareaRef: HTMLTextAreaElement | null } | null
+
 const rules = defineModel<FlagRuleState[]>({ required: true })
 
 const placeholder = 'Rider.city == "BANGALORE" and Rider.age > 20'
@@ -17,46 +19,29 @@ const placeholder = 'Rider.city == "BANGALORE" and Rider.age > 20'
 const { attributesQuery, ruleChecksQuery } = useAttributes()
 const { data: attributes } = useQuery(attributesQuery(projectKey))
 
-const expressions = computed(() => [...new Set(rules.value.map(rule => rule.expression.trim()).filter(Boolean))])
+const expressions = computed(() => [...new Set(rules.value.map(rule => rule.expression.trim()).filter(Boolean))].sort())
 const checkedExpressions = refDebounced(expressions, 400)
 const { data: checks } = useQuery(() => ({
   ...ruleChecksQuery(projectKey, checkedExpressions.value),
-  enabled: import.meta.client && checkedExpressions.value.length > 0,
   placeholderData: previous => previous
 }))
-const checksByExpression = computed(() => new Map(checks.value?.map(check => [check.expression, check])))
 
 const attributeGroups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   const groups = new Map<string, CommandPaletteItem[]>()
   for (const attribute of attributes.value ?? []) {
-    const group = attributeGroup(attribute.path)
+    const group = attribute.path.split('.')[0]!
     groups.set(group, [...groups.get(group) ?? [], { label: attribute.path, suffix: attributeTypeLabel(attribute.type) }])
   }
   return [...groups].map(([id, items]) => ({ id, label: id, items }))
 })
 
-const picking = ref<string>()
-const textareas = new Map<string, { textareaRef: HTMLTextAreaElement | null }>()
+const textareas: Record<string, TextareaInstance> = {}
 
-function setTextarea(uid: string, textarea: unknown) {
-  if (textarea) {
-    textareas.set(uid, textarea as { textareaRef: HTMLTextAreaElement | null })
-  } else {
-    textareas.delete(uid)
-  }
-}
-
-function ruleCheck(rule: FlagRuleState) {
-  return checksByExpression.value.get(rule.expression.trim())
-}
-
-async function insertAttribute(rule: FlagRuleState, item: CommandPaletteItem) {
-  const path = item.label ?? ''
-  const textarea = textareas.get(rule.uid)?.textareaRef
+async function insertAttribute(rule: FlagRuleState, path: string) {
+  const textarea = textareas[rule.uid]?.textareaRef
   const start = textarea?.selectionStart ?? rule.expression.length
   const end = textarea?.selectionEnd ?? rule.expression.length
   rule.expression = rule.expression.slice(0, start) + path + rule.expression.slice(end)
-  picking.value = undefined
   await nextTick()
   textarea?.focus()
   textarea?.setSelectionRange(start + path.length, start + path.length)
@@ -100,7 +85,7 @@ function move(index: number, offset: number) {
                 :eager-validation="eagerValidation"
               >
                 <UTextarea
-                  :ref="textarea => setTextarea(rule.uid, textarea)"
+                  :ref="textarea => { textareas[rule.uid] = textarea as TextareaInstance }"
                   v-model="rule.expression"
                   :placeholder="placeholder"
                   :aria-label="`Rule ${index + 1}`"
@@ -113,11 +98,7 @@ function move(index: number, offset: number) {
                     v-if="!disabled"
                     #trailing
                   >
-                    <UPopover
-                      :open="picking === rule.uid"
-                      :content="{ align: 'end', onCloseAutoFocus: event => event.preventDefault() }"
-                      @update:open="open => picking = open ? rule.uid : undefined"
-                    >
+                    <UPopover :content="{ align: 'end', onCloseAutoFocus: event => event.preventDefault() }">
                       <UButton
                         icon="i-lucide-braces"
                         :aria-label="`Insert an attribute into rule ${index + 1}`"
@@ -126,12 +107,12 @@ function move(index: number, offset: number) {
                         size="xs"
                       />
 
-                      <template #content>
+                      <template #content="{ close }">
                         <UCommandPalette
                           :groups="attributeGroups"
                           placeholder="Search attributes"
                           class="h-72 w-72"
-                          @update:model-value="item => insertAttribute(rule, item)"
+                          @update:model-value="item => { close(); insertAttribute(rule, item.label ?? '') }"
                         >
                           <template #empty="{ searchTerm }">
                             <p v-if="searchTerm">
@@ -154,33 +135,10 @@ function move(index: number, offset: number) {
                 </UTextarea>
               </UFormField>
 
-              <ul
-                v-if="ruleCheck(rule)?.error || ruleCheck(rule)?.warnings.length"
-                class="flex flex-col gap-1 text-xs text-default"
-                aria-live="polite"
-              >
-                <li
-                  v-if="ruleCheck(rule)?.error"
-                  class="flex items-start gap-1.5"
-                >
-                  <UIcon
-                    name="i-lucide-circle-x"
-                    class="mt-0.5 size-3.5 shrink-0 text-error"
-                  />
-                  <span class="min-w-0 break-words">{{ ruleCheck(rule)?.error }}</span>
-                </li>
-                <li
-                  v-for="warning in ruleCheck(rule)?.warnings"
-                  :key="`${warning.code} ${warning.message}`"
-                  class="flex items-start gap-1.5"
-                >
-                  <UIcon
-                    name="i-lucide-triangle-alert"
-                    class="mt-0.5 size-3.5 shrink-0 text-warning"
-                  />
-                  <span class="min-w-0 break-words">{{ warning.message }}</span>
-                </li>
-              </ul>
+              <FlagRuleChecks
+                :rule="rule"
+                :checks="checks"
+              />
             </div>
 
             <div class="flex items-start gap-3">
