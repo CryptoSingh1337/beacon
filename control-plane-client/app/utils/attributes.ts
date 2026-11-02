@@ -2,8 +2,8 @@ export const attributeTypeItems = [
   { label: 'String', value: 'STRING' },
   { label: 'Number', value: 'NUMBER' },
   { label: 'Boolean', value: 'BOOLEAN' },
-  { label: 'String list', value: 'STRING_LIST' },
-  { label: 'Number list', value: 'NUMBER_LIST' }
+  { label: 'String[]', value: 'STRING_LIST' },
+  { label: 'Number[]', value: 'NUMBER_LIST' }
 ] satisfies { label: string, value: AttributeType }[]
 
 export function attributeTypeLabel(type: AttributeType) {
