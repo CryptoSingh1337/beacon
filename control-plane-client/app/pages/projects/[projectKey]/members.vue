@@ -313,6 +313,7 @@ async function confirmRevokeInvitation(invitation: Invitation) {
             title="Pending invitations"
             description="Each emailed link works for 7 days."
             flush
+            :fill="!canInvite || !invitations?.length"
           >
             <template v-if="canInvite">
               <UTable
@@ -361,10 +362,9 @@ async function confirmRevokeInvitation(invitation: Invitation) {
 
               <UEmpty
                 v-else
-                icon="i-lucide-mail"
                 title="No pending invitations"
                 description="Invite people by email. The link works for 7 days."
-                :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+                :actions="[{ label: 'Invite member', variant: 'link', onClick: () => openInvitationModal() }]"
               />
 
               <ListMore
@@ -376,7 +376,6 @@ async function confirmRevokeInvitation(invitation: Invitation) {
 
             <UEmpty
               v-else
-              icon="i-lucide-lock"
               title="You can't see invitations"
               description="Only people who can invite members to this project see them."
             />

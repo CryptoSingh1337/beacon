@@ -13,7 +13,9 @@ const { acceptInvitation } = useInvitations()
 const queryCache = useQueryCache()
 const token = typeof route.query.token === 'string' ? route.query.token : undefined
 
-const goToProjects: ButtonProps = { label: 'Go to projects', color: 'neutral', variant: 'subtle', to: '/dashboard' }
+const goToProjects: ButtonProps = { label: 'Go to projects', color: 'neutral', variant: 'link', to: '/dashboard' }
+const switchAccountAction: ButtonProps = { label: 'Switch account', variant: 'link', onClick: switchAccount }
+const retryAction: ButtonProps = { label: 'Try again', variant: 'link', onClick: accept }
 
 const { mutate, error } = useMutation({
   mutation: acceptInvitation,
@@ -36,13 +38,13 @@ const failureContent = computed(() => {
   }
   switch (error.value.status) {
     case 403:
-      return { title: 'This invitation is for another email address', description: `You're signed in as ${user.value?.email}. Sign in with the invited email to accept it.`, actions: [{ label: 'Switch account', icon: 'i-lucide-log-out', onClick: switchAccount }, goToProjects] }
+      return { title: 'This invitation is for another email address', description: `You're signed in as ${user.value?.email}. Sign in with the invited email to accept it.`, actions: [switchAccountAction, goToProjects] }
     case 404:
       return { title: 'This invitation is no longer valid', description: 'It may have expired, been revoked or already been used. Ask for a new one.', actions: [goToProjects] }
     case 409:
       return { title: 'You\'re already a member of this project', description: 'Find it in your projects.', actions: [goToProjects] }
     default:
-      return { title: 'We couldn\'t accept the invitation', description: error.value.data?.message, actions: [{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: accept }, goToProjects] }
+      return { title: 'We couldn\'t accept the invitation', description: error.value.data?.message, actions: [retryAction, goToProjects] }
   }
 })
 
@@ -69,7 +71,6 @@ onMounted(accept)
     <template #body>
       <UEmpty
         v-if="failureContent"
-        icon="i-lucide-mail-x"
         :title="failureContent.title"
         :description="failureContent.description"
         :actions="failureContent.actions"

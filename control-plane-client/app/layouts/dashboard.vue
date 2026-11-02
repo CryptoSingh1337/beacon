@@ -274,10 +274,9 @@ defineShortcuts(computed(() => ({
 
         <template #body>
           <UEmpty
-            icon="i-lucide-cloud-off"
             title="Couldn't load your projects"
             :description="error.data?.message ?? 'Beacon didn\'t answer. Check that the server is running, then try again.'"
-            :actions="[{ label: 'Try again', icon: 'i-lucide-rotate-cw', onClick: retry }]"
+            :actions="[{ label: 'Try again', variant: 'link', onClick: retry }]"
             class="flex-1"
           />
         </template>

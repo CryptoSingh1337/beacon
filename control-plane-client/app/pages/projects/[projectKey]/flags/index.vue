@@ -133,15 +133,15 @@ async function confirmDeleteFlag(flag: Flag) {
     <template #body>
       <UEmpty
         v-if="!environment"
-        icon="i-lucide-layers"
         title="Add an environment first"
         :description="canCreateEnvironment ? 'Flags live in an environment, like development or production.' : 'Flags live in an environment. Someone who can create environments needs to add the first one.'"
-        :actions="canCreateEnvironment ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
+        :actions="canCreateEnvironment ? [{ label: 'New environment', variant: 'link', onClick: openEnvironmentModal }] : []"
       />
 
       <PanelSection
         v-else
         flush
+        :fill="!canRead || (!isPending && !flags?.length)"
       >
         <template #header>
           <USelect
@@ -156,17 +156,15 @@ async function confirmDeleteFlag(flag: Flag) {
 
         <UEmpty
           v-if="!canRead"
-          icon="i-lucide-lock"
           :title="`You can't see the flags in ${environment.name}`"
           description="Ask a project owner if you need access."
         />
 
         <UEmpty
           v-else-if="error && !flags"
-          icon="i-lucide-circle-alert"
           title="Couldn't load the flags"
           :description="error.data?.message ?? error.message"
-          :actions="[{ label: 'Try again', icon: 'i-lucide-refresh-cw', onClick: () => refetch() }]"
+          :actions="[{ label: 'Try again', variant: 'link', onClick: () => refetch() }]"
         />
 
         <UTable
@@ -248,10 +246,9 @@ async function confirmDeleteFlag(flag: Flag) {
 
         <UEmpty
           v-else
-          icon="i-lucide-flag"
           :title="`No flags in ${environment.name} yet`"
           :description="canCreate ? 'Create a flag to turn a feature on or off without a deploy.' : 'Someone who can create flags here needs to add the first one.'"
-          :actions="canCreate ? [{ label: 'New flag', icon: 'i-lucide-plus', to: flagLocation('new') }] : []"
+          :actions="canCreate ? [{ label: 'New flag', variant: 'link', to: flagLocation('new') }] : []"
         />
 
         <ListMore

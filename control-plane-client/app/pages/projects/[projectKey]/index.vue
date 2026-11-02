@@ -124,10 +124,9 @@ function openEnvironmentModal() {
 
       <UEmpty
         v-else
-        icon="i-lucide-layers"
         title="Add your first environment"
         :description="canCreate ? 'Environments separate the stages you ship to, like development and production.' : 'This project has no environments yet. Someone who can create environments needs to add the first one.'"
-        :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: openEnvironmentModal }] : []"
+        :actions="canCreate ? [{ label: 'New environment', variant: 'link', onClick: openEnvironmentModal }] : []"
       />
     </template>
   </UDashboardPanel>

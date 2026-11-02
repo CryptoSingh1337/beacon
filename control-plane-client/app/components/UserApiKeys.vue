@@ -130,7 +130,6 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
 
     <UEmpty
       v-else-if="!error"
-      icon="i-lucide-key-round"
       title="No personal API keys yet"
       description="Create a key for your future automation. Only you can manage your keys."
     />

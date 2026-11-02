@@ -136,10 +136,9 @@ async function confirmDeleteEnvironment(environment: Environment) {
 
       <UEmpty
         v-else
-        icon="i-lucide-layers"
         title="No environments yet"
         :description="canCreate ? 'Create one for each stage you ship to, like development and production.' : 'Someone who can create environments needs to add the first one.'"
-        :actions="canCreate ? [{ label: 'New environment', icon: 'i-lucide-plus', onClick: () => openEnvironmentModal() }] : []"
+        :actions="canCreate ? [{ label: 'New environment', variant: 'link', onClick: () => openEnvironmentModal() }] : []"
       />
     </template>
   </UDashboardPanel>

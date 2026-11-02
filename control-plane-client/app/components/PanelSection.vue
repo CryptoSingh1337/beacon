@@ -1,8 +1,9 @@
 <script setup lang="ts">
-const { title, description, flush } = defineProps<{
+const { title, description, flush, fill } = defineProps<{
   title?: string
   description?: string
   flush?: boolean
+  fill?: boolean
 }>()
 
 const slots = defineSlots<{
@@ -15,7 +16,10 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
 </script>
 
 <template>
-  <section class="border-b border-default bg-default">
+  <section
+    class="border-b border-default bg-default"
+    :class="{ 'flex flex-1 flex-col': fill }"
+  >
     <div
       v-if="hasHeader"
       class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3 pb-2 sm:px-6"
@@ -47,7 +51,7 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
     <div
       v-else
       class="px-4 pb-5 sm:px-6"
-      :class="hasHeader ? 'pt-2' : 'pt-5'"
+      :class="[hasHeader ? 'pt-2' : 'pt-5', { 'flex flex-1 flex-col': fill }]"
     >
       <slot />
     </div>

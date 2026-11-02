@@ -237,6 +237,7 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
             title="Pending invitations"
             description="Each emailed link works for 7 days."
             flush
+            :fill="!canManage || !invitations?.length"
           >
             <template v-if="canManage">
               <UTable
@@ -285,10 +286,9 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
 
               <UEmpty
                 v-else
-                icon="i-lucide-mail"
                 title="No pending invitations"
                 description="Invite people by email. The link works for 7 days."
-                :actions="[{ label: 'Invite member', icon: 'i-lucide-user-plus', onClick: () => openInvitationModal() }]"
+                :actions="[{ label: 'Invite member', variant: 'link', onClick: () => openInvitationModal() }]"
               />
 
               <ListMore
@@ -300,7 +300,6 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
 
             <UEmpty
               v-else
-              icon="i-lucide-lock"
               title="You can't see invitations"
               description="Only owners and admins of this organization see them."
             />

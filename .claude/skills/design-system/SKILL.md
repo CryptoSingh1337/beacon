@@ -71,7 +71,7 @@ sets inputs, selects and textareas in `text-base` and shrinks them from `md` (`m
 | `text-xl font-semibold`                | 20px | Auth card titles                                        |
 | `text-lg font-semibold tracking-tight` | 18px | Page titles; stat values                                |
 | `text-base font-semibold`              | 16px | Modal titles                                            |
-| `text-sm font-semibold`                | 13px | Section titles, names in tables, empty-state titles     |
+| `text-sm font-semibold`                | 13px | Section titles, names in tables                         |
 | `text-sm`                              | 13px | Body, controls, cells, descriptions                     |
 | `text-xs font-medium text-muted`       | 12px | Captions: table heads, stat labels, nested panel labels |
 | `text-xs`                              | 12px | Help, hints, errors, badges                             |
@@ -144,6 +144,7 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 | `#header`     | Replaces the title block, for a toolbar such as the flags page's environment picker   |
 | `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →") or a muted note |
 | `flush`       | No body padding, for a table or list that reaches the edges                           |
+| `fill`        | Stretches to the bottom of the page, while the section shows an empty state           |
 
 - **Table section:** `flush`, with the table and its `ListMore` inside. A page whose only content is one table uses an
   untitled flush section, so the table starts right under the header band.
@@ -297,10 +298,11 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 ## Empty, loading and coming-soon states
 
 - **Empty:** every list has a `UEmpty` that says what's missing and offers the action, or says who has to act. The
-  defaults fill the rest of the panel (`flex-1`) on the raised surface with the dot grid, an amber-tinted icon tile
-  and a 13px title. Inside a section it sits under the section header.
-- **First run and waiting:** `BeaconPulse` in the `#leading` slot replaces the icon, for "Create your first project"
-  and "Joining the project".
+  defaults fill the rest of the panel (`flex-1`) on the raised surface, with the content 64px from the top: a 13px
+  title in an outlined box, then a muted description. No icon. Actions are `variant: 'link'` with no icon, the first
+  in primary and any other `color: 'neutral'`. Inside a section it sits under the section header, and the section
+  takes `fill` while it shows one, so the empty state reaches the bottom of the page.
+- **Waiting:** `BeaconPulse` in the `#leading` slot, for "Joining the project".
 - **Failed load:** a `UEmpty` or `UAlert` with the server's message and a "Try again" action.
 - **Loading:** the bar at the top of the window shows page loads; a table passes `:loading` with a `#loading` slot;
   buttons spin while their mutation runs.
@@ -377,7 +379,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `app/components/PanelSection.vue`  | The raised [section](#sections) every page body is built from                 |
 | `app/components/CopyableKey.vue`   | Mono key with a copy button; `block` fills the width                          |
 | `app/components/ListMore.vue`      | Loads the next page of an infinite list when it scrolls into view             |
-| `app/components/BeaconPulse.vue`   | The beacon mark with radiating rings, for first-run and waiting states        |
+| `app/components/BeaconPulse.vue`   | The beacon mark with radiating rings, for waiting states                      |
 | `app/components/ConfirmModal.vue`  | Confirms destructive actions; with `confirmText`, the user types a value      |
 | `app/components/BadgeSummary.vue`  | A list of badges in a table cell: two, then `+N` with the rest in a tooltip   |
 | `app/components/DateTimeInput.vue` | Date and time input with a calendar and a clear button; `v-model` is ISO 8601 |
@@ -393,11 +395,11 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `button`, `input`, `inputMenu`, `select` | 16px icons at the default size                                                 |
 | `input`, `inputMenu`, `select`           | `sm`: 16px text below `md`, 12px from it (Nuxt UI's `md:text-xs`)              |
 | `textarea`                               | `sm`: 16px text on 20px lines below `md`, 12px from it                         |
-| `tabs`                                   | 16px icons; `link` is a raised bar with a 2px indicator and no gap below       |
+| `tabs`                                   | 16px icons; `link`: raised bar, 2px indicator, no gap; the tab fills the body  |
 | `formField`                              | 12px descriptions, hints, help and errors                                      |
 | `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
 | `table`                                  | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows |
-| `empty`                                  | Fills the panel, raised, dot grid, amber icon tile, 13px title                 |
+| `empty`                                  | Fills the panel, raised, top-aligned, 13px title in an outlined box            |
 | `pageCard`                               | 24px padding, 32px from `sm`; 13px title and description (auth cards)          |
 | `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
 | `dashboardPanel`                         | Sits below the top bar; the body is the canvas, with no padding or gap         |

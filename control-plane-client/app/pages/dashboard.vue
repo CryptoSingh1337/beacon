@@ -30,13 +30,9 @@ if (organization) {
       <UEmpty
         title="Create an organization"
         description="Organizations hold your projects and the people who work on them."
-        :actions="[{ label: 'New organization', icon: 'i-lucide-plus', onClick: () => createOrganization() }]"
+        :actions="[{ label: 'New organization', variant: 'link', onClick: () => createOrganization() }]"
         class="flex-1"
       >
-        <template #leading>
-          <BeaconPulse />
-        </template>
-
         <template #footer>
           <p class="text-xs text-muted">
             Have an invitation? Open the link in the email to join.

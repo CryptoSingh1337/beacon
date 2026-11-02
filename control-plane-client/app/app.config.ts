@@ -89,10 +89,11 @@ export default defineAppConfig({
         orientation: 'horizontal',
         variant: 'link',
         class: {
-          root: 'gap-0',
+          root: 'flex-1 gap-0',
           list: 'mb-0 bg-default p-0 px-1 sm:px-3',
           trigger: 'py-2.5 data-[state=active]:text-highlighted',
-          indicator: 'h-0.5'
+          indicator: 'h-0.5',
+          content: 'flex flex-1 flex-col'
         }
       }]
     },
@@ -130,13 +131,13 @@ export default defineAppConfig({
     },
     empty: {
       slots: {
-        root: 'flex-1 bg-default bg-[radial-gradient(var(--ui-border)_1px,transparent_1px)] bg-size-[16px_16px] py-10 sm:py-12 lg:py-12',
-        avatar: 'rounded-md bg-primary/10 ring ring-inset ring-primary/25 [&>[data-slot=icon]]:text-primary'
+        root: 'flex-1 justify-start bg-default py-16 sm:py-16 lg:py-16',
+        title: 'rounded-md border border-default px-2.5 py-1'
       },
       variants: {
         size: {
           md: {
-            title: 'text-sm font-semibold'
+            title: 'text-sm font-normal'
           }
         }
       },

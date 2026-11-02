@@ -105,12 +105,8 @@ const columns: TableColumn<Project>[] = [
         v-else-if="canCreate"
         title="Create your first project"
         description="Projects hold your environments. Flags and API keys will live here too."
-        :actions="[{ label: 'New project', icon: 'i-lucide-plus', onClick: () => createProject(organization) }]"
+        :actions="[{ label: 'New project', variant: 'link', onClick: () => createProject(organization) }]"
       >
-        <template #leading>
-          <BeaconPulse />
-        </template>
-
         <template #footer>
           <p class="text-xs text-muted">
             Have an invitation? Open the link in the email to join.
@@ -120,7 +116,6 @@ const columns: TableColumn<Project>[] = [
 
       <UEmpty
         v-else
-        icon="i-lucide-folders"
         title="No projects yet"
         :description="`An owner or admin of ${organization.name} has to add you to a project.`"
       />

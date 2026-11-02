@@ -182,15 +182,13 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
 
       <UEmpty
         v-else-if="canRead"
-        icon="i-lucide-key-round"
         title="No API keys yet"
         :description="canCreate ? 'Create a key for each service, with only the actions it needs.' : 'Someone who can create API keys needs to add the first one.'"
-        :actions="canCreate ? [{ label: 'New API key', icon: 'i-lucide-plus', onClick: openApiKeyModal }] : []"
+        :actions="canCreate ? [{ label: 'New API key', variant: 'link', onClick: openApiKeyModal }] : []"
       />
 
       <UEmpty
         v-else
-        icon="i-lucide-lock"
         title="You can't see this project's API keys"
         description="Ask a project owner if you need access."
       />
