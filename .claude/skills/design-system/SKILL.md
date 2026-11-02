@@ -40,7 +40,8 @@ the account modal) is in the client README's App shell section.
 |---------------------------|--------------------------|--------------------------|-------------------------------------------------------|
 | `bg-canvas`               | `graphite-50`            | `graphite-950`, 30% down | Behind sections; auth page; search field              |
 | `bg-default`              | white                    | `graphite-950`           | Raised: chrome, header band, tabs, sections, overlays |
-| `bg-muted`, `bg-elevated` | `graphite-50`, `100`     | `graphite-900`           | Hover, selection, subtle buttons, nested bars         |
+| `bg-muted`, `bg-elevated` | `graphite-50`, `100`     | `graphite-900`           | Hover, menu highlight, subtle buttons, nested bars    |
+| `bg-selected`             | `primary` hue, 95% light | `primary` hue, 30% light | Selected text; the active sidebar item                |
 | `bg-border`               | `graphite-200`           | `graphite-800`           | Hairline colour as a fill (stat strip)                |
 | `border-default`          | `graphite-200`           | `graphite-800`           | Every hairline                                        |
 | `ring-accented`           | `graphite-300`           | `graphite-700`           | Control outlines (Nuxt UI's default)                  |
@@ -52,6 +53,10 @@ the account modal) is in the client README's App shell section.
 - `--ui-bg-canvas` is defined in `main.css` for `:root`/`.light` and `.dark`, and exposed as `bg-canvas` by an
   `@theme inline` entry. In dark mode it mixes `neutral-950` with 30% black, so the canvas stays a step below the
   raised surface as it does in light mode. Dark mode's surfaces are one step deeper than Nuxt UI's (`950` to `800`).
+- `--ui-bg-selected` is `--ui-primary`'s hue at a fixed lightness and chroma (`oklch(from var(--ui-primary) …)`), so
+  it reads as a pale primary in light mode and a deep one in dark mode, and follows the primary if it changes. It's
+  defined beside `--ui-bg-canvas` and exposed as `bg-selected` the same way. `::selection` and the active sidebar
+  item both use it, so they always match.
 - **Colours:** `primary` is amber (700 light, 400 dark), `neutral` is `graphite`, `success` is emerald (700 light, so
   small text stays readable on white); `error`, `warning` and `info` are Nuxt UI's.
 - **Text:** `text-highlighted` for names, titles and values; `text-default` for body; `text-muted` for anything that
@@ -343,7 +348,8 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 - Below `lg` the sidebar is a slideover. Its `h-12` header holds the logo on the left and the close button on the
   right, and the organization switcher sits above the sections with no hairline. The top bar then shows only the menu
   button and the project switcher on the left, so the project's name has room.
-- Navigation rows are 30px with 16px icons; the active item is `font-medium text-highlighted` with a 2px amber bar.
+- Navigation rows are 30px with 16px icons; the active item is `font-medium text-highlighted` on `bg-selected`, with
+  a 2px amber bar.
   Groups have muted labels, and the rail shows a divider between groups.
 - Menus use 16px icons and muted 12px group labels; a switcher item's description holds the user's role.
 
@@ -403,7 +409,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `pageCard`                               | 24px padding, 32px from `sm`; 13px title and description (auth cards)          |
 | `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
 | `dashboardPanel`                         | Sits below the top bar; the body is the canvas, with no padding or gap         |
-| `navigationMenu`                         | Vertical: 30px rows, 16px icons, amber active bar; rail dividers               |
+| `navigationMenu`                         | Vertical: 30px rows, 16px icons, active row tinted with a bar; rail dividers   |
 | `modal`                                  | 20px padding, footer buttons aligned to the end                                |
 | `pageHeader`                             | Raised band: inline title · description, actions at the end                    |
 | `authForm`                               | Left-aligned 20px title and 13px description                                   |

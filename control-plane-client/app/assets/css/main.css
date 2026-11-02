@@ -111,6 +111,7 @@
 
 @theme inline {
   --background-color-canvas: var(--ui-bg-canvas);
+  --background-color-selected: var(--ui-bg-selected);
 }
 
 :root,
@@ -118,6 +119,7 @@
   --ui-primary: var(--ui-color-primary-700);
   --ui-success: var(--ui-color-success-700);
   --ui-bg-canvas: var(--ui-color-neutral-50);
+  --ui-bg-selected: oklch(from var(--ui-primary) 95% 0.04 h);
 }
 
 :root {
@@ -137,6 +139,7 @@
   --ui-bg-accented: var(--ui-color-neutral-800);
   --ui-border-muted: var(--ui-color-neutral-800);
   --ui-bg-canvas: color-mix(in srgb, var(--ui-color-neutral-950) 70%, black);
+  --ui-bg-selected: oklch(from var(--ui-primary) 30% 0.06 h);
 }
 
 html {
@@ -158,12 +161,6 @@ html {
   border-radius: 10px;
 }
 
-*::selection {
-  background-color: #1565c01a !important;
-  color: rgb(21 101 192 / var(--tw-text-opacity)) !important;
-}
-
-*::-moz-selection {
-  background-color: #1565c01a !important;
-  color: rgb(21 101 192 / var(--tw-text-opacity)) !important;
+::selection {
+  background-color: var(--ui-bg-selected);
 }

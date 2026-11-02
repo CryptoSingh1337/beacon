@@ -182,7 +182,7 @@ export default defineAppConfig({
         variant: 'pill',
         active: true,
         class: {
-          link: 'font-medium text-highlighted after:absolute after:inset-y-1.5 after:start-0 after:w-0.5 after:bg-primary'
+          link: 'font-medium text-highlighted before:bg-selected after:absolute after:inset-y-1.5 after:start-0 after:w-0.5 after:bg-primary'
         }
       }, {
         orientation: 'vertical',
