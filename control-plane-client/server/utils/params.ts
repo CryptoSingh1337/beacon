@@ -18,6 +18,10 @@ export const flagParamsSchema = z.object({
   flagId: id
 })
 
+export const flagVersionParamsSchema = flagParamsSchema.extend({
+  version: id
+})
+
 export const invitationParamsSchema = z.object({
   projectKey: key,
   invitationId: id

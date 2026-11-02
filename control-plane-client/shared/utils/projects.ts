@@ -137,6 +137,8 @@ export const flagUpdateSchema = flagSchema
 
 export const flagToggleSchema = z.object({ enabled: z.boolean() })
 
+export const flagRestoreSchema = z.object({ version: id })
+
 function isJsonObject(text: string) {
   try {
     const value = JSON.parse(text)
@@ -244,6 +246,7 @@ export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type FlagInput = z.output<typeof flagSchema>
 export type FlagUpdateInput = z.output<typeof flagUpdateSchema>
 export type FlagToggleInput = z.output<typeof flagToggleSchema>
+export type FlagRestoreInput = z.output<typeof flagRestoreSchema>
 export type FlagTestInput = z.output<typeof flagTestSchema>
 export type FlagTestFormInput = z.output<typeof flagTestFormSchema>
 export type FlagFormInput = z.output<ReturnType<typeof flagFormSchema>>
@@ -305,6 +308,17 @@ export interface FlagRule {
   id: string
   expression: string | null
   value: FlagValue
+}
+
+export interface FlagVersion {
+  version: number
+  name: string
+  description: string | null
+  rules: FlagRule[]
+  starts_at: string
+  ends_at: string | null
+  created_by: string
+  created_at: string
 }
 
 export type FlagTestReason = 'DISABLED' | 'NOT_STARTED' | 'ENDED' | 'NO_MATCH' | 'MATCHED'

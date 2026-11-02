@@ -39,5 +39,32 @@ export function useFlags() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/test`, { method: 'POST', body, headers })
   }
 
-  return { flagsQuery, flagQuery, createFlag, updateFlag, toggleFlag, deleteFlag, testFlag }
+  function flagVersionsQuery(projectKey: string, environmentId: number, flagId: number) {
+    return {
+      key: flagVersionsKey(projectKey, environmentId, flagId),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/versions`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<FlagVersion>) => page.next_cursor
+    }
+  }
+
+  function flagVersionQuery(projectKey: string, environmentId: number, flagId: number, version: number) {
+    return {
+      key: flagVersionKey(projectKey, environmentId, flagId, version),
+      query: async () => {
+        const page = await requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/versions`, { query: { cursor: version + 1, limit: 2 } })
+        const [found, previous] = page.items
+        if (found?.version !== version) {
+          throw createError({ status: 404, statusText: `Version ${version} not found` })
+        }
+        return { version: found, previous: previous ?? null }
+      }
+    }
+  }
+
+  function restoreFlagVersion(projectKey: string, environmentId: number, flagId: number, version: number, body: FlagRestoreInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/versions/${version}/restore`, { method: 'POST', body, headers })
+  }
+
+  return { flagsQuery, flagQuery, createFlag, updateFlag, toggleFlag, deleteFlag, testFlag, flagVersionsQuery, flagVersionQuery, restoreFlagVersion }
 }

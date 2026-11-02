@@ -135,6 +135,9 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   `router.replace`; an unknown value opens the first tab. Hidden tabs unmount, so a tab loads its data only when
   opened, unless the page needs it for another tab or its header, as Access and Members & invitations do. The account
   modal follows the same rules with `?account=`.
+- **A tab holding a form** stays mounted, so switching tabs keeps unsaved edits: the flag page renders `UTabs` with
+  `:content="false"` and `:ui="{ root: 'flex-none' }"` (just the bar), the form under it with `v-show`, and the other
+  tab with `v-if`.
 - **Actions per tab:** each tab's content is a titled `PanelSection` whose `#actions` hold that tab's "New" button, so
   the page header keeps only page-wide actions.
 - **No settings pages.** The user's, a project's and an organization's settings open in a
@@ -165,6 +168,15 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so its state survives
   closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It sits outside the
   form's `UForm`, so a read-only form doesn't disable it.
+- **List and detail** (the flag page's History): a titled flush section holding a list of `<button>` rows, beside the
+  selected item's section, in the same wrapper as a side panel with the list `xl:flex-[2]` and the detail
+  `xl:flex-[3] xl:sticky xl:top-0 xl:border-s xl:border-default`. Rows are two lines with hairlines between them; the
+  selected one is `bg-selected` with the nav's 2px amber bar (`after:absolute after:inset-y-0 after:start-0
+  after:w-0.5 after:bg-primary`). The selection lives in the query. Below `xl` the detail is `max-xl:hidden`, and a
+  tap on a row opens it in a `USlideover` instead.
+- **Before and after** (`FlagVersionChange.vue`): a field's label with a badge (Changed neutral, Added and Removed as
+  [effect badges](#badges)), then two columns from `sm`, each a caption ("Version 5") over the value in a
+  `rounded-md border border-default` box, mono code on `bg-muted/40`. A side that lacks the field shows a dashed box.
 - **Nested panel**, inside a modal or a section only (policy statements):
   `overflow-hidden rounded-md border border-default`, a bar with `border-b border-default bg-muted/40 px-4 py-2.5`
   and a caption label, then the content.
@@ -263,6 +275,7 @@ does inputs, input menus, tag inputs, date inputs, selects and textareas: `app.v
 | Icon button         | `color="neutral" variant="ghost"`                                               |
 | Destructive trigger | `color="error" variant="subtle"`, with `i-lucide-trash` when it deletes         |
 | Destructive confirm | Solid `error`, in `ConfirmModal`                                                |
+| Weighty confirm     | Solid primary, in `ConfirmModal` with `confirmColor="primary"` (restore)        |
 
 Buttons show `:loading` while their mutation runs.
 
@@ -348,7 +361,8 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 - **Confirmations** go through `ConfirmModal`: the title is a question naming the object ("Delete Staging?"), the
   confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first. Its
   default slot fills the body, such as the flags an attribute's deletion affects; a component wrapping it is opened
-  with `useOverlay`, which passes props but not slots.
+  with `useOverlay`, which passes props but not slots. A change that matters but can be undone, such as restoring a
+  flag version, confirms with `confirmColor="primary"` instead of the red button.
 
 ## Shell and navigation
 
@@ -395,7 +409,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `app/components/CopyableKey.vue`   | Mono key with a copy button; `block` fills the width                          |
 | `app/components/ListMore.vue`      | Loads the next page of an infinite list when it scrolls into view             |
 | `app/components/BeaconPulse.vue`   | The beacon mark with radiating rings, for waiting states                      |
-| `app/components/ConfirmModal.vue`  | Confirms destructive actions; with `confirmText`, the user types a value      |
+| `app/components/ConfirmModal.vue`  | Confirms an action; with `confirmText`, the user types a value first          |
 | `app/components/BadgeSummary.vue`  | A list of badges in a table cell: two, then `+N` with the rest in a tooltip   |
 | `app/components/DateTimeInput.vue` | Date and time input with a calendar and a clear button; `v-model` is ISO 8601 |
 | `app/utils/avatar.ts`              | `tileAvatar`, the initials tile for a project or organization                 |

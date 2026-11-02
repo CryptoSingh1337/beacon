@@ -97,3 +97,142 @@ export const flagDefaultReasons: Record<Exclude<FlagTestReason, 'MATCHED'>, stri
 export function flagRuleLabel(rule: FlagRule, index: number) {
   return rule.expression === null ? 'Everyone else' : `Rule ${index + 1}`
 }
+
+export type FlagSnapshot = Pick<FlagVersion, 'name' | 'description' | 'rules' | 'starts_at' | 'ends_at'>
+
+export type FlagChangeStatus = 'unchanged' | 'changed' | 'added' | 'removed' | 'moved'
+
+interface FlagFieldComparison {
+  kind: 'text' | 'time'
+  key: string
+  label: string
+  status: FlagChangeStatus
+  before: string | null
+  after: string | null
+}
+
+interface FlagRuleComparison {
+  kind: 'rule'
+  key: string
+  label: string
+  status: FlagChangeStatus
+  before: FlagRule | null
+  after: FlagRule | null
+  from?: number
+  to?: number
+}
+
+export type FlagComparison = FlagFieldComparison | FlagRuleComparison
+
+export function flagSnapshot(flag: Flag): FlagSnapshot {
+  return { name: flag.name, description: flag.description, rules: flag.rules, starts_at: flag.starts_at, ends_at: flag.ends_at }
+}
+
+function sameInstant(before: string | null, after: string | null) {
+  return before === after || (before !== null && after !== null && Date.parse(before) === Date.parse(after))
+}
+
+function sameRule(before: FlagRule, after: FlagRule) {
+  return before.expression === after.expression && JSON.stringify(before.value) === JSON.stringify(after.value)
+}
+
+function longestIncreasing(positions: number[]) {
+  const lengths = positions.map(() => 1)
+  const previous = positions.map(() => -1)
+  positions.forEach((position, index) => {
+    for (let earlier = 0; earlier < index; earlier++) {
+      if (positions[earlier]! < position && lengths[earlier]! + 1 > lengths[index]!) {
+        lengths[index] = lengths[earlier]! + 1
+        previous[index] = earlier
+      }
+    }
+  })
+  const kept = new Set<number>()
+  for (let index = lengths.indexOf(Math.max(0, ...lengths)); index >= 0; index = previous[index]!) {
+    kept.add(index)
+  }
+  return kept
+}
+
+function fallbackStatus(before: FlagRule | null, after: FlagRule | null): FlagChangeStatus {
+  if (!before && !after) {
+    return 'unchanged'
+  }
+  if (!before) {
+    return 'added'
+  }
+  if (!after) {
+    return 'removed'
+  }
+  return sameRule(before, after) ? 'unchanged' : 'changed'
+}
+
+function compareRules(before: FlagRule[], after: FlagRule[]): FlagRuleComparison[] {
+  const targetedBefore = before.filter(rule => rule.expression !== null)
+  const targetedAfter = after.filter(rule => rule.expression !== null)
+  const positionBefore = new Map(targetedBefore.map((rule, index) => [rule.id, index]))
+  const kept = targetedAfter.filter(rule => positionBefore.has(rule.id))
+  const inOrder = longestIncreasing(kept.map(rule => positionBefore.get(rule.id)!))
+  const moved = new Set(kept.filter((_, index) => !inOrder.has(index)).map(rule => rule.id))
+
+  const comparisons: FlagRuleComparison[] = targetedAfter.map((rule, index) => {
+    const label = `Rule ${index + 1}`
+    const position = positionBefore.get(rule.id)
+    if (position === undefined) {
+      return { kind: 'rule', key: rule.id, label, status: 'added', before: null, after: rule }
+    }
+    const previous = targetedBefore[position]!
+    if (!sameRule(previous, rule)) {
+      return { kind: 'rule', key: rule.id, label, status: 'changed', before: previous, after: rule, ...(moved.has(rule.id) && { from: position + 1, to: index + 1 }) }
+    }
+    if (moved.has(rule.id)) {
+      return { kind: 'rule', key: rule.id, label, status: 'moved', before: previous, after: rule, from: position + 1, to: index + 1 }
+    }
+    return { kind: 'rule', key: rule.id, label, status: 'unchanged', before: previous, after: rule }
+  })
+
+  const remaining = new Set(targetedAfter.map(rule => rule.id))
+  targetedBefore.forEach((rule, index) => {
+    if (!remaining.has(rule.id)) {
+      comparisons.push({ kind: 'rule', key: rule.id, label: `Rule ${index + 1}`, status: 'removed', before: rule, after: null })
+    }
+  })
+
+  const catchAllBefore = before.find(rule => rule.expression === null) ?? null
+  const catchAllAfter = after.find(rule => rule.expression === null) ?? null
+  comparisons.push({
+    kind: 'rule',
+    key: 'everyone-else',
+    label: 'Everyone else',
+    status: fallbackStatus(catchAllBefore, catchAllAfter),
+    before: catchAllBefore,
+    after: catchAllAfter
+  })
+  return comparisons
+}
+
+export function compareFlagSnapshots(before: FlagSnapshot, after: FlagSnapshot): FlagComparison[] {
+  const status = (same: boolean): FlagChangeStatus => same ? 'unchanged' : 'changed'
+  return [
+    { kind: 'text', key: 'name', label: 'Name', status: status(before.name === after.name), before: before.name, after: after.name },
+    { kind: 'text', key: 'description', label: 'Description', status: status(before.description === after.description), before: before.description, after: after.description },
+    { kind: 'time', key: 'starts_at', label: 'Starts', status: status(sameInstant(before.starts_at, after.starts_at)), before: before.starts_at, after: after.starts_at },
+    { kind: 'time', key: 'ends_at', label: 'Ends', status: status(sameInstant(before.ends_at, after.ends_at)), before: before.ends_at, after: after.ends_at },
+    ...compareRules(before.rules, after.rules)
+  ]
+}
+
+const ruleChangeWords: Partial<Record<FlagChangeStatus, string>> = { added: 'added', removed: 'removed', moved: 'moved' }
+
+function changeLabel(comparison: FlagComparison) {
+  if (comparison.kind === 'time') {
+    return 'Schedule'
+  }
+  const word = comparison.kind === 'rule' && comparison.key !== 'everyone-else' ? ruleChangeWords[comparison.status] : undefined
+  return word ? `${comparison.label} ${word}` : comparison.label
+}
+
+export function flagChangeSummary(comparisons: FlagComparison[]) {
+  const labels = comparisons.filter(comparison => comparison.status !== 'unchanged').map(changeLabel)
+  return [...new Set(labels)].join(', ')
+}

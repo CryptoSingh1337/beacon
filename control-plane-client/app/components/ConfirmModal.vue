@@ -1,8 +1,9 @@
 <script setup lang="ts">
-const { confirmLabel = 'Delete', confirmText } = defineProps<{
+const { confirmLabel = 'Delete', confirmColor = 'error', confirmText } = defineProps<{
   title: string
   description: string
   confirmLabel?: string
+  confirmColor?: 'error' | 'primary'
   confirmText?: string
 }>()
 
@@ -49,7 +50,7 @@ const confirmable = computed(() => !confirmText || typed.value === confirmText)
 
       <UButton
         :label="confirmLabel"
-        color="error"
+        :color="confirmColor"
         :disabled="!confirmable"
         @click="emit('close', true)"
       />

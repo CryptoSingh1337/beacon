@@ -24,6 +24,14 @@ export function flagKey(projectKey: string, environmentId: number, flagId: numbe
   return [...flagsKey(projectKey, environmentId), flagId]
 }
 
+export function flagVersionsKey(projectKey: string, environmentId: number, flagId: number) {
+  return [...flagKey(projectKey, environmentId, flagId), 'versions']
+}
+
+export function flagVersionKey(projectKey: string, environmentId: number, flagId: number, version: number) {
+  return [...flagVersionsKey(projectKey, environmentId, flagId), version]
+}
+
 export function attributesKey(projectKey: string) {
   return ['attributes', projectKey]
 }
