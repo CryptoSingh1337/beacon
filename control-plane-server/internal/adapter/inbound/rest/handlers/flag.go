@@ -80,6 +80,26 @@ type ListFlagsRequest struct {
 	Limit  int    `query:"limit"`
 }
 
+type ListFlagVersionsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
+type RestoreFlagVersionRequest struct {
+	Version uint64 `json:"version"`
+}
+
+type FlagVersionResponse struct {
+	Version     uint64         `json:"version"`
+	Name        string         `json:"name"`
+	Description *string        `json:"description"`
+	Rules       []FlagRuleBody `json:"rules"`
+	StartsAt    time.Time      `json:"starts_at"`
+	EndsAt      *time.Time     `json:"ends_at"`
+	CreatedBy   string         `json:"created_by"`
+	CreatedAt   time.Time      `json:"created_at"`
+}
+
 type FlagHandler struct {
 	flags port.FlagService
 }
@@ -236,6 +256,78 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
 }
 
+func (h *FlagHandler) ListVersions(c *echo.Context) error {
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+
+	req := ListFlagVersionsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage.Wrap(err)
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+
+	query := domain.ListFlagVersionsQuery{EnvironmentId: environment.Id, FlagId: flagId, Page: page}
+	versions, err := h.flags.ListFlagVersions(c.Request().Context(), query)
+	if err != nil {
+		return err
+	}
+
+	responses := make([]FlagVersionResponse, 0, len(versions.Items))
+	for _, version := range versions.Items {
+		responses = append(responses, newFlagVersionResponse(version))
+	}
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[FlagVersionResponse]{Items: responses, NextCursor: versions.NextCursor}})
+}
+
+func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	flagId, err := IdParam(c, "flagId")
+	if err != nil {
+		return err
+	}
+	restoreVersion, err := IdParam(c, "version")
+	if err != nil {
+		return err
+	}
+	var req RestoreFlagVersionRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if req.Version == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "version is required")
+	}
+
+	command := domain.RestoreFlagVersionCommand{
+		UserId:         user.Id,
+		EnvironmentId:  environment.Id,
+		FlagId:         flagId,
+		Version:        req.Version,
+		RestoreVersion: restoreVersion,
+	}
+	restored, err := h.flags.RestoreFlagVersion(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(restored)})
+}
+
 func (h *FlagHandler) Toggle(c *echo.Context) error {
 	user, err := ContextUser(c)
 	if err != nil {
@@ -307,6 +399,19 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		Version:         flag.Version,
 		CreatedAt:       flag.CreatedAt,
 		UpdatedAt:       flag.UpdatedAt,
+	}
+}
+
+func newFlagVersionResponse(version domain.FlagVersionWithAuthor) FlagVersionResponse {
+	return FlagVersionResponse{
+		Version:     version.Version,
+		Name:        version.Snapshot.Name,
+		Description: version.Snapshot.Description,
+		Rules:       newFlagRuleBodies(version.Snapshot.Rules),
+		StartsAt:    version.Snapshot.StartsAt,
+		EndsAt:      version.Snapshot.EndsAt,
+		CreatedBy:   version.CreatedBy,
+		CreatedAt:   version.CreatedAt,
 	}
 }
 

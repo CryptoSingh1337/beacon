@@ -14,6 +14,7 @@ type Repositories struct {
 	ProjectRepository                ProjectRepository
 	EnvironmentRepository            EnvironmentRepository
 	FlagRepository                   FlagRepository
+	FlagVersionRepository            FlagVersionRepository
 	ActionRepository                 ActionRepository
 	PolicyRepository                 PolicyRepository
 	RoleRepository                   RoleRepository
@@ -87,6 +88,12 @@ type FlagRepository interface {
 	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type FlagVersionRepository interface {
+	Create(ctx context.Context, version domain.FlagVersion) error
+	FindByFlag(ctx context.Context, flagId uint64, page domain.PageRequest) (domain.Page[domain.FlagVersionWithAuthor], error)
+	FindByVersion(ctx context.Context, flagId uint64, version uint64) (domain.FlagVersion, error)
 }
 
 type ContextAttributeRepository interface {

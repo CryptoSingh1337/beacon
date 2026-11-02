@@ -93,6 +93,8 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Get), can(domain.EnvironmentRead))
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/test", v1(flags.Test), can(domain.EnvironmentRead))
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Update), can(domain.FlagUpdate))
+	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId/versions", v1(flags.ListVersions), can(domain.EnvironmentRead))
+	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore", v1(flags.RestoreVersion), can(domain.FlagUpdate))
 	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Toggle), can(domain.FlagUpdate))
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Delete), can(domain.FlagDelete))
 

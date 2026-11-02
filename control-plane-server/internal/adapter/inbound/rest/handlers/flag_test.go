@@ -13,18 +13,21 @@ import (
 )
 
 type stubFlags struct {
-	err    error
-	called bool
-	flags  []domain.Flag
-	next   *uint64
-	create domain.CreateFlagCommand
-	list   domain.ListFlagsQuery
-	get    domain.GetFlagQuery
-	test   domain.TestFlagQuery
-	result domain.FlagTest
-	update domain.UpdateFlagCommand
-	toggle domain.ToggleFlagCommand
-	delete domain.DeleteFlagCommand
+	err      error
+	called   bool
+	flags    []domain.Flag
+	next     *uint64
+	create   domain.CreateFlagCommand
+	list     domain.ListFlagsQuery
+	get      domain.GetFlagQuery
+	test     domain.TestFlagQuery
+	result   domain.FlagTest
+	update   domain.UpdateFlagCommand
+	versions []domain.FlagVersionWithAuthor
+	history  domain.ListFlagVersionsQuery
+	restore  domain.RestoreFlagVersionCommand
+	toggle   domain.ToggleFlagCommand
+	delete   domain.DeleteFlagCommand
 }
 
 func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -50,6 +53,18 @@ func (s *stubFlags) TestFlag(_ context.Context, query domain.TestFlagQuery) (dom
 func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
 	s.called, s.update = true, command
 	return s.flag(command.FlagId, command.EnvironmentId, "dark", command.Rules)
+}
+
+func (s *stubFlags) ListFlagVersions(_ context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
+	s.called, s.history = true, query
+	return domain.Page[domain.FlagVersionWithAuthor]{Items: s.versions, NextCursor: s.next}, s.err
+}
+
+func (s *stubFlags) RestoreFlagVersion(_ context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+	s.called, s.restore = true, command
+	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", []domain.FlagRule{{Id: "r1", Value: "true"}})
+	flag.Version = command.Version + 1
+	return flag, err
 }
 
 func (s *stubFlags) ToggleFlag(_ context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
@@ -81,6 +96,8 @@ func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path strin
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Get, signedIn, inProject, inEnvironment)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/test", h.Test, signedIn, inProject, inEnvironment)
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Update, signedIn, inProject, inEnvironment)
+	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId/versions", h.ListVersions, signedIn, inProject, inEnvironment)
+	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore", h.RestoreVersion, signedIn, inProject, inEnvironment)
 	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Toggle, signedIn, inProject, inEnvironment)
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Delete, signedIn, inProject, inEnvironment)
 	return serve[T](t, e, jsonRequest(method, path, body))
@@ -219,6 +236,69 @@ func TestUpdateFlag(t *testing.T) {
 	}
 }
 
+func TestListFlagVersions(t *testing.T) {
+	next := uint64(2)
+	at := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	flags := &stubFlags{next: &next, versions: []domain.FlagVersionWithAuthor{{
+		Version: 3,
+		Snapshot: domain.FlagSnapshot{
+			Schema:      domain.FlagSnapshotSchema,
+			Name:        "Night mode",
+			Description: new("Darker"),
+			Rules:       []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: `{"theme":"dark"}`}, {Id: "r2", Value: `{"theme":"light"}`}},
+			StartsAt:    at,
+			EndsAt:      new(at.Add(time.Hour)),
+		},
+		CreatedBy: "Asha",
+		CreatedAt: at,
+	}}}
+	status, _, res := serveFlags[page](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags/9/versions?cursor=4&limit=1", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.history != (domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: 9, Page: domain.PageRequest{Cursor: 4, Limit: 1}}) {
+		t.Fatalf("query = %+v, want flag 9 in environment 4 from cursor 4", flags.history)
+	}
+	if len(res.Data.Items) != 1 || res.Data.NextCursor == nil || *res.Data.NextCursor != 2 {
+		t.Fatalf("data = %v, want one version and next_cursor 2", res.Data)
+	}
+	version := res.Data.Items[0]
+	if version["version"] != float64(3) || version["name"] != "Night mode" || version["description"] != "Darker" || version["created_by"] != "Asha" {
+		t.Fatalf("version = %v, want version 3 by Asha", version)
+	}
+	if version["starts_at"] != "2026-11-02T00:00:00Z" || version["ends_at"] != "2026-11-02T01:00:00Z" || version["created_at"] != "2026-11-02T00:00:00Z" {
+		t.Fatalf("version = %v, want its schedule and time", version)
+	}
+	if _, ok := version["schema"]; ok {
+		t.Fatalf("version = %v, want no schema key", version)
+	}
+	rules, _ := version["rules"].([]any)
+	first, _ := rules[0].(map[string]any)
+	value, _ := first["value"].(map[string]any)
+	if len(rules) != 2 || first["id"] != "r1" || first["expression"] != "Rider.age > 20" || value["theme"] != "dark" {
+		t.Fatalf("rules = %v, want both rules with their values as JSON", rules)
+	}
+
+	_, body, _ := serveFlags[page](t, &stubFlags{}, http.MethodGet, "/projects/checkout/environments/4/flags/9/versions", "")
+	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
+		t.Fatalf("body = %s, want an empty page", body)
+	}
+}
+
+func TestRestoreFlagVersion(t *testing.T) {
+	flags := &stubFlags{}
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.restore != (domain.RestoreFlagVersionCommand{UserId: 1, EnvironmentId: 4, FlagId: 9, Version: 5, RestoreVersion: 2}) {
+		t.Fatalf("command = %+v, want version 2 restored over version 5", flags.restore)
+	}
+	if res.Data["id"] != float64(9) || res.Data["version"] != float64(6) {
+		t.Fatalf("data = %v, want the flag at its new version", res.Data)
+	}
+}
+
 func TestToggleFlag(t *testing.T) {
 	flags := &stubFlags{}
 	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`)
@@ -278,6 +358,16 @@ func TestFlags_Error(t *testing.T) {
 		{"update missing starts_at", http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 1, "name": "Dark", "rules": []}`, nil, http.StatusBadRequest, "version, name, rules and starts_at are required", false},
 		{"update changed", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
 		{"update missing", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"versions non-numeric id", http.MethodGet, "/projects/checkout/environments/4/flags/dark/versions", "", nil, http.StatusBadRequest, "invalid flagId", false},
+		{"versions invalid cursor", http.MethodGet, "/projects/checkout/environments/4/flags/9/versions?cursor=x", "", nil, http.StatusBadRequest, "invalid cursor or limit", false},
+		{"versions missing flag", http.MethodGet, "/projects/checkout/environments/4/flags/9/versions", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"restore missing version", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{}`, nil, http.StatusBadRequest, "version is required", false},
+		{"restore invalid body", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": "5"}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"restore non-numeric version", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/first/restore", `{"version": 5}`, nil, http.StatusBadRequest, "invalid version", false},
+		{"restore version zero", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/0/restore", `{"version": 5}`, nil, http.StatusBadRequest, "invalid version", false},
+		{"restore changed", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
+		{"restore unknown version", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"restore invalid rule", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrInvalidRule, http.StatusBadRequest, domain.ErrInvalidRule.Error(), true},
 		{"toggle missing enabled", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{}`, nil, http.StatusBadRequest, "enabled is required", false},
 		{"toggle invalid body", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": "yes"}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"toggle missing", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},

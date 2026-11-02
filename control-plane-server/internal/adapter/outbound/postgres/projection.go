@@ -119,6 +119,13 @@ type OrganizationMemberWithUserProjection struct {
 	JoinedAt time.Time               `db:"joined_at"`
 }
 
+type FlagVersionWithAuthorProjection struct {
+	Version   uint64             `db:"version"`
+	Snapshot  FlagSnapshotEntity `db:"snapshot"`
+	CreatedBy string             `db:"created_by"`
+	CreatedAt time.Time          `db:"created_at"`
+}
+
 type PendingOrganizationInvitationProjection struct {
 	Id             uint64                  `db:"id"`
 	OrganizationId uint64                  `db:"organization_id"`

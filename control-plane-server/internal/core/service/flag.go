@@ -19,13 +19,14 @@ const maxFlagRules = 50
 var flagTypes = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
 
 type FlagDomainService struct {
-	flags  port.FlagRepository
-	engine port.EvaluationEngine
-	now    func() time.Time
+	flags    port.FlagRepository
+	versions port.FlagVersionRepository
+	engine   port.EvaluationEngine
+	now      func() time.Time
 }
 
-func NewFlagDomainService(flags port.FlagRepository, engine port.EvaluationEngine) *FlagDomainService {
-	return &FlagDomainService{flags: flags, engine: engine, now: time.Now}
+func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRepository, engine port.EvaluationEngine) *FlagDomainService {
+	return &FlagDomainService{flags: flags, versions: versions, engine: engine, now: time.Now}
 }
 
 func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -57,7 +58,14 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	return s.flags.Create(ctx, flag)
+	created, err := s.flags.Create(ctx, flag)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	if err := s.saveVersion(ctx, created, command.UserId); err != nil {
+		return domain.Flag{}, err
+	}
+	return created, nil
 }
 
 func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
@@ -120,11 +128,83 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 	if err != nil {
 		return domain.Flag{}, err
 	}
+	return s.update(ctx, flag, command.UserId)
+}
+
+func (s *FlagDomainService) ListVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
+	if _, err := s.flags.FindById(ctx, query.EnvironmentId, query.FlagId); err != nil {
+		return domain.Page[domain.FlagVersionWithAuthor]{}, err
+	}
+	return s.versions.FindByFlag(ctx, query.FlagId, query.Page)
+}
+
+func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	if stored.Version != command.Version {
+		return domain.Flag{}, domain.ErrFlagChanged
+	}
+	version, err := s.versions.FindByVersion(ctx, command.FlagId, command.RestoreVersion)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	snapshot := version.Snapshot
+	if snapshot.Schema != domain.FlagSnapshotSchema {
+		return domain.Flag{}, fmt.Errorf("unsupported flag snapshot schema %q", snapshot.Schema)
+	}
+	flag, err := s.validate(ctx, domain.Flag{
+		Id:            command.FlagId,
+		EnvironmentId: command.EnvironmentId,
+		Name:          snapshot.Name,
+		Description:   snapshot.Description,
+		Type:          stored.Type,
+		Rules:         snapshot.Rules,
+		StartsAt:      snapshot.StartsAt,
+		EndsAt:        snapshot.EndsAt,
+		Version:       command.Version,
+		UpdatedBy:     &command.UserId,
+	}, snapshot.Rules)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	return s.update(ctx, flag, command.UserId)
+}
+
+func (s *FlagDomainService) update(ctx context.Context, flag domain.Flag, userId uint64) (domain.Flag, error) {
 	updated, err := s.flags.Update(ctx, flag)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Flag{}, domain.ErrFlagChanged
 	}
-	return updated, err
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	if err := s.saveVersion(ctx, updated, userId); err != nil {
+		return domain.Flag{}, err
+	}
+	return updated, nil
+}
+
+func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag, userId uint64) error {
+	createdAt := flag.CreatedAt
+	if flag.UpdatedAt != nil {
+		createdAt = *flag.UpdatedAt
+	}
+	return s.versions.Create(ctx, domain.FlagVersion{
+		FlagId:  flag.Id,
+		Version: flag.Version,
+		Snapshot: domain.FlagSnapshot{
+			Schema:      domain.FlagSnapshotSchema,
+			Name:        flag.Name,
+			Description: flag.Description,
+			Rules:       flag.Rules,
+			StartsAt:    flag.StartsAt,
+			EndsAt:      flag.EndsAt,
+		},
+		CreatedBy: userId,
+		CreatedAt: createdAt,
+	})
 }
 
 func (s *FlagDomainService) Toggle(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {

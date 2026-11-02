@@ -27,7 +27,7 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(ctx, `
-		TRUNCATE user_identities, user_metadata, environments, flags, invitations, api_keys, api_key_scopes,
+		TRUNCATE user_identities, user_metadata, environments, flags, flag_versions, invitations, api_keys, api_key_scopes,
 			user_api_keys, project_members, member_roles, organization_members, organization_invitations,
 			organization_attributes, context_attributes RESTART IDENTITY;
 		DELETE FROM role_policies
@@ -344,9 +344,22 @@ func TestListPages(t *testing.T) {
 	walkPages(t, "FindPageByProject", func(page domain.PageRequest) (domain.Page[domain.Environment], error) {
 		return NewEnvironmentRepository(pool).FindPageByProject(ctx, checkout.Id, page)
 	}, func(environment domain.Environment) uint64 { return environment.Id })
-	walkPages(t, "FindByEnvironment", func(page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	flagPage := walkPages(t, "FindByEnvironment", func(page domain.PageRequest) (domain.Page[domain.Flag], error) {
 		return NewFlagRepository(pool).FindByEnvironment(ctx, production.Id, page)
 	}, func(flag domain.Flag) uint64 { return flag.Id })
+	versions := NewFlagVersionRepository(pool)
+	for version := range uint64(5) {
+		snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "key-0", Rules: []domain.FlagRule{}, StartsAt: now}
+		if err := versions.Create(ctx, domain.FlagVersion{FlagId: flagPage[0], Version: version + 1, Snapshot: snapshot, CreatedBy: alice.Id, CreatedAt: now}); err != nil {
+			t.Fatalf("Create flag version: %v", err)
+		}
+	}
+	newest := walkPages(t, "flag version FindByFlag", func(page domain.PageRequest) (domain.Page[domain.FlagVersionWithAuthor], error) {
+		return versions.FindByFlag(ctx, flagPage[0], page)
+	}, func(version domain.FlagVersionWithAuthor) uint64 { return version.Version })
+	if !slices.Equal(newest, []uint64{5, 4, 3, 2, 1}) {
+		t.Fatalf("flag version FindByFlag = %v, want the newest version first", newest)
+	}
 	attributes := NewContextAttributeRepository(pool)
 	for _, path := range []string{"Rider.city", "Device.os", "Rider.age", "Order.total", "order.id"} {
 		if _, err := attributes.Create(ctx, domain.ContextAttribute{ProjectId: checkout.Id, Path: path, Type: domain.AttributeString, Version: 1, CreatedBy: alice.Id, CreatedAt: now}); err != nil {

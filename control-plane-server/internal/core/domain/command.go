@@ -100,6 +100,14 @@ type UpdateFlagCommand struct {
 	EndsAt        *time.Time
 }
 
+type RestoreFlagVersionCommand struct {
+	UserId         uint64
+	EnvironmentId  uint64
+	FlagId         uint64
+	Version        uint64
+	RestoreVersion uint64
+}
+
 type ToggleFlagCommand struct {
 	UserId        uint64
 	EnvironmentId uint64

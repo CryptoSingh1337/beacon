@@ -342,12 +342,15 @@ entity Flag {
     updatedAt Instant
 }
 
-/** Unique (flagId, version). */
+/**
+ * Unique (flagId, version). Append-only: one row per version, written in the same transaction as the flag's create, each update and each restore, and kept when the flag is deleted.
+ * Restoring a version writes its fields as a new version; enabled isn't part of a version.
+ */
 entity FlagVersion {
     id Long
     flagId Long required
     version Integer required
-    /** JSON with a required "schema" key ("v1", "v2", ...) naming its layout. */
+    /** JSONB {"schema": "v1", "name", "description", "rules", "starts_at", "ends_at"}: the flag's fields at that version. The "schema" key names its layout. */
     snapshot TextBlob required
     createdBy Long required
     createdAt Instant required

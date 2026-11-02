@@ -140,6 +140,8 @@ var ActionResourceTypes = map[string]ResourceType{
 
 const PolicySchema = "v1"
 
+const FlagSnapshotSchema = "v1"
+
 func ProjectResource(projectKey string) string {
 	return "project/" + projectKey
 }
@@ -522,8 +524,24 @@ type FlagVersion struct {
 	Id        uint64
 	FlagId    uint64
 	Version   uint64
-	Snapshot  string
+	Snapshot  FlagSnapshot
 	CreatedBy uint64
+	CreatedAt time.Time
+}
+
+type FlagSnapshot struct {
+	Schema      string
+	Name        string
+	Description *string
+	Rules       []FlagRule
+	StartsAt    time.Time
+	EndsAt      *time.Time
+}
+
+type FlagVersionWithAuthor struct {
+	Version   uint64
+	Snapshot  FlagSnapshot
+	CreatedBy string
 	CreatedAt time.Time
 }
 

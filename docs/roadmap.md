@@ -11,6 +11,15 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
+### FEAT-005 · Flag version history
+
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-27
+
+- **Goal:** Every flag update keeps a snapshot, and users can see what a flag looked like at each version and restore
+  one.
+- **Scope:** Write a `FlagVersion` snapshot (`docs/data-model.jdl`) in the same transaction as each create, update and
+  restore, list a flag's versions, restore one as a new version, and show them in the client.
+
 ### FEAT-006 · Rollout strategies
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-27
@@ -20,15 +29,6 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
   wherever flags are evaluated, bucketing subjects by an identifier attribute from the context schema.
 - **Depends on:** `FEAT-026`.
 - **Open questions:** Whether each rollout picks its identifier attribute or the project sets a default one.
-
-### FEAT-005 · Flag version history
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-27
-
-- **Goal:** Every flag update keeps a snapshot, and users can see what a flag looked like at each version.
-- **Scope:** Write a `FlagVersion` snapshot (`docs/data-model.jdl`) in the same transaction as each update, list a
-  flag's versions, and show them in the client.
-- **Open questions:** Whether users can restore an old version.
 
 ### FEAT-020 · Flag promotion
 

@@ -5,19 +5,26 @@ import (
 	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/service"
 )
 
 type FlagApplicationService struct {
-	flags *service.FlagDomainService
+	flags      *service.FlagDomainService
+	transactor port.Transactor
 }
 
-func NewFlagApplicationService(flags *service.FlagDomainService) *FlagApplicationService {
-	return &FlagApplicationService{flags: flags}
+func NewFlagApplicationService(flags *service.FlagDomainService, transactor port.Transactor) *FlagApplicationService {
+	return &FlagApplicationService{flags: flags, transactor: transactor}
 }
 
 func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
-	flag, err := s.flags.Create(ctx, command)
+	var flag domain.Flag
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		flag, err = s.flags.Create(ctx, command)
+		return err
+	})
 	if err != nil {
 		return domain.Flag{}, err
 	}
@@ -38,11 +45,34 @@ func (s *FlagApplicationService) TestFlag(ctx context.Context, query domain.Test
 }
 
 func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
-	flag, err := s.flags.Update(ctx, command)
+	var flag domain.Flag
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		flag, err = s.flags.Update(ctx, command)
+		return err
+	})
 	if err != nil {
 		return domain.Flag{}, err
 	}
 	slog.InfoContext(ctx, "Updated flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "version", flag.Version)
+	return flag, nil
+}
+
+func (s *FlagApplicationService) ListFlagVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
+	return s.flags.ListVersions(ctx, query)
+}
+
+func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+	var flag domain.Flag
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		flag, err = s.flags.Restore(ctx, command)
+		return err
+	})
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	slog.InfoContext(ctx, "Restored flag version", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "restored_version", command.RestoreVersion, "version", flag.Version)
 	return flag, nil
 }
 

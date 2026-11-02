@@ -244,13 +244,22 @@ type FlagRuleEntity struct {
 	Value      json.RawMessage `json:"value"`
 }
 
+type FlagSnapshotEntity struct {
+	Schema      string           `json:"schema"`
+	Name        string           `json:"name"`
+	Description *string          `json:"description"`
+	Rules       []FlagRuleEntity `json:"rules"`
+	StartsAt    time.Time        `json:"starts_at"`
+	EndsAt      *time.Time       `json:"ends_at"`
+}
+
 type FlagVersionEntity struct {
-	Id        uint64    `db:"id"`
-	FlagId    uint64    `db:"flag_id"`
-	Version   uint64    `db:"version"`
-	Snapshot  string    `db:"snapshot"`
-	CreatedBy uint64    `db:"created_by"`
-	CreatedAt time.Time `db:"created_at"`
+	Id        uint64             `db:"id"`
+	FlagId    uint64             `db:"flag_id"`
+	Version   uint64             `db:"version"`
+	Snapshot  FlagSnapshotEntity `db:"snapshot"`
+	CreatedBy uint64             `db:"created_by"`
+	CreatedAt time.Time          `db:"created_at"`
 }
 
 type RolloutStrategyEntity struct {

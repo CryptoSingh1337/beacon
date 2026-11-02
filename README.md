@@ -54,7 +54,7 @@ and combine conditions with `and`, `or` and `not(...)`. See the
 | Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                             |
 | API keys                           | Project-scoped and personal key management; key authentication is planned                                                                     |
 | Web client                         | Auth, account, organizations, projects, flags and flag testing, environments, attributes, members, invitations, access, API keys; paged lists |
-| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, schedules and a test route; version history and rollouts planned                 |
+| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, schedules, a test route, and version history with restore; rollouts planned      |
 | Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                            |
 | Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                                         |
 | Service SDK                        | Planned                                                                                                                                       |

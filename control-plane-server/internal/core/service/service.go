@@ -57,7 +57,11 @@ func New(deps Dependencies) Services {
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
 		),
-		Flag: NewFlagDomainService(deps.Repositories.FlagRepository, deps.EvaluationEngine),
+		Flag: NewFlagDomainService(
+			deps.Repositories.FlagRepository,
+			deps.Repositories.FlagVersionRepository,
+			deps.EvaluationEngine,
+		),
 		Invitation: NewInvitationDomainService(
 			deps.Repositories.InvitationRepository,
 			deps.Repositories.ProjectRepository,

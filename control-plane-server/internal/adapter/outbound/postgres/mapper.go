@@ -479,7 +479,7 @@ func toFlagVersionDomain(e FlagVersionEntity) domain.FlagVersion {
 		Id:        e.Id,
 		FlagId:    e.FlagId,
 		Version:   e.Version,
-		Snapshot:  e.Snapshot,
+		Snapshot:  toFlagSnapshotDomain(e.Snapshot),
 		CreatedBy: e.CreatedBy,
 		CreatedAt: e.CreatedAt,
 	}
@@ -490,9 +490,40 @@ func toFlagVersionEntity(d domain.FlagVersion) FlagVersionEntity {
 		Id:        d.Id,
 		FlagId:    d.FlagId,
 		Version:   d.Version,
-		Snapshot:  d.Snapshot,
+		Snapshot:  toFlagSnapshotEntity(d.Snapshot),
 		CreatedBy: d.CreatedBy,
 		CreatedAt: d.CreatedAt,
+	}
+}
+
+func toFlagSnapshotDomain(e FlagSnapshotEntity) domain.FlagSnapshot {
+	return domain.FlagSnapshot{
+		Schema:      e.Schema,
+		Name:        e.Name,
+		Description: e.Description,
+		Rules:       toFlagRulesDomain(e.Rules),
+		StartsAt:    e.StartsAt,
+		EndsAt:      e.EndsAt,
+	}
+}
+
+func toFlagSnapshotEntity(d domain.FlagSnapshot) FlagSnapshotEntity {
+	return FlagSnapshotEntity{
+		Schema:      d.Schema,
+		Name:        d.Name,
+		Description: d.Description,
+		Rules:       toFlagRulesEntity(d.Rules),
+		StartsAt:    d.StartsAt,
+		EndsAt:      d.EndsAt,
+	}
+}
+
+func toFlagVersionWithAuthorDomain(p FlagVersionWithAuthorProjection) domain.FlagVersionWithAuthor {
+	return domain.FlagVersionWithAuthor{
+		Version:   p.Version,
+		Snapshot:  toFlagSnapshotDomain(p.Snapshot),
+		CreatedBy: p.CreatedBy,
+		CreatedAt: p.CreatedAt,
 	}
 }
 
