@@ -137,11 +137,11 @@ func TestCreateContextAttribute(t *testing.T) {
 		t.Fatalf("locked projects = %v, want [5]", f.projects.locked)
 	}
 
-	command = createAttributeCommand("Rider.in", domain.AttributeNumberList)
+	command = createAttributeCommand("Rider.index", domain.AttributeNumberList)
 	command.AllowedValues = []string{}
 	attribute, err = f.svc.Create(context.Background(), command)
 	if err != nil || attribute.AllowedValues != nil {
-		t.Fatalf("Create = %+v, %v, want a reserved word allowed as a later segment and no allowed values", attribute, err)
+		t.Fatalf("Create = %+v, %v, want a segment starting with a reserved word allowed and no allowed values", attribute, err)
 	}
 
 	attribute, err = f.svc.Create(context.Background(), createAttributeCommand("Rider.active", domain.AttributeBoolean))
@@ -177,6 +177,8 @@ func TestCreateContextAttribute_Invalid(t *testing.T) {
 		{"reserved word", createAttributeCommand("in", domain.AttributeString)},
 		{"reserved word true", createAttributeCommand("true", domain.AttributeBoolean)},
 		{"reserved word false", createAttributeCommand("false", domain.AttributeBoolean)},
+		{"reserved word as a later segment", createAttributeCommand("Rider.in", domain.AttributeString)},
+		{"reserved word as a first segment", createAttributeCommand("true.city", domain.AttributeString)},
 		{"unknown type", createAttributeCommand("Rider.city", "DATE")},
 		{"list identifier", identifier},
 		{"boolean identifier", booleanIdentifier},
@@ -255,6 +257,7 @@ func TestImportContextAttributes(t *testing.T) {
 			"orders":    []any{map[string]any{"id": 1.0}},
 			"plan":      "pro",
 			"home-city": "BLR",
+			"of":        "x",
 			"address":   map[string]any{"pincode": "560001"},
 		},
 		"Device": map[string]any{"os": "android"},
@@ -290,12 +293,12 @@ func TestImportContextAttributes(t *testing.T) {
 	for _, attribute := range result.Skipped {
 		skipped[attribute.Path] = attribute.Reason
 	}
-	wantSkipped := []string{"Device.os", "Rider.empty", "Rider.home-city", "Rider.mixed", "Rider.orders", "Rider.phone", "Rider.plan", "false", "in"}
+	wantSkipped := []string{"Device.os", "Rider.empty", "Rider.home-city", "Rider.mixed", "Rider.of", "Rider.orders", "Rider.phone", "Rider.plan", "false", "in"}
 	if !slices.Equal(slices.Sorted(maps.Keys(skipped)), wantSkipped) {
 		t.Fatalf("skipped = %v, want %v", skipped, wantSkipped)
 	}
 	if skipped["Rider.plan"] != domain.ErrAttributePathTaken.Error() || !strings.Contains(skipped["Device.os"], "Device") ||
-		!strings.Contains(skipped["in"], "reserved") || !strings.Contains(skipped["false"], "reserved") {
+		!strings.Contains(skipped["in"], "reserved") || !strings.Contains(skipped["false"], "reserved") || !strings.Contains(skipped["Rider.of"], `reserved word "of"`) {
 		t.Fatalf("skipped reasons = %v, want each to say why", skipped)
 	}
 	if !slices.Equal(f.projects.locked, []uint64{5}) {

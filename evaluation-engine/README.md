@@ -129,8 +129,10 @@ Rider.tags in all of ["vip", "new"]
 | Logical operators  | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                                                                                                        |
 | Grouping           | `( ... )`                                                        |                                                                                                                                                                                                       |
 
-`and`, `or`, `not`, `in`, `one`, `all`, `of`, `true` and `false` are reserved, so they cannot be used as a bare
-identifier. They can still appear as one segment of a dotted path, as in `Rider.in` or `true.value`.
+`and`, `or`, `not`, `in`, `one`, `all`, `of`, `true` and `false` are reserved, so no segment of an identifier can be
+one: `in.city` and `Rider.true` fail with `ErrSyntax` and a message such as `Rider.true uses a reserved word`. The
+grammar's `RESERVED_VARIABLE` token catches them. Longer words that start with one, such as `Rider.android` or
+`trueish`, are fine, and so is another case, such as `Rider.True`.
 
 Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
 in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.

@@ -21,8 +21,11 @@ type errorCollector struct {
 }
 
 func (c *errorCollector) SyntaxError(
-	_ antlr.Recognizer, _ any, line, column int, msg string, _ antlr.RecognitionException,
+	_ antlr.Recognizer, offendingSymbol any, line, column int, msg string, _ antlr.RecognitionException,
 ) {
+	if token, ok := offendingSymbol.(antlr.Token); ok && token.GetTokenType() == ruleparser.RuleParserRESERVED_VARIABLE {
+		msg = fmt.Sprintf("%s uses a reserved word", token.GetText())
+	}
 	c.errs = append(c.errs, fmt.Errorf("line %d:%d %s", line, column, msg))
 }
 

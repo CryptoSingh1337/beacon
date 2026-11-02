@@ -47,11 +47,32 @@ GT  : '>';
 LT  : '<';
 
 BOOLEAN
-    : 'true'|'false'
+    : 'true'
+    | 'false'
+    ;
+
+RESERVED_VARIABLE
+    : (SEGMENT '.')* RESERVED_WORD ('.' SEGMENT)*
     ;
 
 VARIABLE
-    : [a-zA-Z] [a-zA-Z0-9]* ('.' [a-zA-Z] [a-zA-Z0-9]*)*
+    : SEGMENT ('.' SEGMENT)*
+    ;
+
+fragment SEGMENT
+    : [a-zA-Z] [a-zA-Z0-9]*
+    ;
+
+fragment RESERVED_WORD
+    : 'and'
+    | 'or'
+    | 'not'
+    | 'in'
+    | 'one'
+    | 'all'
+    | 'of'
+    | 'true'
+    | 'false'
     ;
 
 STRING

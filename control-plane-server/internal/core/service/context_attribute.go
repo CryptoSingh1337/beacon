@@ -305,8 +305,11 @@ func pathProblem(path string) string {
 		return fmt.Sprintf("path must be at most %d characters", maxPathLength)
 	case !pathPattern.MatchString(path):
 		return "path must be dot-separated segments of letters and digits, each starting with a letter"
-	case slices.Contains(reservedWords, path):
-		return fmt.Sprintf("path %q is a reserved word", path)
+	}
+	for segment := range strings.SplitSeq(path, ".") {
+		if slices.Contains(reservedWords, segment) {
+			return fmt.Sprintf("path %q uses the reserved word %q", path, segment)
+		}
 	}
 	return ""
 }

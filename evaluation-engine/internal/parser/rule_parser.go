@@ -37,15 +37,15 @@ func ruleParserInit() {
 	}
 	staticData.SymbolicNames = []string{
 		"", "", "", "", "", "", "AND", "OR", "NOT", "IN", "ONE", "ALL", "OF",
-		"GTE", "LTE", "EQ", "GT", "LT", "BOOLEAN", "VARIABLE", "STRING", "NUMBER",
-		"WS",
+		"GTE", "LTE", "EQ", "GT", "LT", "BOOLEAN", "RESERVED_VARIABLE", "VARIABLE",
+		"STRING", "NUMBER", "WS",
 	}
 	staticData.RuleNames = []string{
 		"root", "or_expr", "and_expr", "unary_expr", "comparison", "array_value",
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
-		4, 1, 22, 87, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
+		4, 1, 23, 87, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
 		4, 2, 5, 7, 5, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 5, 1, 19, 8, 1, 10,
 		1, 12, 1, 22, 9, 1, 1, 2, 1, 2, 1, 2, 5, 2, 27, 8, 2, 10, 2, 12, 2, 30,
 		9, 2, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 3, 3,
@@ -65,18 +65,18 @@ func ruleParserInit() {
 		2, 1, 0, 34, 35, 5, 2, 0, 0, 35, 42, 1, 0, 0, 0, 36, 37, 5, 1, 0, 0, 37,
 		38, 3, 2, 1, 0, 38, 39, 5, 2, 0, 0, 39, 42, 1, 0, 0, 0, 40, 42, 3, 8, 4,
 		0, 41, 31, 1, 0, 0, 0, 41, 36, 1, 0, 0, 0, 41, 40, 1, 0, 0, 0, 42, 7, 1,
-		0, 0, 0, 43, 44, 5, 19, 0, 0, 44, 45, 7, 0, 0, 0, 45, 63, 5, 21, 0, 0,
-		46, 47, 5, 19, 0, 0, 47, 48, 5, 15, 0, 0, 48, 63, 5, 20, 0, 0, 49, 50,
-		5, 19, 0, 0, 50, 51, 5, 15, 0, 0, 51, 63, 5, 18, 0, 0, 52, 53, 5, 19, 0,
+		0, 0, 0, 43, 44, 5, 20, 0, 0, 44, 45, 7, 0, 0, 0, 45, 63, 5, 22, 0, 0,
+		46, 47, 5, 20, 0, 0, 47, 48, 5, 15, 0, 0, 48, 63, 5, 21, 0, 0, 49, 50,
+		5, 20, 0, 0, 50, 51, 5, 15, 0, 0, 51, 63, 5, 18, 0, 0, 52, 53, 5, 20, 0,
 		0, 53, 54, 5, 9, 0, 0, 54, 55, 5, 10, 0, 0, 55, 56, 5, 12, 0, 0, 56, 63,
-		3, 10, 5, 0, 57, 58, 5, 19, 0, 0, 58, 59, 5, 9, 0, 0, 59, 60, 5, 11, 0,
+		3, 10, 5, 0, 57, 58, 5, 20, 0, 0, 58, 59, 5, 9, 0, 0, 59, 60, 5, 11, 0,
 		0, 60, 61, 5, 12, 0, 0, 61, 63, 3, 10, 5, 0, 62, 43, 1, 0, 0, 0, 62, 46,
 		1, 0, 0, 0, 62, 49, 1, 0, 0, 0, 62, 52, 1, 0, 0, 0, 62, 57, 1, 0, 0, 0,
-		63, 9, 1, 0, 0, 0, 64, 65, 5, 3, 0, 0, 65, 70, 5, 21, 0, 0, 66, 67, 5,
-		4, 0, 0, 67, 69, 5, 21, 0, 0, 68, 66, 1, 0, 0, 0, 69, 72, 1, 0, 0, 0, 70,
+		63, 9, 1, 0, 0, 0, 64, 65, 5, 3, 0, 0, 65, 70, 5, 22, 0, 0, 66, 67, 5,
+		4, 0, 0, 67, 69, 5, 22, 0, 0, 68, 66, 1, 0, 0, 0, 69, 72, 1, 0, 0, 0, 70,
 		68, 1, 0, 0, 0, 70, 71, 1, 0, 0, 0, 71, 73, 1, 0, 0, 0, 72, 70, 1, 0, 0,
-		0, 73, 85, 5, 5, 0, 0, 74, 75, 5, 3, 0, 0, 75, 80, 5, 20, 0, 0, 76, 77,
-		5, 4, 0, 0, 77, 79, 5, 20, 0, 0, 78, 76, 1, 0, 0, 0, 79, 82, 1, 0, 0, 0,
+		0, 73, 85, 5, 5, 0, 0, 74, 75, 5, 3, 0, 0, 75, 80, 5, 21, 0, 0, 76, 77,
+		5, 4, 0, 0, 77, 79, 5, 21, 0, 0, 78, 76, 1, 0, 0, 0, 79, 82, 1, 0, 0, 0,
 		80, 78, 1, 0, 0, 0, 80, 81, 1, 0, 0, 0, 81, 83, 1, 0, 0, 0, 82, 80, 1,
 		0, 0, 0, 83, 85, 5, 5, 0, 0, 84, 64, 1, 0, 0, 0, 84, 74, 1, 0, 0, 0, 85,
 		11, 1, 0, 0, 0, 7, 20, 28, 41, 62, 70, 80, 84,
@@ -117,29 +117,30 @@ func NewRuleParser(input antlr.TokenStream) *RuleParser {
 
 // RuleParser tokens.
 const (
-	RuleParserEOF      = antlr.TokenEOF
-	RuleParserT__0     = 1
-	RuleParserT__1     = 2
-	RuleParserT__2     = 3
-	RuleParserT__3     = 4
-	RuleParserT__4     = 5
-	RuleParserAND      = 6
-	RuleParserOR       = 7
-	RuleParserNOT      = 8
-	RuleParserIN       = 9
-	RuleParserONE      = 10
-	RuleParserALL      = 11
-	RuleParserOF       = 12
-	RuleParserGTE      = 13
-	RuleParserLTE      = 14
-	RuleParserEQ       = 15
-	RuleParserGT       = 16
-	RuleParserLT       = 17
-	RuleParserBOOLEAN  = 18
-	RuleParserVARIABLE = 19
-	RuleParserSTRING   = 20
-	RuleParserNUMBER   = 21
-	RuleParserWS       = 22
+	RuleParserEOF               = antlr.TokenEOF
+	RuleParserT__0              = 1
+	RuleParserT__1              = 2
+	RuleParserT__2              = 3
+	RuleParserT__3              = 4
+	RuleParserT__4              = 5
+	RuleParserAND               = 6
+	RuleParserOR                = 7
+	RuleParserNOT               = 8
+	RuleParserIN                = 9
+	RuleParserONE               = 10
+	RuleParserALL               = 11
+	RuleParserOF                = 12
+	RuleParserGTE               = 13
+	RuleParserLTE               = 14
+	RuleParserEQ                = 15
+	RuleParserGT                = 16
+	RuleParserLT                = 17
+	RuleParserBOOLEAN           = 18
+	RuleParserRESERVED_VARIABLE = 19
+	RuleParserVARIABLE          = 20
+	RuleParserSTRING            = 21
+	RuleParserNUMBER            = 22
+	RuleParserWS                = 23
 )
 
 // RuleParser rules.

@@ -64,6 +64,8 @@ func TestCompile_InvalidExpression(t *testing.T) {
 		`Rider.active > true`,
 		`Rider.active == True`,
 		`true == Rider.active`,
+		`Rider.true == true`,
+		`in.city == "BANGALORE"`,
 	}
 	for _, expression := range invalid {
 		t.Run(expression, func(t *testing.T) {
@@ -75,6 +77,13 @@ func TestCompile_InvalidExpression(t *testing.T) {
 				t.Fatalf("Compile(%q): error %v does not wrap ErrSyntax", expression, err)
 			}
 		})
+	}
+}
+
+func TestCompile_ReservedWordInPath(t *testing.T) {
+	_, err := Compile(`Rider.age > 20 and Rider.true == true`)
+	if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), "line 1:19 Rider.true uses a reserved word") {
+		t.Fatalf("err = %v, want ErrSyntax naming Rider.true", err)
 	}
 }
 

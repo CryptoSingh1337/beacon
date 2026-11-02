@@ -172,7 +172,7 @@ const maxAllowedValues = 250
 const attributePath = requiredString('Path')
   .max(255, 'Path must be at most 255 characters')
   .regex(attributePathPattern, 'Use dot-separated letters and digits, each part starting with a letter, such as Rider.city')
-  .refine(path => !ruleKeywords.has(path), 'This is a reserved word in rules')
+  .refine(path => !path.split('.').some(segment => ruleKeywords.has(segment)), 'No part can be a reserved word in rules, such as in or true')
 
 const allowedValues = z.array(z.string())
   .max(maxAllowedValues, `Add at most ${maxAllowedValues} values`)

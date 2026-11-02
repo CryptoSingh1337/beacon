@@ -505,8 +505,9 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
 - An attribute is `{id, project_id, path, type, description, allowed_values, identifier, version, created_at,
   updated_at}`.
 - `path` is an identifier as rules write it: dot-separated segments of letters and digits, each starting with a
-  letter, at most 255 characters. A one-segment path can't be a reserved word such as `in`. It is case-sensitive like
-  rule lookups, set on create and never changes.
+  letter, at most 255 characters. No segment can be one of the rule language's
+  [reserved words](../evaluation-engine/README.md#rule-language), such as `in` or `true`. It is case-sensitive like rule
+  lookups, set on create and never changes.
 - No path is a dotted prefix of another in the project, so `Rider` and `Rider.city` can't both be declared: one would
   be a value and the other an object.
 - `type` is `NUMBER`, `STRING`, `BOOLEAN`, `NUMBER_LIST` or `STRING_LIST`, the types a comparison can expect (see the
@@ -533,7 +534,7 @@ the rest. It answers `200` even when it adds nothing.
 - A string becomes `STRING`, a number `NUMBER` and a boolean `BOOLEAN`. A non-empty array of only strings becomes
   `STRING_LIST`, and one of only numbers `NUMBER_LIST`.
 - Skipped, with a reason: `null`, empty or mixed arrays and arrays of objects, keys that aren't valid segments, paths
-  over 255 characters or that are a reserved word, paths already declared or overlapping a declared one, and anything
+  over 255 characters or that use a reserved word, paths already declared or overlapping a declared one, and anything
   past 500 attributes.
 
 #### Checking rules
