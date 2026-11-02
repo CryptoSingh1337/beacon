@@ -51,7 +51,7 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
     <div
       v-else
       class="px-4 pb-5 sm:px-6"
-      :class="[hasHeader ? 'pt-2' : 'pt-5', { 'flex flex-1 flex-col': fill }]"
+      :class="hasHeader ? 'pt-2' : 'pt-5'"
     >
       <slot />
     </div>

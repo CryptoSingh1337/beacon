@@ -31,7 +31,6 @@ if (organization) {
         title="Create an organization"
         description="Organizations hold your projects and the people who work on them."
         :actions="[{ label: 'New organization', variant: 'link', onClick: () => createOrganization() }]"
-        class="flex-1"
       >
         <template #footer>
           <p class="text-xs text-muted">

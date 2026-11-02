@@ -74,7 +74,6 @@ onMounted(accept)
         :title="failureContent.title"
         :description="failureContent.description"
         :actions="failureContent.actions"
-        class="flex-1"
       />
 
       <UEmpty
@@ -82,7 +81,6 @@ onMounted(accept)
         title="Joining the organization"
         description="Checking your invitation…"
         role="status"
-        class="flex-1"
       >
         <template #leading>
           <BeaconPulse />
