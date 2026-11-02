@@ -32,7 +32,7 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: {
-            base: 'text-base/4'
+            base: 'text-xs'
           },
           md: {
             leadingIcon: 'size-4',
@@ -45,7 +45,7 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: {
-            base: 'text-base/4'
+            base: 'text-xs'
           },
           md: {
             leadingIcon: 'size-4',
@@ -58,7 +58,16 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: {
-            base: 'text-base/4'
+            base: 'text-xs'
+          }
+        }
+      }
+    },
+    inputDate: {
+      variants: {
+        size: {
+          sm: {
+            base: 'text-xs'
           }
         }
       }
@@ -67,7 +76,7 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: {
-            base: 'text-base/4'
+            base: 'text-xs'
           },
           md: {
             leadingIcon: 'size-4',
@@ -80,7 +89,7 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: {
-            base: 'text-base/5'
+            base: 'text-xs'
           }
         }
       }
