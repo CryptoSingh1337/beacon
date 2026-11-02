@@ -54,6 +54,15 @@ export default defineAppConfig({
         }
       }
     },
+    inputTags: {
+      variants: {
+        size: {
+          sm: {
+            base: 'text-base/4 md:text-xs'
+          }
+        }
+      }
+    },
     select: {
       variants: {
         size: {

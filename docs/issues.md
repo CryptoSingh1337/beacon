@@ -47,6 +47,19 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   deliberately.
 - **Notes:** Found during an `e2e` run.
 
+### ISS-043 · Code inputs underline paths and JSON as misspelled
+
+**Type:** Bug · **Area:** client/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-02
+
+- **Problem:** Mono inputs that hold code or machine values leave the browser's spellcheck on, so rule paths such as
+  `Rider.plans`, JSON keys and keys get red squiggles. They should have spellcheck off.
+- **Repro:** Open a flag whose rule is `Rider.plans in all of ["pro"]` in Chrome: the rule's words are underlined.
+- **Where:** Rule textareas in `FlagRulesField.vue`, `FlagValueInput.vue`, Data in `FlagTestPanel.vue`, Sample in
+  `AttributeImportModal.vue`, and the key and path inputs in `FlagForm.vue` and `AttributeModal.vue`.
+- **Impact:** Every user writing rules; cosmetic, but the squiggles look like errors beside the real rule warnings.
+- **Fix:** Turn spellcheck off on mono inputs, once, rather than per page.
+- **Notes:** Found during an `e2e` run.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

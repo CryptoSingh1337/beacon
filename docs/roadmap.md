@@ -11,18 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-026 · Context schema
-
-**Area:** engine, server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** Users see which attributes their services send, pick them while writing a rule, and are warned about an
-  unknown attribute, a wrong type or an unexpected value before saving.
-- **Scope:** A project's list of attributes, each a path, a type, a description, optional allowed values and an
-  identifier mark, added by hand or from sample JSON; live rule checks that warn but never block; the flags using each
-  attribute; and sample data for the flag test panel.
-- **Out of scope:** Boolean literals in the rule language, and learning attributes from SDK traffic (`FEAT-027`).
-- **Depends on:** `FEAT-014`, `FEAT-015`.
-
 ### FEAT-006 · Rollout strategies
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-27
@@ -256,6 +244,7 @@ attributes they use.
 
 | ID       | Title                                | Date       |
 |----------|--------------------------------------|------------|
+| FEAT-026 | Context schema                       | 2026-11-02 |
 | FEAT-015 | Flag testing                         | 2026-11-02 |
 | FEAT-014 | Targeting rules                      | 2026-10-31 |
 | FEAT-001 | Paginated lists with infinite scroll | 2026-10-28 |

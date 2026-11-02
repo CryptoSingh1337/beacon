@@ -198,6 +198,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
       >
         <FlagRulesField
           v-model="state.rules"
+          :project-key="project.key"
           :type="state.type"
           :max="maxRules"
           :disabled="readonly"

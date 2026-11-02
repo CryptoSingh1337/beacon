@@ -10,8 +10,15 @@ const { project, environment, flag } = defineProps<{
 
 const { notifyFailure } = useNotify()
 const { testFlag } = useFlags()
+const { attributesQuery } = useAttributes()
+const { data: attributes } = useQuery(attributesQuery(project.key))
 
 const state = reactive({ data: '{}' })
+const sample = computed(() => sampleData(attributes.value ?? [], flag.rules.flatMap(rule => rule.expression ?? [])))
+
+function fillSample() {
+  state.data = JSON.stringify(sample.value, null, 2)
+}
 
 const { mutate: run, data: result, isLoading, reset } = useMutation({
   mutation: (body: FlagTestInput) => testFlag(project.key, environment.id, flag.id, body),
@@ -71,6 +78,20 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
           help="A JSON object of the attributes your service sends."
           class="w-full"
         >
+          <template
+            v-if="Object.keys(sample).length"
+            #hint
+          >
+            <UButton
+              label="Fill from attributes"
+              color="neutral"
+              variant="link"
+              size="xs"
+              class="p-0"
+              @click="fillSample"
+            />
+          </template>
+
           <UTextarea
             v-model="state.data"
             :rows="6"

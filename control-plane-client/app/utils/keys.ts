@@ -24,6 +24,18 @@ export function flagKey(projectKey: string, environmentId: number, flagId: numbe
   return [...flagsKey(projectKey, environmentId), flagId]
 }
 
+export function attributesKey(projectKey: string) {
+  return ['attributes', projectKey]
+}
+
+export function attributeFlagsKey(projectKey: string, attributeId: number) {
+  return [...attributesKey(projectKey), attributeId, 'flags']
+}
+
+export function ruleChecksKey(projectKey: string, expressions: string[]) {
+  return [...attributesKey(projectKey), 'check', expressions]
+}
+
 export function invitationsKey(projectKey: string) {
   return ['invitations', projectKey]
 }

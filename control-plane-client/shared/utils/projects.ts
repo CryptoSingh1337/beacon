@@ -157,6 +157,46 @@ function isJsonRecord(text: string) {
 
 export const flagTestSchema = z.object({ data: z.record(z.string(), z.json()) })
 
+const attributePathPattern = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/
+
+const reservedWords = ['and', 'or', 'not', 'in', 'one', 'all', 'of']
+
+export const maxAllowedValues = 250
+
+const attributePath = requiredString('Path')
+  .max(255, 'Path must be at most 255 characters')
+  .regex(attributePathPattern, 'Use dot-separated letters and digits, each part starting with a letter, such as Rider.city')
+  .refine(path => !reservedWords.includes(path), 'This is a reserved word in rules')
+
+const allowedValues = z.array(z.string())
+  .max(maxAllowedValues, `Add at most ${maxAllowedValues} values`)
+  .refine(values => values.every(value => value !== '' && [...value].length <= 255), 'Each value must be 1 to 255 characters')
+  .refine(values => new Set(values).size === values.length, 'Each value can appear only once')
+
+export const attributeSchema = z.object({
+  path: attributePath,
+  type: z.enum(['NUMBER', 'STRING', 'NUMBER_LIST', 'STRING_LIST']),
+  description,
+  allowed_values: allowedValues,
+  identifier: z.boolean()
+})
+
+export const attributeUpdateSchema = attributeSchema
+  .omit({ path: true })
+  .extend({ version: id })
+
+export const attributeImportSchema = z.object({ sample: z.record(z.string(), z.json()) })
+
+export const attributeImportFormSchema = z.object({
+  sample: z.string()
+    .refine(isJsonRecord, 'Enter a JSON object')
+    .transform(value => JSON.parse(value))
+})
+
+export const ruleCheckSchema = z.object({
+  expressions: z.array(z.string()).min(1).max(maxFlagRules)
+})
+
 export const flagTestFormSchema = z.object({
   data: z.string()
     .refine(isJsonRecord, 'Enter a JSON object')
@@ -209,6 +249,12 @@ export type FlagToggleInput = z.output<typeof flagToggleSchema>
 export type FlagTestInput = z.output<typeof flagTestSchema>
 export type FlagTestFormInput = z.output<typeof flagTestFormSchema>
 export type FlagFormInput = z.output<ReturnType<typeof flagFormSchema>>
+export type AttributeInput = z.output<typeof attributeSchema>
+export type AttributeUpdateInput = z.output<typeof attributeUpdateSchema>
+export type AttributeImportInput = z.output<typeof attributeImportSchema>
+export type AttributeImportFormInput = z.output<typeof attributeImportFormSchema>
+export type RuleCheckInput = z.output<typeof ruleCheckSchema>
+export type AttributeType = AttributeInput['type']
 export type FlagType = FlagInput['type']
 export type FlagValue = z.output<typeof flagRuleSchema>['value']
 export type Statement = z.output<typeof statementSchema>
@@ -219,6 +265,7 @@ export type Action = 'project:read' | 'project:update' | 'project:delete'
   | 'flag:create' | 'flag:update' | 'flag:delete'
   | 'member:invite' | 'member:remove'
   | 'api_key:read' | 'api_key:create' | 'api_key:revoke'
+  | 'attribute:manage'
 
 export interface Project {
   id: number
@@ -276,6 +323,50 @@ export interface FlagTest {
   rule_id: string | null
   value: FlagValue | null
   rules: FlagRuleResult[]
+}
+
+export interface ContextAttribute {
+  id: number
+  project_id: number
+  path: string
+  type: AttributeType
+  description: string | null
+  allowed_values: string[] | null
+  identifier: boolean
+  version: number
+  created_at: string
+  updated_at: string | null
+}
+
+export interface SkippedAttribute {
+  path: string
+  reason: string
+}
+
+export interface AttributeImport {
+  added: ContextAttribute[]
+  skipped: SkippedAttribute[]
+}
+
+export interface AttributeFlag {
+  id: number
+  key: string
+  name: string
+  environment_id: number
+  environment_key: string
+}
+
+export type RuleWarningCode = 'UNKNOWN_ATTRIBUTE' | 'WRONG_TYPE' | 'UNEXPECTED_VALUE'
+
+export interface RuleWarning {
+  code: RuleWarningCode
+  path: string
+  message: string
+}
+
+export interface RuleCheck {
+  error: string | null
+  warnings: RuleWarning[]
 }
 
 export interface Invitation {

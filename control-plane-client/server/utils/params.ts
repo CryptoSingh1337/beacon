@@ -43,6 +43,11 @@ export const apiKeyParamsSchema = z.object({
   apiKeyId: id
 })
 
+export const attributeParamsSchema = z.object({
+  projectKey: key,
+  attributeId: id
+})
+
 export const userApiKeyParamsSchema = z.object({
   apiKeyId: id
 })

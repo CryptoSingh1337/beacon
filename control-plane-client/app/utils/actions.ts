@@ -3,7 +3,8 @@ const actionGroupLabels: Record<string, string> = {
   environment: 'Environments',
   flag: 'Flags',
   member: 'Members',
-  api_key: 'API keys'
+  api_key: 'API keys',
+  attribute: 'Attributes'
 }
 
 export function groupActions<T extends { name: string }>(actions: T[]) {

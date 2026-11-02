@@ -101,7 +101,7 @@ sets inputs, selects and textareas in `text-base` and shrinks them from `md` (`m
 | Section body     | `pt-2 pb-5` under a header, `py-5` without                        |
 | Table head / row | 32px / at least 37px, hairline included                           |
 | Controls         | `md` 32px, `sm` 28px, `xs` 24px; `lg` 36px on auth pages          |
-| Signed in        | Buttons, inputs, selects and textareas default to `sm` (28px)     |
+| Signed in        | Buttons, inputs, tag inputs, selects and textareas: `sm` (28px)   |
 | Nav row          | 30px                                                              |
 | Icons            | 16px (`size-4`) in controls and nav                               |
 | Form field gap   | `gap-4`                                                           |
@@ -246,7 +246,7 @@ Badges default to neutral and subtle, 20px high with 12px medium text.
 ## Buttons
 
 Every page with the `dashboard` layout, and every modal opened from one, gives buttons `size: 'sm'` by default, as it
-does inputs, input menus, selects and textareas: `app.vue` wraps `UApp` in a `UTheme` whose `props` set it while
+does inputs, input menus, tag inputs, selects and textareas: `app.vue` wraps `UApp` in a `UTheme` whose `props` set it while
 `route.meta.layout` is `dashboard`. Auth pages and the landing page keep their own sizes.
 
 | Role                | Props                                                                           |
@@ -400,6 +400,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `badge`                                  | Neutral and subtle; 20px with 12px text                                        |
 | `button`, `input`, `inputMenu`, `select` | 16px icons at the default size                                                 |
 | `input`, `inputMenu`, `select`           | `sm`: 16px text below `md`, 12px from it (Nuxt UI's `md:text-xs`)              |
+| `inputTags`                              | `sm`: 16px text below `md`, 12px from it, like `input`                         |
 | `textarea`                               | `sm`: 16px text on 20px lines below `md`, 12px from it                         |
 | `tabs`                                   | 16px icons; `link`: raised bar, 2px indicator, no gap; the tab fills the body  |
 | `formField`                              | 12px descriptions, hints, help and errors                                      |
@@ -414,8 +415,8 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `pageHeader`                             | Raised band: inline title · description, actions at the end                    |
 | `authForm`                               | Left-aligned 20px title and 13px description                                   |
 
-`app/app.vue` adds defaults for signed-in pages only, through `UTheme`: `button`, `input`, `inputMenu`, `select` and
-`textarea` are `sm`.
+`app/app.vue` adds defaults for signed-in pages only, through `UTheme`: `button`, `input`, `inputMenu`, `inputTags`,
+`select` and `textarea` are `sm`.
 
 ## Changing the system
 

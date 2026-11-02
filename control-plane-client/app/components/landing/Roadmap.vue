@@ -4,6 +4,7 @@ const today = [
   'Projects and environments',
   'Flags with ordered targeting rules and schedules',
   'Flag testing',
+  'Context schema',
   'Roles, policies and invitations',
   'Organizations',
   'Email, password and Google sign-in',
@@ -15,7 +16,6 @@ const milestones = [{
   title: 'Core flag management',
   goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
-    'Context schema',
     'Percentage and gradual rollouts',
     'Flag version history',
     'Flag promotion across environments',

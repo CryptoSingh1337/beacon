@@ -25,6 +25,7 @@ const signedInProps = {
   button: { size: 'sm' },
   input: { size: 'sm' },
   inputMenu: { size: 'sm' },
+  inputTags: { size: 'sm' },
   select: { size: 'sm' },
   textarea: { size: 'sm' }
 }

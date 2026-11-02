@@ -1,8 +1,8 @@
 # Control plane client
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
-login and password reset, and a signed-in app for organizations, projects, flags, environments, members, invitations,
-roles and policies, API keys and the user's account.
+login and password reset, and a signed-in app for organizations, projects, flags, environments, context attributes,
+members, invitations, roles and policies, API keys and the user's account.
 
 ## Quick start
 
@@ -173,8 +173,8 @@ The **top bar**, from left to right:
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
-- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments; Team: Members &
-  invitations, Access; Connect: API keys; then Settings) and show under their group names.
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes; Team:
+  Members & invitations, Access; Connect: API keys; then Settings) and show under their group names.
 - **Organization sections** come from `organizationSections` (Projects, Members & invitations, Settings) and
   show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
@@ -200,7 +200,7 @@ divider after the logo lines up with the sidebar's edge. The block reads the sid
 | `[`                                   | Collapse or expand the sidebar                                                     |
 | `g` `a`                               | Open the account modal                                                             |
 | `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members & invitations or Settings           |
-| `g` `o`, `f`, `e`                     | The project's Overview, Flags or Environments                                      |
+| `g` `o`, `f`, `e`, `t`                | The project's Overview, Flags, Environments or Attributes                          |
 | `g` `m`, `r`, `k`, `s`                | The project's Members & invitations, Access, API keys or Settings                  |
 
 Shortcuts don't fire while typing in a field.
@@ -273,6 +273,9 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['environments', :key]`             | `app/pages/projects/[projectKey].vue`                      | The project's environments                                   |
 | `['flags', :key, :environmentId]`    | `app/pages/projects/[projectKey]/flags/index.vue`          | Pages of an environment's flags, with `environment:read`     |
 | `['flags', :key, :envId, :flagId]`   | `app/pages/projects/[projectKey]/flags/[flagId].vue`       | One flag; invalidating the environment's flags refetches it  |
+| `['attributes', :key]`               | `attributes.vue`, the flag page's rules and Test           | The project's context attributes                             |
+| `['attributes', :key, :id, 'flags']` | `AttributeFlags.vue`                                       | Pages of the flags whose rules use an attribute              |
+| `['attributes', :key, 'check', …]`   | `FlagRulesField.vue`                                       | Rule checks for the listed expressions, in the browser only  |
 | `['members', :key]`                  | `app/pages/projects/[projectKey]/members.vue`              | Pages of the project's members, roles and inline policies    |
 | `['invitations', :key]`              | `app/pages/projects/[projectKey]/members.vue`              | Pages of pending invitations, only with `member:invite`      |
 | `['roles', :key]`                    | `access.vue`, `MemberRoleModal.vue`                        | The built-in and project's roles                             |
@@ -321,9 +324,9 @@ Beacon returns lists a page at a time (server's [Lists](../control-plane-server/
 `server/api/` pass `cursor` and `limit` through (`pageQuerySchema` in `server/utils/params.ts`) and return the `Page<T>`
 from `shared/utils/pages.ts`.
 
-- **Lookups follow every page.** Organizations, projects, environments, roles and policies feed switchers, pickers and
-  access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`), which asks for 100 at a time until
-  `next_cursor` is `null`, and return one array.
+- **Lookups follow every page.** Organizations, projects, environments, attributes, roles and policies feed switchers,
+  pickers and access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`), which asks for 100 at a time
+  until `next_cursor` is `null`, and return one array.
 - **Other lists are infinite.** Their composables return infinite query options (`initialPageParam: 0`,
   `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
   rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
@@ -403,6 +406,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | See the API keys                           | `api_key:read`                                                    |
 | "New API key"                              | `api_key:create`                                                  |
 | Revoke an API key                          | `api_key:revoke`                                                  |
+| New attribute, Import, Edit and Delete     | `attribute:manage`                                                |
 | Change a member's roles and inline policy  | An owner                                                          |
 | Create, edit and delete roles and policies | An owner                                                          |
 | Leave the project                          | Any member                                                        |
@@ -449,6 +453,13 @@ flag, a `403`.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
   value, and moves up, down or out. The value input follows the type (`FlagValueInput.vue`): `true` or `false`, text,
   a number, or a JSON object or array, checked before sending.
+- **Attribute picker:** the `{}` button in a rule lists the project's [attributes](#attributes), grouped by first path
+  segment, and inserts the chosen path at the cursor. It's hidden without `flag:update`.
+- **Rule checks:** 400 ms after typing stops, the rules' distinct, non-blank expressions go to Beacon's check route
+  (`ruleChecksQuery` in `useAttributes`), and each rule lists its warnings (unknown attribute, wrong type, unexpected
+  value) and any syntax error under it. Results are matched to rules by expression, so reordering keeps them, and the
+  last results stay while the next check runs. They never block saving.
+- Checks run in the browser only: the route is a `POST`, and server-rendered requests carry no CSRF token.
 - **Everyone else** serves either the default the service passes in code or a value. A value goes to Beacon as the
   catch-all rule, last with a `null` expression (`flagInput` in `app/utils/flags.ts`), and a stored catch-all opens
   here (`flagFormState`).
@@ -469,6 +480,9 @@ flag, a `403`.
 - Without `flag:update` the fields and switch are disabled and the action bar is hidden.
 - **Test** (`FlagTestPanel.vue`) sits beside the form from `xl` and under it on smaller screens. It's outside the
   form, so anyone who can open the flag can test it, with `flag:update` or without.
+- **Fill from attributes**, beside Data's label, replaces Data with a sample of the declared attributes whose paths the
+  saved rules name (`sampleData` in `app/utils/attributes.ts`): the first allowed value, `""`, `0` or `[]`. It shows
+  only when that sample isn't empty.
 - It sends the Data field, which must be a JSON object, as `data` (`testFlag` in `useFlags`). It shows what a service
   would get: the matched rule's value, or the service's default and why, naming the rule that would match when the flag
   is off or outside its schedule.
@@ -476,6 +490,26 @@ flag, a `403`.
   evaluation stops at the first match. Labels follow the form's numbering, with Everyone else last (`flagRuleLabel`).
 - It tests the saved flag: while the form has unsaved changes it says so, and saving clears the last result. The
   contract is in the server's [Testing a flag](../control-plane-server/README.md#testing-a-flag).
+
+## Attributes
+
+`/projects/:projectKey/attributes` lists the attributes the project's services send, by path, with each type,
+identifier mark, allowed values and description. Paths, types and limits follow the server's
+[Context attributes](../control-plane-server/README.md#context-attributes).
+
+- Allowed values show two badges and a `+N` for the rest (`BadgeSummary.vue`). **Clicking a row** opens
+  `AttributeDetailsModal.vue` with every field and **Used by**, the flags whose rules use it (`AttributeFlags.vue`),
+  each linking to its page. It covers only the environments the user can read, and says so.
+- **New attribute** and **Edit** (`AttributeModal.vue`) take a type, allowed values (strings and string lists only)
+  with `UInputTags`, an identifier mark (strings and numbers only) and a description; the path is set on create only.
+  Changing the type clears what it can't have. Validation mirrors the server's path pattern, reserved words and limits.
+- Editing sends the `version` it read. If the attribute changed since, a toast says so, the modal closes and the list
+  refetches. A taken or overlapping path shows Beacon's `409` as a toast and keeps the modal open.
+- **Import** (`AttributeImportModal.vue`) takes a JSON object and shows what Beacon added, with types, and what it
+  skipped, with Beacon's reason, until "Done".
+- **Delete** opens `AttributeDeleteModal.vue`, which lists the flags using the attribute before confirming. Their
+  rules keep working, and their checks warn about it afterwards.
+- Without `attribute:manage` the page is read-only: no Import, New attribute or ⋯ menu, and details have no Edit.
 
 ## Members
 
@@ -644,5 +678,6 @@ look and Nuxt UI's defaults.
 | `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`                 |
 | `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms        |
 | `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key, form and test helpers |
+| `app/utils/attributes.ts`                  | Attribute type items and labels, what each type allows, `sampleData`                |
 | `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                         |
 | `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                                |

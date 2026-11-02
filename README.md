@@ -44,19 +44,19 @@ conditions with `and`, `or` and `not(...)`. See the [full language](evaluation-e
 
 ## Status
 
-| Component                          | State                                                                                                                             |
-|------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| Rule language, compiler, evaluator | Done                                                                                                                              |
-| Authentication                     | Done: email and password, Google, email verification, password reset                                                              |
-| Projects and environments          | Done                                                                                                                              |
-| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                    |
-| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                 |
-| API keys                           | Project-scoped and personal key management; key authentication is planned                                                         |
-| Web client                         | Auth, account, organizations, projects, flags and flag testing, environments, members, invitations, access, API keys; paged lists |
-| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, schedules and a test route; version history and rollouts planned     |
-| Context schema                     | API: per-project attributes, import from sample JSON, rule checks that warn, and the flags using each; client planned             |
-| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                             |
-| Service SDK                        | Planned                                                                                                                           |
+| Component                          | State                                                                                                                                         |
+|------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                                                                                          |
+| Authentication                     | Done: email and password, Google, email verification, password reset                                                                          |
+| Projects and environments          | Done                                                                                                                                          |
+| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                                |
+| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                             |
+| API keys                           | Project-scoped and personal key management; key authentication is planned                                                                     |
+| Web client                         | Auth, account, organizations, projects, flags and flag testing, environments, attributes, members, invitations, access, API keys; paged lists |
+| Flag and rule management API       | Flags with ordered targeting rules, each with its own value, schedules and a test route; version history and rollouts planned                 |
+| Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                            |
+| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                                         |
+| Service SDK                        | Planned                                                                                                                                       |
 
 ## Repository layout
 
