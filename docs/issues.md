@@ -47,26 +47,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   deliberately.
 - **Notes:** Found during an `e2e` run.
 
-### ISS-045 · Saved rules with a reserved word in a path were never searched for
-
-**Type:** Gap · **Area:** server/flags · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-03
-
-- **Problem:** Paths can't use a reserved word in any segment, such as `Rider.in` or `true.x`, but flag rules and
-  attributes saved before that change were never searched for one. Such a rule now fails to compile, so it never
-  matches.
-- **Where:** `rules` expressions in `flags` and `path` in `context_attributes` on the deployed database; the
-  `RESERVED_VARIABLE` token in `evaluation-engine/internal/parser/Rule.g4`.
-- **Impact:** A service checking such a flag silently gets a later rule or Everyone else instead. The editor shows
-  "uses a reserved word" only when someone opens the flag, and the flag can't be saved until the rule is fixed.
-- **Fix:** Search the deployed `flags` and `context_attributes` for paths with a reserved segment, then fix them or
-  tell their projects' owners.
-- **Notes:** Found during an `e2e` run: a flag inserted with `Rider.in == "x"` showed the error and its Test marked the
-  rule Failed.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-045 | Saved rules with a reserved word in a path were never searched for                         | Fixed                                          | 2026-11-03 |
 | ISS-043 | Code inputs underline paths and JSON as misspelled                                         | Fixed                                          | 2026-11-03 |
 | ISS-044 | Context attributes still treat booleans as strings                                         | Fixed                                          | 2026-11-03 |
 | ISS-041 | Sign-up with a name or email over 255 characters answers 500                               | Fixed                                          | 2026-11-02 |
