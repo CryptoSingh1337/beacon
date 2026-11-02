@@ -27,6 +27,9 @@ the account modal) is in the client README's App shell section.
   cards floating in padding, no outer box around a table.
 - **One gutter.** Page titles, section titles, the first table column and form fields all start 24px from the panel
   edge (16px on phones): `px-4 sm:px-6`.
+- **Fill the width.** Page content stretches with the panel at every width, up to ultra-wide screens: no `max-w-*` on
+  sections, forms, fields or panels. Columns side by side split the row by ratio (`flex-[3]` and `flex-[2]`), never a
+  fixed width. Only modals, menus, popovers and truncated table cells cap their width.
 - **Dense.** 13px text, 37px table rows, 32px controls, 48px top bar.
 - **Amber is a signal:** the primary action, the active nav item, focus and selection. Never decoration.
 - **Mono for machines.** Keys, IDs, actions, numbers and code are `font-mono`; everything people read is sans.
@@ -105,7 +108,7 @@ fields keep Nuxt UI's 16px below `md`.
 | Nav row          | 30px                                                              |
 | Icons            | 16px (`size-4`) in controls and nav                               |
 | Form field gap   | `gap-4`                                                           |
-| Content width    | Flag form `max-w-4xl`, left-aligned; settings modal `sm:max-w-xl` |
+| Content width    | Pages fill the panel; modals cap their own, such as `sm:max-w-xl` |
 
 ## Page anatomy
 
@@ -153,13 +156,12 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 
 - **Table section:** `flush`, with the table and its `ListMore` inside. A page whose only content is one table uses an
   untitled flush section, so the table starts right under the header band.
-- **Long forms** (the flag page): one section per group, content in `max-w-4xl`, and a sticky action bar after the
-  last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
+- **Long forms** (the flag page): one section per group, fields filling the section, and a sticky action bar after
+  the last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
 - **Side panel** (the flag page's Test): a `PanelSection` beside a long form, in a `flex flex-col xl:flex-row
-  xl:items-start` wrapper. From `xl` the form is `xl:flex-[0_1_59rem]`, its `max-w-4xl` content plus gutters, so
-  no empty band opens after its fields and action bar; it shrinks first when the row is narrow. The panel is
-  `xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default` and takes the rest of the row, with its
-  content in `max-w-2xl`. Below `xl` the panel is `max-xl:hidden`, and an outline `xl:hidden` button in the header
+  xl:items-start` wrapper. From `xl` the form is `xl:flex-[3]` and the panel `xl:flex-[2]`, so both grow with the
+  window and their fields with them; the panel also has `xl:sticky xl:top-0 xl:min-w-96 xl:border-s
+  xl:border-default`. Below `xl` the panel is `max-xl:hidden`, and an outline `xl:hidden` button in the header
   opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so its state survives
   closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It sits outside the
   form's `UForm`, so a read-only form doesn't disable it.
@@ -437,6 +439,8 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 
 - The page renders its own panel, with a `UPageHeader` band and `PanelSection` slabs on the canvas.
 - Titles, the first table column and form fields share the gutter.
+- Content fills the panel at every width, including 2560px: no `max-w-*` on page content, and side-by-side columns
+  split by ratio.
 - Tables use the defaults: short columns, names semibold and alone, optional fields in their own column, lists in a
   `BadgeSummary`, keys in `CopyableKey`, numbers mono and right-aligned, `—` for missing values, a `⋯` row menu only
   where a row has actions.

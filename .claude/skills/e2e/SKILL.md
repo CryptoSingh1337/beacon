@@ -163,24 +163,25 @@ For every feature, check:
 ### Viewports
 
 The breakpoints are Tailwind's defaults; `app/assets/css/main.css` defines none of its own. `xs` is everything below
-`sm`, where classes have no prefix. Test each at its narrowest width, where content is tightest, and `xl` again at a
-wide size, where a column that grows past its content leaves an empty band.
+`sm`, where classes have no prefix. Test each at its narrowest width, where content is tightest, and `xl` again at
+wide sizes, up to 2560px, where content capped at a width leaves an empty band (the `design-system` skill's "Fill the
+width").
 
-| Viewport | Range       | Size                   | What changes there                                                                                        |
-|----------|-------------|------------------------|-----------------------------------------------------------------------------------------------------------|
-| `xs`     | under 640px | 390×844                | 16px gutters, one-column forms, secondary table columns hidden (`max-sm:hidden`)                          |
-| `sm`     | 640–767px   | 640×900                | 24px gutters (`sm:px-6`), two-column form rows (`sm:grid-cols-2`)                                         |
-| `md`     | 768–1023px  | 768×1024               | The full search button shows in the top bar                                                               |
-| `lg`     | 1024–1279px | 1024×768               | The sidebar sits beside the page; below `lg` it opens from the menu toggle with the organization switcher |
-| `xl`     | 1280px up   | 1280×800 and 1920×1080 | Side panels sit beside long forms, such as the flag page's Test                                           |
+| Viewport | Range       | Size                              | What changes there                                                                                        |
+|----------|-------------|-----------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `xs`     | under 640px | 390×844                           | 16px gutters, one-column forms, secondary table columns hidden (`max-sm:hidden`)                          |
+| `sm`     | 640–767px   | 640×900                           | 24px gutters (`sm:px-6`), two-column form rows (`sm:grid-cols-2`)                                         |
+| `md`     | 768–1023px  | 768×1024                          | The full search button shows in the top bar                                                               |
+| `lg`     | 1024–1279px | 1024×768                          | The sidebar sits beside the page; below `lg` it opens from the menu toggle with the organization switcher |
+| `xl`     | 1280px up   | 1280×800, 1920×1080 and 2560×1440 | Side panels sit beside long forms, such as the flag page's Test                                           |
 
 At each one:
 - **No sideways page scroll:** `document.documentElement.scrollWidth <= innerWidth`. A wide table scrolls inside its
   section instead.
 - **Nothing overlaps, clips or wraps** where the `design-system` skill says it shouldn't: table rows stay one line, and
   headers, badges and buttons stay readable.
-- **No empty bands:** a section's dividers and action bar end where its content ends, or its content fills it. Compare
-  right edges with `getBoundingClientRect()`, such as the flag form's Save button against the Test panel at 1920.
+- **No empty bands:** sections, fields and panels reach the panel's right gutter, so nothing stops short of the edge.
+  Compare right edges with `getBoundingClientRect()`, such as a field against its section, at 1920 and 2560.
 - **Controls that move** between breakpoints (sidebar, switchers, search, side panels) open and work, not only render.
 - **Screenshot it** and look at the image.
 

@@ -92,12 +92,12 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
       :state="state"
       :disabled="readonly"
       class="flex min-w-0 flex-1 flex-col"
-      :class="{ 'xl:flex-[0_1_59rem]': flag }"
+      :class="{ 'xl:flex-[3]': flag }"
       @submit="onSubmit"
       @error="submitted = true"
     >
       <PanelSection title="Details">
-        <div class="flex max-w-4xl flex-col gap-4">
+        <div class="flex flex-col gap-4">
           <div
             class="grid gap-4"
             :class="{ 'sm:grid-cols-2': !flag }"
@@ -165,7 +165,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
         title="Schedule"
         description="In your time zone."
       >
-        <div class="grid max-w-4xl gap-4 sm:grid-cols-2">
+        <div class="grid gap-4 sm:grid-cols-2">
           <UFormField
             label="Starts"
             name="starts_at"
@@ -215,7 +215,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
         title="Everyone else"
         description="What a request gets when no rule matches it."
       >
-        <div class="flex max-w-4xl flex-col gap-4">
+        <div class="flex flex-col gap-4">
           <URadioGroup
             v-model="state.fallback.serve"
             :items="fallbackItems"
@@ -246,7 +246,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
         v-if="!readonly"
         class="sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6"
       >
-        <div class="flex max-w-4xl flex-wrap items-center justify-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
           <template v-if="flag">
             <UButton
               label="Discard changes"
@@ -284,7 +284,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
       <PanelSection
         :title="testTitle"
         :description="testDescription"
-        class="max-xl:hidden xl:sticky xl:top-0 xl:min-w-96 xl:flex-1 xl:border-s xl:border-default"
+        class="max-xl:hidden xl:sticky xl:top-0 xl:min-w-96 xl:flex-[2] xl:border-s xl:border-default"
       >
         <FlagTestPanel
           :project="project"

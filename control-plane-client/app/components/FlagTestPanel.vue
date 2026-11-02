@@ -50,7 +50,7 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
 </script>
 
 <template>
-  <div class="flex max-w-2xl flex-col gap-4 text-sm">
+  <div class="flex flex-col gap-4 text-sm">
     <p
       v-if="stale"
       class="flex items-center gap-1.5 text-xs text-muted"
