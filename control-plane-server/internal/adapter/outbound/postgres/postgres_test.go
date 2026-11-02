@@ -348,8 +348,8 @@ func TestListPages(t *testing.T) {
 		return NewFlagRepository(pool).FindByEnvironment(ctx, production.Id, page)
 	}, func(flag domain.Flag) uint64 { return flag.Id })
 	versions := NewFlagVersionRepository(pool)
+	snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "key-0", Rules: []domain.FlagRule{}, StartsAt: now}
 	for version := range uint64(5) {
-		snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "key-0", Rules: []domain.FlagRule{}, StartsAt: now}
 		if err := versions.Create(ctx, domain.FlagVersion{FlagId: flagPage[0], Version: version + 1, Snapshot: snapshot, CreatedBy: alice.Id, CreatedAt: now}); err != nil {
 			t.Fatalf("Create flag version: %v", err)
 		}

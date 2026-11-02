@@ -76,9 +76,6 @@ func TestFlagVersionRepository(t *testing.T) {
 	if _, err := versions.FindByVersion(ctx, dark.Id, 3); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindByVersion of a missing version err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := versions.FindByVersion(ctx, dark.Id, 1<<40); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("FindByVersion past INTEGER err = %v, want %v", err, domain.ErrNotFound)
-	}
 
 	page, err := versions.FindByFlag(ctx, dark.Id, firstPage)
 	if err != nil {

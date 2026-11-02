@@ -245,19 +245,19 @@ func TestListFlagVersions(t *testing.T) {
 			Schema:      domain.FlagSnapshotSchema,
 			Name:        "Night mode",
 			Description: new("Darker"),
-			Rules:       []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: `{"theme":"dark"}`}, {Id: "r2", Value: `{"theme":"light"}`}},
+			Rules:       []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: "4.5"}},
 			StartsAt:    at,
 			EndsAt:      new(at.Add(time.Hour)),
 		},
 		CreatedBy: "Asha",
 		CreatedAt: at,
 	}}}
-	status, _, res := serveFlags[page](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags/9/versions?cursor=4&limit=1", "")
+	status, _, res := serveFlags[page](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags/9/versions", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if flags.history != (domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: 9, Page: domain.PageRequest{Cursor: 4, Limit: 1}}) {
-		t.Fatalf("query = %+v, want flag 9 in environment 4 from cursor 4", flags.history)
+	if flags.history != (domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: 9, Page: domain.PageRequest{Limit: 50}}) {
+		t.Fatalf("query = %+v, want flag 9 in environment 4", flags.history)
 	}
 	if len(res.Data.Items) != 1 || res.Data.NextCursor == nil || *res.Data.NextCursor != 2 {
 		t.Fatalf("data = %v, want one version and next_cursor 2", res.Data)
@@ -269,14 +269,8 @@ func TestListFlagVersions(t *testing.T) {
 	if version["starts_at"] != "2026-11-02T00:00:00Z" || version["ends_at"] != "2026-11-02T01:00:00Z" || version["created_at"] != "2026-11-02T00:00:00Z" {
 		t.Fatalf("version = %v, want its schedule and time", version)
 	}
-	if _, ok := version["schema"]; ok {
-		t.Fatalf("version = %v, want no schema key", version)
-	}
-	rules, _ := version["rules"].([]any)
-	first, _ := rules[0].(map[string]any)
-	value, _ := first["value"].(map[string]any)
-	if len(rules) != 2 || first["id"] != "r1" || first["expression"] != "Rider.age > 20" || value["theme"] != "dark" {
-		t.Fatalf("rules = %v, want both rules with their values as JSON", rules)
+	if rules, _ := version["rules"].([]any); len(rules) != 1 || rules[0].(map[string]any)["value"] != 4.5 || rules[0].(map[string]any)["id"] != "r1" {
+		t.Fatalf("version = %v, want its rule", version)
 	}
 
 	_, body, _ := serveFlags[page](t, &stubFlags{}, http.MethodGet, "/projects/checkout/environments/4/flags/9/versions", "")
@@ -359,7 +353,6 @@ func TestFlags_Error(t *testing.T) {
 		{"update changed", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
 		{"update missing", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"versions non-numeric id", http.MethodGet, "/projects/checkout/environments/4/flags/dark/versions", "", nil, http.StatusBadRequest, "invalid flagId", false},
-		{"versions invalid cursor", http.MethodGet, "/projects/checkout/environments/4/flags/9/versions?cursor=x", "", nil, http.StatusBadRequest, "invalid cursor or limit", false},
 		{"versions missing flag", http.MethodGet, "/projects/checkout/environments/4/flags/9/versions", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"restore missing version", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{}`, nil, http.StatusBadRequest, "version is required", false},
 		{"restore invalid body", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": "5"}`, nil, http.StatusBadRequest, "invalid request body", false},

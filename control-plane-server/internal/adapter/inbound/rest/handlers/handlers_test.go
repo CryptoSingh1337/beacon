@@ -120,6 +120,11 @@ func TestLists_Page(t *testing.T) {
 			status, _, res := serveFlags[any](t, s, http.MethodGet, path, "")
 			return status, res, s.called, s.list.Page
 		}},
+		{"/projects/checkout/environments/4/flags/9/versions", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
+			s := &stubFlags{}
+			status, _, res := serveFlags[any](t, s, http.MethodGet, path, "")
+			return status, res, s.called, s.history.Page
+		}},
 		{"/projects/checkout/invitations", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
 			s := &stubInvitations{}
 			status, _, res := serveInvitations[any](t, s, http.MethodGet, path, "")

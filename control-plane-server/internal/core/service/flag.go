@@ -62,7 +62,7 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	if err := s.saveVersion(ctx, created, command.UserId); err != nil {
+	if err := s.saveVersion(ctx, created); err != nil {
 		return domain.Flag{}, err
 	}
 	return created, nil
@@ -128,7 +128,7 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	return s.update(ctx, flag, command.UserId)
+	return s.update(ctx, flag)
 }
 
 func (s *FlagDomainService) ListVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
@@ -145,6 +145,9 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 	}
 	if stored.Version != command.Version {
 		return domain.Flag{}, domain.ErrFlagChanged
+	}
+	if command.RestoreVersion > stored.Version {
+		return domain.Flag{}, domain.ErrNotFound
 	}
 	version, err := s.versions.FindByVersion(ctx, command.FlagId, command.RestoreVersion)
 	if err != nil {
@@ -169,10 +172,10 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	return s.update(ctx, flag, command.UserId)
+	return s.update(ctx, flag)
 }
 
-func (s *FlagDomainService) update(ctx context.Context, flag domain.Flag, userId uint64) (domain.Flag, error) {
+func (s *FlagDomainService) update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	updated, err := s.flags.Update(ctx, flag)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Flag{}, domain.ErrFlagChanged
@@ -180,14 +183,17 @@ func (s *FlagDomainService) update(ctx context.Context, flag domain.Flag, userId
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	if err := s.saveVersion(ctx, updated, userId); err != nil {
+	if err := s.saveVersion(ctx, updated); err != nil {
 		return domain.Flag{}, err
 	}
 	return updated, nil
 }
 
-func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag, userId uint64) error {
-	createdAt := flag.CreatedAt
+func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) error {
+	createdBy, createdAt := flag.CreatedBy, flag.CreatedAt
+	if flag.UpdatedBy != nil {
+		createdBy = *flag.UpdatedBy
+	}
 	if flag.UpdatedAt != nil {
 		createdAt = *flag.UpdatedAt
 	}
@@ -202,7 +208,7 @@ func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag, u
 			StartsAt:    flag.StartsAt,
 			EndsAt:      flag.EndsAt,
 		},
-		CreatedBy: userId,
+		CreatedBy: createdBy,
 		CreatedAt: createdAt,
 	})
 }

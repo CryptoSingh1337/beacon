@@ -460,60 +460,7 @@ func TestUpdateFlag_Rejected(t *testing.T) {
 	}
 }
 
-func TestFlagVersions_SavedOnCreateAndUpdate(t *testing.T) {
-	f := newFlagFixture()
-	ctx := context.Background()
-	command := createFlagCommand("dark", domain.BOOLEAN, "")
-	command.Description = new("Dark")
-	command.Rules = []domain.FlagRule{{Expression: new("Rider.age > 20"), Value: "true"}, {Value: "false"}}
-	created, _ := f.svc.Create(ctx, command)
-
-	update := updateFlagCommand(created.Id, 1, "false")
-	update.StartsAt, update.EndsAt = now.Add(time.Hour), new(now.Add(2*time.Hour))
-	updated, err := f.svc.Update(ctx, update)
-	if err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	if _, err := f.svc.Toggle(ctx, domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id, Enabled: true}); err != nil {
-		t.Fatalf("Toggle: %v", err)
-	}
-
-	if len(f.versions.versions) != 2 {
-		t.Fatalf("versions = %+v, want one for the create and one for the update, none for the toggle", f.versions.versions)
-	}
-	first, second := f.versions.versions[0], f.versions.versions[1]
-	wantFirst := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Dark mode", Description: new("Dark"), Rules: created.Rules, StartsAt: now}
-	if first.FlagId != created.Id || first.Version != 1 || first.CreatedBy != 3 || !first.CreatedAt.Equal(now) || !reflect.DeepEqual(first.Snapshot, wantFirst) {
-		t.Fatalf("first = %+v, want version 1 by user 3 with the created fields", first)
-	}
-	wantSecond := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Night mode", Rules: updated.Rules, StartsAt: update.StartsAt, EndsAt: update.EndsAt}
-	if second.FlagId != created.Id || second.Version != 2 || second.CreatedBy != 6 || !second.CreatedAt.Equal(*updated.UpdatedAt) || !reflect.DeepEqual(second.Snapshot, wantSecond) {
-		t.Fatalf("second = %+v, want version 2 by user 6 with the updated fields", second)
-	}
-}
-
-func TestListFlagVersions(t *testing.T) {
-	f := newFlagFixture()
-	ctx := context.Background()
-	created, _ := f.svc.Create(ctx, createFlagCommand("dark", domain.BOOLEAN, "true"))
-	other, _ := f.svc.Create(ctx, createFlagCommand("other", domain.BOOLEAN, "true"))
-	if _, err := f.svc.Update(ctx, updateFlagCommand(created.Id, 1, "false")); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-
-	page, err := f.svc.ListVersions(ctx, domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: created.Id, Page: domain.PageRequest{Limit: 50}})
-	if err != nil {
-		t.Fatalf("ListVersions: %v", err)
-	}
-	if len(page.Items) != 2 || page.Items[0].Version != 2 || page.Items[1].Version != 1 {
-		t.Fatalf("items = %+v, want versions 2 and 1 of the flag", page.Items)
-	}
-	if _, err := f.svc.ListVersions(ctx, domain.ListFlagVersionsQuery{EnvironmentId: 5, FlagId: other.Id}); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("ListVersions in another environment err = %v, want %v", err, domain.ErrNotFound)
-	}
-}
-
-func restoreFixture(t *testing.T) (flagFixture, domain.Flag) {
+func versionedFlagFixture(t *testing.T) (flagFixture, domain.Flag, domain.Flag) {
 	t.Helper()
 	f := newFlagFixture()
 	ctx := context.Background()
@@ -526,17 +473,57 @@ func restoreFixture(t *testing.T) (flagFixture, domain.Flag) {
 	}
 	update := updateFlagCommand(created.Id, 1, "true")
 	update.StartsAt, update.EndsAt = now.Add(time.Hour), new(now.Add(2*time.Hour))
-	if _, err := f.svc.Update(ctx, update); err != nil {
+	updated, err := f.svc.Update(ctx, update)
+	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	return f, created
+	return f, created, updated
+}
+
+func TestFlagVersions_SavedOnCreateAndUpdate(t *testing.T) {
+	f, created, updated := versionedFlagFixture(t)
+
+	if len(f.versions.versions) != 2 {
+		t.Fatalf("versions = %+v, want one for the create and one for the update, none for the toggle", f.versions.versions)
+	}
+	first, second := f.versions.versions[0], f.versions.versions[1]
+	wantFirst := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Dark mode", Description: new("Dark"), Rules: created.Rules, StartsAt: now}
+	if first.FlagId != created.Id || first.Version != 1 || first.CreatedBy != 3 || !first.CreatedAt.Equal(now) || !reflect.DeepEqual(first.Snapshot, wantFirst) {
+		t.Fatalf("first = %+v, want version 1 by user 3 with the created fields", first)
+	}
+	wantSecond := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Night mode", Rules: updated.Rules, StartsAt: updated.StartsAt, EndsAt: updated.EndsAt}
+	if second.FlagId != created.Id || second.Version != 2 || second.CreatedBy != 6 || !second.CreatedAt.Equal(*updated.UpdatedAt) || !reflect.DeepEqual(second.Snapshot, wantSecond) {
+		t.Fatalf("second = %+v, want version 2 by user 6 with the updated fields", second)
+	}
+}
+
+func TestListFlagVersions(t *testing.T) {
+	f, created, _ := versionedFlagFixture(t)
+	ctx := context.Background()
+
+	page, err := f.svc.ListVersions(ctx, domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: created.Id, Page: domain.PageRequest{Limit: 50}})
+	if err != nil {
+		t.Fatalf("ListVersions: %v", err)
+	}
+	if len(page.Items) != 2 || page.Items[0].Version != 2 || page.Items[1].Version != 1 {
+		t.Fatalf("items = %+v, want versions 2 and 1 of the flag", page.Items)
+	}
+	if _, err := f.svc.ListVersions(ctx, domain.ListFlagVersionsQuery{EnvironmentId: 5, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("ListVersions in another environment err = %v, want %v", err, domain.ErrNotFound)
+	}
 }
 
 func TestRestoreFlagVersion(t *testing.T) {
-	f, created := restoreFixture(t)
-
+	f, created, _ := versionedFlagFixture(t)
+	ctx := context.Background()
 	command := domain.RestoreFlagVersionCommand{UserId: 7, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1}
-	restored, err := f.svc.Restore(context.Background(), command)
+
+	f.versions.versions[1].Snapshot.Schema = "v9"
+	if _, err := f.svc.Restore(ctx, domain.RestoreFlagVersionCommand{UserId: 7, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 2}); err == nil || err.Error() != `unsupported flag snapshot schema "v9"` {
+		t.Fatalf("Restore of an unknown schema err = %v, want it refused", err)
+	}
+
+	restored, err := f.svc.Restore(ctx, command)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
@@ -559,40 +546,35 @@ func TestRestoreFlagVersion(t *testing.T) {
 
 func TestRestoreFlagVersion_Rejected(t *testing.T) {
 	tests := []struct {
-		name    string
-		setup   func(f flagFixture, command *domain.RestoreFlagVersionCommand)
-		want    error
-		wantMsg string
+		name  string
+		setup func(f flagFixture, command *domain.RestoreFlagVersionCommand)
+		want  error
 	}{
-		{"stale version", func(_ flagFixture, c *domain.RestoreFlagVersionCommand) { c.Version = 1 }, domain.ErrFlagChanged, ""},
-		{"changed during the restore", func(f flagFixture, _ *domain.RestoreFlagVersionCommand) { f.flags.updateErr = domain.ErrNotFound }, domain.ErrFlagChanged, ""},
-		{"missing version", func(_ flagFixture, c *domain.RestoreFlagVersionCommand) { c.RestoreVersion = 9 }, domain.ErrNotFound, ""},
-		{"another environment", func(_ flagFixture, c *domain.RestoreFlagVersionCommand) { c.EnvironmentId = 5 }, domain.ErrNotFound, ""},
+		{"stale version", func(_ flagFixture, c *domain.RestoreFlagVersionCommand) { c.Version = 1 }, domain.ErrFlagChanged},
+		{"changed during the restore", func(f flagFixture, _ *domain.RestoreFlagVersionCommand) { f.flags.updateErr = domain.ErrNotFound }, domain.ErrFlagChanged},
+		{"version after the current one", func(_ flagFixture, c *domain.RestoreFlagVersionCommand) { c.RestoreVersion = 3 }, domain.ErrNotFound},
+		{"version missing from the history", func(f flagFixture, _ *domain.RestoreFlagVersionCommand) {
+			f.versions.versions = f.versions.versions[1:]
+		}, domain.ErrNotFound},
+		{"another environment", func(_ flagFixture, c *domain.RestoreFlagVersionCommand) { c.EnvironmentId = 5 }, domain.ErrNotFound},
 		{"rule no longer valid", func(f flagFixture, _ *domain.RestoreFlagVersionCommand) {
 			f.versions.versions[0].Snapshot.Rules[0].Expression = new("Rider.age >")
-		}, domain.ErrInvalidRule, ""},
-		{"unknown snapshot schema", func(f flagFixture, _ *domain.RestoreFlagVersionCommand) {
-			f.versions.versions[0].Snapshot.Schema = "v9"
-		}, nil, `unsupported flag snapshot schema "v9"`},
+		}, domain.ErrInvalidRule},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f, created := restoreFixture(t)
-			f.versions.versions[0].Snapshot.Rules = slices.Clone(f.versions.versions[0].Snapshot.Rules)
+			f, created, _ := versionedFlagFixture(t)
 			command := domain.RestoreFlagVersionCommand{UserId: 7, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1}
 			tt.setup(f, &command)
+			versions := len(f.versions.versions)
 
-			_, err := f.svc.Restore(context.Background(), command)
-			if tt.want != nil && !errors.Is(err, tt.want) {
+			if _, err := f.svc.Restore(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
-			}
-			if tt.wantMsg != "" && (err == nil || err.Error() != tt.wantMsg) {
-				t.Fatalf("err = %v, want %q", err, tt.wantMsg)
 			}
 			if stored := f.flags.flags[created.Id]; stored.Version != 2 || stored.Name != "Night mode" {
 				t.Fatalf("stored = %+v, want it unchanged at version 2", stored)
 			}
-			if len(f.versions.versions) != 2 {
+			if len(f.versions.versions) != versions {
 				t.Fatalf("versions = %+v, want no new one", f.versions.versions)
 			}
 		})
