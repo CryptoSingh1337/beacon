@@ -220,11 +220,7 @@ func (e *evaluator) VisitBooleanComparison(
 		return false
 	}
 
-	expected, err := strconv.ParseBool(ctx.BOOLEAN().GetText())
-	if err != nil {
-		e.err = err
-		return false
-	}
+	expected := ctx.BOOLEAN().GetText() == "true"
 
 	value, ok := actual.(bool)
 	if !ok {
