@@ -86,6 +86,7 @@ function onSubmit(event: FormSubmitEvent<AttributeInput>) {
             v-model="state.path"
             placeholder="Rider.city"
             class="w-full"
+            spellcheck="false"
             :ui="{ base: 'font-mono' }"
           />
         </UFormField>
@@ -124,6 +125,7 @@ function onSubmit(event: FormSubmitEvent<AttributeInput>) {
             add-on-paste
             add-on-blur
             class="w-full"
+            spellcheck="false"
             :ui="{ itemText: 'font-mono', input: 'font-mono' }"
           />
         </UFormField>

@@ -93,6 +93,7 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
           :rows="6"
           placeholder="{&quot;Rider&quot;: {&quot;age&quot;: 40}}"
           class="w-full"
+          spellcheck="false"
           :ui="{ base: 'font-mono' }"
         />
       </UFormField>

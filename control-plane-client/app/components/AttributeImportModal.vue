@@ -114,6 +114,7 @@ function onSubmit(event: FormSubmitEvent<AttributeImportFormInput>) {
             :rows="8"
             :placeholder="placeholder"
             class="w-full"
+            spellcheck="false"
             :ui="{ base: 'font-mono' }"
           />
         </UFormField>

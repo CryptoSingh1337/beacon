@@ -320,7 +320,10 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 ## Forms and modals
 
 - Fields are `UFormField` with 13px labels and 12px descriptions, hints, help and errors; inputs take
-  `class="w-full"`. Optional fields show `hint="Optional"`. Key inputs use `:ui="{ base: 'font-mono' }"`.
+  `class="w-full"`. Optional fields show `hint="Optional"`.
+- **Code inputs**, which hold keys, paths, rules, JSON or other machine values, use `:ui="{ base: 'font-mono' }"` and
+  `spellcheck="false"`, so the browser doesn't underline them. Nuxt UI passes it to the input element, and no theme
+  default can set an attribute, so each code input sets it.
 - **Read-only values in a form**, such as a key or the roles using a policy, are a `UFormField` with
   `orientation="horizontal"`: the label on the left and the value at the end of the row, so they don't read as inputs.
 - **Validation:** a field shows its error on blur or submit. After a failed submit, `@error` sets `submitted`, which

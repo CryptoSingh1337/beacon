@@ -127,6 +127,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
                 v-model="state.key"
                 placeholder="new_checkout"
                 class="w-full"
+                spellcheck="false"
                 :ui="{ base: 'font-mono' }"
                 @update:model-value="keyEdited = true"
               />

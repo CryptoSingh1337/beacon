@@ -92,6 +92,7 @@ function move(index: number, offset: number) {
                   :rows="1"
                   autoresize
                   class="w-full"
+                  spellcheck="false"
                   :ui="{ base: 'font-mono', trailing: 'inset-y-1 pe-1' }"
                 >
                   <template

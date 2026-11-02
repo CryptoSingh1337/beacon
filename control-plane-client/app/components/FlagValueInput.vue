@@ -26,6 +26,7 @@ const value = defineModel<string>({ required: true })
     inputmode="decimal"
     placeholder="4.5"
     class="w-full sm:w-48"
+    spellcheck="false"
     :ui="{ base: 'font-mono' }"
   />
   <UTextarea
@@ -34,6 +35,7 @@ const value = defineModel<string>({ required: true })
     :rows="3"
     autoresize
     class="w-full"
+    spellcheck="false"
     :ui="{ base: 'font-mono' }"
   />
 </template>

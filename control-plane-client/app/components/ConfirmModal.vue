@@ -33,6 +33,7 @@ const confirmable = computed(() => !confirmText || typed.value === confirmText)
           v-model="typed"
           autocomplete="off"
           class="w-full"
+          spellcheck="false"
           :ui="{ base: 'font-mono' }"
         />
       </UFormField>
