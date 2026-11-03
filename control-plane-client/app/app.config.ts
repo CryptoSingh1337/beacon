@@ -120,11 +120,11 @@ export default defineAppConfig({
         orientation: 'horizontal',
         variant: 'link',
         class: {
-          root: 'flex-1 gap-0',
+          root: 'min-h-0 flex-1 gap-0',
           list: 'mb-0 bg-default p-0 px-1 sm:px-3',
           trigger: 'py-2.5 data-[state=active]:text-highlighted',
           indicator: 'h-0.5',
-          content: 'flex flex-1 flex-col'
+          content: 'flex min-h-0 flex-1 flex-col'
         }
       }, {
         orientation: 'horizontal',
@@ -160,12 +160,23 @@ export default defineAppConfig({
     },
     table: {
       slots: {
+        root: 'overflow-visible',
         th: 'h-8 px-2.5 py-0 text-xs font-medium whitespace-nowrap text-muted first:ps-4 last:pe-4 sm:first:ps-6 sm:last:pe-6',
         td: 'h-9.25 px-2.5 py-1 text-sm first:ps-4 last:pe-4 sm:first:ps-6 sm:last:pe-6',
         tr: 'data-[selectable=true]:cursor-pointer',
         separator: 'bg-(--ui-border)',
         empty: 'py-8',
         loading: 'py-8'
+      },
+      variants: {
+        sticky: {
+          header: {
+            thead: 'bg-default backdrop-blur-none'
+          }
+        }
+      },
+      defaultVariants: {
+        sticky: 'header'
       }
     },
     empty: {

@@ -81,6 +81,7 @@ async function confirmDeleteEnvironment(environment: Environment) {
       <PanelSection
         v-if="environments?.length"
         flush
+        scroll
       >
         <UTable
           :data="environments"

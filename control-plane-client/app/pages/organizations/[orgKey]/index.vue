@@ -46,6 +46,7 @@ const columns: TableColumn<Project>[] = [
       <PanelSection
         v-if="projects.length"
         flush
+        scroll
       >
         <UTable
           :data="projects"

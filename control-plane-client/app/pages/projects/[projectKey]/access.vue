@@ -167,6 +167,7 @@ async function confirmDeletePolicy(policy: Policy) {
             title="Roles"
             description="Members get what their roles' policies allow."
             flush
+            scroll
           >
             <template #actions>
               <UButton
@@ -253,6 +254,7 @@ async function confirmDeletePolicy(policy: Policy) {
             title="Policies"
             description="Each policy allows or denies actions on resources."
             flush
+            scroll
           >
             <template #actions>
               <UButton

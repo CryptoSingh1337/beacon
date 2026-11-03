@@ -262,6 +262,7 @@ async function confirmDeleteFlag(flag: Flag) {
       <PanelSection
         v-else
         flush
+        scroll
         :fill="!canRead || (!isPending && !flags?.length)"
       >
         <template #header>
@@ -309,24 +310,11 @@ async function confirmDeleteFlag(flag: Flag) {
           />
         </template>
 
-        <UEmpty
-          v-if="!canRead"
-          :title="`You can't see the flags in ${environment.name}`"
-          description="Ask a project owner if you need access."
-        />
-
-        <UEmpty
-          v-else-if="error && !flags"
-          title="Couldn't load the flags"
-          :description="error.data?.message ?? error.message"
-          :actions="[{ label: 'Try again', variant: 'link', onClick: () => refetch() }]"
-        />
-
-        <template v-else-if="isPending || flags?.length">
-          <div
-            v-if="selectedFlags.length"
-            class="flex flex-wrap items-center gap-2 border-y border-default bg-muted/40 px-4 py-2 sm:px-6"
-          >
+        <template
+          v-if="selectedFlags.length"
+          #bar
+        >
+          <div class="flex flex-wrap items-center gap-2 border-y border-default bg-muted/40 px-4 py-2 sm:px-6">
             <p class="me-2 font-medium text-highlighted">
               {{ selectedFlags.length }} selected
             </p>
@@ -363,7 +351,22 @@ async function confirmDeleteFlag(flag: Flag) {
               Select at most {{ maxArchivedFlags }}
             </p>
           </div>
+        </template>
 
+        <UEmpty
+          v-if="!canRead"
+          :title="`You can't see the flags in ${environment.name}`"
+          description="Ask a project owner if you need access."
+        />
+
+        <UEmpty
+          v-else-if="error && !flags"
+          title="Couldn't load the flags"
+          :description="error.data?.message ?? error.message"
+          :actions="[{ label: 'Try again', variant: 'link', onClick: () => refetch() }]"
+        />
+
+        <template v-else-if="isPending || flags?.length">
           <UTable
             v-model:row-selection="rowSelection"
             :data="flags ?? []"

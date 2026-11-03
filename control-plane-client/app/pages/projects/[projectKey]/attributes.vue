@@ -105,6 +105,7 @@ async function confirmDeleteAttribute(attribute: ContextAttribute) {
       <PanelSection
         v-if="attributes?.length"
         flush
+        scroll
       >
         <UTable
           :data="attributes"

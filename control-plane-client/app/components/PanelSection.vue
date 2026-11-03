@@ -1,14 +1,16 @@
 <script setup lang="ts">
-const { title, description, flush, fill } = defineProps<{
+const { title, description, flush, fill, scroll } = defineProps<{
   title?: string
   description?: string
   flush?: boolean
   fill?: boolean
+  scroll?: boolean
 }>()
 
 const slots = defineSlots<{
   header?: () => unknown
   actions?: () => unknown
+  bar?: () => unknown
   default?: () => unknown
 }>()
 
@@ -18,7 +20,7 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
 <template>
   <section
     class="border-b border-default bg-default"
-    :class="{ 'flex flex-1 flex-col': fill }"
+    :class="{ 'flex flex-1 flex-col': fill, 'flex min-h-0 flex-col': scroll }"
   >
     <div
       v-if="hasHeader"
@@ -46,7 +48,16 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
       </div>
     </div>
 
-    <slot v-if="flush" />
+    <slot name="bar" />
+
+    <div
+      v-if="scroll"
+      class="flex min-h-0 flex-1 flex-col overflow-auto"
+    >
+      <slot />
+    </div>
+
+    <slot v-else-if="flush" />
 
     <div
       v-else

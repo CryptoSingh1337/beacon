@@ -247,7 +247,7 @@ async function confirmDeleteFlag() {
         :items="tabs"
         variant="link"
         :unmount-on-hide="false"
-        :ui="{ root: 'min-h-0', content: 'min-h-0', leadingIcon: 'max-sm:hidden' }"
+        :ui="{ leadingIcon: 'max-sm:hidden' }"
       >
         <template #settings>
           <FlagForm

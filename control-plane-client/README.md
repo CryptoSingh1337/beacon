@@ -243,7 +243,8 @@ A project's and an organization's settings are modals too, which the layout rend
    shortcut.
 2. Add the page under `app/pages/projects/[projectKey]/`. It receives `project` as a prop and renders a
    `UDashboardPanel` with a `UPageHeader` in `#header` and `PanelSection`s in `#body`, as the
-   [`design-system` skill](../.claude/skills/design-system/SKILL.md#page-anatomy) lays out.
+   [`design-system` skill](../.claude/skills/design-system/SKILL.md#page-anatomy) lays out. A table goes in a
+   `flush scroll` section, so only its rows scroll.
 
 The sidebar, search and shortcuts pick it up from the array.
 

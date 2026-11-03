@@ -181,6 +181,7 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
             title="Members"
             :description="`People in ${organization.name}.`"
             flush
+            scroll
           >
             <UTable
               :data="members"
@@ -237,6 +238,7 @@ async function confirmRevokeInvitation(invitation: OrganizationInvitation) {
             title="Pending invitations"
             description="Each emailed link works for 7 days."
             flush
+            scroll
             :fill="!canManage || !invitations?.length"
           >
             <template v-if="canManage">

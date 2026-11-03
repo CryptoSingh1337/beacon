@@ -92,6 +92,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       <PanelSection
         v-if="apiKeys?.length"
         flush
+        scroll
       >
         <UTable
           :data="apiKeys"
