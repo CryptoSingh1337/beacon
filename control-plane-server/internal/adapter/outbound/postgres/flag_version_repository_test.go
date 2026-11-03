@@ -27,7 +27,7 @@ func TestFlagVersionRepository(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	newFlag := func(key string) domain.Flag {
 		t.Helper()
-		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.JSON, Tags: []string{}, Rules: []domain.FlagRule{}, StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now})
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.JSON, Rules: []domain.FlagRule{}, StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now})
 		if err != nil {
 			t.Fatalf("Create %s: %v", key, err)
 		}

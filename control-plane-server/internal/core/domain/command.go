@@ -84,7 +84,7 @@ type CreateFlagCommand struct {
 	Type          FlagType
 	Enabled       bool
 	Tags          []string
-	Temporary     bool
+	Temporary     *bool
 	Rules         []FlagRule
 	StartsAt      *time.Time
 	EndsAt        *time.Time

@@ -142,7 +142,7 @@ func TestCreateFlag(t *testing.T) {
 	if got.UserId != 1 || got.EnvironmentId != 4 || got.Key != "dark" || got.Type != domain.JSON || !got.Enabled {
 		t.Fatalf("command = %+v", got)
 	}
-	if !reflect.DeepEqual(got.Tags, []string{"pricing", "checkout"}) || got.Temporary {
+	if !reflect.DeepEqual(got.Tags, []string{"pricing", "checkout"}) || got.Temporary == nil || *got.Temporary {
 		t.Fatalf("command = %+v, want the tags as sent and permanent", got)
 	}
 	if !reflect.DeepEqual(res.Data["tags"], []any{"checkout"}) || res.Data["temporary"] != true {
@@ -173,8 +173,8 @@ func TestCreateFlag(t *testing.T) {
 	if !strings.Contains(raw, `"rules":[]`) {
 		t.Fatalf("body = %s, want an empty rules list", raw)
 	}
-	if bare.create.Tags != nil || !bare.create.Temporary {
-		t.Fatalf("command = %+v, want no tags and temporary by default", bare.create)
+	if bare.create.Tags != nil || bare.create.Temporary != nil {
+		t.Fatalf("command = %+v, want no tags and no mark", bare.create)
 	}
 }
 

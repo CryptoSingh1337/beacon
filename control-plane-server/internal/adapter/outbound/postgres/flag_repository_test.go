@@ -24,7 +24,7 @@ func TestFlagRepository(t *testing.T) {
 
 	startsAt := time.Now().UTC().Truncate(time.Microsecond)
 	newFlag := func(environmentId uint64, key string) domain.Flag {
-		return domain.Flag{EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{}, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: startsAt, Version: 1, CreatedBy: user.Id, CreatedAt: startsAt}
+		return domain.Flag{EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: startsAt, Version: 1, CreatedBy: user.Id, CreatedAt: startsAt}
 	}
 	create := func(environmentId uint64, key string) domain.Flag {
 		t.Helper()
@@ -147,7 +147,7 @@ func TestFlagRepository_Rules(t *testing.T) {
 		{Id: "r2", Expression: new("Rider.age > 60"), Value: `[]`},
 		{Id: "r3", Value: `{"theme":"classic"}`},
 	}
-	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "theme", Name: "Theme", Type: domain.JSON, Tags: []string{}, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "theme", Name: "Theme", Type: domain.JSON, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestFlagRepository_Rules(t *testing.T) {
 		t.Fatalf("FindById rules = %+v, %v, want %+v in order", found.Rules, err, rules)
 	}
 
-	untargeted, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "plain", Name: "Plain", Type: domain.BOOLEAN, Tags: []string{}, Rules: []domain.FlagRule{}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	untargeted, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "plain", Name: "Plain", Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 	if err != nil || untargeted.Rules == nil || len(untargeted.Rules) != 0 {
 		t.Fatalf("Create without rules = %+v, %v, want an empty list", untargeted.Rules, err)
 	}
@@ -197,7 +197,7 @@ func TestFlagRepository_FindByRuleText(t *testing.T) {
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	create := func(environmentId uint64, key string, rules ...domain.FlagRule) domain.Flag {
-		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Tags: []string{}, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 		if err != nil {
 			t.Fatalf("Create %s: %v", key, err)
 		}
@@ -238,7 +238,7 @@ func TestFlagRepository_SearchTagsAndArchive(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	create := func(environmentId uint64, key string, name string, tags ...string) domain.Flag {
 		t.Helper()
-		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: name, Type: domain.BOOLEAN, Tags: append([]string{}, tags...), Temporary: true, Rules: []domain.FlagRule{}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: name, Type: domain.BOOLEAN, Tags: tags, Temporary: true, Rules: []domain.FlagRule{}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 		if err != nil {
 			t.Fatalf("Create %s: %v", key, err)
 		}

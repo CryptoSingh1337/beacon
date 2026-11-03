@@ -49,6 +49,10 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if command.StartsAt != nil {
 		startsAt = *command.StartsAt
 	}
+	temporary := true
+	if command.Temporary != nil {
+		temporary = *command.Temporary
+	}
 	flag, err := s.validate(ctx, domain.Flag{
 		EnvironmentId: command.EnvironmentId,
 		Key:           command.Key,
@@ -57,7 +61,7 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 		Type:          command.Type,
 		Enabled:       command.Enabled,
 		Tags:          tags,
-		Temporary:     command.Temporary,
+		Temporary:     temporary,
 		Rules:         command.Rules,
 		StartsAt:      startsAt,
 		EndsAt:        command.EndsAt,
@@ -275,27 +279,22 @@ func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.Unarch
 }
 
 func (s *FlagDomainService) lock(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
-	if len(ids) == 0 || len(ids) > maxArchivedFlags {
-		return nil, fmt.Errorf("%w: flag_ids must hold 1 to %d ids", domain.ErrInvalidInput, maxArchivedFlags)
+	if len(ids) > maxArchivedFlags {
+		return nil, fmt.Errorf("%w: flag_ids holds at most %d ids", domain.ErrInvalidInput, maxArchivedFlags)
 	}
-	missing := make(map[uint64]bool, len(ids))
-	for _, id := range ids {
-		if missing[id] {
-			return nil, fmt.Errorf("%w: flag %d is repeated", domain.ErrInvalidInput, id)
-		}
-		missing[id] = true
+	if err := checkIds(ids, "flag"); err != nil {
+		return nil, err
 	}
 	flags, err := s.flags.LockByIds(ctx, environmentId, ids)
 	if err != nil {
 		return nil, err
 	}
+	found := make([]uint64, 0, len(flags))
 	for _, flag := range flags {
-		delete(missing, flag.Id)
+		found = append(found, flag.Id)
 	}
-	for _, id := range ids {
-		if missing[id] {
-			return nil, fmt.Errorf("%w: flag %d isn't in the environment", domain.ErrInvalidInput, id)
-		}
+	if err := checkFound(ids, found, "flag"); err != nil {
+		return nil, err
 	}
 	return flags, nil
 }

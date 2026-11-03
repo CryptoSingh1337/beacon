@@ -143,11 +143,6 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "key, name and type are required")
 	}
 
-	temporary := true
-	if req.Temporary != nil {
-		temporary = *req.Temporary
-	}
-
 	command := domain.CreateFlagCommand{
 		UserId:        user.Id,
 		EnvironmentId: environment.Id,
@@ -157,7 +152,7 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		Type:          domain.FlagType(req.Type),
 		Enabled:       req.Enabled,
 		Tags:          req.Tags,
-		Temporary:     temporary,
+		Temporary:     req.Temporary,
 		Rules:         newFlagRules(req.Rules),
 		StartsAt:      req.StartsAt,
 		EndsAt:        req.EndsAt,

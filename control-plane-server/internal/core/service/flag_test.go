@@ -330,14 +330,14 @@ func TestCreateFlag_RulesAndSchedule(t *testing.T) {
 func TestCreateFlag_TagsAndTemporary(t *testing.T) {
 	f := newFlagFixture()
 	command := createFlagCommand("checkout", domain.BOOLEAN, "true")
-	command.Tags, command.Temporary = []string{"pricing", "checkout", strings.Repeat("x", 64)}, true
+	command.Tags, command.Temporary = []string{"pricing", "checkout", strings.Repeat("x", 64)}, new(false)
 
 	flag, err := f.svc.Create(context.Background(), command)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if !slices.Equal(flag.Tags, []string{"checkout", "pricing", strings.Repeat("x", 64)}) || !flag.Temporary {
-		t.Fatalf("flag = %+v, want its tags sorted and temporary", flag)
+	if !slices.Equal(flag.Tags, []string{"checkout", "pricing", strings.Repeat("x", 64)}) || flag.Temporary {
+		t.Fatalf("flag = %+v, want its tags sorted and permanent", flag)
 	}
 	if !slices.Equal(command.Tags, []string{"pricing", "checkout", strings.Repeat("x", 64)}) {
 		t.Fatalf("command tags = %v, want them left as sent", command.Tags)
@@ -345,8 +345,8 @@ func TestCreateFlag_TagsAndTemporary(t *testing.T) {
 
 	untagged := createFlagCommand("untagged", domain.BOOLEAN, "true")
 	flag, err = f.svc.Create(context.Background(), untagged)
-	if err != nil || flag.Tags == nil || len(flag.Tags) != 0 || flag.Temporary {
-		t.Fatalf("Create without tags = %+v, %v, want an empty list and the command's mark", flag, err)
+	if err != nil || flag.Tags == nil || len(flag.Tags) != 0 || !flag.Temporary {
+		t.Fatalf("Create without tags or a mark = %+v, %v, want an empty list and temporary", flag, err)
 	}
 	most := createFlagCommand("most", domain.BOOLEAN, "true")
 	most.Tags = numberedTags(maxFlagTags)
@@ -671,7 +671,7 @@ func TestPatchFlag(t *testing.T) {
 	f := newFlagFixture()
 	ctx := context.Background()
 	command := createFlagCommand("dark", domain.BOOLEAN, "true")
-	command.Tags, command.Temporary = []string{"checkout"}, true
+	command.Tags, command.Temporary = []string{"checkout"}, new(true)
 	created, _ := f.svc.Create(ctx, command)
 
 	enabled, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, domain.FlagPatch{Enabled: new(true)}))
@@ -820,12 +820,12 @@ func TestArchiveFlags_Rejected(t *testing.T) {
 	}{
 		{"a flag that's on", func(off, on, _ domain.Flag) []uint64 { return []uint64{off.Id, on.Id} }, domain.ErrFlagEnabled,
 			"flag on is on: turn it off before archiving it"},
-		{"no ids", func(_, _, _ domain.Flag) []uint64 { return nil }, domain.ErrInvalidInput, ""},
-		{"too many ids", func(_, _, _ domain.Flag) []uint64 { return make([]uint64, maxArchivedFlags+1) }, domain.ErrInvalidInput, ""},
+		{"too many ids", func(_, _, _ domain.Flag) []uint64 { return make([]uint64, maxArchivedFlags+1) }, domain.ErrInvalidInput,
+			"invalid input: flag_ids holds at most 100 ids"},
 		{"repeated id", func(off, _, _ domain.Flag) []uint64 { return []uint64{off.Id, off.Id} }, domain.ErrInvalidInput,
-			"invalid input: flag 1 is repeated"},
+			"invalid input: flag 1 is listed more than once"},
 		{"unknown id", func(off, _, _ domain.Flag) []uint64 { return []uint64{off.Id, 99} }, domain.ErrInvalidInput,
-			"invalid input: flag 99 isn't in the environment"},
+			"invalid input: unknown flag 99"},
 		{"flag in another environment", func(off, _, other domain.Flag) []uint64 { return []uint64{off.Id, other.Id} }, domain.ErrInvalidInput, ""},
 	}
 	for _, tt := range tests {

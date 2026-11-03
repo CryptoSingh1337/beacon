@@ -412,7 +412,7 @@ func toFlagEntity(d domain.Flag) FlagEntity {
 		Description:     d.Description,
 		Type:            d.Type,
 		Enabled:         d.Enabled,
-		Tags:            d.Tags,
+		Tags:            append([]string{}, d.Tags...),
 		Temporary:       d.Temporary,
 		Rules:           toFlagRulesEntity(d.Rules),
 		StartsAt:        d.StartsAt,
