@@ -111,11 +111,8 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 	now := s.now()
 	if flag.Rollout != nil {
 		percentage := rolloutPercentage(*flag.Rollout, now)
-		rollout := s.engine.Rollout(ctx, flag.Key, flag.Rollout.Config.Attribute, percentage, query.Data)
-		test.Rollout = &domain.FlagRolloutTest{Percentage: percentage, Included: rollout.Included, Err: rollout.Err}
-		if rollout.Err == nil {
-			test.Rollout.Bucket = &rollout.Bucket
-		}
+		evaluation := s.engine.Rollout(ctx, flag.Key, flag.Rollout.Config.Attribute, percentage, query.Data)
+		test.Rollout = &domain.FlagRolloutTest{Percentage: percentage, Evaluation: evaluation}
 	}
 	switch {
 	case !flag.Enabled:
@@ -124,7 +121,7 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 		test.Reason = domain.FlagTestNotStarted
 	case flag.EndsAt != nil && !now.Before(*flag.EndsAt):
 		test.Reason = domain.FlagTestEnded
-	case test.Rollout != nil && !test.Rollout.Included:
+	case test.Rollout != nil && !test.Rollout.Evaluation.Included:
 		test.Reason = domain.FlagTestNotInRollout
 	case evaluation.RuleId == "":
 		test.Reason = domain.FlagTestNoMatch

@@ -1108,13 +1108,12 @@ func TestTestFlag_Rollout(t *testing.T) {
 		evaluation     domain.RolloutEvaluation
 		want           domain.FlagTestReason
 		wantPercentage float64
-		wantBucket     *float64
 	}{
-		{"in the rollout", percentageRollout(25), true, domain.RolloutEvaluation{Bucket: 12.34, Included: true}, domain.FlagTestMatched, 25, new(12.34)},
-		{"outside the rollout", percentageRollout(25), true, domain.RolloutEvaluation{Bucket: 80}, domain.FlagTestNotInRollout, 25, new(80.0)},
-		{"no identifier", percentageRollout(25), true, domain.RolloutEvaluation{Err: domain.ErrInvalidData}, domain.FlagTestNotInRollout, 25, nil},
-		{"current gradual step", gradual, true, domain.RolloutEvaluation{Bucket: 20, Included: true}, domain.FlagTestMatched, 30, new(20.0)},
-		{"off comes first", percentageRollout(25), false, domain.RolloutEvaluation{Bucket: 80}, domain.FlagTestDisabled, 25, new(80.0)},
+		{"in the rollout", percentageRollout(25), true, domain.RolloutEvaluation{Bucket: 12.34, Included: true}, domain.FlagTestMatched, 25},
+		{"outside the rollout", percentageRollout(25), true, domain.RolloutEvaluation{Bucket: 80}, domain.FlagTestNotInRollout, 25},
+		{"no identifier", percentageRollout(25), true, domain.RolloutEvaluation{Err: domain.ErrInvalidData}, domain.FlagTestNotInRollout, 25},
+		{"current gradual step", gradual, true, domain.RolloutEvaluation{Bucket: 20, Included: true}, domain.FlagTestMatched, 30},
+		{"off comes first", percentageRollout(25), false, domain.RolloutEvaluation{Bucket: 80}, domain.FlagTestDisabled, 25},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1133,8 +1132,8 @@ func TestTestFlag_Rollout(t *testing.T) {
 				t.Fatalf("value = %v, want one only when matched", test.Value)
 			}
 			rollout := test.Rollout
-			if rollout == nil || rollout.Percentage != tt.wantPercentage || rollout.Included != tt.evaluation.Included || !reflect.DeepEqual(rollout.Bucket, tt.wantBucket) || !errors.Is(rollout.Err, tt.evaluation.Err) {
-				t.Fatalf("rollout = %+v, want %v%% with bucket %v", rollout, tt.wantPercentage, tt.wantBucket)
+			if rollout == nil || rollout.Percentage != tt.wantPercentage || !reflect.DeepEqual(rollout.Evaluation, tt.evaluation) {
+				t.Fatalf("rollout = %+v, want %v%% with the engine's evaluation %+v", rollout, tt.wantPercentage, tt.evaluation)
 			}
 			if !reflect.DeepEqual(f.engine.rolledOut, []any{"dark", "Rider.id", tt.wantPercentage}) {
 				t.Fatalf("engine rolled out %v, want the flag key, the attribute and %v%%", f.engine.rolledOut, tt.wantPercentage)

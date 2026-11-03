@@ -542,9 +542,7 @@ type RolloutEvaluation struct {
 
 type FlagRolloutTest struct {
 	Percentage float64
-	Bucket     *float64
-	Included   bool
-	Err        error
+	Evaluation RolloutEvaluation
 }
 
 type FlagTest struct {

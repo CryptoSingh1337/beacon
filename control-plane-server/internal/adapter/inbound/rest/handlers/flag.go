@@ -578,10 +578,13 @@ func newFlagTestResponse(test domain.FlagTest) FlagTestResponse {
 		response.Rules = append(response.Rules, body)
 	}
 	if test.Rollout != nil {
-		response.Rollout = &RolloutTestBody{Percentage: test.Rollout.Percentage, Bucket: test.Rollout.Bucket, Included: test.Rollout.Included}
-		if test.Rollout.Err != nil {
-			message := test.Rollout.Err.Error()
+		evaluation := test.Rollout.Evaluation
+		response.Rollout = &RolloutTestBody{Percentage: test.Rollout.Percentage, Included: evaluation.Included}
+		if evaluation.Err != nil {
+			message := evaluation.Err.Error()
 			response.Rollout.Error = &message
+		} else {
+			response.Rollout.Bucket = &evaluation.Bucket
 		}
 	}
 	return response

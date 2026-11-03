@@ -585,13 +585,13 @@ func TestUpdateFlag_Rollout(t *testing.T) {
 }
 
 func TestTestFlag_Rollout(t *testing.T) {
-	result := domain.FlagTest{Reason: domain.FlagTestNotInRollout, Rules: []domain.RuleResult{}, Rollout: &domain.FlagRolloutTest{Percentage: 25, Bucket: new(80.12)}}
+	result := domain.FlagTest{Reason: domain.FlagTestNotInRollout, Rules: []domain.RuleResult{}, Rollout: &domain.FlagRolloutTest{Percentage: 25, Evaluation: domain.RolloutEvaluation{Bucket: 80.12}}}
 	_, raw, _ := serveFlags[map[string]any](t, &stubFlags{result: result}, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`)
 	if !strings.Contains(raw, `"reason":"NOT_IN_ROLLOUT"`) || !strings.Contains(raw, `"rollout":{"percentage":25,"bucket":80.12,"included":false,"error":null}`) {
 		t.Fatalf("body = %s, want the rollout outside its percentage", raw)
 	}
 
-	missing := domain.FlagTest{Reason: domain.FlagTestNotInRollout, Rules: []domain.RuleResult{}, Rollout: &domain.FlagRolloutTest{Percentage: 25, Err: domain.ErrInvalidData}}
+	missing := domain.FlagTest{Reason: domain.FlagTestNotInRollout, Rules: []domain.RuleResult{}, Rollout: &domain.FlagRolloutTest{Percentage: 25, Evaluation: domain.RolloutEvaluation{Bucket: 12, Err: domain.ErrInvalidData}}}
 	_, raw, _ = serveFlags[map[string]any](t, &stubFlags{result: missing}, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`)
 	if !strings.Contains(raw, `"rollout":{"percentage":25,"bucket":null,"included":false,"error":"data does not fit rule"}`) {
 		t.Fatalf("body = %s, want a null bucket and the error", raw)
