@@ -30,6 +30,17 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 - **Open questions:** Whether flag changes (beside `FEAT-005`'s versions), denied requests and organization changes are
   recorded, and how long records are kept.
 
+### FEAT-029 · Multi-factor authentication with TOTP
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
+
+- **Goal:** Users protect their account with an authenticator app, so a stolen password alone can't sign in.
+- **Scope:** Turning TOTP on from the Account modal with a QR code and a confirming code, one-time recovery codes, a
+  second sign-in step that asks for a code after the password, and turning it off with a code.
+- **Out of scope:** SMS and email codes, passkeys, and owners requiring it for an organization's members.
+- **Open questions:** Whether Google sign-in also asks for a code, how many wrong codes block the step, and whether
+  changing the password, resetting it by email or deleting the account asks for one.
+
 ## v2 · Teams, automation and billing
 
 Scripts, AI tools and other systems work with Beacon, larger teams get finer access and approvals, and organizations
