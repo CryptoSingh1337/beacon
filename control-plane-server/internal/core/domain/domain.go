@@ -474,9 +474,12 @@ type Flag struct {
 	Description     *string
 	Type            FlagType
 	Enabled         bool
+	Tags            []string
+	Temporary       bool
 	Rules           []FlagRule
 	StartsAt        time.Time
 	EndsAt          *time.Time
+	ArchivedAt      *time.Time
 	LastEvaluatedAt *time.Time
 	Version         uint64
 	IsDeleted       bool
@@ -490,6 +493,18 @@ type FlagRule struct {
 	Id         string
 	Expression *string
 	Value      string
+}
+
+type FlagFilter struct {
+	Search   string
+	Tags     []string
+	Archived bool
+}
+
+type FlagPatch struct {
+	Enabled   *bool
+	Tags      []string
+	Temporary *bool
 }
 
 type FlagTestReason string

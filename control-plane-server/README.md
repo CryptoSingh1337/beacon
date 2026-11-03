@@ -123,7 +123,8 @@ Conventions that hold for every route:
 
 ### Lists
 
-Every list route except `GET /actions` and `GET /projects/access` returns one page at a time:
+Every list route except `GET /actions`, `GET /projects/access` and [`GET .../flag-tags`](#finding-flags) returns one
+page at a time:
 
 ```sh
 curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor=50&limit=50' \
@@ -382,17 +383,20 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 
 A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
 
-| Route                                                                                            | Body                                                                 | Action             | Success                                                                    |
-|--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|--------------------|----------------------------------------------------------------------------|
-| `POST /projects/:projectKey/environments/:environmentId/flags`                                   | `{key, name, description, type, enabled, rules, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                                        |
-| `GET /projects/:projectKey/environments/:environmentId/flags`                                    |                                                                      | `environment:read` | `200` with a page of the environment's flags, by `id`                      |
-| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`                            |                                                                      | `environment:read` | `200` with the flag                                                        |
-| `POST /projects/:projectKey/environments/:environmentId/flags/:flagId/test`                      | `{data}`                                                             | `environment:read` | `200` with the [test result](#testing-a-flag)                              |
-| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`                            | `{version, name, description, rules, starts_at, ends_at}`            | `flag:update`      | `200` with the flag                                                        |
-| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId/versions`                   |                                                                      | `environment:read` | `200` with a page of the flag's [versions](#version-history), newest first |
-| `POST /projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore` | `{version}`                                                          | `flag:update`      | `200` with the flag                                                        |
-| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`                          | `{enabled}`                                                          | `flag:update`      | `200` with the flag                                                        |
-| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId`                         |                                                                      | `flag:delete`      | `200` with no data                                                         |
+| Route                                                                                            | Body                                                                                  | Action             | Success                                                                    |
+|--------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|--------------------|----------------------------------------------------------------------------|
+| `POST /projects/:projectKey/environments/:environmentId/flags`                                   | `{key, name, description, type, enabled, tags, temporary, rules, starts_at, ends_at}` | `flag:create`      | `201` with the flag                                                        |
+| `GET /projects/:projectKey/environments/:environmentId/flags`                                    |                                                                                       | `environment:read` | `200` with a page of the [matching](#finding-flags) flags, by `id`         |
+| `GET /projects/:projectKey/environments/:environmentId/flag-tags`                                |                                                                                       | `environment:read` | `200` with the [tags](#finding-flags) the environment's flags use          |
+| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId`                            |                                                                                       | `environment:read` | `200` with the flag                                                        |
+| `POST /projects/:projectKey/environments/:environmentId/flags/:flagId/test`                      | `{data}`                                                                              | `environment:read` | `200` with the [test result](#testing-a-flag)                              |
+| `PUT /projects/:projectKey/environments/:environmentId/flags/:flagId`                            | `{version, name, description, rules, starts_at, ends_at}`                             | `flag:update`      | `200` with the flag                                                        |
+| `GET /projects/:projectKey/environments/:environmentId/flags/:flagId/versions`                   |                                                                                       | `environment:read` | `200` with a page of the flag's [versions](#version-history), newest first |
+| `POST /projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore` | `{version}`                                                                           | `flag:update`      | `200` with the flag                                                        |
+| `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`                          | `{enabled, tags, temporary}`                                                          | `flag:update`      | `200` with the flag                                                        |
+| `POST /projects/:projectKey/environments/:environmentId/flags/archive`                           | `{flag_ids}`                                                                          | `flag:update`      | `200` with no data; see [Archiving](#archiving)                            |
+| `POST /projects/:projectKey/environments/:environmentId/flags/unarchive`                         | `{flag_ids}`                                                                          | `flag:update`      | `200` with no data                                                         |
+| `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId`                         |                                                                                       | `flag:delete`      | `200` with no data                                                         |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
@@ -401,15 +405,16 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
        "rules": [{"expression": "Rider.age > 20", "value": true}, {"value": false}]}'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; `enabled` on PATCH; `data` on test; `version` on restore), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, or a non-numeric id |
-| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `404`  | The user isn't a member of the project, or the environment, flag or version doesn't exist                                                                                                                                                                                                                                                                                                                                                                                             |
-| `409`  | The environment already has a flag with that key, or `version` isn't the flag's current one (`flag was changed since you read it`)                                                                                                                                                                                                                                                                                                                                                    |
+| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; one of `enabled`, `tags` and `temporary` on PATCH; `data` on test; `version` on restore; `flag_ids` on archive and unarchive), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, an invalid or repeated tag, more than 20 tags, `archived` other than `true` or `false`, more than 100 `flag_ids`, a repeated flag id or one not in the environment, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `404`  | The user isn't a member of the project, or the environment, flag or version doesn't exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `409`  | The environment already has a flag with that key, `version` isn't the flag's current one (`flag was changed since you read it`), a flag to archive is on (`flag <key> is on: turn it off before archiving it`), or a PUT, PATCH or restore names an archived flag (`flag is archived`)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-- A flag is `{id, environment_id, key, name, description, type, enabled, rules, starts_at, ends_at, last_evaluated_at,
-  version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at` stays `null`.
+- A flag is `{id, environment_id, key, name, description, type, enabled, tags, temporary, rules, starts_at, ends_at,
+  archived_at, last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so `last_evaluated_at`
+  stays `null`.
 - `key` allows only `a-z 0-9 _ -`, is at most 64 characters and is unique within the environment. It and `type` are
   set on create and never change. `type` is `BOOLEAN`, `STRING`, `NUMBER` or `JSON`.
 - `rules` is the flag's targeting, in evaluation order: each rule is `{id, expression, value}`, and the first rule whose
@@ -429,14 +434,68 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
   with its position, such as `rule 2: invalid input: value must match type STRING`.
 - `starts_at` defaults to the time of creation. `ends_at` is optional and must be after `starts_at`.
+- `tags` label the flag for the [list filter](#finding-flags): up to 20 (`maxFlagTags` in
+  `internal/core/service/flag.go`), each like a key (`a-z 0-9 _ -`, at most 64 characters), none repeated. They come
+  back sorted.
+- `temporary` marks a flag meant to be removed once its rollout is done, as opposed to a permanent one such as a kill
+  switch. It defaults to `true` on create.
+- `tags` and `temporary` belong to the flag in its environment, like `name`, and aren't part of its
+  [versions](#version-history).
 - `rules` is optional on create and required on PUT, where `[]` clears them. PUT replaces every field except `key`,
-  `type` and `enabled`, so an omitted `description` or `ends_at` becomes `null`.
+  `type`, `enabled`, `tags` and `temporary`, so an omitted `description` or `ends_at` becomes `null`.
 - PUT must send the `version` it read. Each PUT adds 1 in the same conditional `UPDATE` (`FlagRepository.Update`), so
   of two concurrent edits from one version, the second answers `409` instead of overwriting the first.
-- PATCH turns the flag on or off without changing `version` (`FlagRepository.Toggle`), so it never makes an open edit
-  answer `409`, and a PUT never undoes it.
+- PATCH sets any of `enabled`, `tags` and `temporary`, leaving out the others, without changing `version`
+  (`FlagRepository.Patch`), so it never makes an open edit answer `409`, and a PUT never undoes it. Its `tags`
+  replaces the list, and `[]` clears it.
 - A `:flagId` must belong to `:environmentId`, or the route answers `404`.
 - Deletes are soft and free the key.
+
+#### Finding flags
+
+`GET .../flags` takes these beside `cursor` and `limit`. They combine, and the list still pages by `id`:
+
+```sh
+curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?q=checkout&tag=pricing&tag=web' \
+  -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+| Query      | Meaning                                                                                       |
+|------------|-----------------------------------------------------------------------------------------------|
+| `q`        | Flags whose key or name contains it, ignoring case and the spaces around it                   |
+| `tag`      | Flags with this tag. Repeat it for flags with every one                                       |
+| `archived` | `true` lists only [archived](#archiving) flags; `false` or omitted lists only the active ones |
+
+`GET .../flag-tags` lists the tags the environment's flags use, archived flags included, sorted, for a tag filter or
+suggestions. It isn't paged:
+
+```json
+{"data": ["checkout", "pricing", "web"]}
+```
+
+#### Archiving
+
+`POST .../flags/archive` retires flags without deleting them, keeping their history, and `POST .../flags/unarchive`
+brings them back:
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/archive \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"flag_ids": [7, 9]}'
+```
+
+- Both take 1 to 100 ids (`maxArchivedFlags` in `internal/core/service/flag.go`) and change all of them or none. A
+  repeated id, or one that isn't a flag in the environment, answers `400`.
+- Only a flag that's off can be archived, so archiving never changes what services get. If one is on, the request
+  answers `409` naming it. The flags are locked while they're checked (`FlagRepository.LockByIds`, `FOR UPDATE`), so
+  none can be turned on in between.
+- `archived_at` is when the flag was archived, or `null` while it's active. Archiving an archived flag keeps its
+  `archived_at`, and unarchiving an active one changes nothing. An unarchived flag is still off.
+- An archived flag is read-only: PUT, PATCH and restore answer `409 flag is archived`. GET, the test route, its
+  versions and DELETE work as before. It keeps its key, so no new flag can take the key until it's deleted.
+- `GET .../flags` leaves archived flags out unless `archived=true`. `GET .../attributes/:attributeId/flags` still lists
+  them, since their rules still name the attribute.
+- Neither route changes `version` or saves a version.
 
 #### Testing a flag
 
@@ -481,7 +540,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 
 - A version is `{version, name, description, rules, starts_at, ends_at, created_by, created_at}`: the fields as that
   save left them, the name of the user who saved them, and when.
-- PATCH saves no version, since it leaves `version` alone, so `enabled` isn't part of one.
+- PATCH saves no version, since it leaves `version` alone, so `enabled`, `tags` and `temporary` aren't part of one.
 - The list pages by `version`, newest first: `next_cursor` is the last version on the page.
 - A restore writes version `:version`'s fields as the flag's next version, keeping its rule ids, and answers with the
   flag. The body's `version` is the flag's current one, as on PUT, so restoring over a newer edit answers `409`.

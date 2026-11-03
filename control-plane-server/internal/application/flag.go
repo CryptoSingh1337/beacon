@@ -36,6 +36,10 @@ func (s *FlagApplicationService) ListFlags(ctx context.Context, query domain.Lis
 	return s.flags.List(ctx, query)
 }
 
+func (s *FlagApplicationService) ListFlagTags(ctx context.Context, query domain.ListFlagTagsQuery) ([]string, error) {
+	return s.flags.ListTags(ctx, query)
+}
+
 func (s *FlagApplicationService) GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error) {
 	return s.flags.Get(ctx, query)
 }
@@ -76,13 +80,36 @@ func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command
 	return flag, nil
 }
 
-func (s *FlagApplicationService) ToggleFlag(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
-	flag, err := s.flags.Toggle(ctx, command)
+func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+	flag, err := s.flags.Patch(ctx, command)
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	slog.InfoContext(ctx, "Toggled flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "enabled", flag.Enabled)
+	slog.InfoContext(ctx, "Changed flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "enabled", flag.Enabled,
+		"temporary", flag.Temporary, "tags", flag.Tags)
 	return flag, nil
+}
+
+func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		return s.flags.Archive(ctx, command)
+	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Archived flags", "environment_id", command.EnvironmentId, "flag_ids", command.FlagIds)
+	return nil
+}
+
+func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		return s.flags.Unarchive(ctx, command)
+	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Unarchived flags", "environment_id", command.EnvironmentId, "flag_ids", command.FlagIds)
+	return nil
 }
 
 func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error {

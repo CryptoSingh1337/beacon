@@ -80,11 +80,15 @@ type EnvironmentRepository interface {
 
 type FlagRepository interface {
 	Create(ctx context.Context, flag domain.Flag) (domain.Flag, error)
-	FindByEnvironment(ctx context.Context, environmentId uint64, page domain.PageRequest) (domain.Page[domain.Flag], error)
+	FindByEnvironment(ctx context.Context, environmentId uint64, filter domain.FlagFilter, page domain.PageRequest) (domain.Page[domain.Flag], error)
+	FindTags(ctx context.Context, environmentId uint64) ([]string, error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
 	FindByRuleText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
+	LockByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
-	Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error)
+	Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error)
+	Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error
+	Unarchive(ctx context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) error
 	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error

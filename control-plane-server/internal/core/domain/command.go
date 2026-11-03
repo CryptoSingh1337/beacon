@@ -83,6 +83,8 @@ type CreateFlagCommand struct {
 	Description   *string
 	Type          FlagType
 	Enabled       bool
+	Tags          []string
+	Temporary     bool
 	Rules         []FlagRule
 	StartsAt      *time.Time
 	EndsAt        *time.Time
@@ -108,11 +110,23 @@ type RestoreFlagVersionCommand struct {
 	RestoreVersion uint64
 }
 
-type ToggleFlagCommand struct {
+type PatchFlagCommand struct {
 	UserId        uint64
 	EnvironmentId uint64
 	FlagId        uint64
-	Enabled       bool
+	Patch         FlagPatch
+}
+
+type ArchiveFlagsCommand struct {
+	UserId        uint64
+	EnvironmentId uint64
+	FlagIds       []uint64
+}
+
+type UnarchiveFlagsCommand struct {
+	UserId        uint64
+	EnvironmentId uint64
+	FlagIds       []uint64
 }
 
 type DeleteFlagCommand struct {

@@ -17,6 +17,8 @@ type CreateFlagRequest struct {
 	Description *string        `json:"description"`
 	Type        string         `json:"type"`
 	Enabled     bool           `json:"enabled"`
+	Tags        []string       `json:"tags"`
+	Temporary   *bool          `json:"temporary"`
 	Rules       []FlagRuleBody `json:"rules"`
 	StartsAt    *time.Time     `json:"starts_at"`
 	EndsAt      *time.Time     `json:"ends_at"`
@@ -31,8 +33,18 @@ type UpdateFlagRequest struct {
 	EndsAt      *time.Time     `json:"ends_at"`
 }
 
-type ToggleFlagRequest struct {
-	Enabled *bool `json:"enabled"`
+type PatchFlagRequest struct {
+	Enabled   *bool    `json:"enabled"`
+	Tags      []string `json:"tags"`
+	Temporary *bool    `json:"temporary"`
+}
+
+type ArchiveFlagsRequest struct {
+	FlagIds []uint64 `json:"flag_ids"`
+}
+
+type UnarchiveFlagsRequest struct {
+	FlagIds []uint64 `json:"flag_ids"`
 }
 
 type FlagRuleBody struct {
@@ -49,9 +61,12 @@ type FlagResponse struct {
 	Description     *string         `json:"description"`
 	Type            domain.FlagType `json:"type"`
 	Enabled         bool            `json:"enabled"`
+	Tags            []string        `json:"tags"`
+	Temporary       bool            `json:"temporary"`
 	Rules           []FlagRuleBody  `json:"rules"`
 	StartsAt        time.Time       `json:"starts_at"`
 	EndsAt          *time.Time      `json:"ends_at"`
+	ArchivedAt      *time.Time      `json:"archived_at"`
 	LastEvaluatedAt *time.Time      `json:"last_evaluated_at"`
 	Version         uint64          `json:"version"`
 	CreatedAt       time.Time       `json:"created_at"`
@@ -76,8 +91,11 @@ type RuleResultBody struct {
 }
 
 type ListFlagsRequest struct {
-	Cursor uint64 `query:"cursor"`
-	Limit  int    `query:"limit"`
+	Cursor   uint64   `query:"cursor"`
+	Limit    int      `query:"limit"`
+	Query    string   `query:"q"`
+	Tags     []string `query:"tag"`
+	Archived string   `query:"archived"`
 }
 
 type ListFlagVersionsRequest struct {
@@ -125,6 +143,11 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "key, name and type are required")
 	}
 
+	temporary := true
+	if req.Temporary != nil {
+		temporary = *req.Temporary
+	}
+
 	command := domain.CreateFlagCommand{
 		UserId:        user.Id,
 		EnvironmentId: environment.Id,
@@ -133,6 +156,8 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		Description:   req.Description,
 		Type:          domain.FlagType(req.Type),
 		Enabled:       req.Enabled,
+		Tags:          req.Tags,
+		Temporary:     temporary,
 		Rules:         newFlagRules(req.Rules),
 		StartsAt:      req.StartsAt,
 		EndsAt:        req.EndsAt,
@@ -159,8 +184,21 @@ func (h *FlagHandler) List(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	var archived bool
+	switch req.Archived {
+	case "", "false":
+	case "true":
+		archived = true
+	default:
+		return echo.NewHTTPError(http.StatusBadRequest, "archived must be true or false")
+	}
 
-	flags, err := h.flags.ListFlags(c.Request().Context(), domain.ListFlagsQuery{EnvironmentId: environment.Id, Page: page})
+	query := domain.ListFlagsQuery{
+		EnvironmentId: environment.Id,
+		Filter:        domain.FlagFilter{Search: req.Query, Tags: req.Tags, Archived: archived},
+		Page:          page,
+	}
+	flags, err := h.flags.ListFlags(c.Request().Context(), query)
 	if err != nil {
 		return err
 	}
@@ -170,6 +208,20 @@ func (h *FlagHandler) List(c *echo.Context) error {
 		responses = append(responses, newFlagResponse(flag))
 	}
 	return c.JSON(http.StatusOK, Response{Data: PageResponse[FlagResponse]{Items: responses, NextCursor: flags.NextCursor}})
+}
+
+func (h *FlagHandler) ListTags(c *echo.Context) error {
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+
+	tags, err := h.flags.ListFlagTags(c.Request().Context(), domain.ListFlagTagsQuery{EnvironmentId: environment.Id})
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{Data: tags})
 }
 
 func (h *FlagHandler) Get(c *echo.Context) error {
@@ -328,7 +380,7 @@ func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(restored)})
 }
 
-func (h *FlagHandler) Toggle(c *echo.Context) error {
+func (h *FlagHandler) Patch(c *echo.Context) error {
 	user, err := ContextUser(c)
 	if err != nil {
 		return err
@@ -341,24 +393,74 @@ func (h *FlagHandler) Toggle(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var req ToggleFlagRequest
+	var req PatchFlagRequest
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if req.Enabled == nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "enabled is required")
+	if req.Enabled == nil && req.Tags == nil && req.Temporary == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "enabled, tags or temporary is required")
 	}
-	command := domain.ToggleFlagCommand{
+	command := domain.PatchFlagCommand{
 		UserId:        user.Id,
 		EnvironmentId: environment.Id,
 		FlagId:        flagId,
-		Enabled:       *req.Enabled,
+		Patch:         domain.FlagPatch{Enabled: req.Enabled, Tags: req.Tags, Temporary: req.Temporary},
 	}
-	updated, err := h.flags.ToggleFlag(c.Request().Context(), command)
+	updated, err := h.flags.PatchFlag(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
+}
+
+func (h *FlagHandler) Archive(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	var req ArchiveFlagsRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if len(req.FlagIds) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "flag_ids is required")
+	}
+
+	command := domain.ArchiveFlagsCommand{UserId: user.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
+	if err := h.flags.ArchiveFlags(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
+}
+
+func (h *FlagHandler) Unarchive(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	var req UnarchiveFlagsRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if len(req.FlagIds) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "flag_ids is required")
+	}
+
+	command := domain.UnarchiveFlagsCommand{UserId: user.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
+	if err := h.flags.UnarchiveFlags(c.Request().Context(), command); err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, Response{})
 }
 
 func (h *FlagHandler) Delete(c *echo.Context) error {
@@ -392,9 +494,12 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		Description:     flag.Description,
 		Type:            flag.Type,
 		Enabled:         flag.Enabled,
+		Tags:            flag.Tags,
+		Temporary:       flag.Temporary,
 		Rules:           newFlagRuleBodies(flag.Rules),
 		StartsAt:        flag.StartsAt,
 		EndsAt:          flag.EndsAt,
+		ArchivedAt:      flag.ArchivedAt,
 		LastEvaluatedAt: flag.LastEvaluatedAt,
 		Version:         flag.Version,
 		CreatedAt:       flag.CreatedAt,

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,21 +14,25 @@ import (
 )
 
 type stubFlags struct {
-	err      error
-	called   bool
-	flags    []domain.Flag
-	next     *uint64
-	create   domain.CreateFlagCommand
-	list     domain.ListFlagsQuery
-	get      domain.GetFlagQuery
-	test     domain.TestFlagQuery
-	result   domain.FlagTest
-	update   domain.UpdateFlagCommand
-	versions []domain.FlagVersionWithAuthor
-	history  domain.ListFlagVersionsQuery
-	restore  domain.RestoreFlagVersionCommand
-	toggle   domain.ToggleFlagCommand
-	delete   domain.DeleteFlagCommand
+	err       error
+	called    bool
+	flags     []domain.Flag
+	next      *uint64
+	tags      []string
+	create    domain.CreateFlagCommand
+	list      domain.ListFlagsQuery
+	listTags  domain.ListFlagTagsQuery
+	get       domain.GetFlagQuery
+	test      domain.TestFlagQuery
+	result    domain.FlagTest
+	update    domain.UpdateFlagCommand
+	versions  []domain.FlagVersionWithAuthor
+	history   domain.ListFlagVersionsQuery
+	restore   domain.RestoreFlagVersionCommand
+	patch     domain.PatchFlagCommand
+	archive   domain.ArchiveFlagsCommand
+	unarchive domain.UnarchiveFlagsCommand
+	delete    domain.DeleteFlagCommand
 }
 
 func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -38,6 +43,11 @@ func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagComma
 func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
 	s.called, s.list = true, query
 	return domain.Page[domain.Flag]{Items: s.flags, NextCursor: s.next}, s.err
+}
+
+func (s *stubFlags) ListFlagTags(_ context.Context, query domain.ListFlagTagsQuery) ([]string, error) {
+	s.called, s.listTags = true, query
+	return s.tags, s.err
 }
 
 func (s *stubFlags) GetFlag(_ context.Context, query domain.GetFlagQuery) (domain.Flag, error) {
@@ -67,11 +77,23 @@ func (s *stubFlags) RestoreFlagVersion(_ context.Context, command domain.Restore
 	return flag, err
 }
 
-func (s *stubFlags) ToggleFlag(_ context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
-	s.called, s.toggle = true, command
+func (s *stubFlags) PatchFlag(_ context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+	s.called, s.patch = true, command
 	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", []domain.FlagRule{{Id: "r1", Value: "true"}})
-	flag.Enabled = command.Enabled
+	if command.Patch.Enabled != nil {
+		flag.Enabled = *command.Patch.Enabled
+	}
 	return flag, err
+}
+
+func (s *stubFlags) ArchiveFlags(_ context.Context, command domain.ArchiveFlagsCommand) error {
+	s.called, s.archive = true, command
+	return s.err
+}
+
+func (s *stubFlags) UnarchiveFlags(_ context.Context, command domain.UnarchiveFlagsCommand) error {
+	s.called, s.unarchive = true, command
+	return s.err
 }
 
 func (s *stubFlags) DeleteFlag(_ context.Context, command domain.DeleteFlagCommand) error {
@@ -84,7 +106,8 @@ func (s *stubFlags) flag(id uint64, environmentId uint64, key string, rules []do
 		return domain.Flag{}, s.err
 	}
 	at := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
-	return domain.Flag{Id: id, EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Rules: rules, StartsAt: at, Version: 1, CreatedBy: 1, CreatedAt: at}, nil
+	return domain.Flag{Id: id, EnvironmentId: environmentId, Key: key, Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{"checkout"}, Temporary: true,
+		Rules: rules, StartsAt: at, Version: 1, CreatedBy: 1, CreatedAt: at}, nil
 }
 
 func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path string, body string) (int, string, result[T]) {
@@ -93,12 +116,15 @@ func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path strin
 	e := echo.New()
 	e.POST("/projects/:projectKey/environments/:environmentId/flags", h.Create, signedIn, inProject, inEnvironment)
 	e.GET("/projects/:projectKey/environments/:environmentId/flags", h.List, signedIn, inProject, inEnvironment)
+	e.GET("/projects/:projectKey/environments/:environmentId/flag-tags", h.ListTags, signedIn, inProject, inEnvironment)
+	e.POST("/projects/:projectKey/environments/:environmentId/flags/archive", h.Archive, signedIn, inProject, inEnvironment)
+	e.POST("/projects/:projectKey/environments/:environmentId/flags/unarchive", h.Unarchive, signedIn, inProject, inEnvironment)
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Get, signedIn, inProject, inEnvironment)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/test", h.Test, signedIn, inProject, inEnvironment)
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Update, signedIn, inProject, inEnvironment)
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId/versions", h.ListVersions, signedIn, inProject, inEnvironment)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore", h.RestoreVersion, signedIn, inProject, inEnvironment)
-	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Toggle, signedIn, inProject, inEnvironment)
+	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Patch, signedIn, inProject, inEnvironment)
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Delete, signedIn, inProject, inEnvironment)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
@@ -106,6 +132,7 @@ func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path strin
 func TestCreateFlag(t *testing.T) {
 	flags := &stubFlags{}
 	body := `{"key": "dark", "name": "Dark mode", "type": "JSON", "enabled": true, "ends_at": "2027-01-01T00:00:00Z",
+		"tags": ["pricing", "checkout"], "temporary": false,
 		"rules": [{"expression": "Rider.age > 20", "value": {"theme": "dark"}}, {"value": {"theme": "light"}}]}`
 	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags", body)
 	if status != http.StatusCreated {
@@ -114,6 +141,15 @@ func TestCreateFlag(t *testing.T) {
 	got := flags.create
 	if got.UserId != 1 || got.EnvironmentId != 4 || got.Key != "dark" || got.Type != domain.JSON || !got.Enabled {
 		t.Fatalf("command = %+v", got)
+	}
+	if !reflect.DeepEqual(got.Tags, []string{"pricing", "checkout"}) || got.Temporary {
+		t.Fatalf("command = %+v, want the tags as sent and permanent", got)
+	}
+	if !reflect.DeepEqual(res.Data["tags"], []any{"checkout"}) || res.Data["temporary"] != true {
+		t.Fatalf("data = %v, want the flag's tags and mark", res.Data)
+	}
+	if archivedAt, ok := res.Data["archived_at"]; !ok || archivedAt != nil {
+		t.Fatalf("data = %v, want archived_at null", res.Data)
 	}
 	if len(got.Rules) != 2 || *got.Rules[0].Expression != "Rider.age > 20" || got.Rules[0].Value != `{"theme": "dark"}` || got.Rules[1].Expression != nil || got.Rules[1].Id != "" {
 		t.Fatalf("rules = %+v, want both rules with their raw values", got.Rules)
@@ -132,9 +168,13 @@ func TestCreateFlag(t *testing.T) {
 		t.Fatalf("rules = %v, want the catch-all's expression as null", rules)
 	}
 
-	_, raw, _ := serveFlags[map[string]any](t, &stubFlags{}, http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark mode", "type": "BOOLEAN"}`)
+	bare := &stubFlags{}
+	_, raw, _ := serveFlags[map[string]any](t, bare, http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark mode", "type": "BOOLEAN"}`)
 	if !strings.Contains(raw, `"rules":[]`) {
 		t.Fatalf("body = %s, want an empty rules list", raw)
+	}
+	if bare.create.Tags != nil || !bare.create.Temporary {
+		t.Fatalf("command = %+v, want no tags and temporary by default", bare.create)
 	}
 }
 
@@ -145,7 +185,7 @@ func TestListFlags(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if flags.list != (domain.ListFlagsQuery{EnvironmentId: 4, Page: domain.PageRequest{Limit: 50}}) || len(res.Data.Items) != 1 || res.Data.Items[0]["key"] != "dark" {
+	if !reflect.DeepEqual(flags.list, domain.ListFlagsQuery{EnvironmentId: 4, Page: domain.PageRequest{Limit: 50}}) || len(res.Data.Items) != 1 || res.Data.Items[0]["key"] != "dark" {
 		t.Fatalf("query = %+v, data = %v", flags.list, res.Data)
 	}
 	if rules, _ := res.Data.Items[0]["rules"].([]any); len(rules) != 1 || rules[0].(map[string]any)["value"] != 4.5 || rules[0].(map[string]any)["id"] != "r1" {
@@ -158,6 +198,48 @@ func TestListFlags(t *testing.T) {
 	_, body, _ := serveFlags[page](t, &stubFlags{}, http.MethodGet, "/projects/checkout/environments/4/flags", "")
 	if !strings.Contains(body, `"data":{"items":[],"next_cursor":null}`) {
 		t.Fatalf("body = %s, want an empty page", body)
+	}
+}
+
+func TestListFlags_Filter(t *testing.T) {
+	tests := []struct {
+		query string
+		want  domain.FlagFilter
+	}{
+		{"?q=Dark+mode&tag=checkout&tag=pricing&archived=true", domain.FlagFilter{Search: "Dark mode", Tags: []string{"checkout", "pricing"}, Archived: true}},
+		{"?archived=false&tag=beta", domain.FlagFilter{Tags: []string{"beta"}}},
+		{"?q=", domain.FlagFilter{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			flags := &stubFlags{}
+			status, _, res := serveFlags[page](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags"+tt.query+"&limit=20", "")
+			if status != http.StatusOK {
+				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+			}
+			if want := (domain.ListFlagsQuery{EnvironmentId: 4, Filter: tt.want, Page: domain.PageRequest{Limit: 20}}); !reflect.DeepEqual(flags.list, want) {
+				t.Fatalf("query = %+v, want %+v", flags.list, want)
+			}
+		})
+	}
+}
+
+func TestListFlagTags(t *testing.T) {
+	flags := &stubFlags{tags: []string{"checkout", "pricing"}}
+	status, raw, res := serveFlags[[]string](t, flags, http.MethodGet, "/projects/checkout/environments/4/flag-tags", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if flags.listTags != (domain.ListFlagTagsQuery{EnvironmentId: 4}) || !reflect.DeepEqual(res.Data, []string{"checkout", "pricing"}) {
+		t.Fatalf("query = %+v, data = %v, want environment 4's tags", flags.listTags, res.Data)
+	}
+	if !strings.Contains(raw, `"data":["checkout","pricing"]`) {
+		t.Fatalf("body = %s, want the tags as a list", raw)
+	}
+
+	_, raw, _ = serveFlags[[]string](t, &stubFlags{tags: []string{}}, http.MethodGet, "/projects/checkout/environments/4/flag-tags", "")
+	if !strings.Contains(raw, `"data":[]`) {
+		t.Fatalf("body = %s, want an empty list", raw)
 	}
 }
 
@@ -293,17 +375,60 @@ func TestRestoreFlagVersion(t *testing.T) {
 	}
 }
 
-func TestToggleFlag(t *testing.T) {
+func TestPatchFlag(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want domain.FlagPatch
+	}{
+		{"enabled", `{"enabled": true}`, domain.FlagPatch{Enabled: new(true)}},
+		{"tags", `{"tags": ["pricing", "checkout"]}`, domain.FlagPatch{Tags: []string{"pricing", "checkout"}}},
+		{"no tags", `{"tags": []}`, domain.FlagPatch{Tags: []string{}}},
+		{"temporary", `{"temporary": false}`, domain.FlagPatch{Temporary: new(false)}},
+		{"every field", `{"enabled": false, "tags": ["beta"], "temporary": true}`, domain.FlagPatch{Enabled: new(false), Tags: []string{"beta"}, Temporary: new(true)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flags := &stubFlags{}
+			status, _, res := serveFlags[map[string]any](t, flags, http.MethodPatch, "/projects/checkout/environments/4/flags/9", tt.body)
+			if status != http.StatusOK {
+				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+			}
+			if want := (domain.PatchFlagCommand{UserId: 1, EnvironmentId: 4, FlagId: 9, Patch: tt.want}); !reflect.DeepEqual(flags.patch, want) {
+				t.Fatalf("command = %+v, want %+v", flags.patch, want)
+			}
+			if res.Data["id"] != float64(9) {
+				t.Fatalf("data = %v, want the flag", res.Data)
+			}
+		})
+	}
+}
+
+func TestArchiveFlags(t *testing.T) {
 	flags := &stubFlags{}
-	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`)
+	status, _, res := serveFlags[any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": [9, 3]}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if flags.toggle != (domain.ToggleFlagCommand{UserId: 1, EnvironmentId: 4, FlagId: 9, Enabled: true}) {
-		t.Fatalf("command = %+v", flags.toggle)
+	if want := (domain.ArchiveFlagsCommand{UserId: 1, EnvironmentId: 4, FlagIds: []uint64{9, 3}}); !reflect.DeepEqual(flags.archive, want) {
+		t.Fatalf("command = %+v, want %+v", flags.archive, want)
 	}
-	if res.Data["id"] != float64(9) || res.Data["enabled"] != true {
-		t.Fatalf("data = %v, want the enabled flag", res.Data)
+	if res.Data != nil || res.Error != nil {
+		t.Fatalf("response = %+v, want no data and no error", res)
+	}
+}
+
+func TestUnarchiveFlags(t *testing.T) {
+	flags := &stubFlags{}
+	status, _, res := serveFlags[any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{"flag_ids": [9]}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if want := (domain.UnarchiveFlagsCommand{UserId: 1, EnvironmentId: 4, FlagIds: []uint64{9}}); !reflect.DeepEqual(flags.unarchive, want) {
+		t.Fatalf("command = %+v, want %+v", flags.unarchive, want)
+	}
+	if res.Data != nil || res.Error != nil {
+		t.Fatalf("response = %+v, want no data and no error", res)
 	}
 }
 
@@ -361,9 +486,25 @@ func TestFlags_Error(t *testing.T) {
 		{"restore changed", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
 		{"restore unknown version", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"restore invalid rule", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrInvalidRule, http.StatusBadRequest, domain.ErrInvalidRule.Error(), true},
-		{"toggle missing enabled", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{}`, nil, http.StatusBadRequest, "enabled is required", false},
-		{"toggle invalid body", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": "yes"}`, nil, http.StatusBadRequest, "invalid request body", false},
-		{"toggle missing", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"list invalid archived", http.MethodGet, "/projects/checkout/environments/4/flags?archived=yes", "", nil, http.StatusBadRequest, "archived must be true or false", false},
+		{"list invalid cursor", http.MethodGet, "/projects/checkout/environments/4/flags?cursor=-1&q=dark", "", nil, http.StatusBadRequest, "invalid cursor or limit", false},
+		{"tags failed", http.MethodGet, "/projects/checkout/environments/4/flag-tags", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"patch no fields", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{}`, nil, http.StatusBadRequest, "enabled, tags or temporary is required", false},
+		{"patch null tags", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"tags": null}`, nil, http.StatusBadRequest, "enabled, tags or temporary is required", false},
+		{"patch invalid body", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": "yes"}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"patch tags not a list", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"tags": "beta"}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"patch invalid tag", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"tags": ["Beta"]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
+		{"patch archived", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrFlagArchived, http.StatusConflict, "flag is archived", true},
+		{"patch missing", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update archived", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagArchived, http.StatusConflict, "flag is archived", true},
+		{"restore archived", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrFlagArchived, http.StatusConflict, "flag is archived", true},
+		{"archive missing flag_ids", http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{}`, nil, http.StatusBadRequest, "flag_ids is required", false},
+		{"archive no flag_ids", http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": []}`, nil, http.StatusBadRequest, "flag_ids is required", false},
+		{"archive invalid body", http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": ["9"]}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"archive a flag that's on", http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": [9]}`, domain.ErrFlagEnabled, http.StatusConflict, domain.ErrFlagEnabled.Error(), true},
+		{"archive unknown id", http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": [9]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
+		{"unarchive missing flag_ids", http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{}`, nil, http.StatusBadRequest, "flag_ids is required", false},
+		{"unarchive unknown id", http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{"flag_ids": [9]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"delete missing", http.MethodDelete, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {

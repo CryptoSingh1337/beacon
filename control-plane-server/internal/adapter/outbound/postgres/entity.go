@@ -210,9 +210,12 @@ type FlagEntity struct {
 	Description     *string          `db:"description"`
 	Type            domain.FlagType  `db:"type"`
 	Enabled         bool             `db:"enabled"`
+	Tags            []string         `db:"tags"`
+	Temporary       bool             `db:"temporary"`
 	Rules           []FlagRuleEntity `db:"rules"`
 	StartsAt        time.Time        `db:"starts_at"`
 	EndsAt          *time.Time       `db:"ends_at"`
+	ArchivedAt      *time.Time       `db:"archived_at"`
 	LastEvaluatedAt *time.Time       `db:"last_evaluated_at"`
 	Version         uint64           `db:"version"`
 	IsDeleted       bool             `db:"is_deleted"`

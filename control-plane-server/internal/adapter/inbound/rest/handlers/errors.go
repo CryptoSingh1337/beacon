@@ -29,6 +29,7 @@ func statusFor(err error) int {
 	case errors.Is(err, domain.ErrEmailTaken), errors.Is(err, domain.ErrEnvironmentKeyTaken),
 		errors.Is(err, domain.ErrAlreadyMember), errors.Is(err, domain.ErrInvitationPending),
 		errors.Is(err, domain.ErrLastOwner), errors.Is(err, domain.ErrFlagKeyTaken), errors.Is(err, domain.ErrFlagChanged),
+		errors.Is(err, domain.ErrFlagArchived), errors.Is(err, domain.ErrFlagEnabled),
 		errors.Is(err, domain.ErrRoleNameTaken), errors.Is(err, domain.ErrPolicyNameTaken),
 		errors.Is(err, domain.ErrPolicyChanged), errors.Is(err, domain.ErrRoleChanged),
 		errors.Is(err, domain.ErrMemberChanged), errors.Is(err, domain.ErrRoleInUse),

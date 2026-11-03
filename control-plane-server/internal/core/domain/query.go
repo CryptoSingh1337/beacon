@@ -51,7 +51,12 @@ type ListEnvironmentsQuery struct {
 
 type ListFlagsQuery struct {
 	EnvironmentId uint64
+	Filter        FlagFilter
 	Page          PageRequest
+}
+
+type ListFlagTagsQuery struct {
+	EnvironmentId uint64
 }
 
 type GetFlagQuery struct {

@@ -11,6 +11,14 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
+### FEAT-022 · Flag search, tags and archive
+
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
+
+- **Goal:** Users find flags quickly in a large environment and retire flags without losing their history.
+- **Scope:** Search by key and name, tags with a tag filter, an archived state that hides a flag from the list without
+  deleting it, and marking a flag temporary or permanent.
+
 ### FEAT-006 · Rollout strategies
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-27
@@ -42,16 +50,6 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
   account page.
 - **Open questions:** What happens to organizations and projects the user is the last owner of, whether a picture is an
   upload or a URL, and what an email change does to a linked Google sign-in.
-
-### FEAT-022 · Flag search, tags and archive
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
-
-- **Goal:** Users find flags quickly in a large environment and retire flags without losing their history.
-- **Scope:** Search by key and name, tags with a tag filter, an archived state that hides a flag from the list without
-  deleting it, and marking a flag temporary or permanent.
-- **Open questions:** Whether tags are free text or picked from a project list, whether an archived flag still serves
-  its values, and whether tags and the temporary mark are shared across environments.
 
 ### FEAT-012 · Audit trail
 

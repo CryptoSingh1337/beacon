@@ -14,7 +14,11 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-const maxFlagRules = 50
+const (
+	maxFlagRules     = 50
+	maxFlagTags      = 20
+	maxArchivedFlags = 100
+)
 
 var flagTypes = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
 
@@ -36,6 +40,10 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if !slices.Contains(flagTypes, command.Type) {
 		return domain.Flag{}, fmt.Errorf("%w: type must be BOOLEAN, STRING, NUMBER or JSON", domain.ErrInvalidInput)
 	}
+	tags, err := validateTags(command.Tags)
+	if err != nil {
+		return domain.Flag{}, err
+	}
 	now := s.now()
 	startsAt := now
 	if command.StartsAt != nil {
@@ -48,6 +56,8 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 		Description:   command.Description,
 		Type:          command.Type,
 		Enabled:       command.Enabled,
+		Tags:          tags,
+		Temporary:     command.Temporary,
 		Rules:         command.Rules,
 		StartsAt:      startsAt,
 		EndsAt:        command.EndsAt,
@@ -69,7 +79,13 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 }
 
 func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
-	return s.flags.FindByEnvironment(ctx, query.EnvironmentId, query.Page)
+	filter := query.Filter
+	filter.Search = strings.TrimSpace(filter.Search)
+	return s.flags.FindByEnvironment(ctx, query.EnvironmentId, filter, query.Page)
+}
+
+func (s *FlagDomainService) ListTags(ctx context.Context, query domain.ListFlagTagsQuery) ([]string, error) {
+	return s.flags.FindTags(ctx, query.EnvironmentId)
 }
 
 func (s *FlagDomainService) Get(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error) {
@@ -110,6 +126,9 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 	if err != nil {
 		return domain.Flag{}, err
 	}
+	if stored.ArchivedAt != nil {
+		return domain.Flag{}, domain.ErrFlagArchived
+	}
 	if stored.Version != command.Version {
 		return domain.Flag{}, domain.ErrFlagChanged
 	}
@@ -142,6 +161,9 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
 	if err != nil {
 		return domain.Flag{}, err
+	}
+	if stored.ArchivedAt != nil {
+		return domain.Flag{}, domain.ErrFlagArchived
 	}
 	if stored.Version != command.Version {
 		return domain.Flag{}, domain.ErrFlagChanged
@@ -213,8 +235,69 @@ func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) e
 	})
 }
 
-func (s *FlagDomainService) Toggle(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error) {
-	return s.flags.Toggle(ctx, command.EnvironmentId, command.FlagId, command.Enabled, command.UserId)
+func (s *FlagDomainService) Patch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+	patch := command.Patch
+	if patch.Tags != nil {
+		tags, err := validateTags(patch.Tags)
+		if err != nil {
+			return domain.Flag{}, err
+		}
+		patch.Tags = tags
+	}
+	flag, err := s.flags.Patch(ctx, command.EnvironmentId, command.FlagId, patch, command.UserId)
+	if !errors.Is(err, domain.ErrNotFound) {
+		return flag, err
+	}
+	if _, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId); err != nil {
+		return domain.Flag{}, err
+	}
+	return domain.Flag{}, domain.ErrFlagArchived
+}
+
+func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveFlagsCommand) error {
+	flags, err := s.lock(ctx, command.EnvironmentId, command.FlagIds)
+	if err != nil {
+		return err
+	}
+	for _, flag := range flags {
+		if flag.Enabled {
+			return fmt.Errorf("flag %s is on: %w", flag.Key, domain.ErrFlagEnabled)
+		}
+	}
+	return s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId)
+}
+
+func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
+	if _, err := s.lock(ctx, command.EnvironmentId, command.FlagIds); err != nil {
+		return err
+	}
+	return s.flags.Unarchive(ctx, command.EnvironmentId, command.FlagIds, command.UserId)
+}
+
+func (s *FlagDomainService) lock(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
+	if len(ids) == 0 || len(ids) > maxArchivedFlags {
+		return nil, fmt.Errorf("%w: flag_ids must hold 1 to %d ids", domain.ErrInvalidInput, maxArchivedFlags)
+	}
+	missing := make(map[uint64]bool, len(ids))
+	for _, id := range ids {
+		if missing[id] {
+			return nil, fmt.Errorf("%w: flag %d is repeated", domain.ErrInvalidInput, id)
+		}
+		missing[id] = true
+	}
+	flags, err := s.flags.LockByIds(ctx, environmentId, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, flag := range flags {
+		delete(missing, flag.Id)
+	}
+	for _, id := range ids {
+		if missing[id] {
+			return nil, fmt.Errorf("%w: flag %d isn't in the environment", domain.ErrInvalidInput, id)
+		}
+	}
+	return flags, nil
 }
 
 func (s *FlagDomainService) Delete(ctx context.Context, command domain.DeleteFlagCommand) error {
@@ -275,6 +358,23 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 		validated = append(validated, domain.FlagRule{Id: rule.Id, Expression: expression, Value: value})
 	}
 	return validated, nil
+}
+
+func validateTags(tags []string) ([]string, error) {
+	if len(tags) > maxFlagTags {
+		return nil, fmt.Errorf("%w: a flag has at most %d tags", domain.ErrInvalidInput, maxFlagTags)
+	}
+	sorted := append([]string{}, tags...)
+	slices.Sort(sorted)
+	for i, tag := range sorted {
+		if len(tag) > maxKeyLength || !keyPattern.MatchString(tag) {
+			return nil, fmt.Errorf("%w: tag %q must use only a-z, 0-9, _ and - and be at most %d characters", domain.ErrInvalidInput, tag, maxKeyLength)
+		}
+		if i > 0 && tag == sorted[i-1] {
+			return nil, fmt.Errorf("%w: tag %q is repeated", domain.ErrInvalidInput, tag)
+		}
+	}
+	return sorted, nil
 }
 
 func validateFlagValue(flagType domain.FlagType, value string) (string, error) {

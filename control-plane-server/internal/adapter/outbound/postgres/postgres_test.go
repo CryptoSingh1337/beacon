@@ -289,7 +289,7 @@ func TestListPages(t *testing.T) {
 	newEnvironment(t, pool, alice.Id, checkout.Id, "development")
 	for i := range 3 {
 		key := fmt.Sprintf("key-%d", i)
-		flag := domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.BOOLEAN, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now}
+		flag := domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.BOOLEAN, Tags: []string{}, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now}
 		if _, err := NewFlagRepository(pool).Create(ctx, flag); err != nil {
 			t.Fatalf("Create flag: %v", err)
 		}
@@ -345,7 +345,7 @@ func TestListPages(t *testing.T) {
 		return NewEnvironmentRepository(pool).FindPageByProject(ctx, checkout.Id, page)
 	}, func(environment domain.Environment) uint64 { return environment.Id })
 	flagPage := walkPages(t, "FindByEnvironment", func(page domain.PageRequest) (domain.Page[domain.Flag], error) {
-		return NewFlagRepository(pool).FindByEnvironment(ctx, production.Id, page)
+		return NewFlagRepository(pool).FindByEnvironment(ctx, production.Id, domain.FlagFilter{}, page)
 	}, func(flag domain.Flag) uint64 { return flag.Id })
 	versions := NewFlagVersionRepository(pool)
 	snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "key-0", Rules: []domain.FlagRule{}, StartsAt: now}

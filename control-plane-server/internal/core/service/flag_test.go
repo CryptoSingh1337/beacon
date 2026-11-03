@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -16,6 +17,9 @@ import (
 type fakeFlags struct {
 	flags               map[uint64]domain.Flag
 	searched            []uint64
+	filter              domain.FlagFilter
+	tags                []string
+	locked              []uint64
 	nextId              uint64
 	updateErr           error
 	deletedEnvironments []uint64
@@ -34,8 +38,24 @@ func (f *fakeFlags) Create(_ context.Context, flag domain.Flag) (domain.Flag, er
 	return flag, nil
 }
 
-func (f *fakeFlags) FindByEnvironment(context.Context, uint64, domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindByEnvironment(_ context.Context, _ uint64, filter domain.FlagFilter, _ domain.PageRequest) (domain.Page[domain.Flag], error) {
+	f.filter = filter
 	return domain.Page[domain.Flag]{}, nil
+}
+
+func (f *fakeFlags) FindTags(context.Context, uint64) ([]string, error) {
+	return f.tags, nil
+}
+
+func (f *fakeFlags) LockByIds(_ context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
+	f.locked = ids
+	flags := []domain.Flag{}
+	for _, id := range slices.Sorted(slices.Values(ids)) {
+		if stored, ok := f.flags[id]; ok && !stored.IsDeleted && stored.EnvironmentId == environmentId {
+			flags = append(flags, stored)
+		}
+	}
+	return flags, nil
 }
 
 func (f *fakeFlags) FindById(_ context.Context, environmentId uint64, id uint64) (domain.Flag, error) {
@@ -74,7 +94,7 @@ func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, 
 		return domain.Flag{}, f.updateErr
 	}
 	stored, err := f.FindById(ctx, flag.EnvironmentId, flag.Id)
-	if err != nil || stored.Version != flag.Version {
+	if err != nil || stored.Version != flag.Version || stored.ArchivedAt != nil {
 		return domain.Flag{}, domain.ErrNotFound
 	}
 	stored.Name, stored.Description, stored.Rules = flag.Name, flag.Description, flag.Rules
@@ -85,14 +105,43 @@ func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, 
 	return stored, nil
 }
 
-func (f *fakeFlags) Toggle(ctx context.Context, environmentId uint64, id uint64, enabled bool, updatedBy uint64) (domain.Flag, error) {
+func (f *fakeFlags) Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error) {
 	stored, err := f.FindById(ctx, environmentId, id)
-	if err != nil {
-		return domain.Flag{}, err
+	if err != nil || stored.ArchivedAt != nil {
+		return domain.Flag{}, domain.ErrNotFound
 	}
-	stored.Enabled, stored.UpdatedBy = enabled, &updatedBy
+	if patch.Enabled != nil {
+		stored.Enabled = *patch.Enabled
+	}
+	if patch.Tags != nil {
+		stored.Tags = patch.Tags
+	}
+	if patch.Temporary != nil {
+		stored.Temporary = *patch.Temporary
+	}
+	stored.UpdatedBy = &updatedBy
 	f.flags[id] = stored
 	return stored, nil
+}
+
+func (f *fakeFlags) Archive(_ context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error {
+	for _, id := range ids {
+		if stored, ok := f.flags[id]; ok && stored.EnvironmentId == environmentId && stored.ArchivedAt == nil {
+			stored.ArchivedAt, stored.UpdatedBy = new(now), &archivedBy
+			f.flags[id] = stored
+		}
+	}
+	return nil
+}
+
+func (f *fakeFlags) Unarchive(_ context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) error {
+	for _, id := range ids {
+		if stored, ok := f.flags[id]; ok && stored.EnvironmentId == environmentId && stored.ArchivedAt != nil {
+			stored.ArchivedAt, stored.UpdatedBy = nil, &unarchivedBy
+			f.flags[id] = stored
+		}
+	}
+	return nil
 }
 
 func (f *fakeFlags) Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error) {
@@ -278,6 +327,34 @@ func TestCreateFlag_RulesAndSchedule(t *testing.T) {
 	}
 }
 
+func TestCreateFlag_TagsAndTemporary(t *testing.T) {
+	f := newFlagFixture()
+	command := createFlagCommand("checkout", domain.BOOLEAN, "true")
+	command.Tags, command.Temporary = []string{"pricing", "checkout", strings.Repeat("x", 64)}, true
+
+	flag, err := f.svc.Create(context.Background(), command)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !slices.Equal(flag.Tags, []string{"checkout", "pricing", strings.Repeat("x", 64)}) || !flag.Temporary {
+		t.Fatalf("flag = %+v, want its tags sorted and temporary", flag)
+	}
+	if !slices.Equal(command.Tags, []string{"pricing", "checkout", strings.Repeat("x", 64)}) {
+		t.Fatalf("command tags = %v, want them left as sent", command.Tags)
+	}
+
+	untagged := createFlagCommand("untagged", domain.BOOLEAN, "true")
+	flag, err = f.svc.Create(context.Background(), untagged)
+	if err != nil || flag.Tags == nil || len(flag.Tags) != 0 || flag.Temporary {
+		t.Fatalf("Create without tags = %+v, %v, want an empty list and the command's mark", flag, err)
+	}
+	most := createFlagCommand("most", domain.BOOLEAN, "true")
+	most.Tags = numberedTags(maxFlagTags)
+	if _, err := f.svc.Create(context.Background(), most); err != nil {
+		t.Fatalf("Create with %d tags: %v", maxFlagTags, err)
+	}
+}
+
 func TestCreateFlag_RuleErrorsNameTheRule(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -326,6 +403,11 @@ func TestCreateFlag_Invalid(t *testing.T) {
 		{"too many rules", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: repeated(targetedRule, maxFlagRules+1)}, domain.ErrInvalidInput},
 		{"ends before it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, EndsAt: &before}, domain.ErrInvalidInput},
 		{"ends when it starts", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, EndsAt: &now}, domain.ErrInvalidInput},
+		{"tag with a space", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{"check out"}}, domain.ErrInvalidInput},
+		{"empty tag", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{""}}, domain.ErrInvalidInput},
+		{"tag too long", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{strings.Repeat("x", 65)}}, domain.ErrInvalidInput},
+		{"repeated tag", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{"beta", "pricing", "beta"}}, domain.ErrInvalidInput},
+		{"too many tags", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: numberedTags(maxFlagTags + 1)}, domain.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -468,8 +550,8 @@ func versionedFlagFixture(t *testing.T) (flagFixture, domain.Flag, domain.Flag) 
 	command.Description = new("Dark")
 	command.Rules = []domain.FlagRule{{Expression: new("Rider.age > 20"), Value: "true"}, {Value: "false"}}
 	created, _ := f.svc.Create(ctx, command)
-	if _, err := f.svc.Toggle(ctx, domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id, Enabled: true}); err != nil {
-		t.Fatalf("Toggle: %v", err)
+	if _, err := f.svc.Patch(ctx, domain.PatchFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id, Patch: domain.FlagPatch{Enabled: new(true)}}); err != nil {
+		t.Fatalf("Patch: %v", err)
 	}
 	update := updateFlagCommand(created.Id, 1, "true")
 	update.StartsAt, update.EndsAt = now.Add(time.Hour), new(now.Add(2*time.Hour))
@@ -581,19 +663,245 @@ func TestRestoreFlagVersion_Rejected(t *testing.T) {
 	}
 }
 
-func TestToggleFlag(t *testing.T) {
-	f := newFlagFixture()
-	created, _ := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+func patchFlagCommand(flagId uint64, patch domain.FlagPatch) domain.PatchFlagCommand {
+	return domain.PatchFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: flagId, Patch: patch}
+}
 
-	toggled, err := f.svc.Toggle(context.Background(), domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id, Enabled: true})
+func TestPatchFlag(t *testing.T) {
+	f := newFlagFixture()
+	ctx := context.Background()
+	command := createFlagCommand("dark", domain.BOOLEAN, "true")
+	command.Tags, command.Temporary = []string{"checkout"}, true
+	created, _ := f.svc.Create(ctx, command)
+
+	enabled, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, domain.FlagPatch{Enabled: new(true)}))
 	if err != nil {
-		t.Fatalf("Toggle: %v", err)
+		t.Fatalf("Patch enabled: %v", err)
 	}
-	if !toggled.Enabled || toggled.Version != 1 || *toggled.UpdatedBy != 6 {
-		t.Fatalf("toggled = %+v, want enabled by user 6 at version 1", toggled)
+	if !enabled.Enabled || !slices.Equal(enabled.Tags, []string{"checkout"}) || !enabled.Temporary || enabled.Version != 1 || *enabled.UpdatedBy != 6 {
+		t.Fatalf("enabled = %+v, want it on by user 6 with its tags, mark and version kept", enabled)
 	}
-	if _, err := f.svc.Toggle(context.Background(), domain.ToggleFlagCommand{UserId: 6, EnvironmentId: 5, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("Toggle in another environment err = %v, want %v", err, domain.ErrNotFound)
+	tagged, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, domain.FlagPatch{Tags: []string{"pricing", "beta-2", "checkout"}}))
+	if err != nil {
+		t.Fatalf("Patch tags: %v", err)
+	}
+	if !slices.Equal(tagged.Tags, []string{"beta-2", "checkout", "pricing"}) || !tagged.Enabled || !tagged.Temporary {
+		t.Fatalf("tagged = %+v, want the tags sorted with enabled and the mark kept", tagged)
+	}
+	permanent, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, domain.FlagPatch{Temporary: new(false), Tags: []string{}}))
+	if err != nil {
+		t.Fatalf("Patch temporary: %v", err)
+	}
+	if permanent.Temporary || permanent.Tags == nil || len(permanent.Tags) != 0 || !permanent.Enabled || permanent.Version != 1 {
+		t.Fatalf("permanent = %+v, want it permanent with no tags, still on at version 1", permanent)
+	}
+	if len(f.versions.versions) != 1 {
+		t.Fatalf("versions = %+v, want only the created one", f.versions.versions)
+	}
+}
+
+func TestPatchFlag_Rejected(t *testing.T) {
+	tests := []struct {
+		name    string
+		command func(created domain.Flag) domain.PatchFlagCommand
+		want    error
+	}{
+		{"tag with uppercase", func(f domain.Flag) domain.PatchFlagCommand {
+			return patchFlagCommand(f.Id, domain.FlagPatch{Tags: []string{"Checkout"}})
+		}, domain.ErrInvalidInput},
+		{"repeated tag", func(f domain.Flag) domain.PatchFlagCommand {
+			return patchFlagCommand(f.Id, domain.FlagPatch{Tags: []string{"pricing", "pricing"}})
+		}, domain.ErrInvalidInput},
+		{"too many tags", func(f domain.Flag) domain.PatchFlagCommand {
+			return patchFlagCommand(f.Id, domain.FlagPatch{Tags: numberedTags(maxFlagTags + 1)})
+		}, domain.ErrInvalidInput},
+		{"another environment", func(f domain.Flag) domain.PatchFlagCommand {
+			c := patchFlagCommand(f.Id, domain.FlagPatch{Enabled: new(true)})
+			c.EnvironmentId = 5
+			return c
+		}, domain.ErrNotFound},
+		{"missing flag", func(f domain.Flag) domain.PatchFlagCommand {
+			return patchFlagCommand(f.Id+1, domain.FlagPatch{Enabled: new(true)})
+		}, domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			created, _ := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+
+			if _, err := f.svc.Patch(context.Background(), tt.command(created)); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if stored := f.flags.flags[created.Id]; stored.Enabled || len(stored.Tags) != 0 || stored.UpdatedBy != nil {
+				t.Fatalf("stored = %+v, want it unchanged", stored)
+			}
+		})
+	}
+}
+
+func numberedTags(count int) []string {
+	tags := make([]string, 0, count)
+	for i := range count {
+		tags = append(tags, fmt.Sprintf("tag-%d", i))
+	}
+	return tags
+}
+
+func TestArchivedFlag_IsReadOnly(t *testing.T) {
+	f, created, _ := versionedFlagFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, domain.FlagPatch{Enabled: new(false)})); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+	if err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{created.Id}}); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+
+	if _, err := f.svc.Update(ctx, updateFlagCommand(created.Id, 2, "false")); !errors.Is(err, domain.ErrFlagArchived) {
+		t.Fatalf("Update err = %v, want %v", err, domain.ErrFlagArchived)
+	}
+	restore := domain.RestoreFlagVersionCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1}
+	if _, err := f.svc.Restore(ctx, restore); !errors.Is(err, domain.ErrFlagArchived) {
+		t.Fatalf("Restore err = %v, want %v", err, domain.ErrFlagArchived)
+	}
+	for _, patch := range []domain.FlagPatch{{Enabled: new(true)}, {Tags: []string{"old"}}, {Temporary: new(false)}} {
+		if _, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, patch)); !errors.Is(err, domain.ErrFlagArchived) {
+			t.Fatalf("Patch %+v err = %v, want %v", patch, err, domain.ErrFlagArchived)
+		}
+	}
+	if stored := f.flags.flags[created.Id]; stored.Enabled || stored.Version != 2 || len(stored.Tags) != 0 || len(f.versions.versions) != 2 {
+		t.Fatalf("stored = %+v, versions = %d, want it unchanged", stored, len(f.versions.versions))
+	}
+
+	if _, err := f.svc.Get(ctx, domain.GetFlagQuery{EnvironmentId: 4, FlagId: created.Id}); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if _, err := f.svc.Test(ctx, domain.TestFlagQuery{EnvironmentId: 4, FlagId: created.Id, Data: map[string]any{}}); err != nil {
+		t.Fatalf("Test: %v", err)
+	}
+	if _, err := f.svc.ListVersions(ctx, domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: created.Id, Page: domain.PageRequest{Limit: 50}}); err != nil {
+		t.Fatalf("ListVersions: %v", err)
+	}
+	if err := f.svc.Delete(ctx, domain.DeleteFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id}); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+}
+
+func TestArchiveFlags(t *testing.T) {
+	f := newFlagFixture()
+	ctx := context.Background()
+	first, _ := f.svc.Create(ctx, createFlagCommand("first", domain.BOOLEAN, "true"))
+	second, _ := f.svc.Create(ctx, createFlagCommand("second", domain.BOOLEAN, "true"))
+	archivedAt := now.Add(-time.Hour)
+	stored := f.flags.flags[second.Id]
+	stored.ArchivedAt = &archivedAt
+	f.flags.flags[second.Id] = stored
+
+	if err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{second.Id, first.Id}}); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+	if got := f.flags.flags[first.Id]; got.ArchivedAt == nil || !got.ArchivedAt.Equal(now) || *got.UpdatedBy != 6 || got.Enabled {
+		t.Fatalf("first = %+v, want it archived now by user 6 and still off", got)
+	}
+	if got := f.flags.flags[second.Id]; !got.ArchivedAt.Equal(archivedAt) {
+		t.Fatalf("second = %+v, want it to keep its archived_at", got)
+	}
+	if !slices.Equal(f.flags.locked, []uint64{second.Id, first.Id}) {
+		t.Fatalf("locked = %v, want both flags", f.flags.locked)
+	}
+}
+
+func TestArchiveFlags_Rejected(t *testing.T) {
+	tests := []struct {
+		name    string
+		flagIds func(off domain.Flag, on domain.Flag, other domain.Flag) []uint64
+		want    error
+		message string
+	}{
+		{"a flag that's on", func(off, on, _ domain.Flag) []uint64 { return []uint64{off.Id, on.Id} }, domain.ErrFlagEnabled,
+			"flag on is on: turn it off before archiving it"},
+		{"no ids", func(_, _, _ domain.Flag) []uint64 { return nil }, domain.ErrInvalidInput, ""},
+		{"too many ids", func(_, _, _ domain.Flag) []uint64 { return make([]uint64, maxArchivedFlags+1) }, domain.ErrInvalidInput, ""},
+		{"repeated id", func(off, _, _ domain.Flag) []uint64 { return []uint64{off.Id, off.Id} }, domain.ErrInvalidInput,
+			"invalid input: flag 1 is repeated"},
+		{"unknown id", func(off, _, _ domain.Flag) []uint64 { return []uint64{off.Id, 99} }, domain.ErrInvalidInput,
+			"invalid input: flag 99 isn't in the environment"},
+		{"flag in another environment", func(off, _, other domain.Flag) []uint64 { return []uint64{off.Id, other.Id} }, domain.ErrInvalidInput, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			ctx := context.Background()
+			off, _ := f.svc.Create(ctx, createFlagCommand("off", domain.BOOLEAN, "true"))
+			onCommand := createFlagCommand("on", domain.BOOLEAN, "true")
+			onCommand.Enabled = true
+			on, _ := f.svc.Create(ctx, onCommand)
+			otherCommand := createFlagCommand("other", domain.BOOLEAN, "true")
+			otherCommand.EnvironmentId = 5
+			other, _ := f.svc.Create(ctx, otherCommand)
+
+			err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: tt.flagIds(off, on, other)})
+			if !errors.Is(err, tt.want) || (tt.message != "" && err.Error() != tt.message) {
+				t.Fatalf("err = %v, want %v %q", err, tt.want, tt.message)
+			}
+			for _, flag := range f.flags.flags {
+				if flag.ArchivedAt != nil {
+					t.Fatalf("flag %s = %+v, want nothing archived", flag.Key, flag)
+				}
+			}
+		})
+	}
+}
+
+func TestUnarchiveFlags(t *testing.T) {
+	f := newFlagFixture()
+	ctx := context.Background()
+	first, _ := f.svc.Create(ctx, createFlagCommand("first", domain.BOOLEAN, "true"))
+	second, _ := f.svc.Create(ctx, createFlagCommand("second", domain.BOOLEAN, "true"))
+	if err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{first.Id}}); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+
+	if err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, first.Id}}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("Unarchive with a repeated id err = %v, want %v", err, domain.ErrInvalidInput)
+	}
+	if err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 5, FlagIds: []uint64{first.Id}}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("Unarchive in another environment err = %v, want %v", err, domain.ErrInvalidInput)
+	}
+	if f.flags.flags[first.Id].ArchivedAt == nil {
+		t.Fatalf("first = %+v, want it still archived", f.flags.flags[first.Id])
+	}
+
+	if err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, second.Id}}); err != nil {
+		t.Fatalf("Unarchive: %v", err)
+	}
+	if got := f.flags.flags[first.Id]; got.ArchivedAt != nil || got.Enabled || *got.UpdatedBy != 7 {
+		t.Fatalf("first = %+v, want it active, still off, by user 7", got)
+	}
+	if got := f.flags.flags[second.Id]; got.ArchivedAt != nil || got.UpdatedBy != nil {
+		t.Fatalf("second = %+v, want it untouched", got)
+	}
+}
+
+func TestListFlags(t *testing.T) {
+	f := newFlagFixture()
+	query := domain.ListFlagsQuery{EnvironmentId: 4, Filter: domain.FlagFilter{Search: "  Dark ", Tags: []string{"checkout"}, Archived: true}, Page: domain.PageRequest{Limit: 50}}
+
+	if _, err := f.svc.List(context.Background(), query); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if want := (domain.FlagFilter{Search: "Dark", Tags: []string{"checkout"}, Archived: true}); !reflect.DeepEqual(f.flags.filter, want) {
+		t.Fatalf("filter = %+v, want %+v", f.flags.filter, want)
+	}
+}
+
+func TestListFlagTags(t *testing.T) {
+	f := newFlagFixture()
+	f.flags.tags = []string{"checkout", "pricing"}
+
+	tags, err := f.svc.ListTags(context.Background(), domain.ListFlagTagsQuery{EnvironmentId: 4})
+	if err != nil || !slices.Equal(tags, []string{"checkout", "pricing"}) {
+		t.Fatalf("ListTags = %v, %v, want the repository's tags", tags, err)
 	}
 }
 

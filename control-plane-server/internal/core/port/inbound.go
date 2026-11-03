@@ -68,12 +68,15 @@ type EnvironmentService interface {
 type FlagService interface {
 	CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error)
 	ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error)
+	ListFlagTags(ctx context.Context, query domain.ListFlagTagsQuery) ([]string, error)
 	GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error)
 	TestFlag(ctx context.Context, query domain.TestFlagQuery) (domain.FlagTest, error)
 	UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error)
 	ListFlagVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error)
 	RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error)
-	ToggleFlag(ctx context.Context, command domain.ToggleFlagCommand) (domain.Flag, error)
+	PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error)
+	ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) error
+	UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) error
 	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error
 }
 
