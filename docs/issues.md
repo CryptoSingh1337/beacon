@@ -48,19 +48,23 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-047 · Google-only accounts see a change-password form they can't use
+### ISS-047 · Google-only accounts have no way to add a password
 
-**Type:** Bug · **Area:** client/account · **Severity:** Low · **Status:** Open · **Found:** 2026-11-04
+**Type:** Gap · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-04
 
-- **Problem:** The Account modal's Security section shows the password form to every user. An account that signs in
-  only with Google has no password, so `POST /change-password` always answers `400 current password is incorrect`. The
-  form should be hidden or replaced for those accounts.
-- **Repro:** Sign in with Google on an account created by Google sign-in, open Account → Security, and submit any
-  current and new password.
-- **Where:** The Security section of `app/components/account/AccountModal.vue`, and `UserResponse` in
-  `handlers/auth.go`, which doesn't say whether the account has a password.
-- **Impact:** Google users get a form that fails with a misleading error.
-- **Fix:** Expose whether the account has a password on `GET /me`, and show the form only when it does.
+- **Problem:** An account created by Google sign-in has no password and can't get one, so it can never sign in with
+  email and password as well. `POST /forgot-password` sends it no link, and the Account modal's Security section shows
+  it a change-password form that always answers `400 current password is incorrect`.
+- **Where:** `FindPasswordAccount` in `internal/core/service/auth.go`, which `ForgotPassword` and `ChangePassword` use
+  and which skips accounts with no password; `UserResponse` in `handlers/auth.go`, which doesn't say whether the
+  account has one; and the Security section of `app/components/account/AccountModal.vue`.
+- **Impact:** Google users who want a password too are stuck with Google sign-in, and meanwhile get a form that fails
+  with a misleading error.
+- **Fix:** Let `POST /forgot-password` send the reset link to accounts with no password, so the emailed link adds one;
+  expose whether the account has a password on `GET /me`; and for accounts without one, replace the form with an "Add
+  a password" action that sends the link.
+- **Notes:** An emailed link, not a form asking only for a new password, so a stolen session alone can't add a
+  password and keep access.
 
 ## Resolved
 
