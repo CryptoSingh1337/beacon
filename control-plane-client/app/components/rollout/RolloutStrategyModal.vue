@@ -23,11 +23,6 @@ const state = reactive<{ name?: string, description?: string, type: RolloutType 
 })
 const submitted = ref(false)
 
-const typeItems = [
-  { label: 'Percentage', value: 'PERCENTAGE', description: 'Serve the flag to a fixed share of subjects.' },
-  { label: 'Gradual', value: 'GRADUAL', description: 'Raise the share step by step, counted from when a flag starts it.' }
-]
-
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: RolloutStrategyInput) => {
     const { projectKey, strategy } = props
@@ -107,7 +102,7 @@ function onSubmit(event: FormSubmitEvent<RolloutStrategyFormInput>) {
         >
           <URadioGroup
             v-model="state.type"
-            :items="typeItems"
+            :items="rolloutTypeItems"
           />
         </UFormField>
 

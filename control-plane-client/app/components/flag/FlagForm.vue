@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, FormSubmitEvent } from '@nuxt/ui'
 
-const { project, environment, flag } = defineProps<{
+const { project, environment, flag, readonly } = defineProps<{
   project: Project
   environment: Environment
   flag?: Flag
@@ -18,7 +18,7 @@ const { createFlag, updateFlag } = useFlags()
 const { rolloutStrategiesQuery } = useRolloutStrategies()
 const { attributesQuery } = useAttributes()
 const queryCache = useQueryCache()
-const { data: strategies } = useQuery(rolloutStrategiesQuery(project.key))
+const { data: strategies } = useQuery(() => ({ ...rolloutStrategiesQuery(project.key), enabled: !readonly }))
 const { data: attributes } = useQuery(attributesQuery(project.key))
 
 const state = reactive(flagFormState())
@@ -42,7 +42,7 @@ const rolloutItems = computed(() => [
 const strategyItems = computed<DropdownMenuItem[][]>(() => [
   (strategies.value ?? []).map(strategy => ({
     label: strategy.name,
-    description: rolloutSummary(strategy.type, strategy.config),
+    description: rolloutSummary(strategy),
     onSelect: () => Object.assign(state.rollout, { serve: strategy.type, ...rolloutState(strategy) })
   })),
   [{ label: 'Manage strategies', icon: 'i-lucide-arrow-right', to: `/projects/${project.key}/rollout-strategies` }]
@@ -288,7 +288,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
           />
 
           <p
-            v-if="noIdentifiers"
+            v-if="noIdentifiers && state.rollout.serve === 'everyone'"
             class="text-xs text-muted"
           >
             Rollouts split subjects by an identifier attribute, such as Rider.id.

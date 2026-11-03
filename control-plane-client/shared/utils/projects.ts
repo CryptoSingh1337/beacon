@@ -136,9 +136,13 @@ const flagTags = z.array(z.string()
 
 export const maxRolloutSteps = 20
 
-export const maxRolloutStepMinutes = 365 * 24 * 60
+const maxRolloutStepMinutes = 365 * 24 * 60
 
 export const rolloutUnitMinutes = { minutes: 1, hours: 60, days: 24 * 60 }
+
+export function rolloutStepMinutes(step: { amount?: number, unit: RolloutUnit }) {
+  return (step.amount ?? 0) * rolloutUnitMinutes[step.unit]
+}
 
 const rolloutPercentage = z.number({ error: 'Enter a percentage' })
   .min(0, 'Use 0 to 100')
@@ -190,7 +194,7 @@ const rolloutSteps = rolloutStepList(rolloutStepSchema)
   .superRefine(risingSteps(step => step.after_minutes, 'after_minutes'))
 
 const rolloutStepsForm = rolloutStepList(rolloutStepFormSchema)
-  .superRefine(risingSteps(step => step.amount * rolloutUnitMinutes[step.unit], 'amount'))
+  .superRefine(risingSteps<RolloutStepFormInput>(rolloutStepMinutes, 'amount'))
 
 const percentageRolloutSchema = z.object({
   type: z.literal('PERCENTAGE'),
@@ -209,10 +213,7 @@ export const rolloutStrategySchema = z.discriminatedUnion('type', [
   gradualRolloutSchema.extend(rolloutStrategyFields)
 ])
 
-export const rolloutStrategyUpdateSchema = z.discriminatedUnion('type', [
-  percentageRolloutSchema.extend({ ...rolloutStrategyFields, version: id }),
-  gradualRolloutSchema.extend({ ...rolloutStrategyFields, version: id })
-])
+export const rolloutStrategyUpdateSchema = rolloutStrategySchema.and(z.object({ version: id }))
 
 const flagRolloutSchema = z.discriminatedUnion('type', [
   percentageRolloutSchema,

@@ -70,22 +70,19 @@ async function confirmDeleteStrategy(strategy: RolloutStrategy) {
   }
 }
 
-const emptyDescription = computed(() => {
+const empty = computed(() => {
   if (!canManage.value) {
-    return 'Someone who can manage rollout strategies needs to add the first one.'
+    return { description: 'Someone who can manage rollout strategies needs to add the first one.', actions: [] }
   }
   return hasIdentifier.value
-    ? 'Save a percentage or a ramp that flags can start from.'
-    : 'Rollouts split subjects by an identifier attribute, such as Rider.id. Mark one in Attributes first.'
-})
-
-const emptyActions = computed(() => {
-  if (!canManage.value) {
-    return []
-  }
-  return hasIdentifier.value
-    ? [{ label: 'New strategy', variant: 'link' as const, onClick: () => openStrategyModal() }]
-    : [{ label: 'Open Attributes', variant: 'link' as const, to: `/projects/${project.key}/attributes` }]
+    ? {
+        description: 'Save a percentage or a ramp that flags can start from.',
+        actions: [{ label: 'New strategy', variant: 'link' as const, onClick: () => openStrategyModal() }]
+      }
+    : {
+        description: 'Rollouts split subjects by an identifier attribute, such as Rider.id. Mark one in Attributes first.',
+        actions: [{ label: 'Open Attributes', variant: 'link' as const, to: `/projects/${project.key}/attributes` }]
+      }
 })
 </script>
 
@@ -133,7 +130,7 @@ const emptyActions = computed(() => {
           </template>
 
           <template #serves-cell="{ row }">
-            <span class="tabular-nums">{{ rolloutSummary(row.original.type, row.original.config) }}</span>
+            <span class="tabular-nums">{{ rolloutSummary(row.original) }}</span>
           </template>
 
           <template #description-cell="{ row }">
@@ -170,8 +167,8 @@ const emptyActions = computed(() => {
       <UEmpty
         v-else
         title="No rollout strategies yet"
-        :description="emptyDescription"
-        :actions="emptyActions"
+        :description="empty.description"
+        :actions="empty.actions"
       />
     </template>
   </UDashboardPanel>

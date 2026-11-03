@@ -81,7 +81,7 @@ export function flagFormState(flag?: Flag): FlagFormState {
     fallback: catchAll
       ? { serve: 'value', id: catchAll.id, value: flagValueText(flag.type, catchAll.value) }
       : { serve: 'default', value: defaultFlagValues[flag.type] },
-    rollout: { serve: flag.rollout?.type ?? 'everyone', ...rolloutState(flag.rollout ?? undefined) },
+    rollout: { serve: flag.rollout?.type ?? 'everyone', ...rolloutState(flag.rollout) },
     starts_at: flag.starts_at,
     ends_at: flag.ends_at ?? undefined
   }

@@ -1,7 +1,7 @@
 export const rolloutTypeItems = [
-  { label: 'Percentage', value: 'PERCENTAGE' },
-  { label: 'Gradual', value: 'GRADUAL' }
-] satisfies { label: string, value: RolloutType }[]
+  { label: 'Percentage', value: 'PERCENTAGE', description: 'Serve the flag to a fixed share of subjects.' },
+  { label: 'Gradual', value: 'GRADUAL', description: 'Raise the share step by step, counted from when a flag starts it.' }
+] satisfies { label: string, value: RolloutType, description: string }[]
 
 export function rolloutTypeLabel(type: RolloutType) {
   return rolloutTypeItems.find(item => item.value === type)?.label ?? type
@@ -53,7 +53,7 @@ function rolloutStepState(step: RolloutStep, uid: string): RolloutStepState {
   return { uid, ...rolloutOffset(step.after_minutes), percentage: step.percentage }
 }
 
-export function rolloutState(rollout?: { config: RolloutConfig, starts_at?: string }): RolloutState {
+export function rolloutState(rollout?: { config: RolloutConfig, starts_at?: string } | null): RolloutState {
   return {
     attribute: rollout?.config.attribute,
     percentage: rollout?.config.percentage ?? defaultRolloutPercentage,
@@ -62,12 +62,8 @@ export function rolloutState(rollout?: { config: RolloutConfig, starts_at?: stri
   }
 }
 
-export function rolloutStepMinutes(step: { amount?: number, unit: RolloutUnit }) {
-  return (Number(step.amount) || 0) * rolloutUnitMinutes[step.unit]
-}
-
 export function canAddRolloutStep(steps: RolloutStepState[]) {
-  return steps.length < maxRolloutSteps && Number(steps.at(-1)?.percentage ?? 0) < 100
+  return steps.length < maxRolloutSteps && (steps.at(-1)?.percentage ?? 0) < 100
 }
 
 export function addRolloutStep(steps: RolloutStepState[]) {
@@ -109,33 +105,25 @@ export function flagRolloutInput(rollout: FlagRolloutFormInput): FlagRolloutInpu
   }
 }
 
-export interface RolloutMark {
-  at: number
-  percentage: number
-}
-
-export function rolloutProgress(start: number, steps: RolloutStep[], now = Date.now()) {
-  const marks: RolloutMark[] = steps.map(step => ({ at: start + step.after_minutes * 60_000, percentage: step.percentage }))
+export function rolloutProgress(start: number, steps: RolloutStep[]) {
+  const now = Date.now()
+  const marks = steps.map(step => ({ at: start + step.after_minutes * 60_000, percentage: step.percentage }))
   return {
     current: marks.filter(mark => mark.at <= now).at(-1),
     next: marks.find(mark => mark.at > now)
   }
 }
 
-export function rolloutPercentageNow(rollout: FlagRollout, now = Date.now()) {
-  if (rollout.type === 'PERCENTAGE') {
-    return rollout.config.percentage ?? 0
-  }
-  const start = rollout.starts_at ? Date.parse(rollout.starts_at) : now
-  return rolloutProgress(start, rollout.config.steps ?? [], now).current?.percentage ?? 0
-}
-
 export function flagRolloutLabel(rollout: FlagRollout) {
-  const percentage = `${rolloutPercentageNow(rollout)}%`
-  return rollout.type === 'GRADUAL' ? `${percentage} · ramp` : percentage
+  if (rollout.type === 'PERCENTAGE') {
+    return `${rollout.config.percentage ?? 0}%`
+  }
+  const start = rollout.starts_at ? Date.parse(rollout.starts_at) : Date.now()
+  const { current } = rolloutProgress(start, rollout.config.steps ?? [])
+  return `${current?.percentage ?? 0}% · ramp`
 }
 
-export function rolloutSummary(type: RolloutType, config: RolloutConfig) {
+export function rolloutSummary({ type, config }: Pick<RolloutStrategy, 'type' | 'config'>) {
   if (type === 'PERCENTAGE') {
     return `${config.percentage ?? 0}%`
   }

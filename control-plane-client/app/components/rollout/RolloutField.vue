@@ -23,16 +23,18 @@ const attributeItems = computed(() => {
     : items
 })
 
-const meter = computed(() => Math.min(100, Math.max(0, Number(rollout.value.percentage) || 0)))
+const meter = computed(() => Math.min(100, Math.max(0, rollout.value.percentage ?? 0)))
+const rest = computed(() => Math.round((100 - meter.value) * 100) / 100)
 
 const startsAt = computed(() => rollout.value.starts_at ? Date.parse(rollout.value.starts_at) : Date.now())
 
 const progress = computed(() => {
   const steps = rollout.value.steps
-  if (!steps.every(step => typeof step.amount === 'number' && typeof step.percentage === 'number')) {
+  if (!start || !steps.every(step => step.amount !== undefined && step.percentage !== undefined)) {
     return undefined
   }
-  return rolloutProgress(startsAt.value, steps.map(step => ({ after_minutes: rolloutStepMinutes(step), percentage: step.percentage! })))
+  const { current, next } = rolloutProgress(startsAt.value, steps.map(step => ({ after_minutes: rolloutStepMinutes(step), percentage: step.percentage ?? 0 })))
+  return current || next ? { current, next } : undefined
 })
 
 function field(path: string) {
@@ -86,7 +88,7 @@ function stepTime(step: RolloutStepState) {
         :eager-validation="eagerValidation"
       >
         <UInput
-          v-model.number="rollout.percentage"
+          v-model.optional="rollout.percentage"
           type="number"
           min="0"
           max="100"
@@ -129,7 +131,7 @@ function stepTime(step: RolloutStepState) {
       </div>
       <p class="text-xs text-muted">
         <span class="font-mono">{{ meter }}%</span> go through the rules ·
-        <span class="font-mono">{{ Math.round((100 - meter) * 100) / 100 }}%</span> get the service's default
+        <span class="font-mono">{{ rest }}%</span> get the service's default
       </p>
     </div>
 
@@ -160,7 +162,7 @@ function stepTime(step: RolloutStepState) {
                 class="w-24"
               >
                 <UInput
-                  v-model.number="step.amount"
+                  v-model.optional="step.amount"
                   type="number"
                   min="0"
                   step="1"
@@ -187,7 +189,7 @@ function stepTime(step: RolloutStepState) {
                 class="w-24"
               >
                 <UInput
-                  v-model.number="step.percentage"
+                  v-model.optional="step.percentage"
                   type="number"
                   min="0"
                   max="100"
@@ -205,7 +207,7 @@ function stepTime(step: RolloutStepState) {
             </div>
 
             <NuxtTime
-              v-if="start && typeof step.amount === 'number'"
+              v-if="start && step.amount !== undefined"
               :datetime="stepTime(step)"
               date-style="medium"
               time-style="short"
@@ -241,7 +243,7 @@ function stepTime(step: RolloutStepState) {
       </div>
 
       <p
-        v-if="start && progress && (progress.current || progress.next)"
+        v-if="progress"
         class="text-xs text-muted"
       >
         <template v-if="progress.current && progress.next">
