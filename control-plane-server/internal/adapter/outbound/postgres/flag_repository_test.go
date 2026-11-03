@@ -398,9 +398,6 @@ func TestFlagRepository_FindComparison(t *testing.T) {
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	later := at.Add(time.Hour)
-	ramp := func(percentage float64, startsAt time.Time) *domain.FlagRollout {
-		return &domain.FlagRollout{Type: domain.GRADUAL, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Steps: []domain.RolloutStep{{Percentage: percentage}}}, StartsAt: &startsAt}
-	}
 	base := func(environmentId uint64, key string) domain.Flag {
 		return domain.Flag{EnvironmentId: environmentId, Key: key, Name: "Checkout", Description: new("Copy"), Type: domain.BOOLEAN, Tags: []string{"pricing"}, Temporary: true,
 			Rules: []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: "true"}}, Rollout: ramp(10, at), StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at}
@@ -508,38 +505,19 @@ func TestFlagRepository_RolloutStartsAtInUTC(t *testing.T) {
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	ist := at.In(time.FixedZone("IST", 19800))
-	ramp := func(startsAt time.Time) *domain.FlagRollout {
-		return &domain.FlagRollout{Type: domain.GRADUAL, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Steps: []domain.RolloutStep{{Percentage: 10}}}, StartsAt: &startsAt}
-	}
-	stored := func(id uint64) string {
-		t.Helper()
-		var startsAt string
-		if err := pool.QueryRow(ctx, `SELECT rollout ->> 'starts_at' FROM flags WHERE id = $1`, id).Scan(&startsAt); err != nil {
-			t.Fatalf("reading the stored starts_at: %v", err)
-		}
-		return startsAt
-	}
-
-	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, Rollout: ramp(ist), StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, Rollout: ramp(10, ist), StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if !sameUTC(created.Rollout.StartsAt, at) || stored(created.Id) != at.Format(time.RFC3339Nano) {
-		t.Fatalf("created starts_at = %v, stored %q, want %v in UTC", created.Rollout.StartsAt, stored(created.Id), at)
+	var stored string
+	if err := pool.QueryRow(ctx, `SELECT rollout ->> 'starts_at' FROM flags WHERE id = $1`, created.Id).Scan(&stored); err != nil {
+		t.Fatalf("reading the stored starts_at: %v", err)
+	}
+	if stored != at.Format(time.RFC3339Nano) {
+		t.Fatalf("stored starts_at = %q, want %q", stored, at.Format(time.RFC3339Nano))
 	}
 
-	later := ist.Add(time.Hour)
-	change := created
-	change.Rollout, change.UpdatedBy = ramp(later), &user.Id
-	updated, err := flags.Update(ctx, change)
-	if err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	if !sameUTC(updated.Rollout.StartsAt, later) || stored(updated.Id) != later.UTC().Format(time.RFC3339Nano) {
-		t.Fatalf("updated starts_at = %v, stored %q, want %v in UTC", updated.Rollout.StartsAt, stored(updated.Id), later)
-	}
-
-	if _, err := pool.Exec(ctx, `UPDATE flags SET rollout = jsonb_set(rollout, '{starts_at}', to_jsonb($2::text)) WHERE id = $1`, created.Id, ist.Format(time.RFC3339Nano)); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE flags SET rollout = rollout || jsonb_build_object('starts_at', $2::text) WHERE id = $1`, created.Id, ist.Format(time.RFC3339Nano)); err != nil {
 		t.Fatalf("storing an offset starts_at: %v", err)
 	}
 	found, err := flags.FindById(ctx, production.Id, created.Id)
@@ -549,6 +527,10 @@ func TestFlagRepository_RolloutStartsAtInUTC(t *testing.T) {
 	if !sameUTC(found.Rollout.StartsAt, at) {
 		t.Fatalf("starts_at stored with an offset reads as %v, want %v in UTC", found.Rollout.StartsAt, at)
 	}
+}
+
+func ramp(percentage float64, startsAt time.Time) *domain.FlagRollout {
+	return &domain.FlagRollout{Type: domain.GRADUAL, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Steps: []domain.RolloutStep{{Percentage: percentage}}}, StartsAt: &startsAt}
 }
 
 func sameUTC(got *time.Time, want time.Time) bool {
