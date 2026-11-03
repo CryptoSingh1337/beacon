@@ -192,9 +192,9 @@ curl -X POST localhost:8080/evaluate \
 | `POST /verify-email`    | `{token}`                          |       | `200` with the verified user                           |
 | `POST /forgot-password` | `{email}`                          |       | `200`, even if no account has that email               |
 | `POST /reset-password`  | `{token, password}`                |       | `200` with the user                                    |
-| `GET /me`               |                                    | ✓     | `200` with the signed-in user                          |
-| `POST /change-password` | `{current_password, new_password}` | ✓     | `200` with a new token pair                            |
-| `POST /sign-out-all`    |                                    | ✓     | `200` with no data                                     |
+| `GET /me`               |                                    | ✓    | `200` with the signed-in user                          |
+| `POST /change-password` | `{current_password, new_password}` | ✓    | `200` with a new token pair                            |
+| `POST /sign-out-all`    |                                    | ✓    | `200` with no data                                     |
 
 | Status | When                                                                                                                                                                   |
 |--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -614,12 +614,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
    "warnings": []}]}}
 ```
 
-| Status | When                                                                                                                                                                                                                                    |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Status | When                                                                                                                                                                                                                                                              |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `400`  | Invalid JSON, a missing field (`path` and `type` on create; `version` and `type` on PUT; `sample`; `expressions`), an invalid path, an unknown type, allowed values or an identifier mark the type can't have, `expressions` outside 1 to 50, or a non-numeric id |
-| `403`  | The user isn't allowed the route's action                                                                                                                                                                                               |
-| `404`  | The user isn't a member of the project, or the attribute doesn't exist                                                                                                                                                                  |
-| `409`  | The project already has an attribute with that path, the path overlaps a declared one, the project has 500 attributes, or `version` isn't the attribute's current one (`attribute was changed since you read it`)                       |
+| `403`  | The user isn't allowed the route's action                                                                                                                                                                                                                         |
+| `404`  | The user isn't a member of the project, or the attribute doesn't exist                                                                                                                                                                                            |
+| `409`  | The project already has an attribute with that path, the path overlaps a declared one, the project has 500 attributes, or `version` isn't the attribute's current one (`attribute was changed since you read it`)                                                 |
 
 - An attribute is `{id, project_id, path, type, description, allowed_values, identifier, version, created_at,
   updated_at}`.
