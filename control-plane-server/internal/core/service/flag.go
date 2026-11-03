@@ -23,14 +23,15 @@ const (
 var flagTypes = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
 
 type FlagDomainService struct {
-	flags    port.FlagRepository
-	versions port.FlagVersionRepository
-	engine   port.EvaluationEngine
-	now      func() time.Time
+	flags      port.FlagRepository
+	versions   port.FlagVersionRepository
+	attributes port.ContextAttributeRepository
+	engine     port.EvaluationEngine
+	now        func() time.Time
 }
 
-func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRepository, engine port.EvaluationEngine) *FlagDomainService {
-	return &FlagDomainService{flags: flags, versions: versions, engine: engine, now: time.Now}
+func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRepository, attributes port.ContextAttributeRepository, engine port.EvaluationEngine) *FlagDomainService {
+	return &FlagDomainService{flags: flags, versions: versions, attributes: attributes, engine: engine, now: time.Now}
 }
 
 func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -63,6 +64,7 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 		Tags:          tags,
 		Temporary:     temporary,
 		Rules:         command.Rules,
+		Rollout:       command.Rollout,
 		StartsAt:      startsAt,
 		EndsAt:        command.EndsAt,
 		Version:       1,
@@ -70,6 +72,9 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 		CreatedAt:     now,
 	}, nil)
 	if err != nil {
+		return domain.Flag{}, err
+	}
+	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, nil); err != nil {
 		return domain.Flag{}, err
 	}
 	created, err := s.flags.Create(ctx, flag)
@@ -104,6 +109,14 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 	evaluation := s.engine.EvaluateRules(ctx, flag.Rules, flag.Version, query.Data)
 	test := domain.FlagTest{RuleId: evaluation.RuleId, Rules: evaluation.Rules}
 	now := s.now()
+	if flag.Rollout != nil {
+		percentage := rolloutPercentage(*flag.Rollout, now)
+		rollout := s.engine.Rollout(ctx, flag.Key, flag.Rollout.Config.Attribute, percentage, query.Data)
+		test.Rollout = &domain.FlagRolloutTest{Percentage: percentage, Included: rollout.Included, Err: rollout.Err}
+		if rollout.Err == nil {
+			test.Rollout.Bucket = &rollout.Bucket
+		}
+	}
 	switch {
 	case !flag.Enabled:
 		test.Reason = domain.FlagTestDisabled
@@ -111,6 +124,8 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 		test.Reason = domain.FlagTestNotStarted
 	case flag.EndsAt != nil && !now.Before(*flag.EndsAt):
 		test.Reason = domain.FlagTestEnded
+	case test.Rollout != nil && !test.Rollout.Included:
+		test.Reason = domain.FlagTestNotInRollout
 	case evaluation.RuleId == "":
 		test.Reason = domain.FlagTestNoMatch
 	default:
@@ -143,12 +158,16 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 		Description:   command.Description,
 		Type:          stored.Type,
 		Rules:         command.Rules,
+		Rollout:       command.Rollout,
 		StartsAt:      command.StartsAt,
 		EndsAt:        command.EndsAt,
 		Version:       command.Version,
 		UpdatedBy:     &command.UserId,
 	}, stored.Rules)
 	if err != nil {
+		return domain.Flag{}, err
+	}
+	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, stored.Rollout); err != nil {
 		return domain.Flag{}, err
 	}
 	return s.update(ctx, flag)
@@ -190,12 +209,16 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 		Description:   snapshot.Description,
 		Type:          stored.Type,
 		Rules:         snapshot.Rules,
+		Rollout:       snapshot.Rollout,
 		StartsAt:      snapshot.StartsAt,
 		EndsAt:        snapshot.EndsAt,
 		Version:       command.Version,
 		UpdatedBy:     &command.UserId,
 	}, snapshot.Rules)
 	if err != nil {
+		return domain.Flag{}, err
+	}
+	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, stored.Rollout); err != nil {
 		return domain.Flag{}, err
 	}
 	return s.update(ctx, flag)
@@ -231,6 +254,7 @@ func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) e
 			Name:        flag.Name,
 			Description: flag.Description,
 			Rules:       flag.Rules,
+			Rollout:     flag.Rollout,
 			StartsAt:    flag.StartsAt,
 			EndsAt:      flag.EndsAt,
 		},

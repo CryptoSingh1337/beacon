@@ -42,6 +42,11 @@ func (e *Engine) EvaluateRules(_ context.Context, rules []domain.FlagRule, versi
 	return domain.RuleEvaluation{RuleId: evaluation.RuleId, Rules: results}
 }
 
+func (e *Engine) Rollout(_ context.Context, seed string, attribute string, percentage float64, data map[string]any) domain.RolloutEvaluation {
+	result := e.engine.Rollout(evalengine.Rollout{Seed: seed, Attribute: attribute, Percentage: percentage}, data)
+	return domain.RolloutEvaluation{Bucket: float64(result.Bucket) / 100, Included: result.Included, Err: domainError(result.Err)}
+}
+
 func domainError(err error) error {
 	switch {
 	case errors.Is(err, evalengine.ErrSyntax):

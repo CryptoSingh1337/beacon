@@ -59,6 +59,14 @@ func (r *ContextAttributeRepository) FindById(ctx context.Context, projectId uin
 	)
 }
 
+func (r *ContextAttributeRepository) FindByPath(ctx context.Context, projectId uint64, path string) (domain.ContextAttribute, error) {
+	return queryOne(ctx, r.pool, toContextAttributeDomain, `
+		SELECT `+contextAttributeColumns+` FROM context_attributes
+		WHERE project_id = $1 AND path = $2 AND NOT is_deleted`,
+		projectId, path,
+	)
+}
+
 func (r *ContextAttributeRepository) Update(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error) {
 	e := toContextAttributeEntity(attribute)
 	return queryOne(ctx, r.pool, toContextAttributeDomain, `

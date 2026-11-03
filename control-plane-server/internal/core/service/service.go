@@ -25,6 +25,7 @@ type Services struct {
 	OrganizationMember     *OrganizationMemberDomainService
 	OrganizationInvitation *OrganizationInvitationDomainService
 	ContextAttribute       *ContextAttributeDomainService
+	RolloutStrategy        *RolloutStrategyDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -52,6 +53,7 @@ func New(deps Dependencies) Services {
 			deps.Repositories.InvitationRepository,
 			deps.Repositories.ApiKeyRepository,
 			deps.Repositories.ContextAttributeRepository,
+			deps.Repositories.RolloutStrategyRepository,
 		),
 		Environment: NewEnvironmentDomainService(
 			deps.Repositories.EnvironmentRepository,
@@ -60,6 +62,7 @@ func New(deps Dependencies) Services {
 		Flag: NewFlagDomainService(
 			deps.Repositories.FlagRepository,
 			deps.Repositories.FlagVersionRepository,
+			deps.Repositories.ContextAttributeRepository,
 			deps.EvaluationEngine,
 		),
 		Invitation: NewInvitationDomainService(
@@ -108,6 +111,10 @@ func New(deps Dependencies) Services {
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
 			deps.EvaluationEngine,
+		),
+		RolloutStrategy: NewRolloutStrategyDomainService(
+			deps.Repositories.RolloutStrategyRepository,
+			deps.Repositories.ContextAttributeRepository,
 		),
 	}
 }

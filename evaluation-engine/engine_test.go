@@ -137,6 +137,22 @@ func BenchmarkEvaluationEngine_Evaluate(b *testing.B) {
 	}
 }
 
+func TestEvaluationEngine_Rollout(t *testing.T) {
+	engine := NewEngine()
+	data := map[string]any{"Rider": map[string]any{"id": "r_81ac"}}
+	got := engine.Rollout(Rollout{Seed: "new-checkout", Attribute: "Rider.id", Percentage: 25}, data)
+	if got.Err != nil || got.Bucket != 575 {
+		t.Fatalf("rollout = %+v, want bucket %d: the bucket of a seed and value must never change", got, 575)
+	}
+	if got.Included != (got.Bucket < 2500) {
+		t.Fatalf("included = %v for bucket %d at 25%%", got.Included, got.Bucket)
+	}
+	missing := engine.Rollout(Rollout{Seed: "new-checkout", Attribute: "Rider.missing", Percentage: 100}, data)
+	if missing.Included || !errors.Is(missing.Err, ErrUnknownIdentifier) {
+		t.Fatalf("missing identifier = %+v, want not included with %v", missing, ErrUnknownIdentifier)
+	}
+}
+
 func TestEvaluationEngine_RejectsRulesTooDeepToParse(t *testing.T) {
 	rule := strings.Repeat("(", 1000) + `Rider.age > 20` + strings.Repeat(")", 1000)
 	if err := NewEngine().Evaluate([]Rule{{Id: "a", Expression: rule}}, map[string]any{}).Rules[0].Err; !errors.Is(err, ErrSyntax) {

@@ -34,4 +34,6 @@ var (
 	ErrAttributePathConflict     = errors.New("attribute path overlaps a declared attribute")
 	ErrAttributeChanged          = errors.New("attribute was changed since you read it")
 	ErrTooManyAttributes         = errors.New("too many attributes")
+	ErrRolloutStrategyNameTaken  = errors.New("a rollout strategy with this name already exists in the project")
+	ErrRolloutStrategyChanged    = errors.New("rollout strategy was changed since you read it")
 )

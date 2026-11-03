@@ -152,3 +152,19 @@ func TestAttributes(t *testing.T) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidRule)
 	}
 }
+
+func TestRollout(t *testing.T) {
+	e := New(evalengine.NewEngine())
+	data := map[string]any{"Rider": map[string]any{"id": "r_81ac"}}
+	got := e.Rollout(context.Background(), "new-checkout", "Rider.id", 25, data)
+	if got.Err != nil || got.Bucket != 5.75 || !got.Included {
+		t.Fatalf("rollout = %+v, want bucket 5.75 in a 25%% rollout", got)
+	}
+	if got := e.Rollout(context.Background(), "new-checkout", "Rider.id", 5.75, data); got.Included {
+		t.Fatalf("rollout = %+v, want bucket 5.75 outside a 5.75%% rollout", got)
+	}
+	missing := e.Rollout(context.Background(), "new-checkout", "Rider.missing", 100, data)
+	if missing.Included || !errors.Is(missing.Err, domain.ErrInvalidData) {
+		t.Fatalf("missing identifier = %+v, want not included with %v", missing, domain.ErrInvalidData)
+	}
+}

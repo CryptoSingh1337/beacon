@@ -203,26 +203,27 @@ type EnvironmentEntity struct {
 }
 
 type FlagEntity struct {
-	Id              uint64           `db:"id"`
-	EnvironmentId   uint64           `db:"environment_id"`
-	Key             string           `db:"key"`
-	Name            string           `db:"name"`
-	Description     *string          `db:"description"`
-	Type            domain.FlagType  `db:"type"`
-	Enabled         bool             `db:"enabled"`
-	Tags            []string         `db:"tags"`
-	Temporary       bool             `db:"temporary"`
-	Rules           []FlagRuleEntity `db:"rules"`
-	StartsAt        time.Time        `db:"starts_at"`
-	EndsAt          *time.Time       `db:"ends_at"`
-	ArchivedAt      *time.Time       `db:"archived_at"`
-	LastEvaluatedAt *time.Time       `db:"last_evaluated_at"`
-	Version         uint64           `db:"version"`
-	IsDeleted       bool             `db:"is_deleted"`
-	CreatedBy       uint64           `db:"created_by"`
-	UpdatedBy       *uint64          `db:"updated_by"`
-	CreatedAt       time.Time        `db:"created_at"`
-	UpdatedAt       *time.Time       `db:"updated_at"`
+	Id              uint64             `db:"id"`
+	EnvironmentId   uint64             `db:"environment_id"`
+	Key             string             `db:"key"`
+	Name            string             `db:"name"`
+	Description     *string            `db:"description"`
+	Type            domain.FlagType    `db:"type"`
+	Enabled         bool               `db:"enabled"`
+	Tags            []string           `db:"tags"`
+	Temporary       bool               `db:"temporary"`
+	Rules           []FlagRuleEntity   `db:"rules"`
+	Rollout         *FlagRolloutEntity `db:"rollout"`
+	StartsAt        time.Time          `db:"starts_at"`
+	EndsAt          *time.Time         `db:"ends_at"`
+	ArchivedAt      *time.Time         `db:"archived_at"`
+	LastEvaluatedAt *time.Time         `db:"last_evaluated_at"`
+	Version         uint64             `db:"version"`
+	IsDeleted       bool               `db:"is_deleted"`
+	CreatedBy       uint64             `db:"created_by"`
+	UpdatedBy       *uint64            `db:"updated_by"`
+	CreatedAt       time.Time          `db:"created_at"`
+	UpdatedAt       *time.Time         `db:"updated_at"`
 }
 
 type ContextAttributeEntity struct {
@@ -248,12 +249,13 @@ type FlagRuleEntity struct {
 }
 
 type FlagSnapshotEntity struct {
-	Schema      string           `json:"schema"`
-	Name        string           `json:"name"`
-	Description *string          `json:"description"`
-	Rules       []FlagRuleEntity `json:"rules"`
-	StartsAt    time.Time        `json:"starts_at"`
-	EndsAt      *time.Time       `json:"ends_at"`
+	Schema      string             `json:"schema"`
+	Name        string             `json:"name"`
+	Description *string            `json:"description"`
+	Rules       []FlagRuleEntity   `json:"rules"`
+	Rollout     *FlagRolloutEntity `json:"rollout,omitempty"`
+	StartsAt    time.Time          `json:"starts_at"`
+	EndsAt      *time.Time         `json:"ends_at"`
 }
 
 type FlagVersionEntity struct {
@@ -265,15 +267,37 @@ type FlagVersionEntity struct {
 	CreatedAt time.Time          `db:"created_at"`
 }
 
+type RolloutStepEntity struct {
+	AfterMinutes uint64  `json:"after_minutes"`
+	Percentage   float64 `json:"percentage"`
+}
+
+type RolloutConfigEntity struct {
+	Schema     string              `json:"schema"`
+	Attribute  string              `json:"attribute"`
+	Percentage *float64            `json:"percentage,omitempty"`
+	Steps      []RolloutStepEntity `json:"steps,omitempty"`
+}
+
+type FlagRolloutEntity struct {
+	Type     domain.RolloutStrategyType `json:"type"`
+	Config   RolloutConfigEntity        `json:"config"`
+	StartsAt *time.Time                 `json:"starts_at,omitempty"`
+}
+
 type RolloutStrategyEntity struct {
-	Id        uint64                     `db:"id"`
-	FlagId    uint64                     `db:"flag_id"`
-	Type      domain.RolloutStrategyType `db:"type"`
-	Config    string                     `db:"config"`
-	CreatedBy uint64                     `db:"created_by"`
-	UpdatedBy *uint64                    `db:"updated_by"`
-	CreatedAt time.Time                  `db:"created_at"`
-	UpdatedAt *time.Time                 `db:"updated_at"`
+	Id          uint64                     `db:"id"`
+	ProjectId   uint64                     `db:"project_id"`
+	Name        string                     `db:"name"`
+	Description *string                    `db:"description"`
+	Type        domain.RolloutStrategyType `db:"type"`
+	Config      RolloutConfigEntity        `db:"config"`
+	Version     uint64                     `db:"version"`
+	IsDeleted   bool                       `db:"is_deleted"`
+	CreatedBy   uint64                     `db:"created_by"`
+	UpdatedBy   *uint64                    `db:"updated_by"`
+	CreatedAt   time.Time                  `db:"created_at"`
+	UpdatedAt   *time.Time                 `db:"updated_at"`
 }
 
 type UserApiKeyEntity struct {

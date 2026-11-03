@@ -66,7 +66,7 @@ func (f *fakeFlags) FindById(_ context.Context, environmentId uint64, id uint64)
 	return stored, nil
 }
 
-func (f *fakeFlags) FindByRuleText(_ context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindByAttributeText(_ context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
 	f.searched = environmentIds
 	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
 	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
@@ -76,7 +76,7 @@ func (f *fakeFlags) FindByRuleText(_ context.Context, environmentIds []uint64, t
 		}
 		if !slices.ContainsFunc(flag.Rules, func(rule domain.FlagRule) bool {
 			return rule.Expression != nil && strings.Contains(*rule.Expression, text)
-		}) {
+		}) && (flag.Rollout == nil || flag.Rollout.Config.Attribute != text) {
 			continue
 		}
 		if len(result.Items) == page.Limit {
@@ -98,6 +98,7 @@ func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, 
 		return domain.Flag{}, domain.ErrNotFound
 	}
 	stored.Name, stored.Description, stored.Rules = flag.Name, flag.Description, flag.Rules
+	stored.Rollout = flag.Rollout
 	stored.StartsAt, stored.EndsAt, stored.UpdatedBy = flag.StartsAt, flag.EndsAt, flag.UpdatedBy
 	stored.UpdatedAt = new(now.Add(time.Minute))
 	stored.Version++
@@ -204,6 +205,8 @@ type fakeEngine struct {
 	evaluated  []domain.FlagRule
 	version    uint64
 	data       map[string]any
+	rollout    domain.RolloutEvaluation
+	rolledOut  []any
 }
 
 func (f *fakeEngine) Evaluate(_ context.Context, _ string, _ map[string]any) (bool, error) {
@@ -213,6 +216,11 @@ func (f *fakeEngine) Evaluate(_ context.Context, _ string, _ map[string]any) (bo
 func (f *fakeEngine) EvaluateRules(_ context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
 	f.evaluated, f.version, f.data = rules, version, data
 	return f.evaluation
+}
+
+func (f *fakeEngine) Rollout(_ context.Context, seed string, attribute string, percentage float64, _ map[string]any) domain.RolloutEvaluation {
+	f.rolledOut = []any{seed, attribute, percentage}
+	return f.rollout
 }
 
 func (f *fakeEngine) Validate(_ context.Context, rule string) error {
@@ -231,15 +239,16 @@ func (f *fakeEngine) Attributes(_ context.Context, rule string) ([]domain.RuleAt
 }
 
 type flagFixture struct {
-	svc      *FlagDomainService
-	flags    *fakeFlags
-	versions *fakeFlagVersions
-	engine   *fakeEngine
+	svc        *FlagDomainService
+	flags      *fakeFlags
+	versions   *fakeFlagVersions
+	attributes *fakeContextAttributes
+	engine     *fakeEngine
 }
 
 func newFlagFixture() flagFixture {
-	f := flagFixture{flags: &fakeFlags{flags: map[uint64]domain.Flag{}}, versions: &fakeFlagVersions{}, engine: &fakeEngine{}}
-	f.svc = NewFlagDomainService(f.flags, f.versions, f.engine)
+	f := flagFixture{flags: &fakeFlags{flags: map[uint64]domain.Flag{}}, versions: &fakeFlagVersions{}, attributes: identifierAttributes(), engine: &fakeEngine{}}
+	f.svc = NewFlagDomainService(f.flags, f.versions, f.attributes, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -978,5 +987,167 @@ func TestDeleteFlag(t *testing.T) {
 	}
 	if err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func percentageRollout(percentage float64) *domain.FlagRollout {
+	return &domain.FlagRollout{Type: domain.PERCENTAGE, Config: percentageConfig(percentage)}
+}
+
+func TestCreateFlag_Rollout(t *testing.T) {
+	f := newFlagFixture()
+	command := createFlagCommand("dark", domain.BOOLEAN, "true")
+	command.ProjectId, command.Rollout = 5, percentageRollout(25)
+
+	created, err := f.svc.Create(context.Background(), command)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !reflect.DeepEqual(created.Rollout, percentageRollout(25)) || !reflect.DeepEqual(f.flags.flags[created.Id].Rollout, percentageRollout(25)) {
+		t.Fatalf("rollout = %+v, want the 25%% rollout saved", created.Rollout)
+	}
+	if !reflect.DeepEqual(f.versions.versions[0].Snapshot.Rollout, percentageRollout(25)) {
+		t.Fatalf("snapshot rollout = %+v, want the rollout in version 1", f.versions.versions[0].Snapshot.Rollout)
+	}
+}
+
+func TestCreateFlag_RolloutRejected(t *testing.T) {
+	starts := now
+	tests := []struct {
+		name    string
+		rollout *domain.FlagRollout
+		want    string
+	}{
+		{"gradual without a start", &domain.FlagRollout{Type: domain.GRADUAL, Config: gradualConfig(domain.RolloutStep{Percentage: 10})}, "rollout: invalid input: starts_at is required for a GRADUAL rollout"},
+		{"percentage with a start", &domain.FlagRollout{Type: domain.PERCENTAGE, Config: percentageConfig(5), StartsAt: &starts}, "rollout: invalid input: starts_at is only for a GRADUAL rollout"},
+		{"not an identifier", &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.city", Percentage: new(5.0)}}, "rollout: invalid input: config.attribute Rider.city isn't one of the project's identifier attributes"},
+		{"bad percentage", percentageRollout(-5), "rollout: config.percentage: invalid input: percentage must be from 0 to 100 with at most two decimals"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			command := createFlagCommand("dark", domain.BOOLEAN, "true")
+			command.ProjectId, command.Rollout = 5, tt.rollout
+			if _, err := f.svc.Create(context.Background(), command); !errors.Is(err, domain.ErrInvalidInput) || err.Error() != tt.want {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+			if len(f.flags.flags) != 0 || len(f.versions.versions) != 0 {
+				t.Fatalf("saved %d flags and %d versions, want none", len(f.flags.flags), len(f.versions.versions))
+			}
+		})
+	}
+}
+
+func TestUpdateFlag_Rollout(t *testing.T) {
+	f := newFlagFixture()
+	ctx := context.Background()
+	command := createFlagCommand("dark", domain.BOOLEAN, "true")
+	command.ProjectId, command.Rollout = 5, percentageRollout(25)
+	created, _ := f.svc.Create(ctx, command)
+
+	unmarked := f.attributes.attributes[1]
+	unmarked.Identifier = false
+	f.attributes.attributes[1] = unmarked
+
+	update := updateFlagCommand(created.Id, 1, "true")
+	update.ProjectId, update.Rollout = 5, percentageRollout(50)
+	updated, err := f.svc.Update(ctx, update)
+	if err != nil {
+		t.Fatalf("Update keeping an unmarked attribute: %v", err)
+	}
+	if !reflect.DeepEqual(updated.Rollout, percentageRollout(50)) || !reflect.DeepEqual(f.versions.versions[1].Snapshot.Rollout, percentageRollout(50)) {
+		t.Fatalf("rollout = %+v, want 50%% saved and in version 2", updated.Rollout)
+	}
+
+	changed := updateFlagCommand(created.Id, 2, "true")
+	changed.ProjectId = 5
+	changed.Rollout = &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.city", Percentage: new(5.0)}}
+	if _, err := f.svc.Update(ctx, changed); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("Update to a non-identifier err = %v, want %v", err, domain.ErrInvalidInput)
+	}
+
+	cleared := updateFlagCommand(created.Id, 2, "true")
+	cleared.ProjectId = 5
+	updated, err = f.svc.Update(ctx, cleared)
+	if err != nil || updated.Rollout != nil || f.versions.versions[2].Snapshot.Rollout != nil {
+		t.Fatalf("Update without a rollout = %+v, %v, want the rollout cleared", updated.Rollout, err)
+	}
+}
+
+func TestRestoreFlagVersion_Rollout(t *testing.T) {
+	f := newFlagFixture()
+	ctx := context.Background()
+	command := createFlagCommand("dark", domain.BOOLEAN, "true")
+	command.ProjectId, command.Rollout = 5, percentageRollout(25)
+	created, _ := f.svc.Create(ctx, command)
+	update := updateFlagCommand(created.Id, 1, "true")
+	update.ProjectId = 5
+	if _, err := f.svc.Update(ctx, update); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	restored, err := f.svc.Restore(ctx, domain.RestoreFlagVersionCommand{UserId: 6, ProjectId: 5, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1})
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if !reflect.DeepEqual(restored.Rollout, percentageRollout(25)) || restored.Version != 3 {
+		t.Fatalf("restored = %+v at version %d, want version 1's rollout as version 3", restored.Rollout, restored.Version)
+	}
+}
+
+func TestTestFlag_Rollout(t *testing.T) {
+	rules := []domain.FlagRule{{Id: "r1", Value: `"green"`}}
+	matched := domain.RuleEvaluation{RuleId: "r1", Rules: []domain.RuleResult{{Id: "r1", Matched: true}}}
+	starts := now.Add(-90 * time.Minute)
+	gradual := &domain.FlagRollout{Type: domain.GRADUAL, StartsAt: &starts,
+		Config: gradualConfig(domain.RolloutStep{AfterMinutes: 0, Percentage: 10}, domain.RolloutStep{AfterMinutes: 60, Percentage: 30}, domain.RolloutStep{AfterMinutes: 120, Percentage: 100})}
+	tests := []struct {
+		name           string
+		rollout        *domain.FlagRollout
+		enabled        bool
+		evaluation     domain.RolloutEvaluation
+		want           domain.FlagTestReason
+		wantPercentage float64
+		wantBucket     *float64
+	}{
+		{"in the rollout", percentageRollout(25), true, domain.RolloutEvaluation{Bucket: 12.34, Included: true}, domain.FlagTestMatched, 25, new(12.34)},
+		{"outside the rollout", percentageRollout(25), true, domain.RolloutEvaluation{Bucket: 80}, domain.FlagTestNotInRollout, 25, new(80.0)},
+		{"no identifier", percentageRollout(25), true, domain.RolloutEvaluation{Err: domain.ErrInvalidData}, domain.FlagTestNotInRollout, 25, nil},
+		{"current gradual step", gradual, true, domain.RolloutEvaluation{Bucket: 20, Included: true}, domain.FlagTestMatched, 30, new(20.0)},
+		{"off comes first", percentageRollout(25), false, domain.RolloutEvaluation{Bucket: 80}, domain.FlagTestDisabled, 25, new(80.0)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			f.flags.flags[9] = domain.Flag{Id: 9, EnvironmentId: 4, Key: "dark", Type: domain.STRING, Enabled: tt.enabled, Rules: rules, Rollout: tt.rollout, StartsAt: now.Add(-time.Hour), Version: 3}
+			f.engine.evaluation, f.engine.rollout = matched, tt.evaluation
+
+			test, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 4, FlagId: 9, Data: map[string]any{}})
+			if err != nil {
+				t.Fatalf("Test: %v", err)
+			}
+			if test.Reason != tt.want || test.RuleId != "r1" || len(test.Rules) != 1 {
+				t.Fatalf("test = %+v, want reason %s with the rules still evaluated", test, tt.want)
+			}
+			if (test.Value != nil) != (tt.want == domain.FlagTestMatched) {
+				t.Fatalf("value = %v, want one only when matched", test.Value)
+			}
+			rollout := test.Rollout
+			if rollout == nil || rollout.Percentage != tt.wantPercentage || rollout.Included != tt.evaluation.Included || !reflect.DeepEqual(rollout.Bucket, tt.wantBucket) || !errors.Is(rollout.Err, tt.evaluation.Err) {
+				t.Fatalf("rollout = %+v, want %v%% with bucket %v", rollout, tt.wantPercentage, tt.wantBucket)
+			}
+			if !reflect.DeepEqual(f.engine.rolledOut, []any{"dark", "Rider.id", tt.wantPercentage}) {
+				t.Fatalf("engine rolled out %v, want the flag key, the attribute and %v%%", f.engine.rolledOut, tt.wantPercentage)
+			}
+		})
+	}
+}
+
+func TestTestFlag_NoRollout(t *testing.T) {
+	f := newFlagFixture()
+	f.flags.flags[9] = domain.Flag{Id: 9, EnvironmentId: 4, Key: "dark", Enabled: true, StartsAt: now, Version: 1}
+	test, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 4, FlagId: 9, Data: map[string]any{}})
+	if err != nil || test.Rollout != nil || f.engine.rolledOut != nil {
+		t.Fatalf("test = %+v, %v, engine rolled out %v, want no rollout", test, err, f.engine.rolledOut)
 	}
 }

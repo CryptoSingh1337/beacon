@@ -7,9 +7,10 @@ boolean expression over the data a service passes in:
 Rider.city == "BANGALORE" and Rider.age > 20
 ```
 
-The engine only compiles and evaluates rules: a flag's rules, in order, where the first rule that matches wins. It knows
-nothing else about flags (their values, or whether one is on or inside its schedule), storage or HTTP, so the server
-and the SDK can both use it and evaluate rules the same way.
+The engine only compiles and evaluates rules, a flag's rules in order where the first rule that matches wins, and puts
+subjects in rollout buckets. It knows nothing else about flags (their values, whether one is on or inside its schedule,
+or which step of a rollout applies now), storage or HTTP, so the server and the SDK can both use it and evaluate flags
+the same way.
 
 ## Usage
 
@@ -95,10 +96,31 @@ The data is a `map[string]any`, which is the shape `encoding/json` produces when
 objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
 `encoding/json` produces.
 
+### Rollouts
+
+`Rollout` puts a subject in one of 10,000 buckets by the identifier at `Attribute` in the data, and says whether the
+bucket falls inside `Percentage`:
+
+```go
+result := engine.Rollout(evalengine.Rollout{Seed: "new-checkout", Attribute: "Rider.id", Percentage: 25},
+	map[string]any{"Rider": map[string]any{"id": "r_81ac"}})
+// result == evalengine.RolloutResult{Bucket: 575, Included: true}
+```
+
+- `Bucket` runs from 0 to 9999: the first 8 bytes of the SHA-256 of `Seed + ":" + identifier`, as a big-endian
+  `uint64`, modulo 10,000 (`rolloutBuckets` in `internal/rules/rollout.go`). A subject is `Included` when
+  `Bucket < round(Percentage × 100)`, so `Percentage` has two decimals of precision.
+- The same seed and identifier always give the same bucket, and another seed, such as another flag's key, gives an
+  unrelated one. Raising `Percentage` only adds subjects.
+- The identifier is a string or a number. A number is written in decimal, so `42` and `42.0` share a bucket.
+- A missing identifier gives `ErrUnknownIdentifier`, and any other type `ErrTypeMismatch`, on `RolloutResult.Err`, with
+  `Included` false even at 100%.
+- Nothing is cached. The caller works out the percentage that applies now, such as a gradual rollout's current step.
+
 ### Errors
 
-Errors come back on a rule's `RuleResult.Err`, and `Validate` and `Attributes` return only `ErrSyntax`. Each wraps one
-of these sentinel errors, so check for them with `errors.Is`.
+Errors come back on a rule's `RuleResult.Err` or a rollout's `RolloutResult.Err`, and `Validate` and `Attributes`
+return only `ErrSyntax`. Each wraps one of these sentinel errors, so check for them with `errors.Is`.
 
 | Error                             | When                                                                                                                                                 |
 |-----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -157,14 +179,14 @@ through the default `slog` logger. It never configures logging itself; the appli
 
 ### Layout
 
-| Path                     | Description                                                                               |
-|--------------------------|-------------------------------------------------------------------------------------------|
-| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes` and errors          |
-| `input.go`, `output.go`  | `Rule` in, `Evaluation`, `RuleResult` and `Attribute` out, aliased from `internal/rules`  |
-| `internal/rules/`        | The rule compiler, evaluator and attribute lister, and the compiled rules the engine keeps |
-| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                     |
-| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                                   |
-| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                       |
+| Path                     | Description                                                                                                             |
+|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes`, `Rollout` and errors                             |
+| `input.go`, `output.go`  | `Rule` and `Rollout` in, `Evaluation`, `RuleResult`, `Attribute` and `RolloutResult` out, aliased from `internal/rules` |
+| `internal/rules/`        | The rule compiler, evaluator, attribute lister and rollout bucketing, and the compiled rules the engine keeps           |
+| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                                                   |
+| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                                                                 |
+| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                                                     |
 
 Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
 without affecting callers.

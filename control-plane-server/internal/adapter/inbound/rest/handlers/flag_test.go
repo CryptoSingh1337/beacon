@@ -37,7 +37,9 @@ type stubFlags struct {
 
 func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
 	s.called, s.create = true, command
-	return s.flag(9, command.EnvironmentId, command.Key, command.Rules)
+	flag, err := s.flag(9, command.EnvironmentId, command.Key, command.Rules)
+	flag.Rollout = command.Rollout
+	return flag, err
 }
 
 func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
@@ -62,7 +64,9 @@ func (s *stubFlags) TestFlag(_ context.Context, query domain.TestFlagQuery) (dom
 
 func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
 	s.called, s.update = true, command
-	return s.flag(command.FlagId, command.EnvironmentId, "dark", command.Rules)
+	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", command.Rules)
+	flag.Rollout = command.Rollout
+	return flag, err
 }
 
 func (s *stubFlags) ListFlagVersions(_ context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
@@ -285,7 +289,7 @@ func TestTestFlag(t *testing.T) {
 	}
 
 	_, raw, _ := serveFlags[map[string]any](t, &stubFlags{result: domain.FlagTest{Reason: domain.FlagTestDisabled}}, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`)
-	if !strings.Contains(raw, `"data":{"reason":"DISABLED","rule_id":null,"value":null,"rules":[]}`) {
+	if !strings.Contains(raw, `"data":{"reason":"DISABLED","rule_id":null,"value":null,"rules":[],"rollout":null}`) {
 		t.Fatalf("body = %s, want null rule_id and value and no results", raw)
 	}
 }
@@ -367,7 +371,7 @@ func TestRestoreFlagVersion(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if flags.restore != (domain.RestoreFlagVersionCommand{UserId: 1, EnvironmentId: 4, FlagId: 9, Version: 5, RestoreVersion: 2}) {
+	if flags.restore != (domain.RestoreFlagVersionCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagId: 9, Version: 5, RestoreVersion: 2}) {
 		t.Fatalf("command = %+v, want version 2 restored over version 5", flags.restore)
 	}
 	if res.Data["id"] != float64(9) || res.Data["version"] != float64(6) {
@@ -464,6 +468,8 @@ func TestFlags_Error(t *testing.T) {
 		{"create rules not a list", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rules": {"value": true}}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"create key taken", http.MethodPost, "/projects/checkout/environments/4/flags", create, domain.ErrFlagKeyTaken, http.StatusConflict, domain.ErrFlagKeyTaken.Error(), true},
 		{"create invalid rule", http.MethodPost, "/projects/checkout/environments/4/flags", create, domain.ErrInvalidRule, http.StatusBadRequest, domain.ErrInvalidRule.Error(), true},
+		{"create unknown rollout key", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rollout": {"type": "PERCENTAGE", "config": {"schema": "v1", "attribute": "Rider.id", "percentage": 5, "seed": "x"}}}`, nil, http.StatusBadRequest, `invalid rollout: json: unknown field "seed"`, false},
+		{"create rollout not an object", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rollout": 25}`, nil, http.StatusBadRequest, "invalid rollout: json: cannot unmarshal number into Go value of type handlers.FlagRolloutBody", false},
 		{"get non-numeric id", http.MethodGet, "/projects/checkout/environments/4/flags/dark", "", nil, http.StatusBadRequest, "invalid flagId", false},
 		{"get missing", http.MethodGet, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"test missing data", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{}`, nil, http.StatusBadRequest, "data is required", false},
@@ -524,5 +530,70 @@ func TestFlags_Error(t *testing.T) {
 				t.Fatalf("data = %v, want null", res.Data)
 			}
 		})
+	}
+}
+
+func TestCreateFlag_Rollout(t *testing.T) {
+	flags := &stubFlags{}
+	body := `{"key": "dark", "name": "Dark mode", "type": "BOOLEAN", "rollout": {"type": "GRADUAL", "starts_at": "2026-11-05T09:00:00Z",
+		"config": {"schema": "v1", "attribute": "Rider.id", "steps": [{"after_minutes": 0, "percentage": 10}, {"after_minutes": 2880, "percentage": 25.5}]}}}`
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags", body)
+	if status != http.StatusCreated {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
+	}
+	starts := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
+	want := &domain.FlagRollout{Type: domain.GRADUAL, StartsAt: &starts, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id",
+		Steps: []domain.RolloutStep{{AfterMinutes: 0, Percentage: 10}, {AfterMinutes: 2880, Percentage: 25.5}}}}
+	if flags.create.ProjectId != 5 || !reflect.DeepEqual(flags.create.Rollout, want) {
+		t.Fatalf("command = %+v with rollout %+v, want project 5 and %+v", flags.create, flags.create.Rollout, want)
+	}
+	wantBody := map[string]any{"type": "GRADUAL", "starts_at": "2026-11-05T09:00:00Z", "config": map[string]any{"schema": "v1", "attribute": "Rider.id",
+		"steps": []any{map[string]any{"after_minutes": float64(0), "percentage": float64(10)}, map[string]any{"after_minutes": float64(2880), "percentage": 25.5}}}}
+	if !reflect.DeepEqual(res.Data["rollout"], wantBody) {
+		t.Fatalf("rollout = %v, want %v", res.Data["rollout"], wantBody)
+	}
+
+	_, raw, _ := serveFlags[map[string]any](t, &stubFlags{}, http.MethodPost, "/projects/checkout/environments/4/flags",
+		`{"key": "dark", "name": "Dark mode", "type": "BOOLEAN", "rollout": {"type": "PERCENTAGE", "config": {"schema": "v1", "attribute": "Rider.id", "percentage": 0}}}`)
+	if !strings.Contains(raw, `"rollout":{"type":"PERCENTAGE","config":{"schema":"v1","attribute":"Rider.id","percentage":0}}`) {
+		t.Fatalf("body = %s, want a 0%% rollout without steps or a start", raw)
+	}
+	_, raw, _ = serveFlags[map[string]any](t, &stubFlags{}, http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark mode", "type": "BOOLEAN", "rollout": null}`)
+	if !strings.Contains(raw, `"rollout":null`) {
+		t.Fatalf("body = %s, want no rollout", raw)
+	}
+}
+
+func TestUpdateFlag_Rollout(t *testing.T) {
+	flags := &stubFlags{}
+	body := `{"version": 3, "name": "Night mode", "rules": [], "starts_at": "2026-11-01T00:00:00Z",
+		"rollout": {"type": "PERCENTAGE", "config": {"schema": "v1", "attribute": "Rider.id", "percentage": 25}}}`
+	status, _, res := serveFlags[map[string]any](t, flags, http.MethodPut, "/projects/checkout/environments/4/flags/9", body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	want := &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Percentage: new(25.0)}}
+	if flags.update.ProjectId != 5 || !reflect.DeepEqual(flags.update.Rollout, want) {
+		t.Fatalf("command = %+v with rollout %+v, want project 5 and %+v", flags.update, flags.update.Rollout, want)
+	}
+
+	cleared := &stubFlags{}
+	serveFlags[map[string]any](t, cleared, http.MethodPut, "/projects/checkout/environments/4/flags/9", `{"version": 3, "name": "Night mode", "rules": [], "starts_at": "2026-11-01T00:00:00Z"}`)
+	if cleared.update.Rollout != nil {
+		t.Fatalf("rollout = %+v, want none when it's left out", cleared.update.Rollout)
+	}
+}
+
+func TestTestFlag_Rollout(t *testing.T) {
+	result := domain.FlagTest{Reason: domain.FlagTestNotInRollout, Rules: []domain.RuleResult{}, Rollout: &domain.FlagRolloutTest{Percentage: 25, Bucket: new(80.12)}}
+	_, raw, _ := serveFlags[map[string]any](t, &stubFlags{result: result}, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`)
+	if !strings.Contains(raw, `"reason":"NOT_IN_ROLLOUT"`) || !strings.Contains(raw, `"rollout":{"percentage":25,"bucket":80.12,"included":false,"error":null}`) {
+		t.Fatalf("body = %s, want the rollout outside its percentage", raw)
+	}
+
+	missing := domain.FlagTest{Reason: domain.FlagTestNotInRollout, Rules: []domain.RuleResult{}, Rollout: &domain.FlagRolloutTest{Percentage: 25, Err: domain.ErrInvalidData}}
+	_, raw, _ = serveFlags[map[string]any](t, &stubFlags{result: missing}, http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": {}}`)
+	if !strings.Contains(raw, `"rollout":{"percentage":25,"bucket":null,"included":false,"error":"data does not fit rule"}`) {
+		t.Fatalf("body = %s, want a null bucket and the error", raw)
 	}
 }

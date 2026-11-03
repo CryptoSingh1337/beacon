@@ -58,6 +58,15 @@ func (f *fakeContextAttributes) FindById(_ context.Context, projectId uint64, id
 	return stored, nil
 }
 
+func (f *fakeContextAttributes) FindByPath(_ context.Context, projectId uint64, path string) (domain.ContextAttribute, error) {
+	for _, stored := range f.attributes {
+		if !stored.IsDeleted && stored.ProjectId == projectId && stored.Path == path {
+			return stored, nil
+		}
+	}
+	return domain.ContextAttribute{}, domain.ErrNotFound
+}
+
 func (f *fakeContextAttributes) Update(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error) {
 	if f.updateErr != nil {
 		return domain.ContextAttribute{}, f.updateErr
@@ -471,5 +480,25 @@ func TestCheckRules(t *testing.T) {
 		if _, err := f.svc.Check(context.Background(), domain.CheckRulesQuery{ProjectId: 5, Expressions: make([]string, count)}); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Fatalf("%d expressions err = %v, want %v", count, err, domain.ErrInvalidInput)
 		}
+	}
+}
+
+func TestListContextAttributeFlags_Rollouts(t *testing.T) {
+	f := newContextAttributeFixture()
+	attribute := f.declare("Rider.id", domain.AttributeString)
+	f.environments.environments = map[uint64]domain.Environment{1: {Id: 1, ProjectId: 5, Key: "staging"}}
+	split := func(path string) *domain.FlagRollout {
+		return &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: path, Percentage: new(25.0)}}
+	}
+	f.flags.flags = map[uint64]domain.Flag{
+		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", Rollout: split("Rider.id")},
+		2: {Id: 2, EnvironmentId: 1, Key: "fares", Name: "Fares", Rollout: split("Driver.id")},
+	}
+	access := domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true}
+
+	got, err := f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: access, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 50}})
+	want := []domain.FlagRef{{Id: 1, Key: "checkout", Name: "Checkout", EnvironmentId: 1, EnvironmentKey: "staging"}}
+	if err != nil || !reflect.DeepEqual(got.Items, want) {
+		t.Fatalf("ListFlags = %+v, %v, want only the flag whose rollout splits by Rider.id", got, err)
 	}
 }

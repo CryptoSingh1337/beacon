@@ -186,7 +186,7 @@ func sameRules(got []domain.FlagRule, want []domain.FlagRule) bool {
 	return true
 }
 
-func TestFlagRepository_FindByRuleText(t *testing.T) {
+func TestFlagRepository_FindByAttributeText(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
 	user := createUser(t, pool, "alice@example.com")
@@ -212,17 +212,27 @@ func TestFlagRepository_FindByRuleText(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 	last := create(production.Id, "last", domain.FlagRule{Id: "r1", Expression: new(`Rider.cityCode == "BLR"`), Value: `"a"`})
+	split := create(production.Id, "split")
+	split.Rollout, split.UpdatedBy = &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.city", Percentage: new(25.0)}}, &user.Id
+	if _, err := flags.Update(ctx, split); err != nil {
+		t.Fatalf("Update split: %v", err)
+	}
+	near := create(production.Id, "near")
+	near.Rollout, near.UpdatedBy = &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.cityCode", Percentage: new(25.0)}}, &user.Id
+	if _, err := flags.Update(ctx, near); err != nil {
+		t.Fatalf("Update near: %v", err)
+	}
 
-	found, err := flags.FindByRuleText(ctx, []uint64{production.Id}, "Rider.city", firstPage)
-	if err != nil || found.NextCursor != nil || len(found.Items) != 2 || found.Items[0].Id != first.Id || found.Items[1].Id != last.Id {
-		t.Fatalf("FindByRuleText = %+v, %v, want flags %d and %d", found, err, first.Id, last.Id)
+	found, err := flags.FindByAttributeText(ctx, []uint64{production.Id}, "Rider.city", firstPage)
+	if err != nil || found.NextCursor != nil || len(found.Items) != 3 || found.Items[0].Id != first.Id || found.Items[1].Id != last.Id || found.Items[2].Id != split.Id {
+		t.Fatalf("FindByAttributeText = %+v, %v, want flags %d, %d and the rollout of %d", found, err, first.Id, last.Id, split.Id)
 	}
-	found, err = flags.FindByRuleText(ctx, []uint64{production.Id, staging.Id}, "Rider.city", domain.PageRequest{Cursor: first.Id, Limit: 1})
+	found, err = flags.FindByAttributeText(ctx, []uint64{production.Id, staging.Id}, "Rider.city", domain.PageRequest{Cursor: first.Id, Limit: 1})
 	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.NextCursor == nil {
-		t.Fatalf("FindByRuleText page = %+v, %v, want staging and a next cursor", found, err)
+		t.Fatalf("FindByAttributeText page = %+v, %v, want staging and a next cursor", found, err)
 	}
-	if none, err := flags.FindByRuleText(ctx, []uint64{}, "Rider.city", firstPage); err != nil || len(none.Items) != 0 {
-		t.Fatalf("FindByRuleText without environments = %+v, %v, want none", none, err)
+	if none, err := flags.FindByAttributeText(ctx, []uint64{}, "Rider.city", firstPage); err != nil || len(none.Items) != 0 {
+		t.Fatalf("FindByAttributeText without environments = %+v, %v, want none", none, err)
 	}
 }
 

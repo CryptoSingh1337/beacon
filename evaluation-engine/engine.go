@@ -47,6 +47,10 @@ func (engine *EvaluationEngine) Attributes(expression string) ([]Attribute, erro
 	return compiled.Attributes(), nil
 }
 
+func (engine *EvaluationEngine) Rollout(rollout Rollout, data map[string]any) RolloutResult {
+	return rules.EvaluateRollout(rollout, data)
+}
+
 func (engine *EvaluationEngine) compile(rule Rule) (*rules.CompiledRule, error) {
 	if rule.Id == "" {
 		return rules.CompileRule(rule)

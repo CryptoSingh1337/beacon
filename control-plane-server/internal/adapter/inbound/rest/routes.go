@@ -131,6 +131,12 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.DELETE("/projects/:projectKey/attributes/:attributeId", v1(attributes.Delete), can(domain.AttributeManage))
 	e.GET("/projects/:projectKey/attributes/:attributeId/flags", v1(attributes.ListFlags), can(domain.ProjectRead))
 
+	strategies := handlers.NewRolloutStrategyHandler(services.RolloutStrategyService)
+	e.GET("/projects/:projectKey/rollout-strategies", v1(strategies.List), can(domain.ProjectRead))
+	e.POST("/projects/:projectKey/rollout-strategies", v1(strategies.Create), can(domain.RolloutStrategyManage))
+	e.PUT("/projects/:projectKey/rollout-strategies/:strategyId", v1(strategies.Update), can(domain.RolloutStrategyManage))
+	e.DELETE("/projects/:projectKey/rollout-strategies/:strategyId", v1(strategies.Delete), can(domain.RolloutStrategyManage))
+
 	roles := handlers.NewRoleHandler(services.RoleService)
 	e.GET("/projects/:projectKey/roles", v1(roles.List), can(domain.ProjectRead))
 	e.POST("/projects/:projectKey/roles", v1(roles.Create), can(domain.RoleManage))

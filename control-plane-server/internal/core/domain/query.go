@@ -96,6 +96,11 @@ type ListPoliciesQuery struct {
 	Page      PageRequest
 }
 
+type ListRolloutStrategiesQuery struct {
+	ProjectId uint64
+	Page      PageRequest
+}
+
 type ListContextAttributesQuery struct {
 	ProjectId uint64
 	Page      PageRequest

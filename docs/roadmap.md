@@ -13,13 +13,12 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 
 ### FEAT-006 · Rollout strategies
 
-**Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-27
+**Area:** engine, server, client · **Status:** In progress · **Added:** 2026-10-27
 
 - **Goal:** A flag turns on for a percentage of subjects, or ramps up over time.
-- **Scope:** `RolloutStrategy` with `PERCENTAGE` and `GRADUAL` (`docs/data-model.jdl`), managed on a flag and applied
-  wherever flags are evaluated, bucketing subjects by an identifier attribute from the context schema.
+- **Scope:** Project rollout strategy templates, `PERCENTAGE` or `GRADUAL` steps, that a flag copies and edits; the
+  rollout gates the whole flag wherever it is evaluated, bucketing subjects by an identifier attribute.
 - **Depends on:** `FEAT-026`.
-- **Open questions:** Whether each rollout picks its identifier attribute or the project sets a default one.
 
 ### FEAT-020 · Flag promotion
 

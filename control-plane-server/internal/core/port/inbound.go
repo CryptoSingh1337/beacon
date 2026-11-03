@@ -23,6 +23,7 @@ type Services struct {
 	OrganizationMemberService     OrganizationMemberService
 	OrganizationInvitationService OrganizationInvitationService
 	ContextAttributeService       ContextAttributeService
+	RolloutStrategyService        RolloutStrategyService
 }
 
 type EvaluatorService interface {
@@ -102,6 +103,13 @@ type PolicyService interface {
 	CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error)
 	UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error)
 	DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error
+}
+
+type RolloutStrategyService interface {
+	ListRolloutStrategies(ctx context.Context, query domain.ListRolloutStrategiesQuery) (domain.Page[domain.RolloutStrategy], error)
+	CreateRolloutStrategy(ctx context.Context, command domain.CreateRolloutStrategyCommand) (domain.RolloutStrategy, error)
+	UpdateRolloutStrategy(ctx context.Context, command domain.UpdateRolloutStrategyCommand) (domain.RolloutStrategy, error)
+	DeleteRolloutStrategy(ctx context.Context, command domain.DeleteRolloutStrategyCommand) error
 }
 
 type ContextAttributeService interface {

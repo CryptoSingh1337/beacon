@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -12,25 +13,27 @@ import (
 )
 
 type CreateFlagRequest struct {
-	Key         string         `json:"key"`
-	Name        string         `json:"name"`
-	Description *string        `json:"description"`
-	Type        string         `json:"type"`
-	Enabled     bool           `json:"enabled"`
-	Tags        []string       `json:"tags"`
-	Temporary   *bool          `json:"temporary"`
-	Rules       []FlagRuleBody `json:"rules"`
-	StartsAt    *time.Time     `json:"starts_at"`
-	EndsAt      *time.Time     `json:"ends_at"`
+	Key         string          `json:"key"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description"`
+	Type        string          `json:"type"`
+	Enabled     bool            `json:"enabled"`
+	Tags        []string        `json:"tags"`
+	Temporary   *bool           `json:"temporary"`
+	Rules       []FlagRuleBody  `json:"rules"`
+	Rollout     json.RawMessage `json:"rollout"`
+	StartsAt    *time.Time      `json:"starts_at"`
+	EndsAt      *time.Time      `json:"ends_at"`
 }
 
 type UpdateFlagRequest struct {
-	Version     uint64         `json:"version"`
-	Name        string         `json:"name"`
-	Description *string        `json:"description"`
-	Rules       []FlagRuleBody `json:"rules"`
-	StartsAt    *time.Time     `json:"starts_at"`
-	EndsAt      *time.Time     `json:"ends_at"`
+	Version     uint64          `json:"version"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description"`
+	Rules       []FlagRuleBody  `json:"rules"`
+	Rollout     json.RawMessage `json:"rollout"`
+	StartsAt    *time.Time      `json:"starts_at"`
+	EndsAt      *time.Time      `json:"ends_at"`
 }
 
 type PatchFlagRequest struct {
@@ -47,6 +50,12 @@ type UnarchiveFlagsRequest struct {
 	FlagIds []uint64 `json:"flag_ids"`
 }
 
+type FlagRolloutBody struct {
+	Type     domain.RolloutStrategyType `json:"type"`
+	Config   RolloutConfigBody          `json:"config"`
+	StartsAt *time.Time                 `json:"starts_at,omitempty"`
+}
+
 type FlagRuleBody struct {
 	Id         string          `json:"id"`
 	Expression *string         `json:"expression"`
@@ -54,23 +63,24 @@ type FlagRuleBody struct {
 }
 
 type FlagResponse struct {
-	Id              uint64          `json:"id"`
-	EnvironmentId   uint64          `json:"environment_id"`
-	Key             string          `json:"key"`
-	Name            string          `json:"name"`
-	Description     *string         `json:"description"`
-	Type            domain.FlagType `json:"type"`
-	Enabled         bool            `json:"enabled"`
-	Tags            []string        `json:"tags"`
-	Temporary       bool            `json:"temporary"`
-	Rules           []FlagRuleBody  `json:"rules"`
-	StartsAt        time.Time       `json:"starts_at"`
-	EndsAt          *time.Time      `json:"ends_at"`
-	ArchivedAt      *time.Time      `json:"archived_at"`
-	LastEvaluatedAt *time.Time      `json:"last_evaluated_at"`
-	Version         uint64          `json:"version"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       *time.Time      `json:"updated_at"`
+	Id              uint64           `json:"id"`
+	EnvironmentId   uint64           `json:"environment_id"`
+	Key             string           `json:"key"`
+	Name            string           `json:"name"`
+	Description     *string          `json:"description"`
+	Type            domain.FlagType  `json:"type"`
+	Enabled         bool             `json:"enabled"`
+	Tags            []string         `json:"tags"`
+	Temporary       bool             `json:"temporary"`
+	Rules           []FlagRuleBody   `json:"rules"`
+	Rollout         *FlagRolloutBody `json:"rollout"`
+	StartsAt        time.Time        `json:"starts_at"`
+	EndsAt          *time.Time       `json:"ends_at"`
+	ArchivedAt      *time.Time       `json:"archived_at"`
+	LastEvaluatedAt *time.Time       `json:"last_evaluated_at"`
+	Version         uint64           `json:"version"`
+	CreatedAt       time.Time        `json:"created_at"`
+	UpdatedAt       *time.Time       `json:"updated_at"`
 }
 
 type TestFlagRequest struct {
@@ -78,10 +88,18 @@ type TestFlagRequest struct {
 }
 
 type FlagTestResponse struct {
-	Reason domain.FlagTestReason `json:"reason"`
-	RuleId *string               `json:"rule_id"`
-	Value  json.RawMessage       `json:"value"`
-	Rules  []RuleResultBody      `json:"rules"`
+	Reason  domain.FlagTestReason `json:"reason"`
+	RuleId  *string               `json:"rule_id"`
+	Value   json.RawMessage       `json:"value"`
+	Rules   []RuleResultBody      `json:"rules"`
+	Rollout *RolloutTestBody      `json:"rollout"`
+}
+
+type RolloutTestBody struct {
+	Percentage float64  `json:"percentage"`
+	Bucket     *float64 `json:"bucket"`
+	Included   bool     `json:"included"`
+	Error      *string  `json:"error"`
 }
 
 type RuleResultBody struct {
@@ -108,14 +126,15 @@ type RestoreFlagVersionRequest struct {
 }
 
 type FlagVersionResponse struct {
-	Version     uint64         `json:"version"`
-	Name        string         `json:"name"`
-	Description *string        `json:"description"`
-	Rules       []FlagRuleBody `json:"rules"`
-	StartsAt    time.Time      `json:"starts_at"`
-	EndsAt      *time.Time     `json:"ends_at"`
-	CreatedBy   string         `json:"created_by"`
-	CreatedAt   time.Time      `json:"created_at"`
+	Version     uint64           `json:"version"`
+	Name        string           `json:"name"`
+	Description *string          `json:"description"`
+	Rules       []FlagRuleBody   `json:"rules"`
+	Rollout     *FlagRolloutBody `json:"rollout"`
+	StartsAt    time.Time        `json:"starts_at"`
+	EndsAt      *time.Time       `json:"ends_at"`
+	CreatedBy   string           `json:"created_by"`
+	CreatedAt   time.Time        `json:"created_at"`
 }
 
 type FlagHandler struct {
@@ -131,6 +150,10 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -142,9 +165,14 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	if req.Key == "" || req.Name == "" || req.Type == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "key, name and type are required")
 	}
+	rollout, err := decodeFlagRollout(req.Rollout)
+	if err != nil {
+		return err
+	}
 
 	command := domain.CreateFlagCommand{
 		UserId:        user.Id,
+		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		Key:           req.Key,
 		Name:          req.Name,
@@ -154,6 +182,7 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		Tags:          req.Tags,
 		Temporary:     req.Temporary,
 		Rules:         newFlagRules(req.Rules),
+		Rollout:       rollout,
 		StartsAt:      req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
@@ -268,6 +297,10 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -283,15 +316,21 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	if req.Version == 0 || req.Name == "" || req.Rules == nil || req.StartsAt == nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "version, name, rules and starts_at are required")
 	}
+	rollout, err := decodeFlagRollout(req.Rollout)
+	if err != nil {
+		return err
+	}
 
 	command := domain.UpdateFlagCommand{
 		UserId:        user.Id,
+		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		FlagId:        flagId,
 		Version:       req.Version,
 		Name:          req.Name,
 		Description:   req.Description,
 		Rules:         newFlagRules(req.Rules),
+		Rollout:       rollout,
 		StartsAt:      *req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
@@ -340,6 +379,10 @@ func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -362,6 +405,7 @@ func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
 
 	command := domain.RestoreFlagVersionCommand{
 		UserId:         user.Id,
+		ProjectId:      project.Id,
 		EnvironmentId:  environment.Id,
 		FlagId:         flagId,
 		Version:        req.Version,
@@ -492,6 +536,7 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		Tags:            flag.Tags,
 		Temporary:       flag.Temporary,
 		Rules:           newFlagRuleBodies(flag.Rules),
+		Rollout:         newFlagRolloutBody(flag.Rollout),
 		StartsAt:        flag.StartsAt,
 		EndsAt:          flag.EndsAt,
 		ArchivedAt:      flag.ArchivedAt,
@@ -508,6 +553,7 @@ func newFlagVersionResponse(version domain.FlagVersionWithAuthor) FlagVersionRes
 		Name:        version.Snapshot.Name,
 		Description: version.Snapshot.Description,
 		Rules:       newFlagRuleBodies(version.Snapshot.Rules),
+		Rollout:     newFlagRolloutBody(version.Snapshot.Rollout),
 		StartsAt:    version.Snapshot.StartsAt,
 		EndsAt:      version.Snapshot.EndsAt,
 		CreatedBy:   version.CreatedBy,
@@ -531,6 +577,13 @@ func newFlagTestResponse(test domain.FlagTest) FlagTestResponse {
 		}
 		response.Rules = append(response.Rules, body)
 	}
+	if test.Rollout != nil {
+		response.Rollout = &RolloutTestBody{Percentage: test.Rollout.Percentage, Bucket: test.Rollout.Bucket, Included: test.Rollout.Included}
+		if test.Rollout.Err != nil {
+			message := test.Rollout.Err.Error()
+			response.Rollout.Error = &message
+		}
+	}
 	return response
 }
 
@@ -548,4 +601,24 @@ func newFlagRuleBodies(rules []domain.FlagRule) []FlagRuleBody {
 		bodies = append(bodies, FlagRuleBody{Id: rule.Id, Expression: rule.Expression, Value: json.RawMessage(rule.Value)})
 	}
 	return bodies
+}
+
+func decodeFlagRollout(raw json.RawMessage) (*domain.FlagRollout, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var body FlagRolloutBody
+	if err := decoder.Decode(&body); err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "invalid rollout: "+err.Error())
+	}
+	return &domain.FlagRollout{Type: body.Type, Config: newRolloutConfig(body.Config), StartsAt: body.StartsAt}, nil
+}
+
+func newFlagRolloutBody(rollout *domain.FlagRollout) *FlagRolloutBody {
+	if rollout == nil {
+		return nil
+	}
+	return &FlagRolloutBody{Type: rollout.Type, Config: newRolloutConfigBody(rollout.Config), StartsAt: rollout.StartsAt}
 }

@@ -77,6 +77,7 @@ type DeleteEnvironmentCommand struct {
 
 type CreateFlagCommand struct {
 	UserId        uint64
+	ProjectId     uint64
 	EnvironmentId uint64
 	Key           string
 	Name          string
@@ -86,24 +87,28 @@ type CreateFlagCommand struct {
 	Tags          []string
 	Temporary     *bool
 	Rules         []FlagRule
+	Rollout       *FlagRollout
 	StartsAt      *time.Time
 	EndsAt        *time.Time
 }
 
 type UpdateFlagCommand struct {
 	UserId        uint64
+	ProjectId     uint64
 	EnvironmentId uint64
 	FlagId        uint64
 	Version       uint64
 	Name          string
 	Description   *string
 	Rules         []FlagRule
+	Rollout       *FlagRollout
 	StartsAt      time.Time
 	EndsAt        *time.Time
 }
 
 type RestoreFlagVersionCommand struct {
 	UserId         uint64
+	ProjectId      uint64
 	EnvironmentId  uint64
 	FlagId         uint64
 	Version        uint64
@@ -348,4 +353,30 @@ type AcceptOrganizationInvitationCommand struct {
 	UserId uint64
 	Email  string
 	Token  string
+}
+
+type CreateRolloutStrategyCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	Name        string
+	Description *string
+	Type        RolloutStrategyType
+	Config      RolloutConfig
+}
+
+type UpdateRolloutStrategyCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	StrategyId  uint64
+	Version     uint64
+	Name        string
+	Description *string
+	Type        RolloutStrategyType
+	Config      RolloutConfig
+}
+
+type DeleteRolloutStrategyCommand struct {
+	UserId     uint64
+	ProjectId  uint64
+	StrategyId uint64
 }

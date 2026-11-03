@@ -25,6 +25,7 @@ type Repositories struct {
 	OrganizationRepository           OrganizationRepository
 	OrganizationInvitationRepository OrganizationInvitationRepository
 	ContextAttributeRepository       ContextAttributeRepository
+	RolloutStrategyRepository        RolloutStrategyRepository
 }
 
 type EvaluationEngine interface {
@@ -32,6 +33,7 @@ type EvaluationEngine interface {
 	EvaluateRules(ctx context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation
 	Validate(ctx context.Context, rule string) error
 	Attributes(ctx context.Context, rule string) ([]domain.RuleAttribute, error)
+	Rollout(ctx context.Context, seed string, attribute string, percentage float64, data map[string]any) domain.RolloutEvaluation
 }
 
 type Transactor interface {
@@ -83,7 +85,7 @@ type FlagRepository interface {
 	FindByEnvironment(ctx context.Context, environmentId uint64, filter domain.FlagFilter, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindTags(ctx context.Context, environmentId uint64) ([]string, error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
-	FindByRuleText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
+	FindByAttributeText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	LockByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error)
@@ -105,8 +107,18 @@ type ContextAttributeRepository interface {
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.ContextAttribute, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ContextAttribute], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ContextAttribute, error)
+	FindByPath(ctx context.Context, projectId uint64, path string) (domain.ContextAttribute, error)
 	Update(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ContextAttribute, error)
+	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type RolloutStrategyRepository interface {
+	Create(ctx context.Context, strategy domain.RolloutStrategy) (domain.RolloutStrategy, error)
+	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.RolloutStrategy], error)
+	FindById(ctx context.Context, projectId uint64, id uint64) (domain.RolloutStrategy, error)
+	Update(ctx context.Context, strategy domain.RolloutStrategy) (domain.RolloutStrategy, error)
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 

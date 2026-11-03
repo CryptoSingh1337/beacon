@@ -48,6 +48,20 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
+### ISS-046 · API timestamps mix the server's timezone with the offset they were written with
+
+**Type:** Debt · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-03
+
+- **Problem:** Times from `TIMESTAMPTZ` columns, such as a flag's `starts_at` and every `created_at`, come back in the
+  server process's local zone (`+05:30` on an IST machine). Times stored inside JSONB, such as a flag's
+  `rollout.starts_at` and a version's `starts_at` and `ends_at`, come back with whatever offset they were written with.
+  One response can hold `2026-10-01T05:30:00+05:30` next to `2026-11-01T00:00:00Z`.
+- **Where:** pgx scanning `TIMESTAMPTZ` into `time.Time` in the local zone (`internal/adapter/outbound/postgres/`), and
+  the JSONB time fields `FlagRolloutEntity.StartsAt` and `FlagSnapshotEntity` in `entity.go`.
+- **Impact:** The instants are right, so parsing and comparing them work. Responses depend on the host's timezone, and
+  clients that compare or display the raw strings see mismatched offsets.
+- **Fix:** Return every timestamp in UTC, converting times before they are written to JSONB and when they are read.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

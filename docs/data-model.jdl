@@ -104,7 +104,7 @@ entity OrganizationAttribute {
 }
 
 /**
- * Deleting a project soft-deletes its environments, flags, context attributes, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
+ * Deleting a project soft-deletes its environments, flags, context attributes, rollout strategies, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
  */
 entity Project {
     id Long
@@ -334,6 +334,11 @@ entity Flag {
      * across edits; only the last rule may have a null expression; value matches type.
      */
     rules TextBlob required
+    /**
+     * JSONB {"type", "config", "starts_at"} or null: the flag's own copy of a rollout, often taken from a RolloutStrategy. A gate in front of the rules: subjects outside the percentage get the service's default.
+     * config is laid out as RolloutStrategy.config; starts_at is required for GRADUAL and absent for PERCENTAGE. Part of the version like rules.
+     */
+    rollout TextBlob
     environmentId Long required
     startsAt Instant required
     endsAt Instant
@@ -356,18 +361,31 @@ entity FlagVersion {
     id Long
     flagId Long required
     version Integer required
-    /** JSONB {"schema": "v1", "name", "description", "rules", "starts_at", "ends_at"}: the flag's fields at that version. The "schema" key names its layout. */
+    /** JSONB {"schema": "v1", "name", "description", "rules", "rollout", "starts_at", "ends_at"}: the flag's fields at that version; "rollout" is absent in versions saved before it existed. The "schema" key names its layout. */
     snapshot TextBlob required
     createdBy Long required
     createdAt Instant required
 }
 
+/**
+ * A project's named rollout that flags copy into their own rollout and then edit independently; changing or deleting it never touches a flag.
+ * Names are unique per project case-insensitively among non-deleted rows.
+ */
 entity RolloutStrategy {
     id Long
-    flagId Long required unique
+    projectId Long required
+    name String required
+    description String
     type RolloutStrategyType required
-    /** JSON with a required "schema" key ("v1", "v2", ...) naming its layout; the evaluator picks a parser by type and schema. */
+    /**
+     * JSONB with a required "schema" key ("v1", ...) naming its layout; the evaluator picks a parser by type and schema.
+     * v1: {"schema", "attribute", "percentage"} for PERCENTAGE, {"schema", "attribute", "steps": [{"after_minutes", "percentage"}]} for GRADUAL.
+     * attribute is the path of one of the project's identifier attributes when set; percentages are 0 to 100 with two decimals; 1 to 20 steps, both fields strictly increasing.
+     */
     config TextBlob required
+    /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
+    version Integer required
+    isDeleted Boolean required
     createdBy Long required
     updatedBy Long
     createdAt Instant required
@@ -411,13 +429,10 @@ relationship OneToMany {
     Project{id} to Policy{projectId}
     Project{id} to Environment{projectId}
     Project{id} to ContextAttribute{projectId}
+    Project{id} to RolloutStrategy{projectId}
     Project{id} to ApiKey{projectId}
     Project{id} to Invitation{projectId}
     ApiKey{id} to ApiKeyScope{apiKeyId}
     Environment{id} to Flag{environmentId}
     Flag{id} to FlagVersion{flagId}
-}
-
-relationship OneToOne {
-    Flag{id} to RolloutStrategy{flagId}
 }

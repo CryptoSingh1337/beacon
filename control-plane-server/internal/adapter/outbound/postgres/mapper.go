@@ -390,6 +390,7 @@ func toFlagDomain(e FlagEntity) domain.Flag {
 		Tags:            e.Tags,
 		Temporary:       e.Temporary,
 		Rules:           toFlagRulesDomain(e.Rules),
+		Rollout:         toFlagRolloutDomain(e.Rollout),
 		StartsAt:        e.StartsAt,
 		EndsAt:          e.EndsAt,
 		ArchivedAt:      e.ArchivedAt,
@@ -415,6 +416,7 @@ func toFlagEntity(d domain.Flag) FlagEntity {
 		Tags:            append([]string{}, d.Tags...),
 		Temporary:       d.Temporary,
 		Rules:           toFlagRulesEntity(d.Rules),
+		Rollout:         toFlagRolloutEntity(d.Rollout),
 		StartsAt:        d.StartsAt,
 		EndsAt:          d.EndsAt,
 		ArchivedAt:      d.ArchivedAt,
@@ -508,6 +510,7 @@ func toFlagSnapshotDomain(e FlagSnapshotEntity) domain.FlagSnapshot {
 		Name:        e.Name,
 		Description: e.Description,
 		Rules:       toFlagRulesDomain(e.Rules),
+		Rollout:     toFlagRolloutDomain(e.Rollout),
 		StartsAt:    e.StartsAt,
 		EndsAt:      e.EndsAt,
 	}
@@ -519,6 +522,7 @@ func toFlagSnapshotEntity(d domain.FlagSnapshot) FlagSnapshotEntity {
 		Name:        d.Name,
 		Description: d.Description,
 		Rules:       toFlagRulesEntity(d.Rules),
+		Rollout:     toFlagRolloutEntity(d.Rollout),
 		StartsAt:    d.StartsAt,
 		EndsAt:      d.EndsAt,
 	}
@@ -533,29 +537,67 @@ func toFlagVersionWithAuthorDomain(p FlagVersionWithAuthorProjection) domain.Fla
 	}
 }
 
+func toRolloutConfigDomain(e RolloutConfigEntity) domain.RolloutConfig {
+	var steps []domain.RolloutStep
+	for _, s := range e.Steps {
+		steps = append(steps, domain.RolloutStep{AfterMinutes: s.AfterMinutes, Percentage: s.Percentage})
+	}
+	return domain.RolloutConfig{Schema: e.Schema, Attribute: e.Attribute, Percentage: e.Percentage, Steps: steps}
+}
+
+func toRolloutConfigEntity(d domain.RolloutConfig) RolloutConfigEntity {
+	var steps []RolloutStepEntity
+	for _, s := range d.Steps {
+		steps = append(steps, RolloutStepEntity{AfterMinutes: s.AfterMinutes, Percentage: s.Percentage})
+	}
+	return RolloutConfigEntity{Schema: d.Schema, Attribute: d.Attribute, Percentage: d.Percentage, Steps: steps}
+}
+
+func toFlagRolloutDomain(e *FlagRolloutEntity) *domain.FlagRollout {
+	if e == nil {
+		return nil
+	}
+	return &domain.FlagRollout{Type: e.Type, Config: toRolloutConfigDomain(e.Config), StartsAt: e.StartsAt}
+}
+
+func toFlagRolloutEntity(d *domain.FlagRollout) *FlagRolloutEntity {
+	if d == nil {
+		return nil
+	}
+	return &FlagRolloutEntity{Type: d.Type, Config: toRolloutConfigEntity(d.Config), StartsAt: d.StartsAt}
+}
+
 func toRolloutStrategyDomain(e RolloutStrategyEntity) domain.RolloutStrategy {
 	return domain.RolloutStrategy{
-		Id:        e.Id,
-		FlagId:    e.FlagId,
-		Type:      e.Type,
-		Config:    e.Config,
-		CreatedBy: e.CreatedBy,
-		UpdatedBy: e.UpdatedBy,
-		CreatedAt: e.CreatedAt,
-		UpdatedAt: e.UpdatedAt,
+		Id:          e.Id,
+		ProjectId:   e.ProjectId,
+		Name:        e.Name,
+		Description: e.Description,
+		Type:        e.Type,
+		Config:      toRolloutConfigDomain(e.Config),
+		Version:     e.Version,
+		IsDeleted:   e.IsDeleted,
+		CreatedBy:   e.CreatedBy,
+		UpdatedBy:   e.UpdatedBy,
+		CreatedAt:   e.CreatedAt,
+		UpdatedAt:   e.UpdatedAt,
 	}
 }
 
 func toRolloutStrategyEntity(d domain.RolloutStrategy) RolloutStrategyEntity {
 	return RolloutStrategyEntity{
-		Id:        d.Id,
-		FlagId:    d.FlagId,
-		Type:      d.Type,
-		Config:    d.Config,
-		CreatedBy: d.CreatedBy,
-		UpdatedBy: d.UpdatedBy,
-		CreatedAt: d.CreatedAt,
-		UpdatedAt: d.UpdatedAt,
+		Id:          d.Id,
+		ProjectId:   d.ProjectId,
+		Name:        d.Name,
+		Description: d.Description,
+		Type:        d.Type,
+		Config:      toRolloutConfigEntity(d.Config),
+		Version:     d.Version,
+		IsDeleted:   d.IsDeleted,
+		CreatedBy:   d.CreatedBy,
+		UpdatedBy:   d.UpdatedBy,
+		CreatedAt:   d.CreatedAt,
+		UpdatedAt:   d.UpdatedAt,
 	}
 }
 

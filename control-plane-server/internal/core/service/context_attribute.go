@@ -172,7 +172,7 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	if len(environmentIds) == 0 {
 		return domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}, nil
 	}
-	flags, err := s.flags.FindByRuleText(ctx, environmentIds, attribute.Path, query.Page)
+	flags, err := s.flags.FindByAttributeText(ctx, environmentIds, attribute.Path, query.Page)
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
@@ -228,6 +228,9 @@ func (s *ContextAttributeDomainService) lockDeclared(ctx context.Context, projec
 }
 
 func (s *ContextAttributeDomainService) usesPath(ctx context.Context, flag domain.Flag, path string) (bool, error) {
+	if flag.Rollout != nil && flag.Rollout.Config.Attribute == path {
+		return true, nil
+	}
 	for _, rule := range flag.Rules {
 		if rule.Expression == nil {
 			continue

@@ -81,22 +81,23 @@ const (
 )
 
 const (
-	ProjectRead       = "project:read"
-	ProjectUpdate     = "project:update"
-	ProjectDelete     = "project:delete"
-	EnvironmentRead   = "environment:read"
-	EnvironmentCreate = "environment:create"
-	EnvironmentUpdate = "environment:update"
-	EnvironmentDelete = "environment:delete"
-	MemberInvite      = "member:invite"
-	MemberRemove      = "member:remove"
-	ApiKeyRead        = "api_key:read"
-	ApiKeyCreate      = "api_key:create"
-	ApiKeyRevoke      = "api_key:revoke"
-	FlagCreate        = "flag:create"
-	FlagUpdate        = "flag:update"
-	FlagDelete        = "flag:delete"
-	AttributeManage   = "attribute:manage"
+	ProjectRead           = "project:read"
+	ProjectUpdate         = "project:update"
+	ProjectDelete         = "project:delete"
+	EnvironmentRead       = "environment:read"
+	EnvironmentCreate     = "environment:create"
+	EnvironmentUpdate     = "environment:update"
+	EnvironmentDelete     = "environment:delete"
+	MemberInvite          = "member:invite"
+	MemberRemove          = "member:remove"
+	ApiKeyRead            = "api_key:read"
+	ApiKeyCreate          = "api_key:create"
+	ApiKeyRevoke          = "api_key:revoke"
+	FlagCreate            = "flag:create"
+	FlagUpdate            = "flag:update"
+	FlagDelete            = "flag:delete"
+	AttributeManage       = "attribute:manage"
+	RolloutStrategyManage = "rollout_strategy:manage"
 )
 
 const (
@@ -120,27 +121,30 @@ var OrganizationRoleActions = map[OrganizationRole][]string{
 }
 
 var ActionResourceTypes = map[string]ResourceType{
-	ProjectRead:       PROJECT,
-	ProjectUpdate:     PROJECT,
-	ProjectDelete:     PROJECT,
-	EnvironmentCreate: PROJECT,
-	MemberInvite:      PROJECT,
-	MemberRemove:      PROJECT,
-	ApiKeyRead:        PROJECT,
-	ApiKeyCreate:      PROJECT,
-	ApiKeyRevoke:      PROJECT,
-	AttributeManage:   PROJECT,
-	EnvironmentRead:   ENVIRONMENT,
-	EnvironmentUpdate: ENVIRONMENT,
-	EnvironmentDelete: ENVIRONMENT,
-	FlagCreate:        ENVIRONMENT,
-	FlagUpdate:        ENVIRONMENT,
-	FlagDelete:        ENVIRONMENT,
+	ProjectRead:           PROJECT,
+	ProjectUpdate:         PROJECT,
+	ProjectDelete:         PROJECT,
+	EnvironmentCreate:     PROJECT,
+	MemberInvite:          PROJECT,
+	MemberRemove:          PROJECT,
+	ApiKeyRead:            PROJECT,
+	ApiKeyCreate:          PROJECT,
+	ApiKeyRevoke:          PROJECT,
+	AttributeManage:       PROJECT,
+	RolloutStrategyManage: PROJECT,
+	EnvironmentRead:       ENVIRONMENT,
+	EnvironmentUpdate:     ENVIRONMENT,
+	EnvironmentDelete:     ENVIRONMENT,
+	FlagCreate:            ENVIRONMENT,
+	FlagUpdate:            ENVIRONMENT,
+	FlagDelete:            ENVIRONMENT,
 }
 
 const PolicySchema = "v1"
 
 const FlagSnapshotSchema = "v1"
+
+const RolloutConfigSchema = "v1"
 
 func ProjectResource(projectKey string) string {
 	return "project/" + projectKey
@@ -477,6 +481,7 @@ type Flag struct {
 	Tags            []string
 	Temporary       bool
 	Rules           []FlagRule
+	Rollout         *FlagRollout
 	StartsAt        time.Time
 	EndsAt          *time.Time
 	ArchivedAt      *time.Time
@@ -510,11 +515,12 @@ type FlagPatch struct {
 type FlagTestReason string
 
 const (
-	FlagTestDisabled   FlagTestReason = "DISABLED"
-	FlagTestNotStarted FlagTestReason = "NOT_STARTED"
-	FlagTestEnded      FlagTestReason = "ENDED"
-	FlagTestNoMatch    FlagTestReason = "NO_MATCH"
-	FlagTestMatched    FlagTestReason = "MATCHED"
+	FlagTestDisabled     FlagTestReason = "DISABLED"
+	FlagTestNotStarted   FlagTestReason = "NOT_STARTED"
+	FlagTestEnded        FlagTestReason = "ENDED"
+	FlagTestNotInRollout FlagTestReason = "NOT_IN_ROLLOUT"
+	FlagTestNoMatch      FlagTestReason = "NO_MATCH"
+	FlagTestMatched      FlagTestReason = "MATCHED"
 )
 
 type RuleResult struct {
@@ -528,11 +534,25 @@ type RuleEvaluation struct {
 	Rules  []RuleResult
 }
 
+type RolloutEvaluation struct {
+	Bucket   float64
+	Included bool
+	Err      error
+}
+
+type FlagRolloutTest struct {
+	Percentage float64
+	Bucket     *float64
+	Included   bool
+	Err        error
+}
+
 type FlagTest struct {
-	Reason FlagTestReason
-	RuleId string
-	Value  *string
-	Rules  []RuleResult
+	Reason  FlagTestReason
+	RuleId  string
+	Value   *string
+	Rules   []RuleResult
+	Rollout *FlagRolloutTest
 }
 
 type FlagVersion struct {
@@ -549,6 +569,7 @@ type FlagSnapshot struct {
 	Name        string
 	Description *string
 	Rules       []FlagRule
+	Rollout     *FlagRollout
 	StartsAt    time.Time
 	EndsAt      *time.Time
 }
@@ -611,15 +632,37 @@ type RuleWarning struct {
 	Message string
 }
 
+type RolloutStep struct {
+	AfterMinutes uint64
+	Percentage   float64
+}
+
+type RolloutConfig struct {
+	Schema     string
+	Attribute  string
+	Percentage *float64
+	Steps      []RolloutStep
+}
+
+type FlagRollout struct {
+	Type     RolloutStrategyType
+	Config   RolloutConfig
+	StartsAt *time.Time
+}
+
 type RolloutStrategy struct {
-	Id        uint64
-	FlagId    uint64
-	Type      RolloutStrategyType
-	Config    string
-	CreatedBy uint64
-	UpdatedBy *uint64
-	CreatedAt time.Time
-	UpdatedAt *time.Time
+	Id          uint64
+	ProjectId   uint64
+	Name        string
+	Description *string
+	Type        RolloutStrategyType
+	Config      RolloutConfig
+	Version     uint64
+	IsDeleted   bool
+	CreatedBy   uint64
+	UpdatedBy   *uint64
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
 }
 
 type UserApiKey struct {

@@ -17,3 +17,5 @@ const (
 	AttributeNumberList = rules.AttributeNumberList
 	AttributeStringList = rules.AttributeStringList
 )
+
+type RolloutResult = rules.RolloutResult

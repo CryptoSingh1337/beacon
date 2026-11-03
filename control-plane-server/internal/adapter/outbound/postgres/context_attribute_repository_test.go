@@ -54,6 +54,12 @@ func TestContextAttributeRepository(t *testing.T) {
 	if _, err := attributes.FindById(ctx, search.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindById in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
+	if byPath, err := attributes.FindByPath(ctx, checkout.Id, "Rider.city"); err != nil || byPath.Id != created.Id {
+		t.Fatalf("FindByPath = %+v, %v, want attribute %d", byPath, err, created.Id)
+	}
+	if _, err := attributes.FindByPath(ctx, checkout.Id, "Rider.City"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByPath in another case err = %v, want %v", err, domain.ErrNotFound)
+	}
 
 	created.Type, created.Description, created.AllowedValues, created.Identifier, created.UpdatedBy = domain.AttributeStringList, nil, nil, false, &user.Id
 	updated, err := attributes.Update(ctx, created)

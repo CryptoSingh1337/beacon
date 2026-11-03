@@ -16,7 +16,7 @@ import (
 
 var (
 	fullAccess   = document(statement(domain.ALLOW, []string{"*"}, "*"))
-	editorAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentRead, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate, domain.AttributeManage}, "project/*"))
+	editorAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentCreate, domain.EnvironmentRead, domain.EnvironmentUpdate, domain.FlagCreate, domain.FlagUpdate, domain.AttributeManage, domain.RolloutStrategyManage}, "project/*"))
 	viewerAccess = document(statement(domain.ALLOW, []string{domain.ProjectRead, domain.EnvironmentRead}, "project/*"))
 )
 
