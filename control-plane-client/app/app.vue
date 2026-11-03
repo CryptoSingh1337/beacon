@@ -28,6 +28,7 @@ const signedInProps = {
   inputTags: { size: 'sm' },
   inputDate: { size: 'sm' },
   select: { size: 'sm' },
+  selectMenu: { size: 'sm' },
   textarea: { size: 'sm' }
 }
 const themeProps = computed(() => route.meta.layout === 'dashboard' ? signedInProps : {})

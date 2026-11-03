@@ -115,27 +115,53 @@ const instant = z.iso.datetime({ offset: true })
 
 export const maxFlagRules = 50
 
+export const maxFlagTags = 20
+
+export const maxArchivedFlags = 100
+
 const flagRuleSchema = z.object({
   id: z.string().optional(),
   expression: z.string().nullable(),
   value: z.json()
 })
 
+const flagTags = z.array(z.string()
+  .min(1, 'A tag can\'t be empty')
+  .max(64, 'A tag is at most 64 characters')
+  .regex(/^[a-z0-9_-]+$/, 'Tags use only a-z, 0-9, _ and -'))
+  .max(maxFlagTags, `Add at most ${maxFlagTags} tags`)
+  .refine(tags => new Set(tags).size === tags.length, 'Each tag can be added once')
+
 export const flagSchema = z.object({
   key: flagKey,
   type: z.enum(['BOOLEAN', 'STRING', 'NUMBER', 'JSON']),
   name,
   description,
+  tags: flagTags.optional(),
+  temporary: z.boolean().optional(),
   rules: z.array(flagRuleSchema).max(maxFlagRules, `Add at most ${maxFlagRules} rules`),
   starts_at: instant.optional(),
   ends_at: instant.optional()
 })
 
 export const flagUpdateSchema = flagSchema
-  .omit({ key: true, type: true })
+  .omit({ key: true, type: true, tags: true, temporary: true })
   .extend({ starts_at: instant, version: id })
 
-export const flagToggleSchema = z.object({ enabled: z.boolean() })
+export const flagPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  tags: flagTags.optional(),
+  temporary: z.boolean().optional()
+}).refine(patch => Object.values(patch).some(value => value !== undefined), 'Change enabled, tags or temporary')
+
+export const flagTagsSchema = z.object({
+  tags: flagTags,
+  temporary: z.boolean()
+})
+
+export const flagIdsSchema = z.object({
+  flag_ids: z.array(id).min(1, 'Choose at least one flag').max(maxArchivedFlags, `Choose at most ${maxArchivedFlags} flags`)
+})
 
 export const flagRestoreSchema = z.object({ version: id })
 
@@ -245,7 +271,9 @@ export type PolicyUpdateInput = z.output<typeof policyUpdateSchema>
 export type ApiKeyInput = z.output<typeof apiKeySchema>
 export type FlagInput = z.output<typeof flagSchema>
 export type FlagUpdateInput = z.output<typeof flagUpdateSchema>
-export type FlagToggleInput = z.output<typeof flagToggleSchema>
+export type FlagPatchInput = z.output<typeof flagPatchSchema>
+export type FlagTagsInput = z.output<typeof flagTagsSchema>
+export type FlagIdsInput = z.output<typeof flagIdsSchema>
 export type FlagRestoreInput = z.output<typeof flagRestoreSchema>
 export type FlagTestInput = z.output<typeof flagTestSchema>
 export type FlagTestFormInput = z.output<typeof flagTestFormSchema>
@@ -295,9 +323,12 @@ export interface Flag {
   description: string | null
   type: FlagType
   enabled: boolean
+  tags: string[]
+  temporary: boolean
   rules: FlagRule[]
   starts_at: string
   ends_at: string | null
+  archived_at: string | null
   last_evaluated_at: string | null
   version: number
   created_at: string
@@ -308,6 +339,12 @@ export interface FlagRule {
   id: string
   expression: string | null
   value: FlagValue
+}
+
+export interface FlagFilter {
+  q?: string
+  tags: string[]
+  archived: boolean
 }
 
 export interface FlagVersion {

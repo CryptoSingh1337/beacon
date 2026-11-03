@@ -263,29 +263,31 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                                        | Loaded by                                             | Holds                                                        |
-|--------------------------------------------|-------------------------------------------------------|--------------------------------------------------------------|
-| `['organizations']`                        | `app/layouts/dashboard.vue`                           | The user's organizations, each with their role               |
-| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`        | Pages of the organization's members and their roles          |
-| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`        | Pages of pending invitations, only for owners and admins     |
-| `['projects']`                             | `app/layouts/dashboard.vue`                           | The user's projects in every organization                    |
-| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                           | Their owner flag, roles and statements on each project       |
-| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                 | The project's environments                                   |
-| `['flags', :key, :environmentId]`          | `app/pages/projects/[projectKey]/flags/index.vue`     | Pages of an environment's flags, with `environment:read`     |
-| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue`  | One flag; invalidating the environment's flags refetches it  |
-| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                     | Pages of a flag's versions, newest first; a toggle leaves it |
-| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                               | One version and the one before it                            |
-| `['attributes', :key]`                     | `attributes.vue`, the flag page's rules and Test      | The project's context attributes                             |
-| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                  | Pages of the flags whose rules use an attribute              |
-| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                  | Rule checks for the listed expressions, in the browser only  |
-| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`         | Pages of the project's members, roles and inline policies    |
-| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`         | Pages of pending invitations, only with `member:invite`      |
-| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                   | The built-in and project's roles                             |
-| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                 | The roles the user may invite with                           |
-| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`          | The built-in and project's policies                          |
-| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`        | Pages of the project's API keys, only with `api_key:read`    |
-| `['user-api-keys']`                        | `app/components/UserApiKeys.vue` in the account modal | Pages of the signed-in user's personal API keys              |
-| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`        | Every action, for policy statements and API key scopes       |
+| Key                                        | Loaded by                                             | Holds                                                          |
+|--------------------------------------------|-------------------------------------------------------|----------------------------------------------------------------|
+| `['organizations']`                        | `app/layouts/dashboard.vue`                           | The user's organizations, each with their role                 |
+| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`        | Pages of the organization's members and their roles            |
+| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`        | Pages of pending invitations, only for owners and admins       |
+| `['projects']`                             | `app/layouts/dashboard.vue`                           | The user's projects in every organization                      |
+| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                           | Their owner flag, roles and statements on each project         |
+| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                 | The project's environments                                     |
+| `['flags', :key, :environmentId]`          | Nothing; the prefix of the three keys below           | Invalidating it refetches the environment's lists, tags, flags |
+| `[…, 'list', :filter]`                     | `app/pages/projects/[projectKey]/flags/index.vue`     | Pages of the flags matching a search, tags and Active/Archived |
+| `[…, 'tags']`                              | The flags list, `FlagTagsField.vue`                   | The tags the environment's flags use                           |
+| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue`  | One flag                                                       |
+| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                     | Pages of a flag's versions, newest first; a toggle leaves it   |
+| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                               | One version and the one before it                              |
+| `['attributes', :key]`                     | `attributes.vue`, the flag page's rules and Test      | The project's context attributes                               |
+| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                  | Pages of the flags whose rules use an attribute                |
+| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                  | Rule checks for the listed expressions, in the browser only    |
+| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`         | Pages of the project's members, roles and inline policies      |
+| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`         | Pages of pending invitations, only with `member:invite`        |
+| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                   | The built-in and project's roles                               |
+| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                 | The roles the user may invite with                             |
+| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`          | The built-in and project's policies                            |
+| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`        | Pages of the project's API keys, only with `api_key:read`      |
+| `['user-api-keys']`                        | `app/components/UserApiKeys.vue` in the account modal | Pages of the signed-in user's personal API keys                |
+| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`        | Every action, for policy statements and API key scopes         |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -324,7 +326,8 @@ refetches the access.
 
 Beacon returns lists a page at a time (server's [Lists](../control-plane-server/README.md#lists)). The list routes in
 `server/api/` pass `cursor` and `limit` through (`pageQuerySchema` in `server/utils/params.ts`) and return the `Page<T>`
-from `shared/utils/pages.ts`.
+from `shared/utils/pages.ts`. The flags list also passes its filters (`flagListQuerySchema`); the schemas drop any other
+query key.
 
 - **Lookups follow every page.** Organizations, projects, environments, attributes, roles and policies feed switchers,
   pickers and access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`), which asks for 100 at a time
@@ -404,6 +407,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | See an environment's flags                 | `environment:read` on that environment                            |
 | "New flag"                                 | `flag:create` on that environment                                 |
 | Edit a flag, flip its switch, or restore   | `flag:update` on that environment                                 |
+| Edit tags, select, archive and unarchive   | `flag:update` on that environment                                 |
 | Delete a flag                              | `flag:delete` on that environment                                 |
 | See the API keys                           | `api_key:read`                                                    |
 | "New API key"                              | `api_key:create`                                                  |
@@ -431,13 +435,24 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 `/projects/:projectKey/flags` lists one environment's flags. The environment picker keeps its choice in
 `?environment=`, set with `router.replace`; without one, the page opens the first environment the user can read.
 
-- The table shows each flag's name, key, description, type, schedule and an Enabled switch. The schedule is "Starts",
-  "Ends" or "Ended" and a date (`flagSchedule` in `app/utils/flags.ts`), or `—` when none applies. Rules and values
-  can be long, so they show only on the flag's page.
-- **The switch** saves straight away: it sends only `enabled` (`toggleFlag` in `useFlags`), which doesn't change the
+- **Toolbar:** the environment picker, a search box, a Tags menu and an Active | Archived switch. The search sends `q`
+  (the key or name contains it) 300 ms after typing stops, the Tags menu lists the environment's tags and keeps flags
+  with every chosen one, and Archived lists only archived flags. They live in the query (`?q=`, repeated `?tag=`,
+  `?archived=true`), so a reload or a shared link keeps them; picking another environment clears them.
+- The table shows each flag's name, key, description, type, tags, schedule and an Enabled switch, or in the Archived
+  view the date it was archived. Tags shows an outline Temporary badge for a temporary flag, then its tags. The
+  schedule is "Starts", "Ends" or "Ended" and a date (`flagSchedule` in `app/utils/flags.ts`), or `—` when none
+  applies. Rules and values can be long, so they show only on the flag's page.
+- **The switch** saves straight away: it sends only `enabled` (`patchFlag` in `useFlags`), which doesn't change the
   flag's `version`.
 - **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.
-  Delete is in the ⋯ menu and asks for confirmation.
+  The ⋯ menu holds Archive (or Unarchive) and Delete; Archive and Delete ask for confirmation.
+- **Selection:** with `flag:update`, a checkbox column selects rows (the header box selects the loaded ones), and a
+  bar above the table archives or unarchives them in one request, at most 100 (`maxArchivedFlags` in
+  `shared/utils/projects.ts`). Only flags that are off can be archived; if one is on, the server's message names it
+  and nothing changes. The selection clears when the environment, filters or view change.
+- **Empty states** tell apart a new environment, filters that match nothing (with Clear filters) and an empty
+  Archived view.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
 - The rules are in the server's [Flags](../control-plane-server/README.md#flags).
@@ -448,9 +463,14 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 `FlagForm.vue`. An unknown environment or flag shows a `404`; missing `environment:read`, or `flag:create` for a new
 flag, a `403`.
 
-- **Header:** the name, description, environment, type and key, with Test (below `xl`), the Enabled switch and a ⋯
-  menu holding Delete.
+- **Header:** the name, description, environment, type, lifetime (Temporary or Permanent), tags and key, with Test
+  (below `xl`), the Enabled switch and a ⋯ menu holding Edit tags, Archive or Unarchive, and Delete.
   The Flags link above the name returns to the same environment.
+- **Edit tags** (`FlagTagsModal.vue`) sets the tags and the lifetime with one PATCH, which doesn't change `version`.
+  The tag picker (`FlagTagsField.vue`) suggests the environment's tags and turns a typed one into a valid tag
+  (`flagTagFromText` in `app/utils/flags.ts`). A new flag's Details hold the same two fields, Temporary by default.
+- **Archived:** a notice above the tabs offers Unarchive. The switch, the form and History's restore are disabled
+  until then, as the server refuses changes to an archived flag.
 - **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. `UTabs` keeps hidden panels mounted
   (`:unmount-on-hide="false"`), so unsaved edits and Test's data survive a look at History; History itself renders only
   while its tab is open. A new flag has no tabs.

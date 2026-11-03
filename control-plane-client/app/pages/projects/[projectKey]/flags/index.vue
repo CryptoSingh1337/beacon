@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
+import { refDebounced } from '@vueuse/core'
 import { LazyConfirmModal, LazyEnvironmentModal } from '#components'
 
 const { project } = defineProps<{
@@ -12,7 +13,7 @@ const route = useRoute()
 const router = useRouter()
 const { notifySuccess, notifyFailure } = useNotify()
 const { environmentsQuery } = useEnvironments()
-const { flagsQuery, toggleFlag, deleteFlag } = useFlags()
+const { flagsQuery, flagTagsQuery, patchFlag, archiveFlags, unarchiveFlags, deleteFlag } = useFlags()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
@@ -23,6 +24,7 @@ const { data: environments } = useQuery(environmentsQuery(project.key))
 const environment = computed(() => environments.value?.find(candidate => candidate.key === route.query.environment)
   ?? environments.value?.find(candidate => access.can(project, 'environment:read', candidate.key))
   ?? environments.value?.[0])
+const environmentId = computed(() => environment.value?.id ?? 0)
 
 const environmentKey = computed({
   get: () => environment.value?.key,
@@ -30,6 +32,46 @@ const environmentKey = computed({
 })
 
 const environmentItems = computed(() => (environments.value ?? []).map(candidate => ({ label: candidate.name, value: candidate.key })))
+
+const filter = computed<FlagFilter>(() => ({
+  q: typeof route.query.q === 'string' && route.query.q.trim() ? route.query.q.trim() : undefined,
+  tags: [route.query.tag].flat().filter((tag): tag is string => typeof tag === 'string' && tag !== ''),
+  archived: route.query.archived === 'true'
+}))
+const filtered = computed(() => !!filter.value.q || filter.value.tags.length > 0)
+
+function setQuery(changes: Record<string, string | string[] | undefined>) {
+  return router.replace({ query: { ...route.query, ...changes } })
+}
+
+const search = ref(filter.value.q ?? '')
+const searched = refDebounced(search, 300)
+watch(searched, value => setQuery({ q: value.trim() || undefined }))
+watch(() => filter.value.q, (q) => {
+  if ((q ?? '') !== search.value.trim()) {
+    search.value = q ?? ''
+  }
+})
+
+const selectedTags = computed({
+  get: () => filter.value.tags,
+  set: (tags: string[]) => setQuery({ tag: tags.length ? tags : undefined })
+})
+
+const viewItems = [
+  { label: 'Active', value: 'active' },
+  { label: 'Archived', value: 'archived' }
+]
+
+const view = computed({
+  get: () => filter.value.archived ? 'archived' : 'active',
+  set: (value: string | number) => setQuery({ archived: value === 'archived' ? 'true' : undefined })
+})
+
+function clearFilters() {
+  search.value = ''
+  setQuery({ q: undefined, tag: undefined })
+}
 
 function allowed(action: Action) {
   return !!environment.value && access.can(project, action, environment.value.key)
@@ -42,7 +84,7 @@ const canDelete = computed(() => allowed('flag:delete'))
 const canCreateEnvironment = computed(() => access.can(project, 'environment:create'))
 
 const { data, error, isPending, isLoading, refresh, refetch, hasNextPage, loadNextPage } = useInfiniteQuery(() => ({
-  ...flagsQuery(project.key, environment.value?.id ?? 0),
+  ...flagsQuery(project.key, environmentId.value, filter.value),
   enabled: canRead.value
 }))
 const flags = computed(() => data.value?.pages.flatMap(page => page.items))
@@ -53,43 +95,101 @@ if (canRead.value && isPending.value) {
   }
 }
 
+const { data: tags } = useQuery(() => ({
+  ...flagTagsQuery(project.key, environmentId.value),
+  enabled: canRead.value
+}))
+const tagItems = computed(() => [...new Set([...(tags.value ?? []), ...filter.value.tags])].sort())
+
+const firstRun = computed(() => !filtered.value && !filter.value.archived && !isPending.value && !flags.value?.length)
+
+const rowSelection = ref<Record<string, boolean>>({})
+const selectedFlags = computed(() => (flags.value ?? []).filter(flag => rowSelection.value[String(flag.id)]))
+const tooManySelected = computed(() => selectedFlags.value.length > maxArchivedFlags)
+watch([environmentId, filter], () => {
+  rowSelection.value = {}
+})
+
+function invalidateFlags() {
+  return queryCache.invalidateQueries({ key: flagsKey(project.key, environmentId.value) })
+}
+
+function countLabel(count: number, done: string) {
+  return count === 1 ? `Flag ${done}` : `${count} flags ${done}`
+}
+
 const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation({
-  mutation: (flag: Flag) => toggleFlag(project.key, flag.environment_id, flag.id, {
+  mutation: (flag: Flag) => patchFlag(project.key, flag.environment_id, flag.id, {
     enabled: !flag.enabled
   }),
   onSuccess: (updated) => {
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
-    return queryCache.invalidateQueries({ key: flagsKey(project.key, updated.environment_id) })
+    return invalidateFlags()
   },
-  onError: (error, flag) => {
+  onError: (error) => {
     notifyFailure(error)
-    return queryCache.invalidateQueries({ key: flagsKey(project.key, flag.environment_id) })
+    return invalidateFlags()
   }
 })
 
-const { mutate: removeFlag } = useMutation({
-  mutation: (flag: Flag) => deleteFlag(project.key, flag.environment_id, flag.id),
-  onSuccess: (_, flag) => {
-    notifySuccess('Flag deleted')
-    return queryCache.invalidateQueries({ key: flagsKey(project.key, flag.environment_id) })
+const { mutate: archive, isLoading: archiving } = useMutation({
+  mutation: (selected: Flag[]) => archiveFlags(project.key, environmentId.value, { flag_ids: selected.map(flag => flag.id) }),
+  onSuccess: (_, selected) => {
+    notifySuccess(countLabel(selected.length, 'archived'))
+    rowSelection.value = {}
+    return invalidateFlags()
   },
   onError: notifyFailure
 })
 
+const { mutate: unarchive, isLoading: unarchiving } = useMutation({
+  mutation: (selected: Flag[]) => unarchiveFlags(project.key, environmentId.value, { flag_ids: selected.map(flag => flag.id) }),
+  onSuccess: (_, selected) => {
+    notifySuccess(countLabel(selected.length, 'unarchived'))
+    rowSelection.value = {}
+    return invalidateFlags()
+  },
+  onError: notifyFailure
+})
+
+const { mutate: removeFlag } = useMutation({
+  mutation: (flag: Flag) => deleteFlag(project.key, flag.environment_id, flag.id),
+  onSuccess: () => {
+    notifySuccess('Flag deleted')
+    return invalidateFlags()
+  },
+  onError: notifyFailure
+})
+
+const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
+
 const columns = computed<TableColumn<Flag>[]>(() => [
+  ...(canUpdate.value ? [{ id: 'select' }] : []),
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'key', header: 'Key' },
-  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-  { accessorKey: 'type', header: 'Type', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-  { id: 'schedule', header: 'Schedule', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-  { accessorKey: 'enabled', header: 'Enabled' },
-  ...(canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+  { accessorKey: 'description', header: 'Description', meta: hiddenOnPhones },
+  { accessorKey: 'type', header: 'Type', meta: hiddenOnPhones },
+  { id: 'tags', header: 'Tags', meta: hiddenOnPhones },
+  { id: 'schedule', header: 'Schedule', meta: hiddenOnPhones },
+  filter.value.archived
+    ? { accessorKey: 'archived_at', header: 'Archived' }
+    : { accessorKey: 'enabled', header: 'Enabled' },
+  ...(canUpdate.value || canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
-function flagActions(flag: Flag): DropdownMenuItem[] {
+function flagActions(flag: Flag): DropdownMenuItem[][] {
   return [
-    { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: () => confirmDeleteFlag(flag) }
-  ]
+    canUpdate.value
+      ? [flag.archived_at
+          ? { label: 'Unarchive', icon: 'i-lucide-archive-restore', onSelect: () => unarchive([flag]) }
+          : { label: 'Archive', icon: 'i-lucide-archive', onSelect: () => confirmArchive([flag]) }]
+      : [],
+    canDelete.value ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteFlag(flag) }] : []
+  ].filter(group => group.length)
+}
+
+function tagBadges(flag: Flag) {
+  return flag.tags.map(tag => ({ key: tag, label: tag }))
 }
 
 function flagLocation(path: string) {
@@ -98,6 +198,21 @@ function flagLocation(path: string) {
 
 function openEnvironmentModal() {
   environmentModal.open({ projectKey: project.key })
+}
+
+async function confirmArchive(selected: Flag[]) {
+  const [only] = selected
+  const confirmed = await confirmModal.open({
+    title: selected.length === 1 && only ? `Archive ${only.name}?` : `Archive ${selected.length} flags?`,
+    description: selected.length === 1
+      ? 'It leaves the list and can\'t be changed until it\'s unarchived. Its history is kept. Only a flag that\'s off can be archived.'
+      : 'They leave the list and can\'t be changed until they\'re unarchived. Their history is kept. Only flags that are off can be archived.',
+    confirmLabel: selected.length === 1 ? 'Archive flag' : 'Archive flags',
+    confirmColor: 'primary'
+  })
+  if (confirmed) {
+    archive(selected)
+  }
 }
 
 async function confirmDeleteFlag(flag: Flag) {
@@ -121,7 +236,7 @@ async function confirmDeleteFlag(flag: Flag) {
       >
         <template #links>
           <UButton
-            v-if="canCreate && flags?.length"
+            v-if="canCreate && !firstRun"
             label="New flag"
             icon="i-lucide-plus"
             :to="flagLocation('new')"
@@ -149,8 +264,42 @@ async function confirmDeleteFlag(flag: Flag) {
             :items="environmentItems"
             icon="i-lucide-layers"
             aria-label="Environment"
-            size="sm"
             class="w-full sm:w-56"
+          />
+
+          <template v-if="canRead">
+            <UInput
+              v-model="search"
+              icon="i-lucide-search"
+              placeholder="Search by name or key"
+              aria-label="Search flags"
+              class="w-full sm:w-64"
+            />
+
+            <USelectMenu
+              v-if="tagItems.length"
+              v-model="selectedTags"
+              :items="tagItems"
+              multiple
+              icon="i-lucide-tag"
+              placeholder="Tags"
+              aria-label="Filter by tags"
+              class="w-full sm:w-48"
+            />
+          </template>
+        </template>
+
+        <template
+          v-if="canRead"
+          #actions
+        >
+          <UTabs
+            v-model="view"
+            :items="viewItems"
+            :content="false"
+            variant="pill"
+            color="neutral"
+            size="xs"
           />
         </template>
 
@@ -167,82 +316,185 @@ async function confirmDeleteFlag(flag: Flag) {
           :actions="[{ label: 'Try again', variant: 'link', onClick: () => refetch() }]"
         />
 
-        <UTable
-          v-else-if="isPending || flags?.length"
-          :data="flags ?? []"
-          :columns="columns"
-          :loading="isPending"
-          @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
-        >
-          <template #loading>
-            Loading flags…
-          </template>
-
-          <template #name-cell="{ row }">
-            <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
-          </template>
-
-          <template #key-cell="{ row }">
-            <CopyableKey :value="row.original.key" />
-          </template>
-
-          <template #description-cell="{ row }">
-            <p
-              v-if="row.original.description"
-              :title="row.original.description"
-              class="max-w-xs truncate text-muted"
-            >
-              {{ row.original.description }}
+        <template v-else-if="isPending || flags?.length">
+          <div
+            v-if="selectedFlags.length"
+            class="flex flex-wrap items-center gap-2 border-y border-default bg-muted/40 px-4 py-2 sm:px-6"
+          >
+            <p class="me-2 font-medium text-highlighted">
+              {{ selectedFlags.length }} selected
             </p>
-            <span
-              v-else
-              class="text-muted"
-            >—</span>
-          </template>
-
-          <template #type-cell="{ row }">
-            <UBadge
-              :label="flagTypeLabel(row.original.type)"
+            <UButton
+              v-if="filter.archived"
+              label="Unarchive"
+              icon="i-lucide-archive-restore"
+              color="neutral"
               variant="outline"
+              :disabled="tooManySelected"
+              :loading="unarchiving"
+              @click="unarchive(selectedFlags)"
             />
-          </template>
-
-          <template #schedule-cell="{ row }">
-            <FlagSchedule
-              v-if="flagSchedule(row.original)"
-              :flag="row.original"
-            />
-            <span
+            <UButton
               v-else
-              class="text-muted"
-            >—</span>
-          </template>
-
-          <template #enabled-cell="{ row }">
-            <USwitch
-              :model-value="row.original.enabled"
-              :disabled="!canUpdate"
-              :loading="toggling && toggled?.id === row.original.id"
-              :aria-label="`Enable ${row.original.name}`"
-              @update:model-value="toggle(row.original)"
+              label="Archive"
+              icon="i-lucide-archive"
+              color="neutral"
+              variant="outline"
+              :disabled="tooManySelected"
+              :loading="archiving"
+              @click="confirmArchive(selectedFlags)"
             />
-          </template>
-
-          <template #actions-cell="{ row }">
-            <UDropdownMenu
-              :items="flagActions(row.original)"
-              :content="{ align: 'end' }"
+            <UButton
+              label="Clear selection"
+              color="neutral"
+              variant="ghost"
+              @click="rowSelection = {}"
+            />
+            <p
+              v-if="tooManySelected"
+              class="text-xs text-muted"
             >
-              <UButton
-                icon="i-lucide-ellipsis"
-                :aria-label="`Actions for ${row.original.name}`"
-                color="neutral"
-                variant="ghost"
-                size="sm"
+              Select at most {{ maxArchivedFlags }}
+            </p>
+          </div>
+
+          <UTable
+            v-model:row-selection="rowSelection"
+            :data="flags ?? []"
+            :columns="columns"
+            :get-row-id="(flag: Flag) => String(flag.id)"
+            :loading="isPending"
+            @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
+          >
+            <template #loading>
+              Loading flags…
+            </template>
+
+            <template #select-header="{ table }">
+              <UCheckbox
+                :model-value="table.getIsSomeRowsSelected() ? 'indeterminate' : table.getIsAllRowsSelected()"
+                aria-label="Select every flag"
+                @update:model-value="value => table.toggleAllRowsSelected(!!value)"
               />
-            </UDropdownMenu>
-          </template>
-        </UTable>
+            </template>
+
+            <template #select-cell="{ row }">
+              <UCheckbox
+                :model-value="row.getIsSelected()"
+                :aria-label="`Select ${row.original.name}`"
+                @update:model-value="value => row.toggleSelected(!!value)"
+              />
+            </template>
+
+            <template #name-cell="{ row }">
+              <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
+            </template>
+
+            <template #key-cell="{ row }">
+              <CopyableKey :value="row.original.key" />
+            </template>
+
+            <template #description-cell="{ row }">
+              <p
+                v-if="row.original.description"
+                :title="row.original.description"
+                class="max-w-xs truncate text-muted"
+              >
+                {{ row.original.description }}
+              </p>
+              <span
+                v-else
+                class="text-muted"
+              >—</span>
+            </template>
+
+            <template #type-cell="{ row }">
+              <UBadge
+                :label="flagTypeLabel(row.original.type)"
+                variant="outline"
+              />
+            </template>
+
+            <template #tags-cell="{ row }">
+              <div
+                v-if="row.original.temporary || row.original.tags.length"
+                class="flex items-center gap-1"
+              >
+                <UBadge
+                  v-if="row.original.temporary"
+                  label="Temporary"
+                  variant="outline"
+                />
+                <BadgeSummary
+                  v-if="row.original.tags.length"
+                  :items="tagBadges(row.original)"
+                />
+              </div>
+              <span
+                v-else
+                class="text-muted"
+              >—</span>
+            </template>
+
+            <template #schedule-cell="{ row }">
+              <FlagSchedule
+                v-if="flagSchedule(row.original)"
+                :flag="row.original"
+              />
+              <span
+                v-else
+                class="text-muted"
+              >—</span>
+            </template>
+
+            <template #enabled-cell="{ row }">
+              <USwitch
+                :model-value="row.original.enabled"
+                :disabled="!canUpdate"
+                :loading="toggling && toggled?.id === row.original.id"
+                :aria-label="`Enable ${row.original.name}`"
+                @update:model-value="toggle(row.original)"
+              />
+            </template>
+
+            <template #archived_at-cell="{ row }">
+              <NuxtTime
+                v-if="row.original.archived_at"
+                :datetime="row.original.archived_at"
+                date-style="medium"
+                class="text-muted"
+              />
+            </template>
+
+            <template #actions-cell="{ row }">
+              <UDropdownMenu
+                :items="flagActions(row.original)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  icon="i-lucide-ellipsis"
+                  :aria-label="`Actions for ${row.original.name}`"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                />
+              </UDropdownMenu>
+            </template>
+          </UTable>
+        </template>
+
+        <UEmpty
+          v-else-if="filtered"
+          :title="filter.archived ? 'No archived flags match' : 'No flags match'"
+          description="Try another search or fewer tags."
+          :actions="[{ label: 'Clear filters', variant: 'link', onClick: clearFilters }]"
+        />
+
+        <UEmpty
+          v-else-if="filter.archived"
+          :title="`No archived flags in ${environment.name}`"
+          description="Archived flags are hidden here and keep their history."
+        />
 
         <UEmpty
           v-else

@@ -74,3 +74,9 @@ export const pageQuerySchema = z.object({
   cursor: z.coerce.number().int().nonnegative().optional(),
   limit: z.coerce.number().int().nonnegative().optional()
 })
+
+export const flagListQuerySchema = pageQuerySchema.extend({
+  q: z.string().max(255).optional(),
+  tag: z.union([z.string(), z.array(z.string())]).transform(tag => [tag].flat()).optional(),
+  archived: z.enum(['true']).optional()
+})

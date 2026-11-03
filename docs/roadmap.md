@@ -11,14 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-022 · Flag search, tags and archive
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** Users find flags quickly in a large environment and retire flags without losing their history.
-- **Scope:** Search by key and name, tags with a tag filter, an archived state that hides a flag from the list without
-  deleting it, and marking a flag temporary or permanent.
-
 ### FEAT-006 · Rollout strategies
 
 **Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-27
@@ -233,6 +225,7 @@ attributes they use.
 
 | ID       | Title                                | Date       |
 |----------|--------------------------------------|------------|
+| FEAT-022 | Flag search, tags and archive        | 2026-11-03 |
 | FEAT-005 | Flag version history                 | 2026-11-03 |
 | FEAT-026 | Context schema                       | 2026-11-02 |
 | FEAT-015 | Flag testing                         | 2026-11-02 |

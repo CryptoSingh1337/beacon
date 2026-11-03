@@ -3,12 +3,21 @@ export function useFlags() {
   const { csrf, headerName } = useCsrf()
   const headers = { [headerName]: csrf }
 
-  function flagsQuery(projectKey: string, environmentId: number) {
+  function flagsQuery(projectKey: string, environmentId: number, filter: FlagFilter) {
     return {
-      key: flagsKey(projectKey, environmentId),
-      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`, { query: { cursor: pageParam } }),
+      key: flagListKey(projectKey, environmentId, filter),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags`, {
+        query: { cursor: pageParam, q: filter.q, tag: filter.tags, archived: filter.archived ? 'true' : undefined }
+      }),
       initialPageParam: 0,
       getNextPageParam: (page: Page<Flag>) => page.next_cursor
+    }
+  }
+
+  function flagTagsQuery(projectKey: string, environmentId: number) {
+    return {
+      key: flagTagsKey(projectKey, environmentId),
+      query: () => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flag-tags`)
     }
   }
 
@@ -27,8 +36,16 @@ export function useFlags() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'PUT', body, headers })
   }
 
-  function toggleFlag(projectKey: string, environmentId: number, flagId: number, body: FlagToggleInput) {
+  function patchFlag(projectKey: string, environmentId: number, flagId: number, body: FlagPatchInput) {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'PATCH', body, headers })
+  }
+
+  function archiveFlags(projectKey: string, environmentId: number, body: FlagIdsInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/archive`, { method: 'POST', body, headers })
+  }
+
+  function unarchiveFlags(projectKey: string, environmentId: number, body: FlagIdsInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/unarchive`, { method: 'POST', body, headers })
   }
 
   function deleteFlag(projectKey: string, environmentId: number, flagId: number) {
@@ -67,5 +84,19 @@ export function useFlags() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}/versions/${version}/restore`, { method: 'POST', body, headers })
   }
 
-  return { flagsQuery, flagQuery, createFlag, updateFlag, toggleFlag, deleteFlag, testFlag, flagVersionsQuery, flagVersionQuery, restoreFlagVersion }
+  return {
+    flagsQuery,
+    flagTagsQuery,
+    flagQuery,
+    createFlag,
+    updateFlag,
+    patchFlag,
+    archiveFlags,
+    unarchiveFlags,
+    deleteFlag,
+    testFlag,
+    flagVersionsQuery,
+    flagVersionQuery,
+    restoreFlagVersion
+  }
 }

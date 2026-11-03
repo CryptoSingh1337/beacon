@@ -85,6 +85,19 @@ export default defineAppConfig({
         }
       }
     },
+    selectMenu: {
+      variants: {
+        size: {
+          sm: {
+            base: 'text-xs'
+          },
+          md: {
+            leadingIcon: 'size-4',
+            trailingIcon: 'size-4'
+          }
+        }
+      }
+    },
     textarea: {
       variants: {
         size: {
@@ -112,6 +125,14 @@ export default defineAppConfig({
           trigger: 'py-2.5 data-[state=active]:text-highlighted',
           indicator: 'h-0.5',
           content: 'flex flex-1 flex-col'
+        }
+      }, {
+        orientation: 'horizontal',
+        variant: 'pill',
+        size: 'xs',
+        class: {
+          list: 'p-0.5',
+          indicator: 'inset-y-0.5'
         }
       }]
     },

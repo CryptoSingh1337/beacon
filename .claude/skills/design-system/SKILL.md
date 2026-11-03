@@ -69,10 +69,10 @@ the account modal) is in the client README's App shell section.
 ## Type
 
 `--text-sm` is 13px/20px in `main.css`, so body text, controls, navigation, menus and table cells, which Nuxt UI sets
-in `text-sm`, are 13px. The signed-in pages' `sm` fields (inputs, input menus, tag inputs, date inputs, selects and
-textareas) are 12px at every width: `app.config.ts` gives `sm` `text-xs`, replacing Nuxt UI's 16px below `md`. So iOS
-Safari zooms in when one of them is focused; that's accepted, to keep phones as dense as desktop. Auth pages' `lg`
-fields keep Nuxt UI's 16px below `md`.
+in `text-sm`, are 13px. The signed-in pages' `sm` fields (inputs, input menus, tag inputs, date inputs, selects,
+select menus and textareas) are 12px at every width: `app.config.ts` gives `sm` `text-xs`, replacing Nuxt UI's 16px
+below `md`. So iOS Safari zooms in when one of them is focused; that's accepted, to keep phones as dense as desktop.
+Auth pages' `lg` fields keep Nuxt UI's 16px below `md`.
 
 | Class                                  | Size | Use                                                     |
 |----------------------------------------|------|---------------------------------------------------------|
@@ -148,14 +148,14 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 `PanelSection` (`app/components/PanelSection.vue`) is the slab every page body is built from: `bg-default` with a
 `border-b`.
 
-| Prop or slot  | Does                                                                                  |
-|---------------|---------------------------------------------------------------------------------------|
-| `title`       | 13px semibold heading                                                                 |
-| `description` | Muted sentence on the same line as the title                                          |
-| `#header`     | Replaces the title block, for a toolbar such as the flags page's environment picker   |
-| `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →") or a muted note |
-| `flush`       | No body padding, for a table or list that reaches the edges                           |
-| `fill`        | Stretches to the bottom of the page, while the section shows an empty state           |
+| Prop or slot  | Does                                                                                                 |
+|---------------|------------------------------------------------------------------------------------------------------|
+| `title`       | 13px semibold heading                                                                                |
+| `description` | Muted sentence on the same line as the title                                                         |
+| `#header`     | Replaces the title block, for a [list toolbar](#tables) such as the flags list's filters             |
+| `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →"), a view switch or a muted note |
+| `flush`       | No body padding, for a table or list that reaches the edges                                          |
+| `fill`        | Stretches to the bottom of the page, while the section shows an empty state                          |
 
 - **Table section:** `flush`, with the table and its `ListMore` inside. A page whose only content is one table uses an
   untitled flush section, so the table starts right under the header band.
@@ -215,6 +215,15 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   policies). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a pointer cursor and a hover
   tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
+- **List toolbar** (the flags list): the section's `#header` holds the pickers and filters, each `w-full` on phones
+  and a fixed `sm:` width, so they wrap onto their own lines there. A switch between views of the list, such as
+  Active | Archived, is `UTabs` with `variant="pill" color="neutral" size="xs" :content="false"` in `#actions`.
+  Filters live in the query, set with `router.replace`, and an empty state for no matches offers "Clear filters".
+- **Selecting rows** (the flags list), only for those who can act on them: a first column of `UCheckbox`es through
+  `v-model:row-selection` and `get-row-id`, the header box selecting the loaded rows. While rows are selected, a bar
+  between the toolbar and the table, `flex flex-wrap items-center gap-2 border-y border-default bg-muted/40 px-4 py-2
+  sm:px-6`, shows "N selected", outline action buttons and a ghost "Clear selection". The selection clears when the
+  filters change and after the action succeeds.
 
 ```vue
 <PanelSection flush>
@@ -262,8 +271,9 @@ Badges default to neutral and subtle, 20px high with 12px medium text.
 ## Buttons
 
 Every page with the `dashboard` layout, and every modal opened from one, gives buttons `size: 'sm'` by default, as it
-does inputs, input menus, tag inputs, date inputs, selects and textareas: `app.vue` wraps `UApp` in a `UTheme` whose
-`props` set it while `route.meta.layout` is `dashboard`. Auth pages and the landing page keep their own sizes.
+does inputs, input menus, tag inputs, date inputs, selects, select menus and textareas: `app.vue` wraps `UApp` in a
+`UTheme` whose `props` set it while `route.meta.layout` is `dashboard`. Auth pages and the landing page keep their own
+sizes.
 
 | Role                | Props                                                                           |
 |---------------------|---------------------------------------------------------------------------------|
@@ -418,27 +428,30 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 
 `app/app.config.ts` sets these for the signed-in app and the auth pages:
 
-| Component                                | Default                                                                        |
-|------------------------------------------|--------------------------------------------------------------------------------|
-| `badge`                                  | Neutral and subtle; 20px with 12px text                                        |
-| `button`, `input`, `inputMenu`, `select` | 16px icons at the default size                                                 |
-| `input`, `inputMenu`, `inputTags`        | `sm`: 12px text at every width (`text-xs`), so 28px tall                       |
-| `inputDate`, `select`, `textarea`        | `sm`: 12px text at every width (`text-xs`)                                     |
-| `tabs`                                   | 16px icons; `link`: raised bar, 2px indicator, no gap; the tab fills the body  |
-| `formField`                              | 12px descriptions, hints, help and errors                                      |
-| `dropdownMenu`                           | 16px icons, muted 12px labels                                                  |
-| `table`                                  | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows |
-| `empty`                                  | Fills the panel, raised, top-aligned, 13px title in an outlined box            |
-| `pageCard`                               | 24px padding, 32px from `sm`; 13px title and description (auth cards)          |
-| `dashboardSidebar`                       | Raised, a 48px rail; sits below the top bar                                    |
-| `dashboardPanel`                         | Sits below the top bar; the body is the canvas, with no padding or gap         |
-| `navigationMenu`                         | Vertical: 30px rows, 16px icons, active row tinted with a bar; rail dividers   |
-| `modal`                                  | 20px padding, footer buttons aligned to the end                                |
-| `pageHeader`                             | Raised band: inline title · description, actions at the end                    |
-| `authForm`                               | Left-aligned 20px title and 13px description                                   |
+| Component                           | Default                                                                        |
+|-------------------------------------|--------------------------------------------------------------------------------|
+| `badge`                             | Neutral and subtle; 20px with 12px text                                        |
+| `button`, `input`, `inputMenu`      | 16px icons at the default size                                                 |
+| `select`, `selectMenu`              | 16px icons at the default size                                                 |
+| `input`, `inputMenu`, `inputTags`   | `sm`: 12px text at every width (`text-xs`), so 28px tall                       |
+| `inputDate`, `select`, `selectMenu` | `sm`: 12px text at every width (`text-xs`)                                     |
+| `textarea`                          | `sm`: 12px text at every width (`text-xs`)                                     |
+| `tabs`                              | 16px icons; `link`: raised bar, 2px indicator, no gap; the tab fills the body  |
+| `tabs` `pill` at `xs`               | 2px list padding, so a view switch is 28px like the controls beside it         |
+| `formField`                         | 12px descriptions, hints, help and errors                                      |
+| `dropdownMenu`                      | 16px icons, muted 12px labels                                                  |
+| `table`                             | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows |
+| `empty`                             | Fills the panel, raised, top-aligned, 13px title in an outlined box            |
+| `pageCard`                          | 24px padding, 32px from `sm`; 13px title and description (auth cards)          |
+| `dashboardSidebar`                  | Raised, a 48px rail; sits below the top bar                                    |
+| `dashboardPanel`                    | Sits below the top bar; the body is the canvas, with no padding or gap         |
+| `navigationMenu`                    | Vertical: 30px rows, 16px icons, active row tinted with a bar; rail dividers   |
+| `modal`                             | 20px padding, footer buttons aligned to the end                                |
+| `pageHeader`                        | Raised band: inline title · description, actions at the end                    |
+| `authForm`                          | Left-aligned 20px title and 13px description                                   |
 
 `app/app.vue` adds defaults for signed-in pages only, through `UTheme`: `button`, `input`, `inputMenu`, `inputTags`,
-`inputDate`, `select` and `textarea` are `sm`.
+`inputDate`, `select`, `selectMenu` and `textarea` are `sm`.
 
 ## Changing the system
 

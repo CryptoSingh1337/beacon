@@ -45,7 +45,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   mid-task.
 - **Fix:** Tell a failed session read from a missing session in the guard, and set the limiter's budget, or its key,
   deliberately.
-- **Notes:** Found during an `e2e` run.
+- **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
+  page then renders the fatal `Could not load the environments` error before the session read fails.
 
 ## Resolved
 

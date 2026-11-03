@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
-import { LazyConfirmModal } from '#components'
+import { LazyConfirmModal, LazyFlagTagsModal } from '#components'
 
 definePageMeta({
   validate: route => /^\d+$/.test(String(route.params.flagId))
@@ -14,10 +14,12 @@ const route = useRoute()
 const router = useRouter()
 const { notifySuccess, notifyFailure } = useNotify()
 const { environmentsQuery } = useEnvironments()
-const { flagQuery, toggleFlag, deleteFlag } = useFlags()
+const { flagQuery, patchFlag, archiveFlags, unarchiveFlags, deleteFlag } = useFlags()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
-const confirmModal = useOverlay().create(LazyConfirmModal)
+const overlay = useOverlay()
+const confirmModal = overlay.create(LazyConfirmModal)
+const tagsModal = overlay.create(LazyFlagTagsModal)
 const { data: environments } = useQuery(environmentsQuery(project.key))
 
 const found = environments.value?.find(candidate => candidate.key === route.query.environment)
@@ -53,13 +55,22 @@ const tab = computed({
 const testing = ref(false)
 const canUpdate = computed(() => access.can(project, 'flag:update', environment.key))
 const canDelete = computed(() => access.can(project, 'flag:delete', environment.key))
+const archived = computed(() => !!flag.value?.archived_at)
 
-const actions: DropdownMenuItem[] = [
-  { label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: confirmDeleteFlag }
-]
+const actions = computed<DropdownMenuItem[][]>(() => [
+  canUpdate.value
+    ? [
+        ...(archived.value ? [] : [{ label: 'Edit tags', icon: 'i-lucide-tags', onSelect: openTagsModal }]),
+        archived.value
+          ? { label: 'Unarchive', icon: 'i-lucide-archive-restore', onSelect: () => unarchive() }
+          : { label: 'Archive', icon: 'i-lucide-archive', onSelect: confirmArchive }
+      ]
+    : [],
+  canDelete.value ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: confirmDeleteFlag }] : []
+].filter(group => group.length))
 
 const { mutate: toggle, isLoading: toggling } = useMutation({
-  mutation: (enabled: boolean) => toggleFlag(project.key, environment.id, flagId, { enabled }),
+  mutation: (enabled: boolean) => patchFlag(project.key, environment.id, flagId, { enabled }),
   onSuccess: (updated) => {
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
@@ -70,15 +81,54 @@ const { mutate: toggle, isLoading: toggling } = useMutation({
   }
 })
 
+const { mutate: archive } = useMutation({
+  mutation: () => archiveFlags(project.key, environment.id, { flag_ids: [flagId] }),
+  onSuccess: () => {
+    notifySuccess('Flag archived')
+    return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+  },
+  onError: notifyFailure
+})
+
+const { mutate: unarchive, isLoading: unarchiving } = useMutation({
+  mutation: () => unarchiveFlags(project.key, environment.id, { flag_ids: [flagId] }),
+  onSuccess: () => {
+    notifySuccess('Flag unarchived')
+    return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+  },
+  onError: notifyFailure
+})
+
 const { mutate: remove } = useMutation({
   mutation: () => deleteFlag(project.key, environment.id, flagId),
   onSuccess: async () => {
     notifySuccess('Flag deleted')
-    await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id), exact: true })
+    await Promise.all([
+      queryCache.invalidateQueries({ key: flagListsKey(project.key, environment.id) }),
+      queryCache.invalidateQueries({ key: flagTagsKey(project.key, environment.id) })
+    ])
     await navigateTo({ path: `/projects/${project.key}/flags`, query: { environment: environment.key } })
   },
   onError: notifyFailure
 })
+
+function openTagsModal() {
+  if (flag.value) {
+    tagsModal.open({ project, environment, flag: flag.value })
+  }
+}
+
+async function confirmArchive() {
+  const confirmed = await confirmModal.open({
+    title: `Archive ${flag.value?.name}?`,
+    description: 'It leaves the list and can\'t be changed until it\'s unarchived. Its history is kept. Only a flag that\'s off can be archived.',
+    confirmLabel: 'Archive flag',
+    confirmColor: 'primary'
+  })
+  if (confirmed) {
+    archive()
+  }
+}
 
 async function confirmDeleteFlag() {
   const confirmed = await confirmModal.open({
@@ -110,7 +160,7 @@ async function confirmDeleteFlag() {
             />
             Flags
           </ULink>
-          <div class="flex items-center ml-auto gap-2">
+          <div class="ml-auto flex max-w-full flex-wrap items-center gap-2">
             <UBadge
               :label="environment.name"
               icon="i-lucide-layers"
@@ -119,6 +169,14 @@ async function confirmDeleteFlag() {
             <UBadge
               :label="flagTypeLabel(flag.type)"
               variant="outline"
+            />
+            <UBadge
+              :label="flagLifetimeLabel(flag)"
+              variant="outline"
+            />
+            <BadgeSummary
+              v-if="flag.tags.length"
+              :items="flag.tags.map(tag => ({ key: tag, label: tag }))"
             />
             <CopyableKey :value="flag.key" />
           </div>
@@ -138,7 +196,7 @@ async function confirmDeleteFlag() {
             <USwitch
               :model-value="flag.enabled"
               label="Enabled"
-              :disabled="!canUpdate"
+              :disabled="!canUpdate || archived"
               :loading="toggling"
               @update:model-value="toggle"
             />
@@ -149,7 +207,7 @@ async function confirmDeleteFlag() {
           </div>
 
           <UDropdownMenu
-            v-if="canDelete"
+            v-if="actions.length"
             :items="actions"
             :content="{ align: 'end' }"
           >
@@ -165,6 +223,20 @@ async function confirmDeleteFlag() {
     </template>
 
     <template #body>
+      <div
+        v-if="archived"
+        class="border-b border-default bg-default px-4 py-3 sm:px-6"
+      >
+        <UAlert
+          title="This flag is archived"
+          description="It's off and can't be changed until it's unarchived."
+          icon="i-lucide-archive"
+          color="neutral"
+          variant="subtle"
+          :actions="canUpdate ? [{ label: 'Unarchive', color: 'neutral', variant: 'outline', loading: unarchiving, onClick: () => unarchive() }] : []"
+        />
+      </div>
+
       <UTabs
         v-model="tab"
         :items="tabs"
@@ -178,7 +250,7 @@ async function confirmDeleteFlag() {
             :project="project"
             :environment="environment"
             :flag="flag"
-            :readonly="!canUpdate"
+            :readonly="!canUpdate || archived"
           />
         </template>
 
@@ -188,7 +260,7 @@ async function confirmDeleteFlag() {
             :project="project"
             :environment="environment"
             :flag="flag"
-            :can-restore="canUpdate"
+            :can-restore="canUpdate && !archived"
           />
         </template>
       </UTabs>

@@ -62,7 +62,14 @@ watch(() => state.type, (type) => {
 
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: FlagInput) => flag
-    ? updateFlag(project.key, environment.id, flag.id, { ...body, starts_at: body.starts_at ?? new Date().toISOString(), version: version.value })
+    ? updateFlag(project.key, environment.id, flag.id, {
+        name: body.name,
+        description: body.description,
+        rules: body.rules,
+        starts_at: body.starts_at ?? new Date().toISOString(),
+        ends_at: body.ends_at,
+        version: version.value
+      })
     : createFlag(project.key, environment.id, body),
   onSuccess: async (saved) => {
     if (flag) {
@@ -163,6 +170,32 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
               v-model="state.description"
               :rows="2"
               class="w-full"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="!flag"
+            label="Tags"
+            name="tags"
+            hint="Optional"
+            help="Lowercase letters, digits, _ and -."
+            :eager-validation="submitted"
+          >
+            <FlagTagsField
+              v-model="state.tags"
+              :project="project"
+              :environment="environment"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="!flag"
+            label="Lifetime"
+            name="temporary"
+          >
+            <URadioGroup
+              v-model="state.temporary"
+              :items="flagLifetimeItems"
             />
           </UFormField>
         </div>

@@ -20,6 +20,18 @@ export function flagsKey(projectKey: string, environmentId: number) {
   return ['flags', projectKey, environmentId]
 }
 
+export function flagListsKey(projectKey: string, environmentId: number) {
+  return [...flagsKey(projectKey, environmentId), 'list']
+}
+
+export function flagListKey(projectKey: string, environmentId: number, filter: FlagFilter) {
+  return [...flagListsKey(projectKey, environmentId), filter]
+}
+
+export function flagTagsKey(projectKey: string, environmentId: number) {
+  return [...flagsKey(projectKey, environmentId), 'tags']
+}
+
 export function flagKey(projectKey: string, environmentId: number, flagId: number) {
   return [...flagsKey(projectKey, environmentId), flagId]
 }

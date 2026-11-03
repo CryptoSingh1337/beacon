@@ -24,6 +24,19 @@ export function flagKeyFromName(name: string) {
   return name.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '').slice(0, 64)
 }
 
+export function flagTagFromText(text: string) {
+  return text.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 64)
+}
+
+export const flagLifetimeItems = [
+  { label: 'Temporary', value: true, description: 'Remove it once the rollout is done.' },
+  { label: 'Permanent', value: false, description: 'It stays, such as a kill switch or a setting.' }
+]
+
+export function flagLifetimeLabel(flag: Flag) {
+  return flag.temporary ? 'Temporary' : 'Permanent'
+}
+
 export interface FlagRuleState {
   uid: string
   id?: string
@@ -36,6 +49,8 @@ export interface FlagFormState {
   type: FlagType
   name?: string
   description?: string
+  tags: string[]
+  temporary: boolean
   rules: FlagRuleState[]
   fallback: { serve: 'default' | 'value', id?: string, value: string }
   starts_at?: string
@@ -48,7 +63,7 @@ export function newFlagRule(type: FlagType): FlagRuleState {
 
 export function flagFormState(flag?: Flag): FlagFormState {
   if (!flag) {
-    return { type: 'BOOLEAN', rules: [], fallback: { serve: 'value', value: defaultFlagValues.BOOLEAN } }
+    return { type: 'BOOLEAN', tags: [], temporary: true, rules: [], fallback: { serve: 'value', value: defaultFlagValues.BOOLEAN } }
   }
   const last = flag.rules.at(-1)
   const catchAll = last?.expression === null ? last : undefined
@@ -57,6 +72,8 @@ export function flagFormState(flag?: Flag): FlagFormState {
     type: flag.type,
     name: flag.name,
     description: flag.description ?? undefined,
+    tags: flag.tags,
+    temporary: flag.temporary,
     rules: flag.rules
       .filter(rule => rule !== catchAll)
       .map(rule => ({ uid: rule.id, id: rule.id, expression: rule.expression ?? '', value: flagValueText(flag.type, rule.value) })),
