@@ -32,8 +32,8 @@ function setQuery(changes: Record<string, string | undefined>) {
 const from = computed(() => readable.value.find(environment => environment.key === queryValue('from')) ?? readable.value[0])
 const to = computed(() => {
   const others = readable.value.filter(environment => environment.key !== from.value?.key)
-  const later = readable.value.slice(readable.value.findIndex(environment => environment.key === from.value?.key) + 1)
-  return others.find(environment => environment.key === queryValue('to')) ?? later[0] ?? others[0]
+  const next = readable.value[readable.value.findIndex(environment => environment.key === from.value?.key) + 1]
+  return others.find(environment => environment.key === queryValue('to')) ?? next ?? others[0]
 })
 
 const fromKey = computed({
@@ -71,7 +71,7 @@ if (ready.value && isPending.value) {
   }
 }
 
-const empty = computed(() => (!!error.value && !pairs.value) || (!isPending.value && !pairs.value?.length))
+const empty = computed(() => !isPending.value && !pairs.value?.length)
 
 function showAll() {
   view.value = 'all'
@@ -85,25 +85,22 @@ function blocker(pair: FlagPair) {
   return to.value ? promotionBlocker(pair, to.value) : null
 }
 
+const summaries = new WeakMap<FlagPair, string>()
+
+function summary(pair: FlagPair) {
+  if (!summaries.has(pair)) {
+    summaries.set(pair, promotionSummary(pair))
+  }
+  return summaries.get(pair)!
+}
+
 const rowSelection = ref<Record<string, boolean>>({})
 const reviewing = ref(false)
-const selectable = computed(() => (pairs.value ?? []).filter(pair => !blocker(pair)))
-const selectedPairs = computed(() => selectable.value.filter(pair => rowSelection.value[pair.source.key]))
-const allSelected = computed(() => selectable.value.length > 0 && selectedPairs.value.length === selectable.value.length)
+const selectedPairs = computed(() => (pairs.value ?? []).filter(pair => rowSelection.value[pair.source.key] && !blocker(pair)))
 const tooManySelected = computed(() => selectedPairs.value.length > maxPromotedFlags)
 watch(() => JSON.stringify([from.value?.id, to.value?.id, differs.value]), () => {
   rowSelection.value = {}
 })
-
-function selectAll(selected: boolean) {
-  rowSelection.value = selected ? Object.fromEntries(selectable.value.map(pair => [pair.source.key, true])) : {}
-}
-
-function toggle(pair: FlagPair) {
-  if (!blocker(pair)) {
-    rowSelection.value = { ...rowSelection.value, [pair.source.key]: !rowSelection.value[pair.source.key] }
-  }
-}
 
 const { mutate: promote, isLoading: promoting } = useMutation({
   mutation: ({ source, target, selected }: { source: Environment, target: Environment, selected: FlagPair[] }) => promoteFlags(project.key, target.id, {
@@ -111,7 +108,7 @@ const { mutate: promote, isLoading: promoting } = useMutation({
     flags: selected.map(pair => ({ key: pair.source.key, version: pair.source.version, target_version: pair.target?.version ?? null }))
   }),
   onSuccess: (_, { target, selected }) => {
-    notifySuccess(selected.length === 1 ? `Flag promoted to ${target.name}` : `${selected.length} flags promoted to ${target.name}`)
+    notifySuccess(flagCountLabel(selected.length, `promoted to ${target.name}`))
     rowSelection.value = {}
     reviewing.value = false
     return Promise.all([
@@ -130,6 +127,15 @@ function promoteSelected() {
     promote({ source: from.value, target: to.value, selected: selectedPairs.value })
   }
 }
+
+const preview = computed(() => ({
+  from: from.value!,
+  to: to.value!,
+  pairs: selectedPairs.value,
+  canPromote: canPromote.value,
+  canCreate: canCreate.value,
+  promoting: promoting.value
+}))
 
 const section = useTemplateRef('section')
 const rowHeight = 37
@@ -282,29 +288,29 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
               :data="pairs ?? []"
               :columns="columns"
               :get-row-id="(pair: FlagPair) => pair.source.key"
+              :row-selection-options="{ enableRowSelection: row => !blocker(row.original) }"
               :virtualize="virtualize"
               :loading="isPending"
-              @select="(_, row) => toggle(row.original)"
+              @select="(_, row) => row.getCanSelect() && row.toggleSelected()"
             >
               <template #loading>
                 Comparing flags…
               </template>
 
-              <template #select-header>
+              <template #select-header="{ table }">
                 <UCheckbox
-                  :model-value="allSelected ? true : selectedPairs.length ? 'indeterminate' : false"
-                  :disabled="!selectable.length"
+                  :model-value="table.getIsAllRowsSelected() || (table.getIsSomeRowsSelected() && 'indeterminate')"
                   aria-label="Select every flag"
-                  @update:model-value="value => selectAll(!!value)"
+                  @update:model-value="value => table.toggleAllRowsSelected(!!value)"
                 />
               </template>
 
               <template #select-cell="{ row }">
                 <UCheckbox
-                  :model-value="!!rowSelection[row.original.source.key] && !blocker(row.original)"
-                  :disabled="!!blocker(row.original)"
+                  :model-value="row.getIsSelected()"
+                  :disabled="!row.getCanSelect()"
                   :aria-label="`Select ${row.original.source.name}`"
-                  @update:model-value="toggle(row.original)"
+                  @update:model-value="value => row.toggleSelected(!!value)"
                 />
               </template>
 
@@ -321,14 +327,7 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
               </template>
 
               <template #to-cell="{ row }">
-                <span
-                  v-if="!row.original.target"
-                  class="text-muted"
-                >Not in {{ to.name }}</span>
-                <span
-                  v-else
-                  class="text-muted"
-                >{{ flagSummary(row.original.target) }}</span>
+                <span class="text-muted">{{ row.original.target ? flagSummary(row.original.target) : `Not in ${to.name}` }}</span>
               </template>
 
               <template #changes-cell="{ row }">
@@ -344,10 +343,10 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
                 </span>
                 <p
                   v-else
-                  :title="promotionSummary(row.original)"
+                  :title="summary(row.original)"
                   class="max-w-xs truncate text-highlighted"
                 >
-                  {{ promotionSummary(row.original) }}
+                  {{ summary(row.original) }}
                 </p>
               </template>
             </UTable>
@@ -362,12 +361,7 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
 
         <template v-if="!empty">
           <FlagPromotionPreview
-            :from="from"
-            :to="to"
-            :pairs="selectedPairs"
-            :can-promote="canPromote"
-            :can-create="canCreate"
-            :promoting="promoting"
+            v-bind="preview"
             class="max-xl:hidden xl:max-h-full xl:min-w-96 xl:flex-[2] xl:self-start xl:overflow-y-auto xl:border-s xl:border-default"
             @promote="promoteSelected"
           />
@@ -375,18 +369,12 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
           <USlideover
             :open="reviewing && !wide"
             title="Review promotion"
-            :unmount-on-hide="false"
             :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
             @update:open="reviewing = $event"
           >
             <template #body>
               <FlagPromotionPreview
-                :from="from"
-                :to="to"
-                :pairs="selectedPairs"
-                :can-promote="canPromote"
-                :can-create="canCreate"
-                :promoting="promoting"
+                v-bind="preview"
                 class="text-sm"
                 @promote="promoteSelected"
               />

@@ -120,10 +120,6 @@ function invalidateFlags() {
   return queryCache.invalidateQueries({ key: flagsKey(project.key, environmentId.value) })
 }
 
-function countLabel(count: number, done: string) {
-  return count === 1 ? `Flag ${done}` : `${count} flags ${done}`
-}
-
 const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation({
   mutation: (flag: Flag) => patchFlag(project.key, flag.environment_id, flag.id, {
     enabled: !flag.enabled
@@ -141,7 +137,7 @@ const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation(
 const { mutate: archive, isLoading: archiving } = useMutation({
   mutation: (selected: Flag[]) => archiveFlags(project.key, environmentId.value, { flag_ids: selected.map(flag => flag.id) }),
   onSuccess: (_, selected) => {
-    notifySuccess(countLabel(selected.length, 'archived'))
+    notifySuccess(flagCountLabel(selected.length, 'archived'))
     rowSelection.value = {}
     return invalidateFlags()
   },
@@ -151,7 +147,7 @@ const { mutate: archive, isLoading: archiving } = useMutation({
 const { mutate: unarchive, isLoading: unarchiving } = useMutation({
   mutation: (selected: Flag[]) => unarchiveFlags(project.key, environmentId.value, { flag_ids: selected.map(flag => flag.id) }),
   onSuccess: (_, selected) => {
-    notifySuccess(countLabel(selected.length, 'unarchived'))
+    notifySuccess(flagCountLabel(selected.length, 'unarchived'))
     rowSelection.value = {}
     return invalidateFlags()
   },

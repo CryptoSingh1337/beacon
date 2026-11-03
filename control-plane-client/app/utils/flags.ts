@@ -33,7 +33,7 @@ export const flagLifetimeItems = [
   { label: 'Permanent', value: false, description: 'It stays, such as a kill switch or a setting.' }
 ]
 
-export function flagLifetimeLabel(flag: Pick<Flag, 'temporary'>) {
+export function flagLifetimeLabel(flag: Flag) {
   return flag.temporary ? 'Temporary' : 'Permanent'
 }
 
@@ -182,10 +182,12 @@ function longestIncreasing(positions: number[]) {
   return kept
 }
 
+function sameRolloutConfig(before: FlagRollout, after: FlagRollout) {
+  return before.type === after.type && JSON.stringify(before.config) === JSON.stringify(after.config)
+}
+
 function sameRollout(before: FlagRollout, after: FlagRollout) {
-  return before.type === after.type
-    && JSON.stringify(before.config) === JSON.stringify(after.config)
-    && sameInstant(before.starts_at ?? null, after.starts_at ?? null)
+  return sameRolloutConfig(before, after) && sameInstant(before.starts_at ?? null, after.starts_at ?? null)
 }
 
 function presenceStatus<T>(before: T | null, after: T | null, same: (before: T, after: T) => boolean): FlagChangeStatus {
@@ -275,36 +277,21 @@ export function flagChangeSummary(comparisons: FlagComparison[]) {
   return [...new Set(labels)].join(', ')
 }
 
-type PromotedFlag = FlagSnapshot & Pick<Flag, 'tags' | 'temporary'>
-
 function promotedRollout(source: FlagRollout | null, target: FlagRollout | null): FlagRollout | null {
   if (source?.type !== 'GRADUAL') {
     return source
   }
-  const sameRamp = target?.type === source.type && JSON.stringify(target.config) === JSON.stringify(source.config)
+  const sameRamp = !!target && sameRolloutConfig(target, source)
   return { ...source, starts_at: sameRamp ? target.starts_at : new Date().toISOString() }
-}
-
-export function promotedFlag({ source, target }: FlagPair): PromotedFlag {
-  return {
-    name: source.name,
-    description: source.description,
-    rules: source.rules,
-    rollout: promotedRollout(source.rollout, target?.rollout ?? null),
-    starts_at: source.starts_at,
-    ends_at: source.ends_at,
-    tags: source.tags,
-    temporary: source.temporary
-  }
 }
 
 function textComparison(key: string, label: string, before: string | null, after: string | null): FlagComparison {
   return { kind: 'text', key, label, status: before === after ? 'unchanged' : 'changed', before, after }
 }
 
-export function comparePromotion(pair: FlagPair): FlagComparison[] {
-  const after = promotedFlag(pair)
-  const before = pair.target ?? after
+export function comparePromotion({ source, target }: FlagPair): FlagComparison[] {
+  const after = { ...source, rollout: promotedRollout(source.rollout, target?.rollout ?? null) }
+  const before = target ?? after
   return [
     ...compareFlagSnapshots(before, after),
     textComparison('tags', 'Tags', before.tags.join(', ') || null, after.tags.join(', ') || null),
@@ -322,23 +309,16 @@ export function promotionBlocker({ source, target }: FlagPair, to: Environment) 
   return null
 }
 
-const promotionChangeGroups: Record<string, string> = {
-  name: 'name',
-  description: 'description',
-  starts_at: 'schedule',
-  ends_at: 'schedule',
-  rollout: 'rollout',
-  tags: 'tags',
-  lifetime: 'lifetime'
-}
-
 export function promotionSummary(pair: FlagPair) {
   if (!pair.target) {
     return 'Creates the flag'
   }
   const changed = comparePromotion(pair).filter(comparison => comparison.status !== 'unchanged')
-  const groups = [...new Set(changed.map(comparison => comparison.kind === 'rule' ? 'rules' : promotionChangeGroups[comparison.key]))].join(', ')
-  return groups ? groups[0]!.toUpperCase() + groups.slice(1) : 'Same'
+  return [...new Set(changed.map(comparison => comparison.kind === 'rule' ? 'Rules' : changeLabel(comparison)))].join(', ') || 'Same'
+}
+
+export function flagCountLabel(count: number, done: string) {
+  return count === 1 ? `Flag ${done}` : `${count} flags ${done}`
 }
 
 export function flagSummary(flag: Flag) {

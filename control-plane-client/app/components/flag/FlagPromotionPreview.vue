@@ -13,17 +13,20 @@ const emit = defineEmits<{
 }>()
 
 const count = computed(() => pairs.length)
+const tooMany = computed(() => count.value > maxPromotedFlags)
 
-const previews = computed(() => pairs.map((pair) => {
-  const comparisons = comparePromotion(pair)
-  return {
-    pair,
-    created: !pair.target,
-    comparisons: pair.target
-      ? comparisons.filter(comparison => comparison.status !== 'unchanged')
-      : comparisons.filter(comparison => comparison.after !== null)
-  }
-}))
+const previews = computed(() => tooMany.value
+  ? []
+  : pairs.map((pair) => {
+      const comparisons = comparePromotion(pair)
+      return {
+        pair,
+        created: !pair.target,
+        comparisons: pair.target
+          ? comparisons.filter(comparison => comparison.status !== 'unchanged')
+          : comparisons.filter(comparison => comparison.after !== null)
+      }
+    }))
 
 const title = computed(() => count.value ? `Promoting ${count.value} ${count.value === 1 ? 'flag' : 'flags'}` : 'Promotion')
 
@@ -45,10 +48,10 @@ const locked = computed(() => {
     flush
   >
     <p
-      v-if="!count"
+      v-if="!count || tooMany"
       class="px-4 pt-2 pb-5 text-sm text-muted sm:px-6"
     >
-      Pick the flags to promote.
+      {{ tooMany ? `Select at most ${maxPromotedFlags} flags to see what changes.` : 'Pick the flags to promote.' }}
     </p>
 
     <ul
@@ -103,7 +106,7 @@ const locked = computed(() => {
       <UButton
         v-if="!locked"
         :label="count === 1 ? 'Promote flag' : `Promote ${count} flags`"
-        :disabled="count > maxPromotedFlags"
+        :disabled="tooMany"
         :loading="promoting"
         class="ms-auto"
         @click="emit('promote')"

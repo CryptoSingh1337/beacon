@@ -1,4 +1,4 @@
-interface Section {
+export interface Section {
   label: string
   icon: string
   to?: string
