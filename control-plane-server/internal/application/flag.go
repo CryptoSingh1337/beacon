@@ -112,6 +112,28 @@ func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command dom
 	return nil
 }
 
+func (s *FlagApplicationService) CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
+	return s.flags.Compare(ctx, query)
+}
+
+func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+	var flags []domain.Flag
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		flags, err = s.flags.Promote(ctx, command)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	flagIds := make([]uint64, 0, len(flags))
+	for _, flag := range flags {
+		flagIds = append(flagIds, flag.Id)
+	}
+	slog.InfoContext(ctx, "Promoted flags", "source_environment_id", command.SourceEnvironmentId, "environment_id", command.EnvironmentId, "flag_ids", flagIds)
+	return flags, nil
+}
+
 func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error {
 	if err := s.flags.Delete(ctx, command); err != nil {
 		return err

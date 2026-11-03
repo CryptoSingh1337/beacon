@@ -101,7 +101,7 @@ func TestEvaluateRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := New(evalengine.NewEngine()).EvaluateRules(context.Background(), tt.rules, 1, data)
+			got := New(evalengine.NewEngine()).EvaluateRules(context.Background(), 7, tt.rules, 1, data)
 			if got.RuleId != tt.want || len(got.Rules) != len(tt.results) {
 				t.Fatalf("evaluation = %+v, want rule %q after %d results", got, tt.want, len(tt.results))
 			}
@@ -127,10 +127,20 @@ func TestEvaluateRules_CachesByVersion(t *testing.T) {
 		{`Rider.age > 20`, 2, "a"},
 	}
 	for _, step := range steps {
-		got := e.EvaluateRules(context.Background(), []domain.FlagRule{{Id: "a", Expression: new(step.expression)}}, step.version, data)
+		got := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(step.expression)}}, step.version, data)
 		if got.RuleId != step.want {
 			t.Fatalf("version %d, %s: rule = %q, want %q", step.version, step.expression, got.RuleId, step.want)
 		}
+	}
+}
+
+func TestEvaluateRules_SharedRuleIdsPerFlag(t *testing.T) {
+	e := New(evalengine.NewEngine())
+	data := map[string]any{"Rider": map[string]any{"age": 40}}
+	staging := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}}, 3, data)
+	production := e.EvaluateRules(context.Background(), 12, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 20`)}}, 3, data)
+	if staging.RuleId != "" || production.RuleId != "a" || production.Rules[0].Id != "a" {
+		t.Fatalf("staging = %+v, production = %+v, want each flag's own rule evaluated", staging, production)
 	}
 }
 

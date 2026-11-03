@@ -46,6 +46,11 @@ type FlagTagProjection struct {
 	Tag string `db:"tag"`
 }
 
+type FlagComparisonProjection struct {
+	Id  uint64 `db:"id"`
+	Key string `db:"key"`
+}
+
 type PendingInvitationProjection struct {
 	Id        uint64    `db:"id"`
 	ProjectId uint64    `db:"project_id"`

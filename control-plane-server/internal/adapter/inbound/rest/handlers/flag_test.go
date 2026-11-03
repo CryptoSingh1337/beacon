@@ -14,25 +14,28 @@ import (
 )
 
 type stubFlags struct {
-	err       error
-	called    bool
-	flags     []domain.Flag
-	next      *uint64
-	tags      []string
-	create    domain.CreateFlagCommand
-	list      domain.ListFlagsQuery
-	listTags  domain.ListFlagTagsQuery
-	get       domain.GetFlagQuery
-	test      domain.TestFlagQuery
-	result    domain.FlagTest
-	update    domain.UpdateFlagCommand
-	versions  []domain.FlagVersionWithAuthor
-	history   domain.ListFlagVersionsQuery
-	restore   domain.RestoreFlagVersionCommand
-	patch     domain.PatchFlagCommand
-	archive   domain.ArchiveFlagsCommand
-	unarchive domain.UnarchiveFlagsCommand
-	delete    domain.DeleteFlagCommand
+	err         error
+	called      bool
+	flags       []domain.Flag
+	next        *uint64
+	tags        []string
+	create      domain.CreateFlagCommand
+	list        domain.ListFlagsQuery
+	listTags    domain.ListFlagTagsQuery
+	get         domain.GetFlagQuery
+	test        domain.TestFlagQuery
+	result      domain.FlagTest
+	update      domain.UpdateFlagCommand
+	versions    []domain.FlagVersionWithAuthor
+	history     domain.ListFlagVersionsQuery
+	restore     domain.RestoreFlagVersionCommand
+	patch       domain.PatchFlagCommand
+	archive     domain.ArchiveFlagsCommand
+	unarchive   domain.UnarchiveFlagsCommand
+	comparisons []domain.FlagComparison
+	compare     domain.CompareFlagsQuery
+	promote     domain.PromoteFlagsCommand
+	delete      domain.DeleteFlagCommand
 }
 
 func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -100,6 +103,19 @@ func (s *stubFlags) UnarchiveFlags(_ context.Context, command domain.UnarchiveFl
 	return s.err
 }
 
+func (s *stubFlags) CompareFlags(_ context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
+	s.called, s.compare = true, query
+	return domain.Page[domain.FlagComparison]{Items: s.comparisons, NextCursor: s.next}, s.err
+}
+
+func (s *stubFlags) PromoteFlags(_ context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+	s.called, s.promote = true, command
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.flags, nil
+}
+
 func (s *stubFlags) DeleteFlag(_ context.Context, command domain.DeleteFlagCommand) error {
 	s.called, s.delete = true, command
 	return s.err
@@ -123,6 +139,8 @@ func serveFlags[T any](t *testing.T, flags *stubFlags, method string, path strin
 	e.GET("/projects/:projectKey/environments/:environmentId/flag-tags", h.ListTags, signedIn, inProject, inEnvironment)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/archive", h.Archive, signedIn, inProject, inEnvironment)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/unarchive", h.Unarchive, signedIn, inProject, inEnvironment)
+	e.GET("/projects/:projectKey/environments/:environmentId/flags/compare", h.Compare, signedIn, inProject, inEnvironment, withAccess(checkoutAccess))
+	e.POST("/projects/:projectKey/environments/:environmentId/flags/promote", h.Promote, signedIn, inProject, inEnvironment, withAccess(checkoutAccess))
 	e.GET("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Get, signedIn, inProject, inEnvironment)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags/:flagId/test", h.Test, signedIn, inProject, inEnvironment)
 	e.PUT("/projects/:projectKey/environments/:environmentId/flags/:flagId", h.Update, signedIn, inProject, inEnvironment)
@@ -450,6 +468,60 @@ func TestDeleteFlag(t *testing.T) {
 	}
 }
 
+func TestCompareFlags(t *testing.T) {
+	flags := &stubFlags{next: new(uint64(2))}
+	source, _ := flags.flag(1, 6, "checkout", []domain.FlagRule{{Id: "r1", Value: "true"}})
+	target, _ := flags.flag(3, 4, "checkout", []domain.FlagRule{{Id: "p1", Value: "false"}})
+	tips, _ := flags.flag(2, 6, "tips", []domain.FlagRule{})
+	flags.comparisons = []domain.FlagComparison{{Source: source, Target: &target}, {Source: tips}}
+
+	status, _, res := serveFlags[PageResponse[FlagComparisonResponse]](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=6&differs=true&cursor=1&limit=20", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	want := domain.CompareFlagsQuery{Access: checkoutAccess, EnvironmentId: 4, SourceEnvironmentId: 6, Differs: true, Page: domain.PageRequest{Cursor: 1, Limit: 20}}
+	if !reflect.DeepEqual(flags.compare, want) {
+		t.Fatalf("query = %+v, want %+v", flags.compare, want)
+	}
+	items := res.Data.Items
+	if len(items) != 2 || items[0].Source.Id != 1 || items[0].Target == nil || items[0].Target.Id != 3 || items[0].Target.Rules[0].Id != "p1" ||
+		items[1].Source.Key != "tips" || items[1].Target != nil || res.Data.NextCursor == nil || *res.Data.NextCursor != 2 {
+		t.Fatalf("data = %+v, want both pairs, tips without a target, and the next cursor", res.Data)
+	}
+}
+
+func TestCompareFlags_AllFlags(t *testing.T) {
+	flags := &stubFlags{}
+	status, _, res := serveFlags[PageResponse[FlagComparisonResponse]](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=6", "")
+	if status != http.StatusOK || flags.compare.Differs || flags.compare.Page.Limit != domain.DefaultPageLimit {
+		t.Fatalf("status = %d, query = %+v, want every pair from the first page", status, flags.compare)
+	}
+	if res.Data.Items == nil || len(res.Data.Items) != 0 {
+		t.Fatalf("items = %v, want an empty list", res.Data.Items)
+	}
+}
+
+func TestPromoteFlags(t *testing.T) {
+	flags := &stubFlags{}
+	checkout, _ := flags.flag(3, 4, "checkout", []domain.FlagRule{{Id: "r1", Value: "true"}})
+	tips, _ := flags.flag(10, 4, "tips", []domain.FlagRule{})
+	flags.flags = []domain.Flag{checkout, tips}
+	body := `{"source_environment_id": 6, "flags": [{"key": "checkout", "version": 4, "target_version": 2}, {"key": "tips", "version": 1, "target_version": null}]}`
+
+	status, _, res := serveFlags[[]FlagResponse](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/promote", body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	want := domain.PromoteFlagsCommand{UserId: 1, Access: checkoutAccess, EnvironmentId: 4, SourceEnvironmentId: 6,
+		Flags: []domain.FlagPromotion{{Key: "checkout", Version: 4, TargetVersion: new(uint64(2))}, {Key: "tips", Version: 1}}}
+	if !reflect.DeepEqual(flags.promote, want) {
+		t.Fatalf("command = %+v, want %+v", flags.promote, want)
+	}
+	if len(res.Data) != 2 || res.Data[0].Id != 3 || res.Data[1].Key != "tips" {
+		t.Fatalf("data = %+v, want the promoted flags in order", res.Data)
+	}
+}
+
 func TestFlags_Error(t *testing.T) {
 	update := `{"version": 1, "name": "Dark", "rules": [{"value": true}], "starts_at": "2026-11-01T00:00:00Z"}`
 	create := `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rules": [{"value": true}]}`
@@ -512,6 +584,24 @@ func TestFlags_Error(t *testing.T) {
 		{"unarchive missing flag_ids", http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{}`, nil, http.StatusBadRequest, "flag_ids is required", false},
 		{"unarchive unknown id", http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{"flag_ids": [9]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"delete missing", http.MethodDelete, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"compare missing source", http.MethodGet, "/projects/checkout/environments/4/flags/compare", "", nil, http.StatusBadRequest, "source_environment_id is required", false},
+		{"compare non-numeric source", http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=staging", "", nil, http.StatusBadRequest, "invalid source_environment_id", false},
+		{"compare source zero", http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=0", "", nil, http.StatusBadRequest, "invalid source_environment_id", false},
+		{"compare invalid differs", http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=6&differs=yes", "", nil, http.StatusBadRequest, "differs must be true or false", false},
+		{"compare invalid cursor", http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=6&cursor=-1", "", nil, http.StatusBadRequest, "invalid cursor or limit", false},
+		{"compare unknown source", http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=99", "", domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
+		{"compare source not readable", http.MethodGet, "/projects/checkout/environments/4/flags/compare?source_environment_id=6", "", domain.ErrForbidden, http.StatusForbidden, domain.ErrForbidden.Error(), true},
+		{"promote missing source", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"flags": [{"key": "checkout", "version": 1}]}`, nil, http.StatusBadRequest, "source_environment_id and flags are required", false},
+		{"promote no flags", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": []}`, nil, http.StatusBadRequest, "source_environment_id and flags are required", false},
+		{"promote missing version", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "checkout"}]}`, nil, http.StatusBadRequest, "each flag needs key and version", false},
+		{"promote missing key", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"version": 1}]}`, nil, http.StatusBadRequest, "each flag needs key and version", false},
+		{"promote invalid body", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": "6", "flags": []}`, nil, http.StatusBadRequest, "invalid request body", false},
+		{"promote changed", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "checkout", "version": 1}]}`, domain.ErrFlagChanged, http.StatusConflict, domain.ErrFlagChanged.Error(), true},
+		{"promote key taken", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "checkout", "version": 1}]}`, domain.ErrFlagKeyTaken, http.StatusConflict, domain.ErrFlagKeyTaken.Error(), true},
+		{"promote type differs", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "checkout", "version": 1}]}`, domain.ErrFlagTypeDiffers, http.StatusConflict, domain.ErrFlagTypeDiffers.Error(), true},
+		{"promote archived", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "checkout", "version": 1}]}`, domain.ErrFlagArchived, http.StatusConflict, domain.ErrFlagArchived.Error(), true},
+		{"promote without flag:create", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "checkout", "version": 1}]}`, domain.ErrForbidden, http.StatusForbidden, domain.ErrForbidden.Error(), true},
+		{"promote unknown flag", http.MethodPost, "/projects/checkout/environments/4/flags/promote", `{"source_environment_id": 6, "flags": [{"key": "ghost", "version": 1}]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

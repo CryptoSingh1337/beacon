@@ -13,14 +13,12 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 
 ### FEAT-020 · Flag promotion
 
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
 
 - **Goal:** Users copy one or several flags from one environment to another in one step, after seeing what will change.
 - **Scope:** A preview comparing the chosen flags in the source and target environments, and a route that applies them
   all or none, creating missing flags and checking each target flag's `version`; with an environment comparison view.
 - **Depends on:** `FEAT-014`, `FEAT-006`.
-- **Open questions:** Whether promotion copies `enabled` as well as rules, values, schedule and rollout, and which
-  actions it needs in the source and the target.
 
 ### FEAT-016 · Account management
 

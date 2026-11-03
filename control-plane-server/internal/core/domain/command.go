@@ -134,6 +134,20 @@ type UnarchiveFlagsCommand struct {
 	FlagIds       []uint64
 }
 
+type PromoteFlagsCommand struct {
+	UserId              uint64
+	Access              Access
+	EnvironmentId       uint64
+	SourceEnvironmentId uint64
+	Flags               []FlagPromotion
+}
+
+type FlagPromotion struct {
+	Key           string
+	Version       uint64
+	TargetVersion *uint64
+}
+
 type DeleteFlagCommand struct {
 	UserId        uint64
 	EnvironmentId uint64

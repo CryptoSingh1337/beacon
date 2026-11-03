@@ -386,3 +386,100 @@ func TestFlagRepository_SearchTagsAndArchive(t *testing.T) {
 		t.Fatalf("archived keys = %v, want surge-banner", got)
 	}
 }
+
+func TestFlagRepository_FindComparison(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	flags := NewFlagRepository(pool)
+	project := newProject(t, pool, user.Id, "Checkout")
+	production := newEnvironment(t, pool, user.Id, project.Id, "production")
+	staging := newEnvironment(t, pool, user.Id, project.Id, "staging")
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	later := at.Add(time.Hour)
+	ramp := func(percentage float64, startsAt time.Time) *domain.FlagRollout {
+		return &domain.FlagRollout{Type: domain.GRADUAL, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Steps: []domain.RolloutStep{{Percentage: percentage}}}, StartsAt: &startsAt}
+	}
+	base := func(environmentId uint64, key string) domain.Flag {
+		return domain.Flag{EnvironmentId: environmentId, Key: key, Name: "Checkout", Description: new("Copy"), Type: domain.BOOLEAN, Tags: []string{"pricing"}, Temporary: true,
+			Rules: []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: "true"}}, Rollout: ramp(10, at), StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at}
+	}
+	create := func(flag domain.Flag) domain.Flag {
+		t.Helper()
+		created, err := flags.Create(ctx, flag)
+		if err != nil {
+			t.Fatalf("Create %s: %v", flag.Key, err)
+		}
+		return created
+	}
+	tests := []struct {
+		key     string
+		target  func(flag *domain.Flag)
+		differs bool
+	}{
+		{"same", func(*domain.Flag) {}, false},
+		{"other-ramp-start", func(flag *domain.Flag) { flag.Rollout = ramp(10, later) }, false},
+		{"other-enabled", func(flag *domain.Flag) { flag.Enabled = true }, false},
+		{"missing", nil, true},
+		{"type", func(flag *domain.Flag) { flag.Type = domain.STRING }, true},
+		{"name", func(flag *domain.Flag) { flag.Name = "Old checkout" }, true},
+		{"description", func(flag *domain.Flag) { flag.Description = nil }, true},
+		{"rules", func(flag *domain.Flag) { flag.Rules[0].Expression = new("Rider.age > 30") }, true},
+		{"rule-ids", func(flag *domain.Flag) { flag.Rules[0].Id = "p1" }, true},
+		{"rollout", func(flag *domain.Flag) { flag.Rollout = ramp(20, at) }, true},
+		{"no-rollout", func(flag *domain.Flag) { flag.Rollout = nil }, true},
+		{"starts-at", func(flag *domain.Flag) { flag.StartsAt = later }, true},
+		{"ends-at", func(flag *domain.Flag) { flag.EndsAt = &later }, true},
+		{"tags", func(flag *domain.Flag) { flag.Tags = []string{} }, true},
+		{"temporary", func(flag *domain.Flag) { flag.Temporary = false }, true},
+	}
+	sourceIds := map[string]uint64{}
+	all, differing := []string{}, []string{}
+	for _, tt := range tests {
+		sourceIds[tt.key] = create(base(staging.Id, tt.key)).Id
+		all = append(all, tt.key)
+		if tt.differs {
+			differing = append(differing, tt.key)
+		}
+		if tt.target != nil {
+			target := base(production.Id, tt.key)
+			tt.target(&target)
+			create(target)
+		}
+	}
+	archived := create(base(staging.Id, "archived"))
+	if err := flags.Archive(ctx, staging.Id, []uint64{archived.Id}, user.Id); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+	sourceIds["deleted-target"] = create(base(staging.Id, "deleted-target")).Id
+	all, differing = append(all, "deleted-target"), append(differing, "deleted-target")
+	gone := create(base(production.Id, "deleted-target"))
+	if _, err := flags.Delete(ctx, production.Id, gone.Id, user.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	create(base(production.Id, "production-only"))
+
+	if got, err := items(flags.FindComparison(ctx, staging.Id, production.Id, true, firstPage)); err != nil || !reflect.DeepEqual(got, differing) {
+		t.Fatalf("FindComparison differs = %v, %v, want %v", got, err, differing)
+	}
+	if got, err := items(flags.FindComparison(ctx, staging.Id, production.Id, false, firstPage)); err != nil || !reflect.DeepEqual(got, all) {
+		t.Fatalf("FindComparison = %v, %v, want every active staging flag %v", got, err, all)
+	}
+	page, err := flags.FindComparison(ctx, staging.Id, production.Id, true, domain.PageRequest{Limit: 2})
+	if err != nil || !reflect.DeepEqual(page.Items, differing[:2]) || page.NextCursor == nil || *page.NextCursor != sourceIds[differing[1]] {
+		t.Fatalf("first page = %+v, %v, want %v and a cursor at %s", page, err, differing[:2], differing[1])
+	}
+	next, err := flags.FindComparison(ctx, staging.Id, production.Id, true, domain.PageRequest{Cursor: *page.NextCursor, Limit: 2})
+	if err != nil || !reflect.DeepEqual(next.Items, differing[2:4]) {
+		t.Fatalf("second page = %+v, %v, want %v", next, err, differing[2:4])
+	}
+
+	found, err := flags.FindByKeys(ctx, production.Id, []string{"name", "missing", "deleted-target", "same"})
+	if err != nil || len(found) != 2 || found[0].Key != "same" || found[1].Key != "name" || found[0].EnvironmentId != production.Id {
+		t.Fatalf("FindByKeys = %+v, %v, want production's same and name in id order", found, err)
+	}
+	if none, err := flags.FindByKeys(ctx, production.Id, []string{}); err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("FindByKeys without keys = %+v, %v, want an empty list", none, err)
+	}
+}

@@ -45,19 +45,19 @@ and combine conditions with `and`, `or` and `not(...)`. See the
 
 ## Status
 
-| Component                          | State                                                                                                                                                                               |
-|------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Rule language, compiler, evaluator | Done                                                                                                                                                                                |
-| Authentication                     | Done: email and password, Google, email verification, password reset                                                                                                                |
-| Projects and environments          | Done                                                                                                                                                                                |
-| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                                                                      |
-| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                                                                   |
-| API keys                           | Project-scoped and personal key management; key authentication is planned                                                                                                           |
-| Web client                         | Auth, account, organizations, projects, flags with search, tags, archive, rollouts, testing and history, environments, attributes, rollout strategies, members, access, API keys    |
-| Flag and rule management API       | Ordered targeting rules with their own values, schedules, testing, version history with restore, search, tags, archive, and percentage and gradual rollouts from project strategies |
-| Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                                                                  |
-| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                                                                               |
-| Service SDK                        | Planned                                                                                                                                                                             |
+| Component                          | State                                                                                                                                                                                                               |
+|------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                                                                                                                                                                |
+| Authentication                     | Done: email and password, Google, email verification, password reset                                                                                                                                                |
+| Projects and environments          | Done                                                                                                                                                                                                                |
+| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                                                                                                      |
+| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                                                                                                   |
+| API keys                           | Project-scoped and personal key management; key authentication is planned                                                                                                                                           |
+| Web client                         | Auth, account, organizations, projects, flags with search, tags, archive, rollouts, testing and history, environments, attributes, rollout strategies, members, access, API keys                                    |
+| Flag and rule management API       | Ordered targeting rules with their own values, schedules, testing, version history with restore, search, tags, archive, percentage and gradual rollouts from project strategies, and promotion between environments |
+| Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                                                                                                  |
+| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                                                                                                               |
+| Service SDK                        | Planned                                                                                                                                                                                                             |
 
 ## Repository layout
 

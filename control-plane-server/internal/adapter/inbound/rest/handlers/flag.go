@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -48,6 +49,29 @@ type ArchiveFlagsRequest struct {
 
 type UnarchiveFlagsRequest struct {
 	FlagIds []uint64 `json:"flag_ids"`
+}
+
+type CompareFlagsRequest struct {
+	SourceEnvironmentId string `query:"source_environment_id"`
+	Differs             string `query:"differs"`
+	Cursor              uint64 `query:"cursor"`
+	Limit               int    `query:"limit"`
+}
+
+type FlagComparisonResponse struct {
+	Source FlagResponse  `json:"source"`
+	Target *FlagResponse `json:"target"`
+}
+
+type PromoteFlagsRequest struct {
+	SourceEnvironmentId uint64            `json:"source_environment_id"`
+	Flags               []PromoteFlagBody `json:"flags"`
+}
+
+type PromoteFlagBody struct {
+	Key           string  `json:"key"`
+	Version       uint64  `json:"version"`
+	TargetVersion *uint64 `json:"target_version"`
 }
 
 type FlagRolloutBody struct {
@@ -500,6 +524,111 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, Response{})
+}
+
+func (h *FlagHandler) Compare(c *echo.Context) error {
+	access, err := ContextAccess(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+
+	req := CompareFlagsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage.Wrap(err)
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+	if req.SourceEnvironmentId == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "source_environment_id is required")
+	}
+	sourceEnvironmentId, err := strconv.ParseUint(req.SourceEnvironmentId, 10, 64)
+	if err != nil || sourceEnvironmentId == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid source_environment_id")
+	}
+	var differs bool
+	switch req.Differs {
+	case "", "false":
+	case "true":
+		differs = true
+	default:
+		return echo.NewHTTPError(http.StatusBadRequest, "differs must be true or false")
+	}
+
+	query := domain.CompareFlagsQuery{
+		Access:              access,
+		EnvironmentId:       environment.Id,
+		SourceEnvironmentId: sourceEnvironmentId,
+		Differs:             differs,
+		Page:                page,
+	}
+	comparisons, err := h.flags.CompareFlags(c.Request().Context(), query)
+	if err != nil {
+		return err
+	}
+
+	responses := make([]FlagComparisonResponse, 0, len(comparisons.Items))
+	for _, comparison := range comparisons.Items {
+		response := FlagComparisonResponse{Source: newFlagResponse(comparison.Source)}
+		if comparison.Target != nil {
+			target := newFlagResponse(*comparison.Target)
+			response.Target = &target
+		}
+		responses = append(responses, response)
+	}
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[FlagComparisonResponse]{Items: responses, NextCursor: comparisons.NextCursor}})
+}
+
+func (h *FlagHandler) Promote(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	access, err := ContextAccess(c)
+	if err != nil {
+		return err
+	}
+	environment, err := ContextEnvironment(c)
+	if err != nil {
+		return err
+	}
+	var req PromoteFlagsRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if req.SourceEnvironmentId == 0 || len(req.Flags) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "source_environment_id and flags are required")
+	}
+	promotions := make([]domain.FlagPromotion, 0, len(req.Flags))
+	for _, body := range req.Flags {
+		if body.Key == "" || body.Version == 0 {
+			return echo.NewHTTPError(http.StatusBadRequest, "each flag needs key and version")
+		}
+		promotions = append(promotions, domain.FlagPromotion{Key: body.Key, Version: body.Version, TargetVersion: body.TargetVersion})
+	}
+
+	command := domain.PromoteFlagsCommand{
+		UserId:              user.Id,
+		Access:              access,
+		EnvironmentId:       environment.Id,
+		SourceEnvironmentId: req.SourceEnvironmentId,
+		Flags:               promotions,
+	}
+	flags, err := h.flags.PromoteFlags(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
+	responses := make([]FlagResponse, 0, len(flags))
+	for _, flag := range flags {
+		responses = append(responses, newFlagResponse(flag))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
 func (h *FlagHandler) Delete(c *echo.Context) error {

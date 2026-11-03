@@ -62,6 +62,7 @@ func New(deps Dependencies) Services {
 		Flag: NewFlagDomainService(
 			deps.Repositories.FlagRepository,
 			deps.Repositories.FlagVersionRepository,
+			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.ContextAttributeRepository,
 			deps.EvaluationEngine,
 		),

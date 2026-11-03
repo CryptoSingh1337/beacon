@@ -76,6 +76,14 @@ type ListFlagVersionsQuery struct {
 	Page          PageRequest
 }
 
+type CompareFlagsQuery struct {
+	Access              Access
+	EnvironmentId       uint64
+	SourceEnvironmentId uint64
+	Differs             bool
+	Page                PageRequest
+}
+
 type ListInvitationsQuery struct {
 	ProjectId uint64
 	Page      PageRequest

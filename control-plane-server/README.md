@@ -397,6 +397,8 @@ A flag lives in one environment. Flag routes take the environment's numeric id, 
 | `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`                          | `{enabled, tags, temporary}`                                                                   | `flag:update`      | `200` with the flag                                                        |
 | `POST /projects/:projectKey/environments/:environmentId/flags/archive`                           | `{flag_ids}`                                                                                   | `flag:update`      | `200` with no data; see [Archiving](#archiving)                            |
 | `POST /projects/:projectKey/environments/:environmentId/flags/unarchive`                         | `{flag_ids}`                                                                                   | `flag:update`      | `200` with no data                                                         |
+| `GET /projects/:projectKey/environments/:environmentId/flags/compare`                            |                                                                                                | `environment:read` | `200` with a page of flag pairs; see [Promoting flags](#promoting-flags)   |
+| `POST /projects/:projectKey/environments/:environmentId/flags/promote`                           | `{source_environment_id, flags}`                                                               | `flag:update`      | `200` with the promoted flags                                              |
 | `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId`                         |                                                                                                | `flag:delete`      | `200` with no data                                                         |
 
 ```sh
@@ -555,8 +557,10 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - `rules` holds each evaluated rule in order, by `id`. Evaluation stops at the first match, so later rules aren't
   listed. A rule that fails, such as one naming an attribute `data` doesn't have, doesn't match, and its `error` says
   why; otherwise `error` is `null`.
-- It tests what's saved, not unsaved edits. Rules are compiled once per rule `id` and flag `version`, so a PUT is
-  picked up on the next test.
+- It tests what's saved, not unsaved edits. Rules are compiled once per flag, rule `id` and flag `version`, so a PUT
+  is picked up on the next test. The engine adapter passes each rule's id as `<flagId>/<ruleId>`
+  (`EvaluateRules` in `internal/adapter/outbound/evaluationengine`), because [promotion](#promoting-flags) gives
+  flags in different environments the same rule ids.
 - It changes nothing: `version`, `updated_at` and `last_evaluated_at` stay as they were.
 
 #### Version history
@@ -583,6 +587,53 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   the flag doesn't have answers `404`.
 - Versions are never changed or deleted. They stay when the flag is deleted, but its routes answer `404`.
 - A flag created before migration `000018` starts its history at the version it had when the migration ran.
+
+#### Promoting flags
+
+Promotion copies flags from a source environment into the target, the `:environmentId` of the route, in one step.
+`GET .../flags/compare?source_environment_id=1` shows what would change, and `POST .../flags/promote` applies it. A
+flag is matched across environments by its `key`:
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/promote \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"source_environment_id": 1, "flags": [{"key": "new-checkout", "version": 4, "target_version": 2},
+                                           {"key": "tip-presets", "version": 1, "target_version": null}]}'
+```
+
+| Query                   | Meaning                                                                                       |
+|-------------------------|-----------------------------------------------------------------------------------------------|
+| `source_environment_id` | Required. Another environment of the project, which the user is allowed `environment:read` in |
+| `differs`               | `true` lists only the flags promotion would change; `false` or omitted lists them all         |
+
+- Compare pages through the source's active flags by `id`. Each item is `{source, target}`: the source flag, and the
+  target's flag with the same key, archived or not, or `null`.
+- A flag differs when the target has none with its key, or their `type`, `name`, `description`, `rules`, `rollout`
+  (apart from its `starts_at`), `starts_at`, `ends_at`, `tags` or `temporary` differ. `enabled` doesn't count. Rule
+  ids do, so flags created separately in each environment differ until a first promotion copies the source's rules
+  and `starts_at`.
+- Promote takes 1 to 100 flags (`maxPromotedFlags` in `internal/core/service/flag.go`), each with the source
+  `version` and the target's `target_version` the caller previewed. `target_version: null` means the target has
+  no flag with that key and promotion creates one.
+- Promotion copies `name`, `description`, `rules` with their ids, `rollout`, `starts_at`, `ends_at`, `tags` and
+  `temporary`. The target keeps its `enabled`, and a flag it creates is off.
+- An update saves a new [version](#version-history) of the target's flag, as PUT does, and keeps its id and history;
+  `tags` and `temporary` are then set as PATCH sets them. A created flag starts at version 1.
+- A `GRADUAL` rollout starts its ramp at the time of promotion, unless the target already has a `GRADUAL` rollout
+  with the same `config`, which keeps its `starts_at` (`promotedRollout`). A `PERCENTAGE` rollout is copied as it is.
+- Rules and the rollout are validated as on PUT, so a rollout whose attribute is no longer an identifier answers
+  `400`.
+- Every check runs before anything is written, and the writes share one transaction, so all the flags are promoted or
+  none are. Errors about one flag start with its key, such as `new-checkout: flag was changed since you read it`.
+- The route guard checks `flag:update` in the target. The service then checks `environment:read` in the source, and
+  `flag:create` in the target when a flag is created.
+
+| Status | When                                                                                                                                                                                                                                                                                                              |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | `source_environment_id` missing, not a number, the target itself or not an environment of the project, `differs` other than `true` or `false`, `flags` missing or empty or over 100, a flag without `key` or `version`, a repeated key, a key the source doesn't have, or rules or a rollout that fail validation |
+| `403`  | The user isn't allowed the route's action in the target, `environment:read` in the source, or `flag:create` in the target when a flag is created                                                                                                                                                                  |
+| `404`  | The user isn't a member of the project, or the target environment doesn't exist                                                                                                                                                                                                                                   |
+| `409`  | A `version` or `target_version` isn't the flag's current one, or the target flag is gone (`flag was changed since you read it`), the target has the key while `target_version` is `null`, the source or target flag is archived, or the target's flag has another type                                            |
 
 ### Context attributes
 
@@ -971,6 +1022,8 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
   project route acts on the project's. Creating something acts on its parent: `environment:create` on the project.
 - `environment:read` reads an environment's flags; listing environments needs only `project:read`.
+- [Promotion](#promoting-flags) acts on the target environment's resource and checks the source environment's in the
+  service.
 - `role:manage`, `policy:manage` and `member:manage` aren't in the catalog: they belong to owners alone.
 
 ### Policy documents

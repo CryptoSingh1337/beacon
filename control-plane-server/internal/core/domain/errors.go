@@ -22,6 +22,7 @@ var (
 	ErrFlagChanged               = errors.New("flag was changed since you read it")
 	ErrFlagArchived              = errors.New("flag is archived")
 	ErrFlagEnabled               = errors.New("turn it off before archiving it")
+	ErrFlagTypeDiffers           = errors.New("the flag has another type in the target environment")
 	ErrRoleNameTaken             = errors.New("a role with this name already exists in the project")
 	ErrPolicyNameTaken           = errors.New("a policy with this name already exists in the project")
 	ErrPolicyChanged             = errors.New("policy was changed since you read it")

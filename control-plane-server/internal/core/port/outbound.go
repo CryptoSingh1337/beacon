@@ -30,7 +30,7 @@ type Repositories struct {
 
 type EvaluationEngine interface {
 	Evaluate(ctx context.Context, rule string, data map[string]any) (bool, error)
-	EvaluateRules(ctx context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation
+	EvaluateRules(ctx context.Context, flagId uint64, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation
 	Validate(ctx context.Context, rule string) error
 	Attributes(ctx context.Context, rule string) ([]domain.RuleAttribute, error)
 	Rollout(ctx context.Context, seed string, attribute string, percentage float64, data map[string]any) domain.RolloutEvaluation
@@ -85,6 +85,8 @@ type FlagRepository interface {
 	FindByEnvironment(ctx context.Context, environmentId uint64, filter domain.FlagFilter, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindTags(ctx context.Context, environmentId uint64) ([]string, error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
+	FindByKeys(ctx context.Context, environmentId uint64, keys []string) ([]domain.Flag, error)
+	FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[string], error)
 	FindByAttributeText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	LockByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)

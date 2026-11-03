@@ -512,6 +512,11 @@ type FlagPatch struct {
 	Temporary *bool
 }
 
+type FlagComparison struct {
+	Source Flag
+	Target *Flag
+}
+
 type FlagTestReason string
 
 const (

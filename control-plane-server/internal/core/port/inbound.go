@@ -78,6 +78,8 @@ type FlagService interface {
 	PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error)
 	ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) error
 	UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) error
+	CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error)
+	PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error)
 	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error
 }
 

@@ -20,6 +20,7 @@ type fakeFlags struct {
 	filter              domain.FlagFilter
 	tags                []string
 	locked              []uint64
+	compared            []any
 	nextId              uint64
 	updateErr           error
 	deletedEnvironments []uint64
@@ -64,6 +65,38 @@ func (f *fakeFlags) FindById(_ context.Context, environmentId uint64, id uint64)
 		return domain.Flag{}, domain.ErrNotFound
 	}
 	return stored, nil
+}
+
+func (f *fakeFlags) FindByKeys(_ context.Context, environmentId uint64, keys []string) ([]domain.Flag, error) {
+	flags := []domain.Flag{}
+	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
+		if stored := f.flags[id]; !stored.IsDeleted && stored.EnvironmentId == environmentId && slices.Contains(keys, stored.Key) {
+			flags = append(flags, stored)
+		}
+	}
+	return flags, nil
+}
+
+func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[string], error) {
+	f.compared = []any{sourceEnvironmentId, targetEnvironmentId, differs}
+	result := domain.Page[string]{Items: []string{}}
+	var last uint64
+	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
+		source := f.flags[id]
+		if source.IsDeleted || source.EnvironmentId != sourceEnvironmentId || source.ArchivedAt != nil || id <= page.Cursor {
+			continue
+		}
+		targets, _ := f.FindByKeys(ctx, targetEnvironmentId, []string{source.Key})
+		if differs && len(targets) == 1 && targets[0].Name == source.Name && reflect.DeepEqual(targets[0].Rules, source.Rules) {
+			continue
+		}
+		if len(result.Items) == page.Limit {
+			result.NextCursor = &last
+			break
+		}
+		result.Items, last = append(result.Items, source.Key), id
+	}
+	return result, nil
 }
 
 func (f *fakeFlags) FindByAttributeText(_ context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
@@ -202,6 +235,7 @@ type fakeEngine struct {
 	validated  []string
 	attributes map[string][]domain.RuleAttribute
 	evaluation domain.RuleEvaluation
+	flagId     uint64
 	evaluated  []domain.FlagRule
 	version    uint64
 	data       map[string]any
@@ -213,8 +247,8 @@ func (f *fakeEngine) Evaluate(_ context.Context, _ string, _ map[string]any) (bo
 	return false, nil
 }
 
-func (f *fakeEngine) EvaluateRules(_ context.Context, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
-	f.evaluated, f.version, f.data = rules, version, data
+func (f *fakeEngine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
+	f.flagId, f.evaluated, f.version, f.data = flagId, rules, version, data
 	return f.evaluation
 }
 
@@ -239,16 +273,26 @@ func (f *fakeEngine) Attributes(_ context.Context, rule string) ([]domain.RuleAt
 }
 
 type flagFixture struct {
-	svc        *FlagDomainService
-	flags      *fakeFlags
-	versions   *fakeFlagVersions
-	attributes *fakeContextAttributes
-	engine     *fakeEngine
+	svc          *FlagDomainService
+	flags        *fakeFlags
+	versions     *fakeFlagVersions
+	environments *fakeEnvironments
+	attributes   *fakeContextAttributes
+	engine       *fakeEngine
 }
 
 func newFlagFixture() flagFixture {
-	f := flagFixture{flags: &fakeFlags{flags: map[uint64]domain.Flag{}}, versions: &fakeFlagVersions{}, attributes: identifierAttributes(), engine: &fakeEngine{}}
-	f.svc = NewFlagDomainService(f.flags, f.versions, f.attributes, f.engine)
+	f := flagFixture{
+		flags:    &fakeFlags{flags: map[uint64]domain.Flag{}},
+		versions: &fakeFlagVersions{},
+		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{
+			4: {Id: 4, ProjectId: 5, Key: "production"},
+			6: {Id: 6, ProjectId: 5, Key: "staging"},
+		}},
+		attributes: identifierAttributes(),
+		engine:     &fakeEngine{},
+	}
+	f.svc = NewFlagDomainService(f.flags, f.versions, f.environments, f.attributes, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -951,8 +995,8 @@ func TestTestFlag(t *testing.T) {
 			if (test.Value == nil) != (tt.wantValue == nil) || (test.Value != nil && *test.Value != *tt.wantValue) {
 				t.Fatalf("value = %v, want %v", test.Value, tt.wantValue)
 			}
-			if len(f.engine.evaluated) != len(rules) || f.engine.version != 3 || f.engine.data["Rider"] == nil {
-				t.Fatalf("engine got rules %+v, version %d and data %v, want the flag's rules, version and the data", f.engine.evaluated, f.engine.version, f.engine.data)
+			if f.engine.flagId != 9 || len(f.engine.evaluated) != len(rules) || f.engine.version != 3 || f.engine.data["Rider"] == nil {
+				t.Fatalf("engine got flag %d, rules %+v, version %d and data %v, want the flag's id, rules, version and the data", f.engine.flagId, f.engine.evaluated, f.engine.version, f.engine.data)
 			}
 		})
 	}
@@ -1148,5 +1192,216 @@ func TestTestFlag_NoRollout(t *testing.T) {
 	test, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 4, FlagId: 9, Data: map[string]any{}})
 	if err != nil || test.Rollout != nil || f.engine.rolledOut != nil {
 		t.Fatalf("test = %+v, %v, engine rolled out %v, want no rollout", test, err, f.engine.rolledOut)
+	}
+}
+
+func gradualRollout(startsAt time.Time, steps ...domain.RolloutStep) *domain.FlagRollout {
+	return &domain.FlagRollout{Type: domain.GRADUAL, Config: gradualConfig(steps...), StartsAt: &startsAt}
+}
+
+var rampSteps = []domain.RolloutStep{{Percentage: 10}, {AfterMinutes: 1440, Percentage: 50}}
+
+func newPromotionFixture() flagFixture {
+	f := newFlagFixture()
+	earlier := now.Add(-48 * time.Hour)
+	f.flags.flags = map[uint64]domain.Flag{
+		1: {Id: 1, EnvironmentId: 6, Key: "checkout", Name: "New checkout", Description: new("Staging copy"), Type: domain.BOOLEAN,
+			Tags: []string{"pricing"}, Rules: []domain.FlagRule{{Id: "r1", Expression: new("Rider.age > 20"), Value: "true"}, {Id: "r2", Value: "false"}},
+			Rollout: gradualRollout(earlier, rampSteps...), StartsAt: earlier, Version: 4, CreatedBy: 3, CreatedAt: earlier},
+		2: {Id: 2, EnvironmentId: 6, Key: "tips", Name: "Tip presets", Type: domain.JSON, Tags: []string{}, Temporary: true,
+			Rules: []domain.FlagRule{{Id: "r3", Value: "[20,50,100]"}}, StartsAt: earlier, Version: 1, CreatedBy: 3, CreatedAt: earlier},
+		3: {Id: 3, EnvironmentId: 4, Key: "checkout", Name: "Checkout", Type: domain.BOOLEAN, Enabled: true, Tags: []string{"web"}, Temporary: true,
+			Rules: []domain.FlagRule{{Id: "p1", Value: "true"}}, StartsAt: now.Add(-time.Hour), Version: 2, CreatedBy: 3, CreatedAt: now.Add(-time.Hour)},
+	}
+	f.flags.nextId = 3
+	return f
+}
+
+func promoteCommand() domain.PromoteFlagsCommand {
+	return domain.PromoteFlagsCommand{
+		UserId:              7,
+		Access:              domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true},
+		EnvironmentId:       4,
+		SourceEnvironmentId: 6,
+		Flags:               []domain.FlagPromotion{{Key: "checkout", Version: 4, TargetVersion: new(uint64(2))}, {Key: "tips", Version: 1}},
+	}
+}
+
+func TestPromoteFlags(t *testing.T) {
+	f := newPromotionFixture()
+	staging := []domain.Flag{f.flags.flags[1], f.flags.flags[2]}
+
+	promoted, err := f.svc.Promote(context.Background(), promoteCommand())
+	if err != nil {
+		t.Fatalf("Promote: %v", err)
+	}
+	checkout, tips := f.flags.flags[3], f.flags.flags[4]
+	if len(promoted) != 2 || !reflect.DeepEqual(promoted[0], checkout) || !reflect.DeepEqual(promoted[1], tips) {
+		t.Fatalf("promoted = %+v, want production's checkout and tips in request order", promoted)
+	}
+	if checkout.Version != 3 || !checkout.Enabled || checkout.Name != "New checkout" || *checkout.Description != "Staging copy" ||
+		!reflect.DeepEqual(checkout.Rules, staging[0].Rules) || !reflect.DeepEqual(checkout.Rollout, gradualRollout(now, rampSteps...)) ||
+		!checkout.StartsAt.Equal(staging[0].StartsAt) || !slices.Equal(checkout.Tags, []string{"pricing"}) || checkout.Temporary {
+		t.Fatalf("production checkout = %+v, want staging's fields and rule ids at version 3, still on, with the ramp starting now", checkout)
+	}
+	if tips.EnvironmentId != 4 || tips.Enabled || tips.Version != 1 || tips.Type != domain.JSON || tips.CreatedBy != 7 ||
+		!reflect.DeepEqual(tips.Rules, staging[1].Rules) || !tips.Temporary || !slices.Equal(tips.Tags, []string{}) {
+		t.Fatalf("production tips = %+v, want a copy of staging's tips, created off at version 1", tips)
+	}
+	if !reflect.DeepEqual(f.flags.flags[1], staging[0]) || !reflect.DeepEqual(f.flags.flags[2], staging[1]) {
+		t.Fatalf("staging flags = %+v, want them unchanged", []domain.Flag{f.flags.flags[1], f.flags.flags[2]})
+	}
+	versions := f.versions.versions
+	if len(versions) != 2 || versions[0].FlagId != 3 || versions[0].Version != 3 || versions[0].CreatedBy != 7 ||
+		versions[1].FlagId != 4 || versions[1].Version != 1 || versions[1].CreatedBy != 7 {
+		t.Fatalf("versions = %+v, want checkout's version 3 and tips' version 1 by user 7", versions)
+	}
+}
+
+func TestPromoteFlags_RampStart(t *testing.T) {
+	started := now.Add(-time.Hour)
+	otherSteps := []domain.RolloutStep{{Percentage: 5}, {AfterMinutes: 60, Percentage: 50}}
+	tests := []struct {
+		name   string
+		source *domain.FlagRollout
+		target *domain.FlagRollout
+		want   *domain.FlagRollout
+	}{
+		{"a new ramp starts now", gradualRollout(now.Add(-48*time.Hour), rampSteps...), nil, gradualRollout(now, rampSteps...)},
+		{"the same ramp keeps its start", gradualRollout(now.Add(-48*time.Hour), rampSteps...), gradualRollout(started, rampSteps...), gradualRollout(started, rampSteps...)},
+		{"a changed ramp starts now", gradualRollout(now.Add(-48*time.Hour), rampSteps...), gradualRollout(started, otherSteps...), gradualRollout(now, rampSteps...)},
+		{"a percentage is copied as it is", percentageRollout(25), gradualRollout(started, rampSteps...), percentageRollout(25)},
+		{"no rollout clears it", nil, percentageRollout(25), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPromotionFixture()
+			source, target := f.flags.flags[1], f.flags.flags[3]
+			source.Rollout, target.Rollout = tt.source, tt.target
+			f.flags.flags[1], f.flags.flags[3] = source, target
+			command := promoteCommand()
+			command.Flags = command.Flags[:1]
+
+			if _, err := f.svc.Promote(context.Background(), command); err != nil {
+				t.Fatalf("Promote: %v", err)
+			}
+			if got := f.flags.flags[3].Rollout; !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("rollout = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPromoteFlags_Rejected(t *testing.T) {
+	readOnlyProduction := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{
+		document(statement(domain.ALLOW, domain.FlagUpdate, "project/checkout/environment/production"), statement(domain.ALLOW, domain.FlagCreate, "project/checkout/environment/production"))}}
+	noCreate := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{
+		document(statement(domain.ALLOW, domain.EnvironmentRead, "project/checkout"), statement(domain.ALLOW, domain.FlagUpdate, "project/checkout/environment/production"))}}
+	tooMany := make([]domain.FlagPromotion, 0, maxPromotedFlags+1)
+	for i := range maxPromotedFlags + 1 {
+		tooMany = append(tooMany, domain.FlagPromotion{Key: fmt.Sprintf("flag-%d", i), Version: 1})
+	}
+	tests := []struct {
+		name    string
+		setup   func(f flagFixture, command *domain.PromoteFlagsCommand)
+		want    error
+		message string
+	}{
+		{"same environment", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.SourceEnvironmentId = 4 }, domain.ErrInvalidInput, "invalid input: source_environment_id must be another environment"},
+		{"unknown environment", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.SourceEnvironmentId = 99 }, domain.ErrInvalidInput, "invalid input: unknown environment 99"},
+		{"too many flags", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Flags = tooMany }, domain.ErrInvalidInput, "invalid input: flags holds at most 100 flags"},
+		{"repeated key", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Flags = append(c.Flags, c.Flags[0]) }, domain.ErrInvalidInput, "invalid input: flag checkout is listed more than once"},
+		{"unknown key", func(_ flagFixture, c *domain.PromoteFlagsCommand) {
+			c.Flags = append(c.Flags, domain.FlagPromotion{Key: "ghost", Version: 1})
+		}, domain.ErrInvalidInput, "invalid input: unknown flag ghost"},
+		{"source archived", func(f flagFixture, _ *domain.PromoteFlagsCommand) {
+			flag := f.flags.flags[2]
+			flag.ArchivedAt = new(now)
+			f.flags.flags[2] = flag
+		}, domain.ErrFlagArchived, "tips: flag is archived"},
+		{"stale source", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Flags[1].Version = 2 }, domain.ErrFlagChanged, "tips: flag was changed since you read it"},
+		{"target already has the key", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Flags[0].TargetVersion = nil }, domain.ErrFlagKeyTaken, "checkout: a flag with this key already exists in the environment"},
+		{"target missing", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Flags[1].TargetVersion = new(uint64(1)) }, domain.ErrFlagChanged, "tips: flag was changed since you read it"},
+		{"stale target", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Flags[0].TargetVersion = new(uint64(1)) }, domain.ErrFlagChanged, "checkout: flag was changed since you read it"},
+		{"target archived", func(f flagFixture, _ *domain.PromoteFlagsCommand) {
+			flag := f.flags.flags[3]
+			flag.ArchivedAt = new(now)
+			f.flags.flags[3] = flag
+		}, domain.ErrFlagArchived, "checkout: flag is archived"},
+		{"type differs", func(f flagFixture, _ *domain.PromoteFlagsCommand) {
+			flag := f.flags.flags[3]
+			flag.Type, flag.Rules = domain.STRING, []domain.FlagRule{{Id: "p1", Value: `"on"`}}
+			f.flags.flags[3] = flag
+		}, domain.ErrFlagTypeDiffers, "checkout: the flag has another type in the target environment"},
+		{"source not readable", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Access = readOnlyProduction }, domain.ErrForbidden, "permission denied: environment:read"},
+		{"creating without flag:create", func(_ flagFixture, c *domain.PromoteFlagsCommand) { c.Access = noCreate }, domain.ErrForbidden, "permission denied: flag:create"},
+		{"rollout attribute no longer an identifier", func(f flagFixture, _ *domain.PromoteFlagsCommand) {
+			flag := f.flags.flags[2]
+			flag.Rollout = &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.city", Percentage: new(25.0)}}
+			f.flags.flags[2] = flag
+		}, domain.ErrInvalidInput, "tips: rollout: invalid input: config.attribute Rider.city isn't one of the project's identifier attributes"},
+		{"invalid rule", func(f flagFixture, _ *domain.PromoteFlagsCommand) {
+			flag := f.flags.flags[2]
+			flag.Rules = []domain.FlagRule{{Id: "r3", Expression: new("Rider.age >"), Value: "[1]"}}
+			f.flags.flags[2] = flag
+		}, domain.ErrInvalidRule, "tips: rule 1: invalid rule"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPromotionFixture()
+			command := promoteCommand()
+			tt.setup(f, &command)
+			before := maps.Clone(f.flags.flags)
+
+			_, err := f.svc.Promote(context.Background(), command)
+			if !errors.Is(err, tt.want) || err.Error() != tt.message {
+				t.Fatalf("err = %v, want %q", err, tt.message)
+			}
+			if !maps.EqualFunc(before, f.flags.flags, func(a, b domain.Flag) bool { return reflect.DeepEqual(a, b) }) || len(f.versions.versions) != 0 {
+				t.Fatalf("flags = %+v and versions = %+v, want nothing written", f.flags.flags, f.versions.versions)
+			}
+		})
+	}
+}
+
+func TestCompareFlags(t *testing.T) {
+	f := newPromotionFixture()
+	query := domain.CompareFlagsQuery{Access: promoteCommand().Access, EnvironmentId: 4, SourceEnvironmentId: 6, Differs: true, Page: domain.PageRequest{Limit: 50}}
+
+	page, err := f.svc.Compare(context.Background(), query)
+	if err != nil {
+		t.Fatalf("Compare: %v", err)
+	}
+	target := f.flags.flags[3]
+	want := []domain.FlagComparison{{Source: f.flags.flags[1], Target: &target}, {Source: f.flags.flags[2]}}
+	if !reflect.DeepEqual(page.Items, want) || page.NextCursor != nil {
+		t.Fatalf("page = %+v, want staging's checkout beside production's and tips with no target", page)
+	}
+	if !reflect.DeepEqual(f.flags.compared, []any{uint64(6), uint64(4), true}) {
+		t.Fatalf("compared %v, want staging against production with differs", f.flags.compared)
+	}
+}
+
+func TestCompareFlags_Rejected(t *testing.T) {
+	denied := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{
+		document(statement(domain.ALLOW, domain.EnvironmentRead, "project/checkout/environment/production"))}}
+	owner := promoteCommand().Access
+	tests := []struct {
+		name  string
+		query domain.CompareFlagsQuery
+		want  error
+	}{
+		{"same environment", domain.CompareFlagsQuery{Access: owner, EnvironmentId: 4, SourceEnvironmentId: 4}, domain.ErrInvalidInput},
+		{"unknown environment", domain.CompareFlagsQuery{Access: owner, EnvironmentId: 4, SourceEnvironmentId: 99}, domain.ErrInvalidInput},
+		{"source not readable", domain.CompareFlagsQuery{Access: denied, EnvironmentId: 4, SourceEnvironmentId: 6}, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPromotionFixture()
+			tt.query.Page = domain.PageRequest{Limit: 50}
+			if _, err := f.svc.Compare(context.Background(), tt.query); !errors.Is(err, tt.want) || f.flags.compared != nil {
+				t.Fatalf("err = %v and compared %v, want %v before any lookup", err, f.flags.compared, tt.want)
+			}
+		})
 	}
 }

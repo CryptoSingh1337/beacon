@@ -312,7 +312,10 @@ entity ContextAttribute {
     updatedAt Instant
 }
 
-/** startsAt defaults to the current time; endsAt must be after startsAt when set. */
+/**
+ * startsAt defaults to the current time; endsAt must be after startsAt when set.
+ * Promotion copies a flag into the flag with the same key in another environment of the project, creating it when missing; enabled isn't copied.
+ */
 entity Flag {
     id Long
     /** Unique per environment among non-deleted flags and never changes after creation. */
@@ -330,8 +333,9 @@ entity Flag {
     /** Set when the flag is archived, null while it is active. Only a flag that is off can be archived; an archived flag can't be changed until it is unarchived, and keeps its key. */
     archivedAt Instant
     /**
-     * JSONB [{"id", "expression", "value"}] in evaluation order, at most 50, validated on write. id is generated and kept
-     * across edits; only the last rule may have a null expression; value matches type.
+     * JSONB [{"id", "expression", "value"}] in evaluation order, at most 50, validated on write. id is generated, kept
+     * across edits and copied by promotion, so it is unique within a flag, not across flags; only the last rule may have
+     * a null expression; value matches type.
      */
     rules TextBlob required
     /**

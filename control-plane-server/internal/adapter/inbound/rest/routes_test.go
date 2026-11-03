@@ -95,6 +95,8 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"GET /projects/:projectKey/environments/:environmentId/flag-tags":                                domain.EnvironmentRead,
 		"POST /projects/:projectKey/environments/:environmentId/flags/archive":                           domain.FlagUpdate,
 		"POST /projects/:projectKey/environments/:environmentId/flags/unarchive":                         domain.FlagUpdate,
+		"GET /projects/:projectKey/environments/:environmentId/flags/compare":                            domain.EnvironmentRead,
+		"POST /projects/:projectKey/environments/:environmentId/flags/promote":                           domain.FlagUpdate,
 		"GET /projects/:projectKey/environments/:environmentId/flags/:flagId":                            domain.EnvironmentRead,
 		"POST /projects/:projectKey/environments/:environmentId/flags/:flagId/test":                      domain.EnvironmentRead,
 		"PUT /projects/:projectKey/environments/:environmentId/flags/:flagId":                            domain.FlagUpdate,
