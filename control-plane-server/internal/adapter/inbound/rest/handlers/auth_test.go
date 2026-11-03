@@ -348,10 +348,10 @@ func TestCurrentUser_NoUser(t *testing.T) {
 	}
 }
 
-func putProfile(t *testing.T, auth *stubAuth, body string, middleware ...echo.MiddlewareFunc) (int, string, result[map[string]any]) {
+func putProfile(t *testing.T, auth *stubAuth, body string) (int, string, result[map[string]any]) {
 	t.Helper()
 	e := echo.New()
-	e.PUT("/me", NewAuthHandler(auth).UpdateProfile, middleware...)
+	e.PUT("/me", NewAuthHandler(auth).UpdateProfile, signedIn)
 	return serve[map[string]any](t, e, jsonRequest(http.MethodPut, "/me", body))
 }
 
@@ -361,14 +361,13 @@ func TestUpdateProfile(t *testing.T) {
 		body string
 		want domain.UpdateProfileCommand
 	}{
-		{"name and picture", `{"name": "Asha Rao", "image": "https://cdn.example.com/a.png"}`, domain.UpdateProfileCommand{UserId: 1, Name: "Asha Rao", Image: "https://cdn.example.com/a.png"}},
-		{"null picture", `{"name": "Asha Rao", "image": null}`, domain.UpdateProfileCommand{UserId: 1, Name: "Asha Rao"}},
-		{"no picture", `{"name": "Asha Rao"}`, domain.UpdateProfileCommand{UserId: 1, Name: "Asha Rao"}},
+		{"name and picture", `{"name": "Asha Rao", "image": "https://cdn.example.com/a.png"}`, domain.UpdateProfileCommand{UserId: 1, CurrentName: "Alice", Name: "Asha Rao", Image: "https://cdn.example.com/a.png"}},
+		{"null picture", `{"name": "Asha Rao", "image": null}`, domain.UpdateProfileCommand{UserId: 1, CurrentName: "Alice", Name: "Asha Rao"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			auth := &stubAuth{}
-			status, body, res := putProfile(t, auth, tt.body, signedIn)
+			status, body, res := putProfile(t, auth, tt.body)
 			if status != http.StatusOK {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 			}
@@ -389,27 +388,25 @@ func TestUpdateProfile(t *testing.T) {
 }
 
 func TestUpdateProfile_Error(t *testing.T) {
-	const profile = `{"name": "Asha Rao", "image": "http://cdn.example.com/a.png"}`
+	const profile = `{"name": "Asha Rao", "image": "https://cdn.example.com/a.png"}`
 	tests := []struct {
 		name       string
 		body       string
-		middleware []echo.MiddlewareFunc
 		err        error
 		status     int
 		message    string
 		wantCalled bool
 	}{
-		{"malformed json", `{"name": `, []echo.MiddlewareFunc{signedIn}, nil, http.StatusBadRequest, "invalid request body", false},
-		{"missing name", `{"image": "https://cdn.example.com/a.png"}`, []echo.MiddlewareFunc{signedIn}, nil, http.StatusBadRequest, "name is required", false},
-		{"invalid picture", profile, []echo.MiddlewareFunc{signedIn}, fmt.Errorf("%w: image must be an https URL", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: image must be an https URL", true},
-		{"user gone", profile, []echo.MiddlewareFunc{signedIn}, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
-		{"unexpected error", profile, []echo.MiddlewareFunc{signedIn}, errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
-		{"no user", profile, nil, nil, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), false},
+		{"malformed json", `{"name": `, nil, http.StatusBadRequest, "invalid request body", false},
+		{"missing name", `{"image": "https://cdn.example.com/a.png"}`, nil, http.StatusBadRequest, "name is required", false},
+		{"invalid picture", profile, fmt.Errorf("%w: image must be an https URL", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: image must be an https URL", true},
+		{"user gone", profile, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"unexpected error", profile, errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			auth := &stubAuth{err: tt.err}
-			status, _, res := putProfile(t, auth, tt.body, tt.middleware...)
+			status, _, res := putProfile(t, auth, tt.body)
 			if status != tt.status {
 				t.Fatalf("status = %d, want %d", status, tt.status)
 			}

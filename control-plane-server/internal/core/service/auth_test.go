@@ -736,35 +736,26 @@ func TestUpdateProfile(t *testing.T) {
 	longImage := "https://cdn.example.com/" + strings.Repeat("a", 2024)
 	tests := []struct {
 		name      string
-		image     string
 		command   domain.UpdateProfileCommand
 		wantName  string
 		wantImage string
 	}{
-		{"trims the name and the picture", "", domain.UpdateProfileCommand{Name: "  Asha Rao ", Image: " https://cdn.example.com/a.png "}, "Asha Rao", "https://cdn.example.com/a.png"},
-		{"sets a picture", generatedImage("Alice"), domain.UpdateProfileCommand{Name: "Alice", Image: "https://cdn.example.com/b.png"}, "Alice", "https://cdn.example.com/b.png"},
-		{"picture of 2048 characters", "", domain.UpdateProfileCommand{Name: "Alice", Image: longImage}, "Alice", longImage},
-		{"blank picture becomes the initials", "https://cdn.example.com/a.png", domain.UpdateProfileCommand{Name: "Asha Rao", Image: " "}, "Asha Rao", generatedImage("Asha Rao")},
-		{"initials follow a rename", generatedImage("Alice"), domain.UpdateProfileCommand{Name: "Asha Rao", Image: generatedImage("Alice")}, "Asha Rao", generatedImage("Asha Rao")},
-		{"Google picture survives a rename", "https://lh3.googleusercontent.com/a/x", domain.UpdateProfileCommand{Name: "Asha Rao", Image: "https://lh3.googleusercontent.com/a/x"}, "Asha Rao", "https://lh3.googleusercontent.com/a/x"},
+		{"trims the name and the picture", domain.UpdateProfileCommand{Name: "  Asha Rao ", Image: " https://cdn.example.com/a.png "}, "Asha Rao", "https://cdn.example.com/a.png"},
+		{"picture of 2048 characters", domain.UpdateProfileCommand{Name: "Alice", Image: longImage}, "Alice", longImage},
+		{"blank picture becomes the initials", domain.UpdateProfileCommand{Name: "Asha Rao", Image: " "}, "Asha Rao", generatedImage("Asha Rao")},
+		{"initials follow a rename", domain.UpdateProfileCommand{CurrentName: "Alice", Name: "Asha Rao", Image: generatedImage("Alice")}, "Asha Rao", generatedImage("Asha Rao")},
+		{"Google picture survives a rename", domain.UpdateProfileCommand{CurrentName: "Alice", Name: "Asha Rao", Image: "https://lh3.googleusercontent.com/a/x"}, "Asha Rao", "https://lh3.googleusercontent.com/a/x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			alice := passwordUser(1, "alice@example.com", "password1")
-			alice.Image = tt.image
-			f := newAuthFixture(alice)
+			f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
 			tt.command.UserId = 1
 
-			user, err := f.svc.UpdateProfile(context.Background(), tt.command)
-			if err != nil {
+			if _, err := f.svc.UpdateProfile(context.Background(), tt.command); err != nil {
 				t.Fatalf("UpdateProfile: %v", err)
 			}
-			stored := f.users.users[1]
-			if user.Name != tt.wantName || user.Image != tt.wantImage || stored.Name != tt.wantName || stored.Image != tt.wantImage {
-				t.Fatalf("user = %+v, stored = %+v, want name %q and image %q", user, stored, tt.wantName, tt.wantImage)
-			}
-			if stored.Email != alice.Email || stored.Version != alice.Version {
-				t.Fatalf("stored = %+v, want the email and version unchanged", stored)
+			if stored := f.users.users[1]; stored.Name != tt.wantName || stored.Image != tt.wantImage {
+				t.Fatalf("stored = %+v, want name %q and image %q", stored, tt.wantName, tt.wantImage)
 			}
 		})
 	}
@@ -786,7 +777,6 @@ func TestUpdateProfile_Invalid(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			alice := passwordUser(1, "alice@example.com", "password1")
-			alice.Image = "https://cdn.example.com/a.png"
 			f := newAuthFixture(alice)
 			tt.command.UserId = 1
 

@@ -195,19 +195,13 @@ func (s *AuthDomainService) UpdateProfile(ctx context.Context, command domain.Up
 	if err != nil {
 		return domain.User{}, err
 	}
-	user, err := s.users.FindById(ctx, command.UserId)
-	if err != nil {
-		return domain.User{}, err
-	}
 	image := strings.TrimSpace(command.Image)
-	if image == "" || image == generatedImage(user.Name) {
+	if image == "" || image == generatedImage(command.CurrentName) {
 		image = generatedImage(name)
 	} else if err := validateImage(image); err != nil {
 		return domain.User{}, err
 	}
-	user.Name = name
-	user.Image = image
-	return s.users.UpdateProfile(ctx, user)
+	return s.users.UpdateProfile(ctx, domain.User{Id: command.UserId, Name: name, Image: image})
 }
 
 func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {

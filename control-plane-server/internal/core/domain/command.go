@@ -36,9 +36,10 @@ type SignOutAllCommand struct {
 }
 
 type UpdateProfileCommand struct {
-	UserId uint64
-	Name   string
-	Image  string
+	UserId      uint64
+	CurrentName string
+	Name        string
+	Image       string
 }
 
 type CreateProjectCommand struct {

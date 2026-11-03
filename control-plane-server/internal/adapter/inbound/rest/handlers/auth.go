@@ -114,7 +114,7 @@ func (h *AuthHandler) UpdateProfile(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
 	}
 
-	command := domain.UpdateProfileCommand{UserId: user.Id, Name: req.Name, Image: req.Image}
+	command := domain.UpdateProfileCommand{UserId: user.Id, CurrentName: user.Name, Name: req.Name, Image: req.Image}
 	user, err = h.auth.UpdateProfile(c.Request().Context(), command)
 	if err != nil {
 		return err
