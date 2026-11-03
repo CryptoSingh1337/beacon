@@ -12,6 +12,7 @@ const today = [
   'Roles, policies and invitations',
   'Organizations',
   'Email, password and Google sign-in',
+  'Profile editing',
   'Project and personal API keys'
 ]
 
@@ -20,7 +21,6 @@ const milestones = [{
   title: 'Core flag management',
   goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
-    'Profile editing',
     'Account deletion',
     'Audit trail'
   ]

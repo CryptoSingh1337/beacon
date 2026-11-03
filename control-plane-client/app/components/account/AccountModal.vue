@@ -20,11 +20,44 @@ const isOpen = computed({
 })
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { changePassword, signOutAll } = useAuth()
-const { user, clear } = useUserSession()
+const { changePassword, signOutAll, updateProfile } = useAuth()
+const { user, clear, fetch: fetchSession } = useUserSession()
+const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
 const passwordFormKey = ref(0)
 const submitted = ref(false)
+
+const profile = reactive<Partial<Profile>>({})
+const profileSubmitted = ref(false)
+
+function resetProfile() {
+  if (user.value) {
+    profile.name = user.value.name
+    profile.image = isInitialsPicture(user.value.image) ? '' : user.value.image
+  }
+  profileSubmitted.value = false
+}
+
+watch(isOpen, (value) => {
+  if (value) {
+    resetProfile()
+  }
+}, { immediate: true })
+
+const { mutate: saveProfile, isLoading: savingProfile } = useMutation({
+  mutation: updateProfile,
+  onSuccess: async () => {
+    notifySuccess('Profile updated')
+    await fetchSession()
+    resetProfile()
+    return queryCache.invalidateQueries()
+  },
+  onError: notifyFailure
+})
+
+function onProfileSubmit(event: FormSubmitEvent<Profile>) {
+  saveProfile(event.data)
+}
 
 const fields = computed<AuthFormField[]>(() => [{
   name: 'current_password',
@@ -114,56 +147,112 @@ async function signOutEverywhere() {
         </nav>
 
         <div class="min-w-0 flex-1">
-          <section
+          <div
             v-if="current === 'profile'"
-            class="flex flex-col gap-5"
+            class="flex flex-col gap-7"
           >
-            <p class="text-sm text-muted">
-              Your name and picture come from your sign-up or your Google account.
-            </p>
+            <section class="flex flex-col gap-5">
+              <UUser
+                :name="user.name"
+                :description="user.email"
+                :avatar="{ src: user.image, alt: user.name }"
+                size="xl"
+              />
 
-            <UUser
-              :name="user.name"
-              :description="user.email"
-              :avatar="{ src: user.image, alt: user.name }"
-              size="xl"
-            />
+              <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt class="font-medium text-default">
+                    Email
+                  </dt>
+                  <dd class="mt-1">
+                    <UBadge
+                      v-if="user.email_verified_at"
+                      label="Verified"
+                      color="success"
+                      class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+                    />
+                    <UBadge
+                      v-else
+                      label="Not verified"
+                      color="warning"
+                      class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+                    />
+                  </dd>
+                </div>
 
-            <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt class="font-medium text-default">
+                    Member since
+                  </dt>
+                  <dd class="mt-1 text-highlighted">
+                    <NuxtTime
+                      :datetime="user.created_at"
+                      month="long"
+                      year="numeric"
+                    />
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <USeparator />
+
+            <section class="flex flex-col gap-4">
               <div>
-                <dt class="font-medium text-default">
-                  Email
-                </dt>
-                <dd class="mt-1">
-                  <UBadge
-                    v-if="user.email_verified_at"
-                    label="Verified"
-                    color="success"
-                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                  />
-                  <UBadge
-                    v-else
-                    label="Not verified"
-                    color="warning"
-                    class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-                  />
-                </dd>
+                <h3 class="text-sm font-semibold text-highlighted">
+                  Name and picture
+                </h3>
+                <p class="text-sm text-muted">
+                  How other members see you across Beacon.
+                </p>
               </div>
 
-              <div>
-                <dt class="font-medium text-default">
-                  Member since
-                </dt>
-                <dd class="mt-1 text-highlighted">
-                  <NuxtTime
-                    :datetime="user.created_at"
-                    month="long"
-                    year="numeric"
+              <UForm
+                :schema="profileSchema"
+                :state="profile"
+                class="flex flex-col gap-4"
+                @submit="onProfileSubmit"
+                @error="profileSubmitted = true"
+              >
+                <UFormField
+                  label="Name"
+                  name="name"
+                  required
+                  :eager-validation="profileSubmitted"
+                >
+                  <UInput
+                    v-model="profile.name"
+                    autocomplete="name"
+                    class="w-full"
                   />
-                </dd>
-              </div>
-            </dl>
-          </section>
+                </UFormField>
+
+                <UFormField
+                  label="Picture URL"
+                  name="image"
+                  hint="Optional"
+                  description="An https link to an image. Leave it empty to use your initials."
+                  :eager-validation="profileSubmitted"
+                >
+                  <UInput
+                    v-model="profile.image"
+                    placeholder="https://"
+                    spellcheck="false"
+                    :ui="{ base: 'font-mono' }"
+                    class="w-full"
+                  />
+                </UFormField>
+
+                <div class="flex justify-end">
+                  <UButton
+                    type="submit"
+                    label="Save changes"
+                    :loading="savingProfile"
+                  />
+                </div>
+              </UForm>
+            </section>
+          </div>
 
           <UserApiKeys v-else-if="current === 'api-keys'" />
 

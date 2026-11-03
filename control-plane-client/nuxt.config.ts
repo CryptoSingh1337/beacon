@@ -79,6 +79,7 @@ export default defineNuxtConfig({
     csrf: true,
     headers: {
       contentSecurityPolicy: {
+        'img-src': ['\'self\'', 'data:', 'https:'],
         'script-src-attr': ['\'unsafe-hashes\'', '\'sha256-bwK6T5wZVTANitXbrTsel7kl/PyCjCd/Dq5Qoz3imjM=\'']
       }
     }

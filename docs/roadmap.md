@@ -11,15 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-016 · Profile editing
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** Users change their name and picture.
-- **Scope:** A route to update the name and picture, an https image URL or the generated initials, with a form in the
-  Account modal.
-- **Out of scope:** Changing the email, and picture uploads.
-
 ### FEAT-028 · Account deletion
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
@@ -211,6 +202,7 @@ attributes they use.
 
 | ID       | Title                                | Date       |
 |----------|--------------------------------------|------------|
+| FEAT-016 | Profile editing                      | 2026-11-04 |
 | FEAT-020 | Flag promotion                       | 2026-11-03 |
 | FEAT-006 | Rollout strategies                   | 2026-11-03 |
 | FEAT-022 | Flag search, tags and archive        | 2026-11-03 |

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { projectSchema } from './projects'
 import { email, requiredString } from './validation'
 
 const password = requiredString('Password')
@@ -38,8 +39,18 @@ export const changePasswordSchema = z.object({
   new_password: password
 })
 
+export const profileSchema = z.object({
+  name: projectSchema.shape.name,
+  image: z.string()
+    .trim()
+    .refine(value => [...value].length <= 2048, 'Picture URL must be at most 2048 characters')
+    .refine(value => !value || URL.parse(value)?.protocol === 'https:', 'Enter an https URL')
+    .optional()
+})
+
 export type SignIn = z.output<typeof signInSchema>
 export type SignUp = z.output<typeof signUpSchema>
 export type ForgotPassword = z.output<typeof forgotPasswordSchema>
 export type ResetPassword = z.output<typeof resetPasswordSchema>
 export type ChangePassword = z.output<typeof changePasswordSchema>
+export type Profile = z.output<typeof profileSchema>

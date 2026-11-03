@@ -56,6 +56,10 @@ To enable Google sign-in:
 - Production builds under test, such as e2e runs, take the same keys: site key `1x00000000000000000000AA`, secret key
   `1x0000000000000000000000000000000AA`.
 
+`img-src` in `nuxt.config.ts` allows `https:` beside `'self'` and `data:`, because a profile picture can be any https
+URL. `NuxtImg` serves only Google and DiceBear pictures (`image.domains`) through `/_ipx/`; any other host loads
+straight from its URL.
+
 `script-src-attr` in `nuxt.config.ts` allows one inline handler by hash: the `onerror` that `NuxtImg` renders for
 `UAvatar`. If an `@nuxt/image` update changes it, recompute the hash:
 
@@ -221,9 +225,15 @@ signed-in page:
 
 | Section    | `?account=` | Holds                                                                         |
 |------------|-------------|-------------------------------------------------------------------------------|
-| Profile    | `profile`   | Name, email and picture, email verification and member-since date             |
+| Profile    | `profile`   | The user, email verification, member-since date; the name and picture form    |
 | API keys   | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                    |
 | Security   | `security`  | Change password; sign out everywhere                                          |
+
+- **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`), re-reads the session so the top bar shows the
+  change, then invalidates every query, since the name and picture appear across lists. The server's rules are in its
+  [Profile](../control-plane-server/README.md#profile) section.
+- **Picture field:** it's empty while the user has the generated initials picture (`isInitialsPicture` in
+  `app/utils/avatar.ts`). Saving it empty keeps the initials, which then follow a rename.
 
 ### Settings modals
 

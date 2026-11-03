@@ -1,5 +1,9 @@
 import type { AvatarProps } from '@nuxt/ui'
 
+export function isInitialsPicture(image: string) {
+  return image.startsWith('https://api.dicebear.com/9.x/initials/')
+}
+
 export function tileAvatar(item: { name: string }): AvatarProps {
   return {
     alt: item.name,

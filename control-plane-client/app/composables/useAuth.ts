@@ -31,5 +31,9 @@ export function useAuth() {
     return requestFetch('/api/auth/sign-out-all', { method: 'POST', headers })
   }
 
-  return { signIn, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll }
+  function updateProfile(body: Profile) {
+    return requestFetch('/api/me', { method: 'PUT', body, headers })
+  }
+
+  return { signIn, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll, updateProfile }
 }
