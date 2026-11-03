@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -547,9 +546,9 @@ func (h *FlagHandler) Compare(c *echo.Context) error {
 	if req.SourceEnvironmentId == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "source_environment_id is required")
 	}
-	sourceEnvironmentId, err := strconv.ParseUint(req.SourceEnvironmentId, 10, 64)
-	if err != nil || sourceEnvironmentId == 0 {
-		return echo.NewHTTPError(http.StatusBadRequest, "invalid source_environment_id")
+	sourceEnvironmentId, err := parseId(req.SourceEnvironmentId, "source_environment_id")
+	if err != nil {
+		return err
 	}
 	var differs bool
 	switch req.Differs {

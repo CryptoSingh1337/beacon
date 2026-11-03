@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -80,14 +81,7 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, nil); err != nil {
 		return domain.Flag{}, err
 	}
-	created, err := s.flags.Create(ctx, flag)
-	if err != nil {
-		return domain.Flag{}, err
-	}
-	if err := s.saveVersion(ctx, created); err != nil {
-		return domain.Flag{}, err
-	}
-	return created, nil
+	return s.create(ctx, flag)
 }
 
 func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
@@ -224,6 +218,17 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 	return s.update(ctx, flag)
 }
 
+func (s *FlagDomainService) create(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
+	created, err := s.flags.Create(ctx, flag)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	if err := s.saveVersion(ctx, created); err != nil {
+		return domain.Flag{}, err
+	}
+	return created, nil
+}
+
 func (s *FlagDomainService) update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	updated, err := s.flags.Update(ctx, flag)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -324,33 +329,26 @@ func (s *FlagDomainService) lock(ctx context.Context, environmentId uint64, ids 
 }
 
 func (s *FlagDomainService) Compare(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
-	if _, _, err := s.promotionEnvironments(ctx, query.Access, query.SourceEnvironmentId, query.EnvironmentId); err != nil {
+	if _, err := s.promotionTarget(ctx, query.Access, query.SourceEnvironmentId, query.EnvironmentId); err != nil {
 		return domain.Page[domain.FlagComparison]{}, err
 	}
-	keys, err := s.flags.FindComparison(ctx, query.SourceEnvironmentId, query.EnvironmentId, query.Differs, query.Page)
+	sources, err := s.flags.FindComparison(ctx, query.SourceEnvironmentId, query.EnvironmentId, query.Differs, query.Page)
 	if err != nil {
 		return domain.Page[domain.FlagComparison]{}, err
 	}
-	page := domain.Page[domain.FlagComparison]{Items: make([]domain.FlagComparison, 0, len(keys.Items)), NextCursor: keys.NextCursor}
-	if len(keys.Items) == 0 {
-		return page, nil
+	keys := make([]string, 0, len(sources.Items))
+	for _, source := range sources.Items {
+		keys = append(keys, source.Key)
 	}
-	sources, err := s.flags.FindByKeys(ctx, query.SourceEnvironmentId, keys.Items)
+	targets, err := s.flags.FindByKeys(ctx, query.EnvironmentId, keys)
 	if err != nil {
 		return domain.Page[domain.FlagComparison]{}, err
 	}
-	targets, err := s.flags.FindByKeys(ctx, query.EnvironmentId, keys.Items)
-	if err != nil {
-		return domain.Page[domain.FlagComparison]{}, err
-	}
-	sourceByKey, targetByKey := flagsByKey(sources), flagsByKey(targets)
-	for _, key := range keys.Items {
-		source, ok := sourceByKey[key]
-		if !ok {
-			continue
-		}
+	targetByKey := flagsByKey(targets)
+	page := domain.Page[domain.FlagComparison]{Items: make([]domain.FlagComparison, 0, len(sources.Items)), NextCursor: sources.NextCursor}
+	for _, source := range sources.Items {
 		comparison := domain.FlagComparison{Source: source}
-		if target, ok := targetByKey[key]; ok {
+		if target, ok := targetByKey[source.Key]; ok {
 			comparison.Target = &target
 		}
 		page.Items = append(page.Items, comparison)
@@ -365,13 +363,13 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 	keys := make([]string, 0, len(command.Flags))
 	creates := false
 	for _, promotion := range command.Flags {
-		if slices.Contains(keys, promotion.Key) {
-			return nil, fmt.Errorf("%w: flag %s is listed more than once", domain.ErrInvalidInput, promotion.Key)
-		}
 		keys = append(keys, promotion.Key)
 		creates = creates || promotion.TargetVersion == nil
 	}
-	source, target, err := s.promotionEnvironments(ctx, command.Access, command.SourceEnvironmentId, command.EnvironmentId)
+	if err := checkIds(keys, "flag"); err != nil {
+		return nil, err
+	}
+	target, err := s.promotionTarget(ctx, command.Access, command.SourceEnvironmentId, command.EnvironmentId)
 	if err != nil {
 		return nil, err
 	}
@@ -380,59 +378,53 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 			return nil, err
 		}
 	}
-	sources, err := s.flags.FindByKeys(ctx, source.Id, keys)
+	sources, err := s.flags.FindByKeys(ctx, command.SourceEnvironmentId, keys)
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.flags.FindByKeys(ctx, target.Id, keys)
+	targets, err := s.flags.FindByKeys(ctx, command.EnvironmentId, keys)
 	if err != nil {
 		return nil, err
 	}
 	sourceByKey, targetByKey := flagsByKey(sources), flagsByKey(targets)
+	if err := checkFound(keys, slices.Collect(maps.Keys(sourceByKey)), "flag"); err != nil {
+		return nil, err
+	}
 	now := s.now()
 	promoted := make([]domain.Flag, 0, len(command.Flags))
 	for _, promotion := range command.Flags {
-		from, ok := sourceByKey[promotion.Key]
-		if !ok {
-			return nil, fmt.Errorf("%w: unknown flag %s", domain.ErrInvalidInput, promotion.Key)
-		}
+		from := sourceByKey[promotion.Key]
 		to, exists := targetByKey[promotion.Key]
-		var stored *domain.FlagRollout
-		if exists {
-			stored = to.Rollout
-		}
 		if err := checkPromotion(promotion, from, to, exists); err != nil {
 			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
 		}
-		tags := from.Tags
-		if tags == nil {
-			tags = []string{}
-		}
 		flag := domain.Flag{
 			Id:            to.Id,
-			EnvironmentId: target.Id,
+			EnvironmentId: command.EnvironmentId,
 			Key:           from.Key,
 			Name:          from.Name,
 			Description:   from.Description,
 			Type:          from.Type,
 			Enabled:       to.Enabled,
-			Tags:          tags,
+			Tags:          from.Tags,
 			Temporary:     from.Temporary,
 			Rules:         from.Rules,
-			Rollout:       promotedRollout(from.Rollout, stored, now),
+			Rollout:       promotedRollout(from.Rollout, to.Rollout, now),
 			StartsAt:      from.StartsAt,
 			EndsAt:        from.EndsAt,
 			Version:       to.Version,
+			CreatedBy:     command.UserId,
+			CreatedAt:     now,
 			UpdatedBy:     &command.UserId,
 		}
 		if !exists {
-			flag.Version, flag.UpdatedBy, flag.CreatedBy, flag.CreatedAt = 1, nil, command.UserId, now
+			flag.Version = 1
 		}
 		flag, err = s.validate(ctx, flag, from.Rules)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
 		}
-		if err := validateFlagRollout(ctx, s.attributes, command.Access.ProjectId, flag.Rollout, stored); err != nil {
+		if err := validateFlagRollout(ctx, s.attributes, command.Access.ProjectId, flag.Rollout, to.Rollout); err != nil {
 			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
 		}
 		promoted = append(promoted, flag)
@@ -448,13 +440,13 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 	return written, nil
 }
 
-func (s *FlagDomainService) promotionEnvironments(ctx context.Context, access domain.Access, sourceId uint64, targetId uint64) (domain.Environment, domain.Environment, error) {
+func (s *FlagDomainService) promotionTarget(ctx context.Context, access domain.Access, sourceId uint64, targetId uint64) (domain.Environment, error) {
 	if sourceId == targetId {
-		return domain.Environment{}, domain.Environment{}, fmt.Errorf("%w: source_environment_id must be another environment", domain.ErrInvalidInput)
+		return domain.Environment{}, fmt.Errorf("%w: source_environment_id must be another environment", domain.ErrInvalidInput)
 	}
 	environments, err := s.environments.FindByProject(ctx, access.ProjectId)
 	if err != nil {
-		return domain.Environment{}, domain.Environment{}, err
+		return domain.Environment{}, err
 	}
 	var source, target *domain.Environment
 	for i := range environments {
@@ -466,15 +458,15 @@ func (s *FlagDomainService) promotionEnvironments(ctx context.Context, access do
 		}
 	}
 	if source == nil {
-		return domain.Environment{}, domain.Environment{}, fmt.Errorf("%w: unknown environment %d", domain.ErrInvalidInput, sourceId)
+		return domain.Environment{}, fmt.Errorf("%w: unknown environment %d", domain.ErrInvalidInput, sourceId)
 	}
 	if target == nil {
-		return domain.Environment{}, domain.Environment{}, domain.ErrNotFound
+		return domain.Environment{}, domain.ErrNotFound
 	}
 	if err := decide(access, domain.EnvironmentRead, domain.EnvironmentResource(access.ProjectKey, source.Key)); err != nil {
-		return domain.Environment{}, domain.Environment{}, err
+		return domain.Environment{}, err
 	}
-	return *source, *target, nil
+	return *target, nil
 }
 
 func checkPromotion(promotion domain.FlagPromotion, from domain.Flag, to domain.Flag, exists bool) error {
@@ -509,11 +501,7 @@ func promotedRollout(rollout *domain.FlagRollout, stored *domain.FlagRollout, no
 
 func (s *FlagDomainService) writePromoted(ctx context.Context, flag domain.Flag, userId uint64) (domain.Flag, error) {
 	if flag.Id == 0 {
-		created, err := s.flags.Create(ctx, flag)
-		if err != nil {
-			return domain.Flag{}, err
-		}
-		return created, s.saveVersion(ctx, created)
+		return s.create(ctx, flag)
 	}
 	updated, err := s.update(ctx, flag)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
@@ -26,9 +27,10 @@ func (e *Engine) Evaluate(_ context.Context, rule string, data map[string]any) (
 }
 
 func (e *Engine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
+	prefix := fmt.Sprintf("%d/", flagId)
 	engineRules := make([]evalengine.Rule, 0, len(rules))
 	for _, rule := range rules {
-		engineRule := evalengine.Rule{Id: fmt.Sprintf("%d/%s", flagId, rule.Id), Version: version}
+		engineRule := evalengine.Rule{Id: prefix + rule.Id, Version: version}
 		if rule.Expression != nil {
 			engineRule.Expression = *rule.Expression
 		}
@@ -36,14 +38,10 @@ func (e *Engine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.
 	}
 	evaluation := e.engine.Evaluate(engineRules, data)
 	results := make([]domain.RuleResult, 0, len(evaluation.Rules))
-	ruleId := ""
-	for i, result := range evaluation.Rules {
-		results = append(results, domain.RuleResult{Id: rules[i].Id, Matched: result.Matched, Err: domainError(result.Err)})
-		if result.Matched {
-			ruleId = rules[i].Id
-		}
+	for _, result := range evaluation.Rules {
+		results = append(results, domain.RuleResult{Id: strings.TrimPrefix(result.Id, prefix), Matched: result.Matched, Err: domainError(result.Err)})
 	}
-	return domain.RuleEvaluation{RuleId: ruleId, Rules: results}
+	return domain.RuleEvaluation{RuleId: strings.TrimPrefix(evaluation.RuleId, prefix), Rules: results}
 }
 
 func (e *Engine) Rollout(_ context.Context, seed string, attribute string, percentage float64, data map[string]any) domain.RolloutEvaluation {

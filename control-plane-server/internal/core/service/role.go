@@ -141,19 +141,19 @@ func (s *RoleDomainService) checkPolicies(ctx context.Context, projectId uint64,
 	return checkFound(policyIds, found, "policy")
 }
 
-func checkIds(ids []uint64, kind string) error {
+func checkIds[T comparable](ids []T, kind string) error {
 	for i, id := range ids {
 		if slices.Contains(ids[:i], id) {
-			return fmt.Errorf("%w: %s %d is listed more than once", domain.ErrInvalidInput, kind, id)
+			return fmt.Errorf("%w: %s %v is listed more than once", domain.ErrInvalidInput, kind, id)
 		}
 	}
 	return nil
 }
 
-func checkFound(ids []uint64, found []uint64, kind string) error {
+func checkFound[T comparable](ids []T, found []T, kind string) error {
 	for _, id := range ids {
 		if !slices.Contains(found, id) {
-			return fmt.Errorf("%w: unknown %s %d", domain.ErrInvalidInput, kind, id)
+			return fmt.Errorf("%w: unknown %s %v", domain.ErrInvalidInput, kind, id)
 		}
 	}
 	return nil

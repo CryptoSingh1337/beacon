@@ -460,19 +460,33 @@ func TestFlagRepository_FindComparison(t *testing.T) {
 	}
 	create(base(production.Id, "production-only"))
 
-	if got, err := items(flags.FindComparison(ctx, staging.Id, production.Id, true, firstPage)); err != nil || !reflect.DeepEqual(got, differing) {
-		t.Fatalf("FindComparison differs = %v, %v, want %v", got, err, differing)
+	compared := func(differs bool, page domain.PageRequest) ([]string, *uint64) {
+		t.Helper()
+		found, err := flags.FindComparison(ctx, staging.Id, production.Id, differs, page)
+		if err != nil {
+			t.Fatalf("FindComparison: %v", err)
+		}
+		keys := []string{}
+		for _, flag := range found.Items {
+			if flag.EnvironmentId != staging.Id {
+				t.Fatalf("FindComparison returned %+v, want staging's flags", flag)
+			}
+			keys = append(keys, flag.Key)
+		}
+		return keys, found.NextCursor
 	}
-	if got, err := items(flags.FindComparison(ctx, staging.Id, production.Id, false, firstPage)); err != nil || !reflect.DeepEqual(got, all) {
-		t.Fatalf("FindComparison = %v, %v, want every active staging flag %v", got, err, all)
+	if got, _ := compared(true, firstPage); !reflect.DeepEqual(got, differing) {
+		t.Fatalf("FindComparison differs = %v, want %v", got, differing)
 	}
-	page, err := flags.FindComparison(ctx, staging.Id, production.Id, true, domain.PageRequest{Limit: 2})
-	if err != nil || !reflect.DeepEqual(page.Items, differing[:2]) || page.NextCursor == nil || *page.NextCursor != sourceIds[differing[1]] {
-		t.Fatalf("first page = %+v, %v, want %v and a cursor at %s", page, err, differing[:2], differing[1])
+	if got, _ := compared(false, firstPage); !reflect.DeepEqual(got, all) {
+		t.Fatalf("FindComparison = %v, want every active staging flag %v", got, all)
 	}
-	next, err := flags.FindComparison(ctx, staging.Id, production.Id, true, domain.PageRequest{Cursor: *page.NextCursor, Limit: 2})
-	if err != nil || !reflect.DeepEqual(next.Items, differing[2:4]) {
-		t.Fatalf("second page = %+v, %v, want %v", next, err, differing[2:4])
+	first, cursor := compared(true, domain.PageRequest{Limit: 2})
+	if !reflect.DeepEqual(first, differing[:2]) || cursor == nil || *cursor != sourceIds[differing[1]] {
+		t.Fatalf("first page = %v with cursor %v, want %v and a cursor at %s", first, cursor, differing[:2], differing[1])
+	}
+	if second, _ := compared(true, domain.PageRequest{Cursor: *cursor, Limit: 2}); !reflect.DeepEqual(second, differing[2:4]) {
+		t.Fatalf("second page = %v, want %v", second, differing[2:4])
 	}
 
 	found, err := flags.FindByKeys(ctx, production.Id, []string{"name", "missing", "deleted-target", "same"})

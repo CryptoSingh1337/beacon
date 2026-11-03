@@ -74,18 +74,19 @@ func (r *FlagRepository) FindByKeys(ctx context.Context, environmentId uint64, k
 	)
 }
 
-func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[string], error) {
-	return queryPage(ctx, r.pool, func(p FlagComparisonProjection) string { return p.Key }, func(p FlagComparisonProjection) uint64 { return p.Id }, page, `
-		SELECT s.id, s.key FROM flags s
-		LEFT JOIN flags t ON t.environment_id = $2 AND t.key = s.key AND NOT t.is_deleted
-		WHERE s.environment_id = $1 AND NOT s.is_deleted AND s.archived_at IS NULL
-			AND (NOT $3 OR t.id IS NULL OR t.type <> s.type OR t.name <> s.name
-				OR t.description IS DISTINCT FROM s.description OR t.rules <> s.rules
-				OR (t.rollout - 'starts_at') IS DISTINCT FROM (s.rollout - 'starts_at')
-				OR t.starts_at <> s.starts_at OR t.ends_at IS DISTINCT FROM s.ends_at
-				OR t.tags <> s.tags OR t.temporary <> s.temporary)
-			AND s.id > $4
-		ORDER BY s.id
+func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
+		SELECT `+flagColumns+` FROM flags s
+		WHERE environment_id = $1 AND NOT is_deleted AND archived_at IS NULL
+			AND (NOT $3 OR NOT EXISTS (
+				SELECT 1 FROM flags t
+				WHERE t.environment_id = $2 AND t.key = s.key AND NOT t.is_deleted
+					AND t.type = s.type AND t.name = s.name AND t.description IS NOT DISTINCT FROM s.description
+					AND t.rules = s.rules AND (t.rollout - 'starts_at') IS NOT DISTINCT FROM (s.rollout - 'starts_at')
+					AND t.starts_at = s.starts_at AND t.ends_at IS NOT DISTINCT FROM s.ends_at
+					AND t.tags = s.tags AND t.temporary = s.temporary))
+			AND id > $4
+		ORDER BY id
 		LIMIT $5`,
 		sourceEnvironmentId, targetEnvironmentId, differs,
 	)

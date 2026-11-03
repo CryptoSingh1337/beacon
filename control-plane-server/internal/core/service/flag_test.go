@@ -77,10 +77,9 @@ func (f *fakeFlags) FindByKeys(_ context.Context, environmentId uint64, keys []s
 	return flags, nil
 }
 
-func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[string], error) {
+func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error) {
 	f.compared = []any{sourceEnvironmentId, targetEnvironmentId, differs}
-	result := domain.Page[string]{Items: []string{}}
-	var last uint64
+	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
 	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
 		source := f.flags[id]
 		if source.IsDeleted || source.EnvironmentId != sourceEnvironmentId || source.ArchivedAt != nil || id <= page.Cursor {
@@ -91,10 +90,10 @@ func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint
 			continue
 		}
 		if len(result.Items) == page.Limit {
-			result.NextCursor = &last
+			result.NextCursor = &result.Items[page.Limit-1].Id
 			break
 		}
-		result.Items, last = append(result.Items, source.Key), id
+		result.Items = append(result.Items, source)
 	}
 	return result, nil
 }

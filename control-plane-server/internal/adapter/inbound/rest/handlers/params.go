@@ -8,7 +8,11 @@ import (
 )
 
 func IdParam(c *echo.Context, name string) (uint64, error) {
-	id, err := strconv.ParseUint(c.Param(name), 10, 64)
+	return parseId(c.Param(name), name)
+}
+
+func parseId(value string, name string) (uint64, error) {
+	id, err := strconv.ParseUint(value, 10, 64)
 	if err != nil || id == 0 {
 		return 0, echo.NewHTTPError(http.StatusBadRequest, "invalid "+name)
 	}
