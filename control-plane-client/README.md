@@ -2,7 +2,7 @@
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
 login and password reset, and a signed-in app for organizations, projects, flags, environments, context attributes,
-members, invitations, roles and policies, API keys and the user's account.
+rollout strategies, members, invitations, roles and policies, API keys and the user's account.
 
 ## Quick start
 
@@ -173,8 +173,8 @@ The **top bar**, from left to right:
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
-- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes; Team:
-  Members & invitations, Access; Connect: API keys; then Settings) and show under their group names.
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes, Rollout
+  strategies; Team: Members & invitations, Access; Connect: API keys; then Settings) and show under their group names.
 - **Organization sections** come from `organizationSections` (Projects, Members & invitations, Settings) and
   show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
@@ -200,7 +200,7 @@ divider after the logo lines up with the sidebar's edge. The block reads the sid
 | `[`                                   | Collapse or expand the sidebar                                                     |
 | `g` `a`                               | Open the account modal                                                             |
 | `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members & invitations or Settings           |
-| `g` `o`, `f`, `e`, `t`                | The project's Overview, Flags, Environments or Attributes                          |
+| `g` `o`, `f`, `e`, `t`, `l`           | The project's Overview, Flags, Environments, Attributes or Rollout strategies      |
 | `g` `m`, `r`, `k`, `s`                | The project's Members & invitations, Access, API keys or Settings                  |
 
 Shortcuts don't fire while typing in a field.
@@ -278,9 +278,10 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue`  | One flag                                                       |
 | `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                     | Pages of a flag's versions, newest first; a toggle leaves it   |
 | `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                               | One version and the one before it                              |
-| `['attributes', :key]`                     | `attributes.vue`, the flag page's rules and Test      | The project's context attributes                               |
+| `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies   | The project's context attributes                               |
 | `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                  | Pages of the flags whose rules use an attribute                |
 | `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                  | Rule checks for the listed expressions, in the browser only    |
+| `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`              | The project's rollout strategies                               |
 | `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`         | Pages of the project's members, roles and inline policies      |
 | `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`         | Pages of pending invitations, only with `member:invite`        |
 | `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                   | The built-in and project's roles                               |
@@ -330,9 +331,9 @@ Beacon returns lists a page at a time (server's [Lists](../control-plane-server/
 from `shared/utils/pages.ts`. The flags list also passes its filters (`flagListQuerySchema`); the schemas drop any other
 query key.
 
-- **Lookups follow every page.** Organizations, projects, environments, attributes, roles and policies feed switchers,
-  pickers and access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`), which asks for 100 at a time
-  until `next_cursor` is `null`, and return one array.
+- **Lookups follow every page.** Organizations, projects, environments, attributes, rollout strategies, roles and
+  policies feed switchers, pickers and access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`),
+  which asks for 100 at a time until `next_cursor` is `null`, and return one array.
 - **Other lists are infinite.** Their composables return infinite query options (`initialPageParam: 0`,
   `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
   rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
@@ -417,6 +418,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | "New API key"                              | `api_key:create`                                                  |
 | Revoke an API key                          | `api_key:revoke`                                                  |
 | New attribute, Import, Edit and Delete     | `attribute:manage`                                                |
+| New strategy, Edit and Delete a strategy   | `rollout_strategy:manage`                                         |
 | Change a member's roles and inline policy  | An owner                                                          |
 | Create, edit and delete roles and policies | An owner                                                          |
 | Leave the project                          | Any member                                                        |
@@ -443,10 +445,11 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   (the key or name contains it) 300 ms after typing stops, the Tags menu lists the environment's tags and keeps flags
   with every chosen one, and Archived lists only archived flags. They live in the query (`?q=`, repeated `?tag=`,
   `?archived=true`), so a reload or a shared link keeps them; picking another environment clears them.
-- The table shows each flag's name, key, description, type, tags, schedule and an Enabled switch, or in the Archived
-  view the date it was archived. Tags shows an outline Temporary badge for a temporary flag, then its tags. The
+- The table shows each flag's name, key, description, type, tags, schedule, rollout and an Enabled switch, or in the
+  Archived view the date it was archived. Tags shows an outline Temporary badge for a temporary flag, then its tags. The
   schedule is "Starts", "Ends" or "Ended" and a date (`flagSchedule` in `app/utils/flags.ts`), or `—` when none
-  applies. Rules and values can be long, so they show only on the flag's page.
+  applies. Rollout is the share served now, with "· ramp" after a gradual one (`flagRolloutLabel` in
+  `app/utils/rollouts.ts`), or `—` without one. Rules and values can be long, so they show only on the flag's page.
 - **The switch** saves straight away: it sends only `enabled` (`patchFlag` in `useFlags`), which doesn't change the
   flag's `version`.
 - **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.
@@ -480,8 +483,17 @@ flag, a `403`.
   while its tab is open. A new flag has no tabs.
 - **Scrolling:** the header and the tab bar stay put, and each column scrolls on its own: the form beside Test, and
   History's list beside the selected version.
-- **Sections:** Details, Schedule, Rules, Everyone else, then an action bar that stays at the bottom of the window. A
-  new flag's Details also hold the key, filled from the name until edited, and the type; neither can change later.
+- **Sections:** Details, Schedule, Rollout, Rules, Everyone else, then an action bar that stays at the bottom of the
+  window. A new flag's Details also hold the key, filled from the name until edited, and the type; neither can change
+  later.
+- **Rollout** gates the whole flag: Everyone, A percentage, or A percentage that ramps up, edited with
+  `RolloutField.vue` as on [rollout strategies](#rollout-strategies). A ramp adds Starts, where blank means the time
+  of saving, shows the date each step lands on, and says what it serves now and next ("Serving 10% now · 25% from …").
+  `flagFormState` and `flagInput` in `app/utils/flags.ts` read and write it, and every save sends it, `null` for
+  Everyone.
+- **Start from strategy**, in the Rollout section's header, copies one of the project's strategies into the form,
+  leaving a ramp's start blank. It shows only to those who can edit and when the project has strategies. Without an
+  identifier attribute and no stored rollout, the percentage options are disabled with a link to Attributes.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
   value, and moves up, down or out. The value input follows the type (`FlagValueInput.vue`): `true` or `false`, text,
   a number, or a JSON object or array, checked before sending.
@@ -515,11 +527,13 @@ flag, a `403`.
   slideover from the right, which keeps its data and result while closed (`unmount-on-hide` off). It's outside the
   form, so anyone who can open the flag can test it, with `flag:update` or without.
 - **Fill from attributes**, beside Data's label, replaces Data with a sample of the declared attributes whose paths the
-  saved rules name (`sampleData` in `app/utils/attributes.ts`): the first allowed value, `""`, `0`, `false` or `[]`. It
-  shows only when that sample isn't empty.
+  saved rules or rollout name (`sampleData` in `app/utils/attributes.ts`): the first allowed value, `""`, `0`, `false`
+  or `[]`. It shows only when that sample isn't empty.
 - It sends the Data field, which must be a JSON object, as `data` (`testFlag` in `useFlags`). It shows what a service
   would get: the matched rule's value, or the service's default and why, naming the rule that would match when the flag
-  is off or outside its schedule.
+  is off, outside its schedule or outside its rollout.
+- For a flag with a rollout, a Rollout panel shows the share served now and the subject's bucket, as Included, Not
+  included, or Failed with Beacon's message when the data has no usable identifier.
 - Every saved rule is listed in order as Matched, No match, Failed with Beacon's message, or Not reached, since
   evaluation stops at the first match. Labels follow the form's numbering, with Everyone else last (`flagRuleLabel`).
 - It tests the saved flag: while the form has unsaved changes it says so, and saving clears the last result. The
@@ -538,9 +552,9 @@ create, save and restore is a version; turning the flag on or off isn't. The con
   the list like Test; below it, a tap opens the detail in a slideover.
 - **Detail:** compares the version with the one before it by default, or with the current one through "Compare with".
   `compareFlagSnapshots` in `app/utils/flags.ts` matches rules by `id`, so a rule shows as Changed, Added, Removed or
-  "Moved from 3 to 2" (the fewest moves that explain the new order), and Everyone else compares on its own. Each
-  change shows both sides; unchanged fields open from "Show N unchanged fields". A version with nothing before it
-  shows in full.
+  "Moved from 3 to 2" (the fewest moves that explain the new order). The rollout and Everyone else compare on their
+  own, and a ramp's start compares as an instant, whatever its offset. Each change shows both sides; unchanged fields
+  open from "Show N unchanged fields". A version with nothing before it shows in full.
 - The detail takes a version and the one before it from the loaded list. Otherwise, as on a deep link, it loads them
   with `cursor=<version + 1>&limit=2` (`flagVersionQuery` in `useFlags`). Versions never change, so it never refetches
   one (`staleTime` is infinite).
@@ -570,6 +584,27 @@ identifier mark, allowed values and description. Paths, types and limits follow 
 - **Delete** opens `AttributeDeleteModal.vue`, which lists the flags using the attribute before confirming. Their
   rules keep working, and their checks warn about it afterwards.
 - Without `attribute:manage` the page is read-only: no Import, New attribute or ⋯ menu, and details have no Edit.
+
+## Rollout strategies
+
+`/projects/:projectKey/rollout-strategies` lists the project's rollout strategies, the percentages and ramps a flag's
+[Rollout](#flag-page) can start from, with each type, the attribute it splits by, what it serves (`rolloutSummary` in
+`app/utils/rollouts.ts`) and its description. The rules are in the server's
+[Rollout strategies](../control-plane-server/README.md#rollout-strategies).
+
+- **New strategy** and **Edit** (`RolloutStrategyModal.vue`) take a name, a description, Percentage or Gradual, and the
+  rollout itself in `RolloutField.vue`, which the flag page shares. Clicking a row opens the same modal, disabled with
+  a lock note for those without `rollout_strategy:manage`.
+- **Split by** lists the project's identifier attributes. A stored attribute that isn't one any more stays listed,
+  marked "not an identifier".
+- **Gradual** steps are offsets in minutes, hours or days, each shown in the largest unit that fits. "Add step" adds
+  one a day after the last at 100% and stops at 20 steps or once a step serves 100%. Validation mirrors the server's
+  limits, including steps that must rise in both time and percentage.
+- Editing sends the `version` it read. If the strategy changed since, a toast says so, the modal closes and the list
+  refetches. A taken name shows Beacon's `409` as a toast and keeps the modal open.
+- **Delete** asks for confirmation. Flags that copied the strategy keep their rollouts.
+- With no strategies, the empty state offers New strategy, or, while the project has no identifier attribute, a link
+  to Attributes.
 
 ## Members
 
@@ -744,5 +779,7 @@ instead, so `landing/Hero.vue` is `<LandingHero>`.
 | `app/utils/policies.ts`                           | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms        |
 | `app/utils/flags.ts`                              | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key, form and test helpers |
 | `app/utils/attributes.ts`                         | Attribute type items and labels, what each type allows, `sampleData`                |
+| `app/utils/rollouts.ts`                           | Rollout labels, form state and input, step offsets, the share served now            |
+| `app/components/rollout/RolloutField.vue`         | The rollout editor: split by, percentage or steps, and a ramp's start               |
 | `app/components/policy/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                         |
 | `shared/utils/projects.ts`                        | `roleLabel`, the Title Case label of a built-in role                                |

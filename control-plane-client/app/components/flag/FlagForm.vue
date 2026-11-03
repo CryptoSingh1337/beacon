@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from '@nuxt/ui'
+import type { DropdownMenuItem, FormSubmitEvent } from '@nuxt/ui'
 
 const { project, environment, flag } = defineProps<{
   project: Project
@@ -15,7 +15,11 @@ const testDescription = 'Run the saved flag against sample data.'
 
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createFlag, updateFlag } = useFlags()
+const { rolloutStrategiesQuery } = useRolloutStrategies()
+const { attributesQuery } = useAttributes()
 const queryCache = useQueryCache()
+const { data: strategies } = useQuery(rolloutStrategiesQuery(project.key))
+const { data: attributes } = useQuery(attributesQuery(project.key))
 
 const state = reactive(flagFormState())
 const snapshot = ref('')
@@ -26,6 +30,23 @@ const schema = computed(() => flagFormSchema(state.type))
 const dirty = computed(() => JSON.stringify(state) !== snapshot.value)
 const maxRules = computed(() => state.fallback.serve === 'value' ? maxFlagRules - 1 : maxFlagRules)
 const listLocation = { path: `/projects/${project.key}/flags`, query: { environment: environment.key } }
+
+const noIdentifiers = computed(() => !flag?.rollout && !!attributes.value && !attributes.value.some(attribute => attribute.identifier))
+
+const rolloutItems = computed(() => [
+  { label: 'Everyone', value: 'everyone', description: 'Every subject goes through the rules.' },
+  { label: 'A percentage', value: 'PERCENTAGE', disabled: noIdentifiers.value },
+  { label: 'A percentage that ramps up', value: 'GRADUAL', disabled: noIdentifiers.value }
+])
+
+const strategyItems = computed<DropdownMenuItem[][]>(() => [
+  (strategies.value ?? []).map(strategy => ({
+    label: strategy.name,
+    description: rolloutSummary(strategy.type, strategy.config),
+    onSelect: () => Object.assign(state.rollout, { serve: strategy.type, ...rolloutState(strategy) })
+  })),
+  [{ label: 'Manage strategies', icon: 'i-lucide-arrow-right', to: `/projects/${project.key}/rollout-strategies` }]
+])
 
 const fallbackItems = [
   { label: 'The default in the service\'s code', value: 'default', description: 'The service gets the default it passes when it checks the flag.' },
@@ -66,6 +87,7 @@ const { mutate: save, isLoading } = useMutation({
         name: body.name,
         description: body.description,
         rules: body.rules,
+        rollout: body.rollout ?? null,
         starts_at: body.starts_at ?? new Date().toISOString(),
         ends_at: body.ends_at,
         version: version.value
@@ -233,6 +255,61 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
               class="w-full"
             />
           </UFormField>
+        </div>
+      </PanelSection>
+
+      <PanelSection
+        title="Rollout"
+        description="Who gets the flag at all. Everyone outside it gets the service's default."
+      >
+        <template
+          v-if="!readonly && strategies?.length"
+          #actions
+        >
+          <UDropdownMenu
+            :items="strategyItems"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              label="Start from strategy"
+              trailing-icon="i-lucide-chevron-down"
+              color="neutral"
+              variant="outline"
+              size="sm"
+            />
+          </UDropdownMenu>
+        </template>
+
+        <div class="flex flex-col gap-4">
+          <URadioGroup
+            v-model="state.rollout.serve"
+            :items="rolloutItems"
+            aria-label="Who gets the flag"
+          />
+
+          <p
+            v-if="noIdentifiers"
+            class="text-xs text-muted"
+          >
+            Rollouts split subjects by an identifier attribute, such as Rider.id.
+            <ULink
+              :to="`/projects/${project.key}/attributes`"
+              class="text-primary hover:underline"
+            >
+              Mark one in Attributes
+            </ULink>
+          </p>
+
+          <RolloutField
+            v-if="state.rollout.serve !== 'everyone'"
+            v-model="state.rollout"
+            :project-key="project.key"
+            :type="state.rollout.serve"
+            name="rollout"
+            start
+            :disabled="readonly"
+            :eager-validation="submitted"
+          />
         </div>
       </PanelSection>
 

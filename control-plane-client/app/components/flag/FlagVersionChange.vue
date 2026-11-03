@@ -16,6 +16,10 @@ function ruleOf(side: 'before' | 'after') {
   return comparison.kind === 'rule' ? comparison[side] : null
 }
 
+function rolloutOf(side: 'before' | 'after') {
+  return comparison.kind === 'rollout' ? comparison[side] : null
+}
+
 function valueCode(rule: FlagRule) {
   return JSON.stringify(rule.value, null, 2)
 }
@@ -94,6 +98,55 @@ function valueCode(rule: FlagRule) {
             <template v-else>
               Never
             </template>
+          </p>
+        </template>
+
+        <template v-else-if="comparison.kind === 'rollout'">
+          <div
+            v-if="rolloutOf(side)"
+            class="flex flex-col gap-1.5 rounded-md border border-default bg-muted/40 px-3 py-2 text-xs"
+          >
+            <p class="text-sm text-highlighted">
+              {{ rolloutTypeLabel(rolloutOf(side)!.type) }}
+              <template v-if="rolloutOf(side)!.type === 'PERCENTAGE'">
+                · <span class="font-mono">{{ rolloutOf(side)!.config.percentage }}%</span>
+              </template>
+            </p>
+            <p class="text-muted">
+              Split by <span class="font-mono text-default">{{ rolloutOf(side)!.config.attribute }}</span>
+            </p>
+            <template v-if="rolloutOf(side)!.type === 'GRADUAL'">
+              <p
+                v-if="rolloutOf(side)!.starts_at"
+                class="text-muted"
+              >
+                Starts
+                <NuxtTime
+                  :datetime="rolloutOf(side)!.starts_at!"
+                  date-style="medium"
+                  time-style="short"
+                  class="text-default"
+                />
+              </p>
+              <ol class="flex flex-col gap-0.5">
+                <li
+                  v-for="(step, index) in rolloutOf(side)!.config.steps"
+                  :key="index"
+                  class="flex gap-1"
+                >
+                  <span class="font-mono text-highlighted">{{ step.percentage }}%</span>
+                  <span class="text-muted">
+                    {{ step.after_minutes ? `after ${rolloutOffsetLabel(step.after_minutes)}` : 'at the start' }}
+                  </span>
+                </li>
+              </ol>
+            </template>
+          </div>
+          <p
+            v-else
+            class="rounded-md border border-default px-3 py-2 text-sm text-highlighted"
+          >
+            Everyone
           </p>
         </template>
 

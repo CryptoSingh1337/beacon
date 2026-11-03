@@ -134,6 +134,106 @@ const flagTags = z.array(z.string()
   .max(maxFlagTags, `Add at most ${maxFlagTags} tags`)
   .refine(tags => new Set(tags).size === tags.length, 'Each tag can be added once')
 
+export const maxRolloutSteps = 20
+
+export const maxRolloutStepMinutes = 365 * 24 * 60
+
+export const rolloutUnitMinutes = { minutes: 1, hours: 60, days: 24 * 60 }
+
+const rolloutPercentage = z.number({ error: 'Enter a percentage' })
+  .min(0, 'Use 0 to 100')
+  .max(100, 'Use 0 to 100')
+  .refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-9, 'Use at most two decimals')
+
+const rolloutAttribute = z.string({ error: 'Choose an identifier attribute' })
+  .min(1, 'Choose an identifier attribute')
+
+function risingSteps<T extends { percentage: number }>(minutes: (step: T) => number, timeField: string) {
+  return (steps: T[], context: z.RefinementCtx) => {
+    steps.forEach((step, index) => {
+      if (minutes(step) > maxRolloutStepMinutes) {
+        context.addIssue({ code: 'custom', message: 'At most a year', path: [index, timeField] })
+      }
+      const before = steps[index - 1]
+      if (!before) {
+        return
+      }
+      if (minutes(step) <= minutes(before)) {
+        context.addIssue({ code: 'custom', message: 'Must be later', path: [index, timeField] })
+      }
+      if (step.percentage <= before.percentage) {
+        context.addIssue({ code: 'custom', message: 'Must be higher', path: [index, 'percentage'] })
+      }
+    })
+  }
+}
+
+const rolloutStepSchema = z.object({
+  after_minutes: z.number().int().min(0),
+  percentage: rolloutPercentage
+})
+
+const rolloutStepFormSchema = z.object({
+  uid: z.string(),
+  amount: z.number({ error: 'Enter a number' }).int('Use a whole number').min(0, 'Use 0 or more'),
+  unit: z.enum(['minutes', 'hours', 'days']),
+  percentage: rolloutPercentage
+})
+
+function rolloutStepList<T extends z.ZodType<{ percentage: number }>>(step: T) {
+  return z.array(step)
+    .min(1, 'Add at least one step')
+    .max(maxRolloutSteps, `Add at most ${maxRolloutSteps} steps`)
+}
+
+const rolloutSteps = rolloutStepList(rolloutStepSchema)
+  .superRefine(risingSteps(step => step.after_minutes, 'after_minutes'))
+
+const rolloutStepsForm = rolloutStepList(rolloutStepFormSchema)
+  .superRefine(risingSteps(step => step.amount * rolloutUnitMinutes[step.unit], 'amount'))
+
+const percentageRolloutSchema = z.object({
+  type: z.literal('PERCENTAGE'),
+  config: z.object({ schema: z.literal('v1'), attribute: rolloutAttribute, percentage: rolloutPercentage })
+})
+
+const gradualRolloutSchema = z.object({
+  type: z.literal('GRADUAL'),
+  config: z.object({ schema: z.literal('v1'), attribute: rolloutAttribute, steps: rolloutSteps })
+})
+
+const rolloutStrategyFields = { name, description }
+
+export const rolloutStrategySchema = z.discriminatedUnion('type', [
+  percentageRolloutSchema.extend(rolloutStrategyFields),
+  gradualRolloutSchema.extend(rolloutStrategyFields)
+])
+
+export const rolloutStrategyUpdateSchema = z.discriminatedUnion('type', [
+  percentageRolloutSchema.extend({ ...rolloutStrategyFields, version: id }),
+  gradualRolloutSchema.extend({ ...rolloutStrategyFields, version: id })
+])
+
+const flagRolloutSchema = z.discriminatedUnion('type', [
+  percentageRolloutSchema,
+  gradualRolloutSchema.extend({ starts_at: instant })
+])
+
+const rolloutPercentageFields = { attribute: rolloutAttribute, percentage: rolloutPercentage }
+
+const rolloutGradualFields = { attribute: rolloutAttribute, steps: rolloutStepsForm }
+
+export const rolloutStrategyFormSchema = z.discriminatedUnion('type', [
+  z.object({ ...rolloutStrategyFields, type: z.literal('PERCENTAGE'), ...rolloutPercentageFields }),
+  z.object({ ...rolloutStrategyFields, type: z.literal('GRADUAL'), ...rolloutGradualFields })
+])
+
+const flagRolloutFormSchema = z.discriminatedUnion('serve', [
+  z.object({ serve: z.literal('everyone') }),
+  z.object({ serve: z.literal('PERCENTAGE'), ...rolloutPercentageFields }),
+  z.object({ serve: z.literal('GRADUAL'), ...rolloutGradualFields, starts_at: instant.optional() })
+])
+
 export const flagSchema = z.object({
   key: flagKey,
   type: z.enum(['BOOLEAN', 'STRING', 'NUMBER', 'JSON']),
@@ -142,13 +242,14 @@ export const flagSchema = z.object({
   tags: flagTags.optional(),
   temporary: z.boolean().optional(),
   rules: z.array(flagRuleSchema).max(maxFlagRules, `Add at most ${maxFlagRules} rules`),
+  rollout: flagRolloutSchema.nullable().optional(),
   starts_at: instant.optional(),
   ends_at: instant.optional()
 })
 
 export const flagUpdateSchema = flagSchema
   .omit({ key: true, type: true, tags: true, temporary: true })
-  .extend({ starts_at: instant, version: id })
+  .extend({ rollout: flagRolloutSchema.nullable(), starts_at: instant, version: id })
 
 export const flagPatchSchema = z.object({
   enabled: z.boolean().optional(),
@@ -251,7 +352,8 @@ export function flagFormSchema(type: FlagType) {
       fallback: z.discriminatedUnion('serve', [
         z.object({ serve: z.literal('default') }),
         z.object({ serve: z.literal('value'), id: z.string().optional(), value })
-      ])
+      ]),
+      rollout: flagRolloutFormSchema
     })
     .refine(flag => !flag.ends_at || Date.parse(flag.ends_at) > (flag.starts_at ? Date.parse(flag.starts_at) : Date.now()), {
       message: 'Must be after the start',
@@ -280,6 +382,14 @@ export type FlagRestoreInput = z.output<typeof flagRestoreSchema>
 export type FlagTestInput = z.output<typeof flagTestSchema>
 export type FlagTestFormInput = z.output<typeof flagTestFormSchema>
 export type FlagFormInput = z.output<ReturnType<typeof flagFormSchema>>
+export type FlagRolloutInput = z.output<typeof flagRolloutSchema>
+export type FlagRolloutFormInput = FlagFormInput['rollout']
+export type RolloutStrategyInput = z.output<typeof rolloutStrategySchema>
+export type RolloutStrategyUpdateInput = z.output<typeof rolloutStrategyUpdateSchema>
+export type RolloutStrategyFormInput = z.output<typeof rolloutStrategyFormSchema>
+export type RolloutStepFormInput = z.output<typeof rolloutStepFormSchema>
+export type RolloutType = RolloutStrategyInput['type']
+export type RolloutUnit = keyof typeof rolloutUnitMinutes
 export type AttributeInput = z.output<typeof attributeSchema>
 export type AttributeUpdateInput = z.output<typeof attributeUpdateSchema>
 export type AttributeImportInput = z.output<typeof attributeImportSchema>
@@ -296,6 +406,7 @@ export type Action = 'project:read' | 'project:update' | 'project:delete'
   | 'member:invite' | 'member:remove'
   | 'api_key:read' | 'api_key:create' | 'api_key:revoke'
   | 'attribute:manage'
+  | 'rollout_strategy:manage'
 
 export interface Project {
   id: number
@@ -328,6 +439,7 @@ export interface Flag {
   tags: string[]
   temporary: boolean
   rules: FlagRule[]
+  rollout: FlagRollout | null
   starts_at: string
   ends_at: string | null
   archived_at: string | null
@@ -354,13 +466,14 @@ export interface FlagVersion {
   name: string
   description: string | null
   rules: FlagRule[]
+  rollout: FlagRollout | null
   starts_at: string
   ends_at: string | null
   created_by: string
   created_at: string
 }
 
-export type FlagTestReason = 'DISABLED' | 'NOT_STARTED' | 'ENDED' | 'NO_MATCH' | 'MATCHED'
+export type FlagTestReason = 'DISABLED' | 'NOT_STARTED' | 'ENDED' | 'NOT_IN_ROLLOUT' | 'NO_MATCH' | 'MATCHED'
 
 export interface FlagRuleResult {
   id: string
@@ -373,6 +486,44 @@ export interface FlagTest {
   rule_id: string | null
   value: FlagValue | null
   rules: FlagRuleResult[]
+  rollout: RolloutTest | null
+}
+
+export interface RolloutStep {
+  after_minutes: number
+  percentage: number
+}
+
+export interface RolloutConfig {
+  schema: 'v1'
+  attribute: string
+  percentage?: number
+  steps?: RolloutStep[]
+}
+
+export interface FlagRollout {
+  type: RolloutType
+  config: RolloutConfig
+  starts_at?: string
+}
+
+export interface RolloutTest {
+  percentage: number
+  bucket: number | null
+  included: boolean
+  error: string | null
+}
+
+export interface RolloutStrategy {
+  id: number
+  project_id: number
+  name: string
+  description: string | null
+  type: RolloutType
+  config: RolloutConfig
+  version: number
+  created_at: string
+  updated_at: string | null
 }
 
 export interface ContextAttribute {

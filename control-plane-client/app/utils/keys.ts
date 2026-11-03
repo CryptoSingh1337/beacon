@@ -56,6 +56,10 @@ export function ruleChecksKey(projectKey: string, expressions: string[]) {
   return [...attributesKey(projectKey), 'check', expressions]
 }
 
+export function rolloutStrategiesKey(projectKey: string) {
+  return ['rollout-strategies', projectKey]
+}
+
 export function invitationsKey(projectKey: string) {
   return ['invitations', projectKey]
 }

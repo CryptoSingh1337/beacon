@@ -14,7 +14,10 @@ const { attributesQuery } = useAttributes()
 const { data: attributes } = useQuery(attributesQuery(project.key))
 
 const state = reactive({ data: '{}' })
-const sample = computed(() => sampleData(attributes.value ?? [], flag.rules.flatMap(rule => rule.expression ?? [])))
+const sample = computed(() => sampleData(attributes.value ?? [], [
+  ...flag.rules.flatMap(rule => rule.expression ?? []),
+  ...flag.rollout ? [flag.rollout.config.attribute] : []
+]))
 
 function fillSample() {
   state.data = JSON.stringify(sample.value, null, 2)
@@ -134,6 +137,47 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
         <p class="mt-1 text-muted">
           {{ summary }}
         </p>
+      </div>
+
+      <div
+        v-if="result.rollout"
+        class="overflow-hidden rounded-md border border-default"
+      >
+        <p class="border-b border-default bg-muted/40 px-3 py-2 text-xs font-medium text-muted">
+          Rollout
+        </p>
+        <div class="flex flex-col gap-1 px-3 py-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-default">
+              Serving <span class="font-mono">{{ result.rollout.percentage }}%</span>
+              <template v-if="result.rollout.bucket !== null">
+                · bucket <span class="font-mono">{{ result.rollout.bucket }}</span>
+              </template>
+            </span>
+            <UBadge
+              v-if="result.rollout.error"
+              label="Failed"
+              color="error"
+              class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+            />
+            <UBadge
+              v-else-if="result.rollout.included"
+              label="Included"
+              color="success"
+              class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+            />
+            <UBadge
+              v-else
+              label="Not included"
+            />
+          </div>
+          <p
+            v-if="result.rollout.error"
+            class="text-xs break-words text-muted"
+          >
+            {{ result.rollout.error }}
+          </p>
+        </div>
       </div>
 
       <div

@@ -52,6 +52,11 @@ export const attributeParamsSchema = z.object({
   attributeId: id
 })
 
+export const rolloutStrategyParamsSchema = z.object({
+  projectKey: key,
+  strategyId: id
+})
+
 export const userApiKeyParamsSchema = z.object({
   apiKeyId: id
 })

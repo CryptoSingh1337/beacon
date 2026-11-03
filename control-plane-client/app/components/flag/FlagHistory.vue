@@ -81,7 +81,7 @@ async function confirmRestore(version: FlagVersion) {
   const changes = flagChangeSummary(compareFlagSnapshots(flag, version))
   const confirmed = await confirmModal.open({
     title: `Restore version ${version.version}?`,
-    description: `Its name, description, schedule and rules come back as version ${flag.version + 1}, and the flag stays ${flag.enabled ? 'on' : 'off'}. Changes: ${changes}.`,
+    description: `Its name, description, schedule, rollout and rules come back as version ${flag.version + 1}, and the flag stays ${flag.enabled ? 'on' : 'off'}. Changes: ${changes}.`,
     confirmLabel: 'Restore version',
     confirmColor: 'primary'
   })

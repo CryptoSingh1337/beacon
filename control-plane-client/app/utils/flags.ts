@@ -53,6 +53,7 @@ export interface FlagFormState {
   temporary: boolean
   rules: FlagRuleState[]
   fallback: { serve: 'default' | 'value', id?: string, value: string }
+  rollout: RolloutState & { serve: 'everyone' | RolloutType }
   starts_at?: string
   ends_at?: string
 }
@@ -63,7 +64,7 @@ export function newFlagRule(type: FlagType): FlagRuleState {
 
 export function flagFormState(flag?: Flag): FlagFormState {
   if (!flag) {
-    return { type: 'BOOLEAN', tags: [], temporary: true, rules: [], fallback: { serve: 'value', value: defaultFlagValues.BOOLEAN } }
+    return { type: 'BOOLEAN', tags: [], temporary: true, rules: [], fallback: { serve: 'value', value: defaultFlagValues.BOOLEAN }, rollout: { serve: 'everyone', ...rolloutState() } }
   }
   const last = flag.rules.at(-1)
   const catchAll = last?.expression === null ? last : undefined
@@ -80,17 +81,19 @@ export function flagFormState(flag?: Flag): FlagFormState {
     fallback: catchAll
       ? { serve: 'value', id: catchAll.id, value: flagValueText(flag.type, catchAll.value) }
       : { serve: 'default', value: defaultFlagValues[flag.type] },
+    rollout: { serve: flag.rollout?.type ?? 'everyone', ...rolloutState(flag.rollout ?? undefined) },
     starts_at: flag.starts_at,
     ends_at: flag.ends_at ?? undefined
   }
 }
 
-export function flagInput({ fallback, ...flag }: FlagFormInput): FlagInput {
+export function flagInput({ fallback, rollout, ...flag }: FlagFormInput): FlagInput {
   return {
     ...flag,
     rules: fallback.serve === 'value'
       ? [...flag.rules, { id: fallback.id, expression: null, value: fallback.value }]
-      : flag.rules
+      : flag.rules,
+    rollout: flagRolloutInput(rollout)
   }
 }
 
@@ -108,6 +111,7 @@ export const flagDefaultReasons: Record<Exclude<FlagTestReason, 'MATCHED'>, stri
   DISABLED: 'The flag is off.',
   NOT_STARTED: 'The schedule hasn\'t started.',
   ENDED: 'The schedule has ended.',
+  NOT_IN_ROLLOUT: 'The subject is outside the rollout.',
   NO_MATCH: 'No rule matched.'
 }
 
@@ -117,7 +121,7 @@ export function flagRuleLabel(rule: FlagRule, index: number) {
   return rule.expression === null ? everyoneElseLabel : `Rule ${index + 1}`
 }
 
-export type FlagSnapshot = Pick<FlagVersion, 'name' | 'description' | 'rules' | 'starts_at' | 'ends_at'>
+export type FlagSnapshot = Pick<FlagVersion, 'name' | 'description' | 'rules' | 'rollout' | 'starts_at' | 'ends_at'>
 
 export type FlagChangeStatus = 'unchanged' | 'changed' | 'added' | 'removed' | 'moved'
 
@@ -141,7 +145,16 @@ interface FlagRuleComparison {
   to?: number
 }
 
-export type FlagComparison = FlagFieldComparison | FlagRuleComparison
+interface FlagRolloutComparison {
+  kind: 'rollout'
+  key: string
+  label: string
+  status: FlagChangeStatus
+  before: FlagRollout | null
+  after: FlagRollout | null
+}
+
+export type FlagComparison = FlagFieldComparison | FlagRuleComparison | FlagRolloutComparison
 
 function sameInstant(before: string | null, after: string | null) {
   return before === after || (before !== null && after !== null && Date.parse(before) === Date.parse(after))
@@ -169,7 +182,13 @@ function longestIncreasing(positions: number[]) {
   return kept
 }
 
-function fallbackStatus(before: FlagRule | null, after: FlagRule | null): FlagChangeStatus {
+function sameRollout(before: FlagRollout, after: FlagRollout) {
+  return before.type === after.type
+    && JSON.stringify(before.config) === JSON.stringify(after.config)
+    && sameInstant(before.starts_at ?? null, after.starts_at ?? null)
+}
+
+function presenceStatus<T>(before: T | null, after: T | null, same: (before: T, after: T) => boolean): FlagChangeStatus {
   if (!before && !after) {
     return 'unchanged'
   }
@@ -179,7 +198,7 @@ function fallbackStatus(before: FlagRule | null, after: FlagRule | null): FlagCh
   if (!after) {
     return 'removed'
   }
-  return sameRule(before, after) ? 'unchanged' : 'changed'
+  return same(before, after) ? 'unchanged' : 'changed'
 }
 
 function ruleStatus(before: FlagRule | null, after: FlagRule, moved: boolean): FlagChangeStatus {
@@ -220,7 +239,7 @@ function compareRules(before: FlagRule[], after: FlagRule[]): FlagRuleComparison
     kind: 'rule',
     key: 'everyone-else',
     label: everyoneElseLabel,
-    status: fallbackStatus(catchAllBefore, catchAllAfter),
+    status: presenceStatus(catchAllBefore, catchAllAfter, sameRule),
     before: catchAllBefore,
     after: catchAllAfter
   })
@@ -234,6 +253,7 @@ export function compareFlagSnapshots(before: FlagSnapshot, after: FlagSnapshot):
     { kind: 'text', key: 'description', label: 'Description', status: status(before.description === after.description), before: before.description, after: after.description },
     { kind: 'time', key: 'starts_at', label: 'Starts', status: status(sameInstant(before.starts_at, after.starts_at)), before: before.starts_at, after: after.starts_at },
     { kind: 'time', key: 'ends_at', label: 'Ends', status: status(sameInstant(before.ends_at, after.ends_at)), before: before.ends_at, after: after.ends_at },
+    { kind: 'rollout', key: 'rollout', label: 'Rollout', status: presenceStatus(before.rollout, after.rollout, sameRollout), before: before.rollout, after: after.rollout },
     ...compareRules(before.rules, after.rules)
   ]
 }

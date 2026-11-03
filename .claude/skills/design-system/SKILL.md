@@ -188,7 +188,7 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 - **Before and after** (`FlagVersionChange.vue`): a field's label with a badge (Changed neutral, Added and Removed as
   [effect badges](#badges)), then two columns from `sm`, each a caption ("Version 5") over the value in a
   `rounded-md border border-default` box, mono code on `bg-muted/40`. A side that lacks the field shows a dashed box.
-- **Nested panel**, inside a modal or a section only (policy statements):
+- **Nested panel**, inside a modal or a section only (policy statements, rollout steps):
   `overflow-hidden rounded-md border border-default`, a bar with `border-b border-default bg-muted/40 px-4 py-2.5`
   and a caption label, then the content.
 

@@ -185,6 +185,7 @@ const columns = computed<TableColumn<Flag>[]>(() => [
   { accessorKey: 'type', header: 'Type', meta: hiddenOnPhones },
   { id: 'tags', header: 'Tags', meta: hiddenOnPhones },
   { id: 'schedule', header: 'Schedule', meta: hiddenOnPhones },
+  { id: 'rollout', header: 'Rollout', meta: hiddenOnPhones },
   archived.value
     ? { accessorKey: 'archived_at', header: 'Archived' }
     : { accessorKey: 'enabled', header: 'Enabled' },
@@ -459,6 +460,17 @@ async function confirmDeleteFlag(flag: Flag) {
                 v-if="flagSchedule(row.original)"
                 :flag="row.original"
               />
+              <span
+                v-else
+                class="text-muted"
+              >—</span>
+            </template>
+
+            <template #rollout-cell="{ row }">
+              <span
+                v-if="row.original.rollout"
+                class="font-mono tabular-nums"
+              >{{ flagRolloutLabel(row.original.rollout) }}</span>
               <span
                 v-else
                 class="text-muted"
