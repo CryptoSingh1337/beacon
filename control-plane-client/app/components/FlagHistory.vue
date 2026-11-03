@@ -92,12 +92,12 @@ async function confirmRestore(version: FlagVersion) {
 </script>
 
 <template>
-  <div class="flex flex-col xl:flex-row xl:items-start">
+  <div class="flex min-h-0 flex-1 flex-col xl:flex-row">
     <PanelSection
       title="Versions"
       description="Each save of the flag's settings."
       flush
-      class="min-w-0 xl:flex-[2]"
+      class="min-h-0 min-w-0 overflow-y-auto xl:max-h-full xl:flex-[2] xl:self-start"
     >
       <ul
         v-if="rows.length"
@@ -185,7 +185,7 @@ async function confirmRestore(version: FlagVersion) {
       :initial="selectedEntry"
       :can-restore="canRestore"
       :restoring="restoring"
-      class="max-xl:hidden xl:sticky xl:top-0 xl:min-w-0 xl:flex-[3] xl:border-s xl:border-default"
+      class="max-xl:hidden xl:max-h-full xl:min-w-0 xl:flex-[3] xl:self-start xl:overflow-y-auto xl:border-s xl:border-default"
       @restore="confirmRestore"
     />
 

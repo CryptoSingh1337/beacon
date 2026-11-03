@@ -474,6 +474,8 @@ flag, a `403`.
 - **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. `UTabs` keeps hidden panels mounted
   (`:unmount-on-hide="false"`), so unsaved edits and Test's data survive a look at History; History itself renders only
   while its tab is open. A new flag has no tabs.
+- **Scrolling:** the header and the tab bar stay put, and each column scrolls on its own: the form beside Test, and
+  History's list beside the selected version.
 - **Sections:** Details, Schedule, Rules, Everyone else, then an action bar that stays at the bottom of the window. A
   new flag's Details also hold the key, filled from the name until edited, and the type; neither can change later.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a

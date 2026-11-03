@@ -99,12 +99,12 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
 </script>
 
 <template>
-  <div class="flex flex-col xl:flex-row xl:items-start">
+  <div class="flex min-h-0 flex-1 flex-col xl:flex-row">
     <UForm
       :schema="schema"
       :state="state"
       :disabled="readonly"
-      class="flex min-w-0 flex-1 flex-col"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto xl:max-h-full xl:self-start"
       :class="{ 'xl:flex-[3]': flag }"
       @submit="onSubmit"
       @error="submitted = true"
@@ -324,7 +324,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
       <PanelSection
         :title="testTitle"
         :description="testDescription"
-        class="max-xl:hidden xl:sticky xl:top-0 xl:min-w-96 xl:flex-[2] xl:border-s xl:border-default"
+        class="max-xl:hidden xl:max-h-full xl:min-w-96 xl:flex-[2] xl:self-start xl:overflow-y-auto xl:border-s xl:border-default"
       >
         <FlagTestPanel
           :project="project"

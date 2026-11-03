@@ -161,16 +161,21 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   untitled flush section, so the table starts right under the header band.
 - **Long forms** (the flag page): one section per group, fields filling the section, and a sticky action bar after
   the last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
-- **Side panel** (the flag page's Test): a `PanelSection` beside a long form, in a `flex flex-col xl:flex-row
-  xl:items-start` wrapper. From `xl` the form is `xl:flex-[3]` and the panel `xl:flex-[2]`, so both grow with the
-  window and their fields with them; the panel also has `xl:sticky xl:top-0 xl:min-w-96 xl:border-s
-  xl:border-default`. Below `xl` the panel is `max-xl:hidden`, and an outline `xl:hidden` button in the header
-  opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so its state survives
-  closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It sits outside the
-  form's `UForm`, so a read-only form doesn't disable it.
+- **Columns that scroll on their own** (the flag page): the page's panel doesn't scroll
+  (`UDashboardPanel :ui="{ body: 'overflow-hidden' }"`), and its `UTabs` fill the rest of it
+  (`:ui="{ root: 'min-h-0', content: 'min-h-0' }"`), so the header band and the tab bar stay put. Each tab's content
+  is a `flex min-h-0 flex-1 flex-col xl:flex-row` wrapper whose columns are `min-h-0 overflow-y-auto` and, from `xl`,
+  `xl:max-h-full xl:self-start`: each keeps its natural height, with the canvas below, and scrolls under the pointer
+  once it's taller than the window. A long form's action bar sticks to the bottom of its own column.
+- **Side panel** (the flag page's Test): a `PanelSection` beside a long form, in a scrolling-columns wrapper. From
+  `xl` the form is `xl:flex-[3]` and the panel `xl:flex-[2] xl:min-w-96 xl:border-s xl:border-default`, so both grow
+  with the window and their fields with them. Below `xl` the panel is `max-xl:hidden`, and an outline `xl:hidden`
+  button in the header opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so
+  its state survives closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It
+  sits outside the form's `UForm`, so a read-only form doesn't disable it.
 - **List and detail** (the flag page's History): a titled flush section holding a list of `<button>` rows, beside the
   selected item's section, in the same wrapper as a side panel with the list `xl:flex-[2]` and the detail
-  `xl:flex-[3] xl:sticky xl:top-0 xl:border-s xl:border-default`. Rows are two lines with hairlines between them; the
+  `xl:flex-[3] xl:border-s xl:border-default`. Rows are two lines with hairlines between them; the
   selected one is `bg-selected` with the nav's 2px amber bar (`after:absolute after:inset-y-0 after:start-0
   after:w-0.5 after:bg-primary`). The selection lives in the query. Below `xl` the detail is `max-xl:hidden`, and a
   tap on a row opens it in a `USlideover` instead.

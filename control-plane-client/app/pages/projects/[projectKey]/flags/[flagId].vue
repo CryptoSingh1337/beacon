@@ -148,7 +148,10 @@ async function confirmDeleteFlag() {
 </script>
 
 <template>
-  <UDashboardPanel v-if="flag">
+  <UDashboardPanel
+    v-if="flag"
+    :ui="{ body: 'overflow-hidden' }"
+  >
     <template #header>
       <UPageHeader
         :title="flag.name"
@@ -244,7 +247,7 @@ async function confirmDeleteFlag() {
         :items="tabs"
         variant="link"
         :unmount-on-hide="false"
-        :ui="{ leadingIcon: 'max-sm:hidden' }"
+        :ui="{ root: 'min-h-0', content: 'min-h-0', leadingIcon: 'max-sm:hidden' }"
       >
         <template #settings>
           <FlagForm
