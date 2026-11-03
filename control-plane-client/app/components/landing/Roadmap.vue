@@ -168,7 +168,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
               :key="item"
               class="flex items-start gap-3 text-sm/5 text-highlighted"
             >
-              <ToggleGlyph
+              <LandingToggleGlyph
                 on
                 class="mt-0.5"
               />
@@ -205,7 +205,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
               class="flex items-start gap-3 text-sm/5"
               :class="item === nextItem ? 'font-medium text-highlighted' : 'text-muted'"
             >
-              <ToggleGlyph
+              <LandingToggleGlyph
                 :on="false"
                 class="mt-0.5"
               />

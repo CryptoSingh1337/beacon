@@ -54,7 +54,7 @@ const invitations = [
           >
             <div class="flex items-center justify-between gap-2">
               <span class="font-mono text-xs font-medium text-highlighted">{{ environment.key }}</span>
-              <ToggleGlyph on />
+              <LandingToggleGlyph on />
             </div>
             <p class="mt-1 font-mono text-[11px] text-dimmed">
               new-checkout

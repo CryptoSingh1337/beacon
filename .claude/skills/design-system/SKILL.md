@@ -11,11 +11,11 @@ is amber on graphite, Hanken Grotesk and JetBrains Mono, with barely rounded cor
 
 Paths are relative to `control-plane-client/`.
 
-| File                      | Holds                                                                     |
-|---------------------------|---------------------------------------------------------------------------|
-| `app/assets/css/main.css` | Fonts, the `graphite` palette, the type token, surface colours, keyframes |
-| `app/app.config.ts`       | Nuxt UI colours and component defaults                                    |
-| `app/components/`         | The [building blocks](#building-blocks)                                   |
+| File                      | Holds                                                                          |
+|---------------------------|--------------------------------------------------------------------------------|
+| `app/assets/css/main.css` | Fonts, the `graphite` palette, the type token, surface colours, keyframes      |
+| `app/app.config.ts`       | Nuxt UI colours and component defaults                                         |
+| `app/components/`         | The shared [building blocks](#building-blocks) at its root; modules in folders |
 
 This covers the signed-in app, the auth pages and every modal. The landing page (`app/components/landing/`) has its
 own marketing look in Space Grotesk and keeps Nuxt UI's defaults. App shell behaviour (switchers, search, shortcuts,
@@ -471,8 +471,8 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 - **Change the default, not the page.** A look that should apply everywhere goes in `app.config.ts` or `main.css`.
   When a Nuxt UI default has a responsive class, such as `sm:p-6`, the override restates it (`sm:p-5`), because
   tailwind-merge only replaces classes with the same breakpoint. Check the default in `.nuxt/ui/<component>.ts`.
-- **No custom utility classes.** Repeated patterns are inline Tailwind, or a component in `app/components/` once a
-  layout repeats across pages, as `PanelSection` does.
+- **No custom utility classes.** Repeated patterns are inline Tailwind, or a shared component at the root of
+  `app/components/` once a layout repeats across pages, as `PanelSection` does.
 - **Keep this skill true.** A change to a token, default, building block or rule updates this file in the same change;
   `readme-sync` checks it.
 - **Look at it.** Run the `e2e` skill and check the change at every viewport in its Viewports table, `xs` to `xl`, in

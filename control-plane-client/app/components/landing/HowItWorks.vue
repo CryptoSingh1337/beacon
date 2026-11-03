@@ -38,7 +38,7 @@ const cachedFlags = [
           >
             <div class="flex items-center justify-between gap-3">
               <span class="font-mono text-xs font-medium text-highlighted">{{ flag.key }}</span>
-              <ToggleGlyph :on="flag.on" />
+              <LandingToggleGlyph :on="flag.on" />
             </div>
             <p class="mt-1.5 truncate font-mono text-[11px]">
               <HighlightedCode
@@ -106,7 +106,7 @@ const cachedFlags = [
               <span class="truncate text-highlighted">{{ flag.key }}</span>
               <span class="flex items-center gap-3">
                 <span class="text-dimmed">v{{ flag.version }}</span>
-                <ToggleGlyph :on="flag.on" />
+                <LandingToggleGlyph :on="flag.on" />
               </span>
             </li>
           </ul>

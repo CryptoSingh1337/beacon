@@ -117,7 +117,7 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 ### Turnstile
 
 Sign-up, login and forgot password carry a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check
-(`app/components/AuthTurnstile.vue`) above the submit button:
+(`app/components/auth/AuthTurnstile.vue`) above the submit button:
 
 - The submit button stays disabled until the check passes. Google sign-in doesn't need it.
 - The page sends the token in a `turnstile-token` header. Once the body validates, `verifyTurnstile`
@@ -165,7 +165,7 @@ The **top bar**, from left to right:
 - **Project switcher:** lists the current organization's projects, each with the user's roles, then "All projects"
   (the organization's projects page) and, for owners and admins, "New project". Switching keeps the current section.
   From `lg` it reads `Organization / Project`.
-- **Search** (`app/components/AppSearch.vue`): lists the current sections, the project's environments, the current
+- **Search** (`app/components/app/AppSearch.vue`): lists the current sections, the project's environments, the current
   organization's projects, every organization, a few actions and a theme switcher.
 - **Theme button.**
 - **User's avatar:** opens the user menu with Account, which opens the [account modal](#account-modal), and "Sign
@@ -207,8 +207,8 @@ Shortcuts don't fire while typing in a field.
 
 ### Account modal
 
-The user's account settings live in `app/components/AccountModal.vue`, which the layout renders on every signed-in
-page:
+The user's account settings live in `app/components/account/AccountModal.vue`, which the layout renders on every
+signed-in page:
 - **Opening it:** Account in the user menu, `g` `a` or search. The open section lives in `?account=`, so the modal
   opens on whatever page the user is on and survives a reload.
 - **The query:** `useAccountModal` reads `?account=`, and its `open` and `close` set and clear it with
@@ -287,7 +287,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                 | The roles the user may invite with                             |
 | `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`          | The built-in and project's policies                            |
 | `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`        | Pages of the project's API keys, only with `api_key:read`      |
-| `['user-api-keys']`                        | `app/components/UserApiKeys.vue` in the account modal | Pages of the signed-in user's personal API keys                |
+| `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal                | Pages of the signed-in user's personal API keys                |
 | `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`        | Every action, for policy statements and API key scopes         |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
@@ -661,7 +661,7 @@ with the page, unlike the account modal's sections, because the Policies tab nam
 
 ### Statement builder
 
-`app/components/PolicyStatementsField.vue` edits a document's statements, for policies and inline policies:
+`app/components/policy/PolicyStatementsField.vue` edits a document's statements, for policies and inline policies:
 
 - Each statement is a panel with an Allow or Deny toggle, an actions menu, a resources menu and a remove button. A
   document keeps 1 to 20 statements.
@@ -684,9 +684,9 @@ expired ones marked "Expired". Scopes and secrets follow the server's
 
 - The Actions column shows two actions and a `+N` for the rest (`BadgeSummary.vue`). **Clicking a row** opens
   `ApiKeyDetailsModal.vue` with the key's prefix, creator, last use, expiry and every action grouped by resource.
-- **New API key** (`app/components/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or none) and at
-  least one action, grouped by resource. It lists only the actions the user may grant, checked as the server does:
-  a project action on the project, and an environment action on every environment, both `*` and each one.
+- **New API key** (`app/components/api-key/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or
+  none) and at least one action, grouped by resource. It lists only the actions the user may grant, checked as the
+  server does: a project action on the project, and an environment action on every environment, both `*` and each one.
 - After creating, the modal shows the secret once with a copy button. Only "Done" closes it, not Escape or a click
   outside, so the secret isn't lost by accident.
 - **Revoke** asks for confirmation. Keys have no edit action.
@@ -695,12 +695,12 @@ Without `api_key:read`, the page skips the API keys request and says the user ca
 
 ### Personal API keys
 
-The account modal's **API keys** section (`app/components/UserApiKeys.vue`) is available to every signed-in user. It
-lists only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list request
-shows a retry action inside the section, leaving the rest of the modal usable.
+The account modal's **API keys** section (`app/components/user/UserApiKeys.vue`) is available to every signed-in
+user. It lists only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list
+request shows a retry action inside the section, leaving the rest of the modal usable.
 
-- **New API key** (`app/components/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or none).
-  There is no permission picker: personal keys are intended to use the user's current permissions.
+- **New API key** (`app/components/user/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or
+  none). There is no permission picker: personal keys are intended to use the user's current permissions.
 - The secret is shown once with a copy button; only **Done** closes the secret display. It isn't stored in the query
   cache or session.
 - **Revoke** asks for confirmation and removes the key from the list. Keys have no edit action.
@@ -716,25 +716,30 @@ its Nuxt UI defaults in `app/app.config.ts` and its building blocks, such as `Pa
 `app/components/`. Follow it for every UI change and update it in the same change. The landing page keeps its own
 look and Nuxt UI's defaults.
 
+Shared components sit at the root of `app/components/`. The rest live in one folder per module (`flag/`,
+`attribute/`, `organization/`, `app/` for the app shell, ...). Their file names start with the folder name, so Nuxt
+keeps the full name and `flag/FlagForm.vue` is still `<FlagForm>`. The landing page's `landing/` uses short file names
+instead, so `landing/Hero.vue` is `<LandingHero>`.
+
 ### Shared pieces
 
-| File                                       | Use                                                                                 |
-|--------------------------------------------|-------------------------------------------------------------------------------------|
-| `app/components/AppSearch.vue`             | The search palette                                                                  |
-| `app/components/AuthTurnstile.vue`         | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it   |
-| `app/components/AccountModal.vue`          | The [account modal](#account-modal): Profile, API keys and Security                 |
-| `app/composables/useAccountModal.ts`       | `section`, `open` and `close` for the account modal, kept in `?account=`            |
-| `app/composables/useSettingsModal.ts`      | `target`, `open` and `close` for the settings modals, kept in `?settings=`          |
-| `app/composables/useCreateProject.ts`      | Opens "New project" in an organization, then the new project                        |
-| `app/composables/useCreateOrganization.ts` | Opens "New organization", then the new organization                                 |
-| `app/composables/useNotify.ts`             | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast   |
-| `app/utils/navigation.ts`                  | `projectSectionGroups`, `projectSections`, `organizationSections`                   |
-| `app/utils/organizations.ts`               | `organizationCan`, role labels, form items and `lastOrganization`                   |
-| `app/utils/keys.ts`                        | Query keys                                                                          |
-| `app/utils/expiry.ts`                      | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges        |
-| `app/utils/actions.ts`                     | `groupActions`, sections by resource; labels in `actionGroupLabels`                 |
-| `app/utils/policies.ts`                    | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms        |
-| `app/utils/flags.ts`                       | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key, form and test helpers |
-| `app/utils/attributes.ts`                  | Attribute type items and labels, what each type allows, `sampleData`                |
-| `app/components/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                         |
-| `shared/utils/projects.ts`                 | `roleLabel`, the Title Case label of a built-in role                                |
+| File                                              | Use                                                                                 |
+|---------------------------------------------------|-------------------------------------------------------------------------------------|
+| `app/components/app/AppSearch.vue`                | The search palette                                                                  |
+| `app/components/auth/AuthTurnstile.vue`           | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it   |
+| `app/components/account/AccountModal.vue`         | The [account modal](#account-modal): Profile, API keys and Security                 |
+| `app/composables/useAccountModal.ts`              | `section`, `open` and `close` for the account modal, kept in `?account=`            |
+| `app/composables/useSettingsModal.ts`             | `target`, `open` and `close` for the settings modals, kept in `?settings=`          |
+| `app/composables/useCreateProject.ts`             | Opens "New project" in an organization, then the new project                        |
+| `app/composables/useCreateOrganization.ts`        | Opens "New organization", then the new organization                                 |
+| `app/composables/useNotify.ts`                    | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast   |
+| `app/utils/navigation.ts`                         | `projectSectionGroups`, `projectSections`, `organizationSections`                   |
+| `app/utils/organizations.ts`                      | `organizationCan`, role labels, form items and `lastOrganization`                   |
+| `app/utils/keys.ts`                               | Query keys                                                                          |
+| `app/utils/expiry.ts`                             | `expiryItems` and `expiresIn` for key expiry pickers; `isExpired` for badges        |
+| `app/utils/actions.ts`                            | `groupActions`, sections by resource; labels in `actionGroupLabels`                 |
+| `app/utils/policies.ts`                           | `allows`, `resourceLabel`, and `newStatement` and `copyStatements` for forms        |
+| `app/utils/flags.ts`                              | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key, form and test helpers |
+| `app/utils/attributes.ts`                         | Attribute type items and labels, what each type allows, `sampleData`                |
+| `app/components/policy/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                         |
+| `shared/utils/projects.ts`                        | `roleLabel`, the Title Case label of a built-in role                                |
