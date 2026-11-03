@@ -30,27 +30,22 @@ const submitted = ref(false)
 const profile = reactive<Partial<Profile>>({})
 const profileSubmitted = ref(false)
 
-function resetProfile() {
-  if (user.value) {
+watch(isOpen, (value) => {
+  if (value && user.value) {
     profile.name = user.value.name
     profile.image = isInitialsPicture(user.value.image) ? '' : user.value.image
-  }
-  profileSubmitted.value = false
-}
-
-watch(isOpen, (value) => {
-  if (value) {
-    resetProfile()
+    profileSubmitted.value = false
   }
 }, { immediate: true })
 
 const { mutate: saveProfile, isLoading: savingProfile } = useMutation({
   mutation: updateProfile,
-  onSuccess: async () => {
+  onSuccess: () => {
     notifySuccess('Profile updated')
-    await fetchSession()
-    resetProfile()
-    return queryCache.invalidateQueries()
+    return Promise.all([
+      fetchSession(),
+      ...keysShowingUsers.map(key => queryCache.invalidateQueries({ key }))
+    ])
   },
   onError: notifyFailure
 })

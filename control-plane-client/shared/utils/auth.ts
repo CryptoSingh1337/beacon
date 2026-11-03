@@ -45,7 +45,6 @@ export const profileSchema = z.object({
     .trim()
     .refine(value => [...value].length <= 2048, 'Picture URL must be at most 2048 characters')
     .refine(value => !value || URL.parse(value)?.protocol === 'https:', 'Enter an https URL')
-    .optional()
 })
 
 export type SignIn = z.output<typeof signInSchema>

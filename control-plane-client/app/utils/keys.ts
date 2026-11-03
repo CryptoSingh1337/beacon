@@ -95,3 +95,12 @@ export function apiKeysKey(projectKey: string) {
 export const actionsKey = ['actions']
 
 export const userApiKeysKey = ['user-api-keys']
+
+export const keysShowingUsers = [
+  ['organization-members'],
+  ['organization-invitations'],
+  ['members'],
+  ['invitations'],
+  ['flag-versions'],
+  ['api-keys']
+]

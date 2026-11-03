@@ -229,9 +229,9 @@ signed-in page:
 | API keys   | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                    |
 | Security   | `security`  | Change password; sign out everywhere                                          |
 
-- **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`), re-reads the session so the top bar shows the
-  change, then invalidates every query, since the name and picture appear across lists. The server's rules are in its
-  [Profile](../control-plane-server/README.md#profile) section.
+- **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`). It re-reads the session, so the top bar shows the
+  change, and invalidates the lists that show names and pictures (`keysShowingUsers` in `app/utils/keys.ts`). The
+  server's rules are in its [Profile](../control-plane-server/README.md#profile) section.
 - **Picture field:** it's empty while the user has the generated initials picture (`isInitialsPicture` in
   `app/utils/avatar.ts`). Saving it empty keeps the initials, which then follow a rename.
 
