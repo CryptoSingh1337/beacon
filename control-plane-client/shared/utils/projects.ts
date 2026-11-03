@@ -107,9 +107,11 @@ export const apiKeySchema = z.object({
   expires_at: z.iso.datetime().optional()
 })
 
+const flagKeyPattern = /^[a-z0-9_-]+$/
+
 const flagKey = requiredString('Key')
   .max(64, 'Key must be at most 64 characters')
-  .regex(/^[a-z0-9_-]+$/, 'Use only a-z, 0-9, _ and -')
+  .regex(flagKeyPattern, 'Use only a-z, 0-9, _ and -')
 
 const instant = z.iso.datetime({ offset: true })
 
@@ -128,7 +130,7 @@ const flagRuleSchema = z.object({
 const flagTags = z.array(z.string()
   .min(1, 'A tag can\'t be empty')
   .max(64, 'A tag is at most 64 characters')
-  .regex(/^[a-z0-9_-]+$/, 'Tags use only a-z, 0-9, _ and -'))
+  .regex(flagKeyPattern, 'Tags use only a-z, 0-9, _ and -'))
   .max(maxFlagTags, `Add at most ${maxFlagTags} tags`)
   .refine(tags => new Set(tags).size === tags.length, 'Each tag can be added once')
 

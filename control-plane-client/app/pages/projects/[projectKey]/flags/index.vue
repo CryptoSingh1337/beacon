@@ -33,10 +33,11 @@ const environmentKey = computed({
 
 const environmentItems = computed(() => (environments.value ?? []).map(candidate => ({ label: candidate.name, value: candidate.key })))
 
+const archived = computed(() => route.query.archived === 'true')
 const filter = computed<FlagFilter>(() => ({
   q: typeof route.query.q === 'string' && route.query.q.trim() ? route.query.q.trim() : undefined,
   tags: [route.query.tag].flat().filter((tag): tag is string => typeof tag === 'string' && tag !== ''),
-  archived: route.query.archived === 'true'
+  archived: archived.value
 }))
 const filtered = computed(() => !!filter.value.q || filter.value.tags.length > 0)
 
@@ -46,7 +47,12 @@ function setQuery(changes: Record<string, string | string[] | undefined>) {
 
 const search = ref(filter.value.q ?? '')
 const searched = refDebounced(search, 300)
-watch(searched, value => setQuery({ q: value.trim() || undefined }))
+watch(searched, (value) => {
+  const q = value.trim() || undefined
+  if (q !== filter.value.q) {
+    setQuery({ q })
+  }
+})
 watch(() => filter.value.q, (q) => {
   if ((q ?? '') !== search.value.trim()) {
     search.value = q ?? ''
@@ -64,7 +70,7 @@ const viewItems = [
 ]
 
 const view = computed({
-  get: () => filter.value.archived ? 'archived' : 'active',
+  get: () => archived.value ? 'archived' : 'active',
   set: (value: string | number) => setQuery({ archived: value === 'archived' ? 'true' : undefined })
 })
 
@@ -101,12 +107,12 @@ const { data: tags } = useQuery(() => ({
 }))
 const tagItems = computed(() => [...new Set([...(tags.value ?? []), ...filter.value.tags])].sort())
 
-const firstRun = computed(() => !filtered.value && !filter.value.archived && !isPending.value && !flags.value?.length)
+const firstRun = computed(() => !filtered.value && !archived.value && !isPending.value && !flags.value?.length)
 
 const rowSelection = ref<Record<string, boolean>>({})
 const selectedFlags = computed(() => (flags.value ?? []).filter(flag => rowSelection.value[String(flag.id)]))
 const tooManySelected = computed(() => selectedFlags.value.length > maxArchivedFlags)
-watch([environmentId, filter], () => {
+watch(() => JSON.stringify([environmentId.value, filter.value]), () => {
   rowSelection.value = {}
 })
 
@@ -171,7 +177,7 @@ const columns = computed<TableColumn<Flag>[]>(() => [
   { accessorKey: 'type', header: 'Type', meta: hiddenOnPhones },
   { id: 'tags', header: 'Tags', meta: hiddenOnPhones },
   { id: 'schedule', header: 'Schedule', meta: hiddenOnPhones },
-  filter.value.archived
+  archived.value
     ? { accessorKey: 'archived_at', header: 'Archived' }
     : { accessorKey: 'enabled', header: 'Enabled' },
   ...(canUpdate.value || canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
@@ -201,13 +207,13 @@ function openEnvironmentModal() {
 }
 
 async function confirmArchive(selected: Flag[]) {
-  const [only] = selected
+  const one = selected.length === 1
   const confirmed = await confirmModal.open({
-    title: selected.length === 1 && only ? `Archive ${only.name}?` : `Archive ${selected.length} flags?`,
-    description: selected.length === 1
+    title: one ? `Archive ${selected[0]?.name}?` : `Archive ${selected.length} flags?`,
+    description: one
       ? 'It leaves the list and can\'t be changed until it\'s unarchived. Its history is kept. Only a flag that\'s off can be archived.'
       : 'They leave the list and can\'t be changed until they\'re unarchived. Their history is kept. Only flags that are off can be archived.',
-    confirmLabel: selected.length === 1 ? 'Archive flag' : 'Archive flags',
+    confirmLabel: one ? 'Archive flag' : 'Archive flags',
     confirmColor: 'primary'
   })
   if (confirmed) {
@@ -325,7 +331,7 @@ async function confirmDeleteFlag(flag: Flag) {
               {{ selectedFlags.length }} selected
             </p>
             <UButton
-              v-if="filter.archived"
+              v-if="archived"
               label="Unarchive"
               icon="i-lucide-archive-restore"
               color="neutral"
@@ -485,13 +491,13 @@ async function confirmDeleteFlag(flag: Flag) {
 
         <UEmpty
           v-else-if="filtered"
-          :title="filter.archived ? 'No archived flags match' : 'No flags match'"
+          :title="archived ? 'No archived flags match' : 'No flags match'"
           description="Try another search or fewer tags."
           :actions="[{ label: 'Clear filters', variant: 'link', onClick: clearFilters }]"
         />
 
         <UEmpty
-          v-else-if="filter.archived"
+          v-else-if="archived"
           :title="`No archived flags in ${environment.name}`"
           description="Archived flags are hidden here and keep their history."
         />

@@ -56,18 +56,23 @@ const testing = ref(false)
 const canUpdate = computed(() => access.can(project, 'flag:update', environment.key))
 const canDelete = computed(() => access.can(project, 'flag:delete', environment.key))
 const archived = computed(() => !!flag.value?.archived_at)
+const editable = computed(() => canUpdate.value && !archived.value)
 
-const actions = computed<DropdownMenuItem[][]>(() => [
-  canUpdate.value
-    ? [
-        ...(archived.value ? [] : [{ label: 'Edit tags', icon: 'i-lucide-tags', onSelect: openTagsModal }]),
-        archived.value
-          ? { label: 'Unarchive', icon: 'i-lucide-archive-restore', onSelect: () => unarchive() }
-          : { label: 'Archive', icon: 'i-lucide-archive', onSelect: confirmArchive }
-      ]
-    : [],
-  canDelete.value ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: confirmDeleteFlag }] : []
-].filter(group => group.length))
+const actions = computed(() => {
+  const groups: DropdownMenuItem[][] = []
+  if (editable.value) {
+    groups.push([
+      { label: 'Edit tags', icon: 'i-lucide-tags', onSelect: openTagsModal },
+      { label: 'Archive', icon: 'i-lucide-archive', onSelect: confirmArchive }
+    ])
+  } else if (canUpdate.value) {
+    groups.push([{ label: 'Unarchive', icon: 'i-lucide-archive-restore', onSelect: () => unarchive() }])
+  }
+  if (canDelete.value) {
+    groups.push([{ label: 'Delete', icon: 'i-lucide-trash', color: 'error', onSelect: confirmDeleteFlag }])
+  }
+  return groups
+})
 
 const { mutate: toggle, isLoading: toggling } = useMutation({
   mutation: (enabled: boolean) => patchFlag(project.key, environment.id, flagId, { enabled }),
@@ -196,7 +201,7 @@ async function confirmDeleteFlag() {
             <USwitch
               :model-value="flag.enabled"
               label="Enabled"
-              :disabled="!canUpdate || archived"
+              :disabled="!editable"
               :loading="toggling"
               @update:model-value="toggle"
             />
@@ -223,10 +228,7 @@ async function confirmDeleteFlag() {
     </template>
 
     <template #body>
-      <div
-        v-if="archived"
-        class="border-b border-default bg-default px-4 py-3 sm:px-6"
-      >
+      <PanelSection v-if="archived">
         <UAlert
           title="This flag is archived"
           description="It's off and can't be changed until it's unarchived."
@@ -235,7 +237,7 @@ async function confirmDeleteFlag() {
           variant="subtle"
           :actions="canUpdate ? [{ label: 'Unarchive', color: 'neutral', variant: 'outline', loading: unarchiving, onClick: () => unarchive() }] : []"
         />
-      </div>
+      </PanelSection>
 
       <UTabs
         v-model="tab"
@@ -250,7 +252,7 @@ async function confirmDeleteFlag() {
             :project="project"
             :environment="environment"
             :flag="flag"
-            :readonly="!canUpdate || archived"
+            :readonly="!editable"
           />
         </template>
 
@@ -260,7 +262,7 @@ async function confirmDeleteFlag() {
             :project="project"
             :environment="environment"
             :flag="flag"
-            :can-restore="canUpdate && !archived"
+            :can-restore="editable"
           />
         </template>
       </UTabs>
