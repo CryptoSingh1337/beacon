@@ -497,3 +497,60 @@ func TestFlagRepository_FindComparison(t *testing.T) {
 		t.Fatalf("FindByKeys without keys = %+v, %v, want an empty list", none, err)
 	}
 }
+
+func TestFlagRepository_RolloutStartsAtInUTC(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	flags := NewFlagRepository(pool)
+	project := newProject(t, pool, user.Id, "Checkout")
+	production := newEnvironment(t, pool, user.Id, project.Id, "production")
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	ist := at.In(time.FixedZone("IST", 19800))
+	ramp := func(startsAt time.Time) *domain.FlagRollout {
+		return &domain.FlagRollout{Type: domain.GRADUAL, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Steps: []domain.RolloutStep{{Percentage: 10}}}, StartsAt: &startsAt}
+	}
+	stored := func(id uint64) string {
+		t.Helper()
+		var startsAt string
+		if err := pool.QueryRow(ctx, `SELECT rollout ->> 'starts_at' FROM flags WHERE id = $1`, id).Scan(&startsAt); err != nil {
+			t.Fatalf("reading the stored starts_at: %v", err)
+		}
+		return startsAt
+	}
+
+	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, Rollout: ramp(ist), StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !sameUTC(created.Rollout.StartsAt, at) || stored(created.Id) != at.Format(time.RFC3339Nano) {
+		t.Fatalf("created starts_at = %v, stored %q, want %v in UTC", created.Rollout.StartsAt, stored(created.Id), at)
+	}
+
+	later := ist.Add(time.Hour)
+	change := created
+	change.Rollout, change.UpdatedBy = ramp(later), &user.Id
+	updated, err := flags.Update(ctx, change)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if !sameUTC(updated.Rollout.StartsAt, later) || stored(updated.Id) != later.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("updated starts_at = %v, stored %q, want %v in UTC", updated.Rollout.StartsAt, stored(updated.Id), later)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE flags SET rollout = jsonb_set(rollout, '{starts_at}', to_jsonb($2::text)) WHERE id = $1`, created.Id, ist.Format(time.RFC3339Nano)); err != nil {
+		t.Fatalf("storing an offset starts_at: %v", err)
+	}
+	found, err := flags.FindById(ctx, production.Id, created.Id)
+	if err != nil {
+		t.Fatalf("FindById: %v", err)
+	}
+	if !sameUTC(found.Rollout.StartsAt, at) {
+		t.Fatalf("starts_at stored with an offset reads as %v, want %v in UTC", found.Rollout.StartsAt, at)
+	}
+}
+
+func sameUTC(got *time.Time, want time.Time) bool {
+	return got != nil && got.Location() == time.UTC && got.Equal(want)
+}

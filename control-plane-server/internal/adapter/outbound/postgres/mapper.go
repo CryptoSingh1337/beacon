@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
@@ -511,8 +512,8 @@ func toFlagSnapshotDomain(e FlagSnapshotEntity) domain.FlagSnapshot {
 		Description: e.Description,
 		Rules:       toFlagRulesDomain(e.Rules),
 		Rollout:     toFlagRolloutDomain(e.Rollout),
-		StartsAt:    e.StartsAt,
-		EndsAt:      e.EndsAt,
+		StartsAt:    e.StartsAt.UTC(),
+		EndsAt:      utc(e.EndsAt),
 	}
 }
 
@@ -523,8 +524,8 @@ func toFlagSnapshotEntity(d domain.FlagSnapshot) FlagSnapshotEntity {
 		Description: d.Description,
 		Rules:       toFlagRulesEntity(d.Rules),
 		Rollout:     toFlagRolloutEntity(d.Rollout),
-		StartsAt:    d.StartsAt,
-		EndsAt:      d.EndsAt,
+		StartsAt:    d.StartsAt.UTC(),
+		EndsAt:      utc(d.EndsAt),
 	}
 }
 
@@ -557,14 +558,22 @@ func toFlagRolloutDomain(e *FlagRolloutEntity) *domain.FlagRollout {
 	if e == nil {
 		return nil
 	}
-	return &domain.FlagRollout{Type: e.Type, Config: toRolloutConfigDomain(e.Config), StartsAt: e.StartsAt}
+	return &domain.FlagRollout{Type: e.Type, Config: toRolloutConfigDomain(e.Config), StartsAt: utc(e.StartsAt)}
 }
 
 func toFlagRolloutEntity(d *domain.FlagRollout) *FlagRolloutEntity {
 	if d == nil {
 		return nil
 	}
-	return &FlagRolloutEntity{Type: d.Type, Config: toRolloutConfigEntity(d.Config), StartsAt: d.StartsAt}
+	return &FlagRolloutEntity{Type: d.Type, Config: toRolloutConfigEntity(d.Config), StartsAt: utc(d.StartsAt)}
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	converted := t.UTC()
+	return &converted
 }
 
 func toRolloutStrategyDomain(e RolloutStrategyEntity) domain.RolloutStrategy {

@@ -515,6 +515,8 @@ the strategy never touches the flag.
 
 - `type` is `PERCENTAGE` or `GRADUAL`, and `config` is laid out as in a [rollout strategy](#rollout-strategies).
   `starts_at` is required for `GRADUAL` and refused for `PERCENTAGE`. Unknown keys answer `400`.
+- `starts_at` is stored inside JSONB, so the mapper converts it to UTC on write and on read (`toFlagRolloutEntity`,
+  `toFlagRolloutDomain`): it comes back in UTC whatever offset it was sent with.
 - A `GRADUAL` rollout serves the percentage of its last step whose time, `starts_at` plus `after_minutes`, has come,
   or 0 before the first step (`rolloutPercentage` in `internal/core/service/rollout.go`).
 - Subjects are split by `config.attribute`, which must be one of the project's identifier
@@ -578,6 +580,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - A version is `{version, name, description, rules, rollout, starts_at, ends_at, created_by, created_at}`: the fields
   as that save left them, the name of the user who saved them, and when. A version saved before migration `000020` has
   `rollout: null`.
+- A version's `starts_at`, `ends_at` and `rollout.starts_at` live in the JSONB `snapshot`, so they come back in UTC
+  (`toFlagSnapshotEntity`, `toFlagSnapshotDomain`), even for a version saved with another offset.
 - PATCH saves no version, since it leaves `version` alone, so `enabled`, `tags` and `temporary` aren't part of one.
 - The list pages by `version`, newest first: `next_cursor` is the last version on the page.
 - A restore writes version `:version`'s fields as the flag's next version, keeping its rule ids, and answers with the

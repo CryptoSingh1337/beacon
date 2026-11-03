@@ -102,3 +102,58 @@ func TestFlagVersionRepository(t *testing.T) {
 		t.Fatalf("FindByFlag after the flag's Delete = %+v, want its versions kept", found)
 	}
 }
+
+func TestFlagVersionRepository_SnapshotTimesInUTC(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	versions := NewFlagVersionRepository(pool)
+
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	flag, err := NewFlagRepository(pool).Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, StartsAt: now, Version: 1, CreatedBy: alice.Id, CreatedAt: now})
+	if err != nil {
+		t.Fatalf("Create flag: %v", err)
+	}
+
+	ist := now.In(time.FixedZone("IST", 19800))
+	endsAt := ist.Add(time.Hour)
+	rampAt := ist.Add(time.Minute)
+	snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Dark mode", Rules: []domain.FlagRule{}, StartsAt: ist, EndsAt: &endsAt,
+		Rollout: &domain.FlagRollout{Type: domain.GRADUAL, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Steps: []domain.RolloutStep{{Percentage: 10}}}, StartsAt: &rampAt}}
+	if err := versions.Create(ctx, domain.FlagVersion{FlagId: flag.Id, Version: 1, CreatedBy: alice.Id, CreatedAt: now, Snapshot: snapshot}); err != nil {
+		t.Fatalf("Create version: %v", err)
+	}
+
+	var startsAt, storedEndsAt, storedRampAt string
+	if err := pool.QueryRow(ctx, `SELECT snapshot ->> 'starts_at', snapshot ->> 'ends_at', snapshot -> 'rollout' ->> 'starts_at' FROM flag_versions WHERE flag_id = $1`, flag.Id).Scan(&startsAt, &storedEndsAt, &storedRampAt); err != nil {
+		t.Fatalf("reading the stored snapshot: %v", err)
+	}
+	if startsAt != ist.UTC().Format(time.RFC3339Nano) || storedEndsAt != endsAt.UTC().Format(time.RFC3339Nano) || storedRampAt != rampAt.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("stored starts_at %q, ends_at %q, rollout starts_at %q, want them in UTC", startsAt, storedEndsAt, storedRampAt)
+	}
+
+	if _, err := pool.Exec(ctx, `
+		UPDATE flag_versions
+		SET snapshot = jsonb_set(jsonb_set(jsonb_set(snapshot, '{starts_at}', to_jsonb($2::text)), '{ends_at}', to_jsonb($3::text)), '{rollout,starts_at}', to_jsonb($4::text))
+		WHERE flag_id = $1`, flag.Id, ist.Format(time.RFC3339Nano), endsAt.Format(time.RFC3339Nano), rampAt.Format(time.RFC3339Nano)); err != nil {
+		t.Fatalf("storing offset times: %v", err)
+	}
+	inUTC := func(name string, got domain.FlagSnapshot) {
+		t.Helper()
+		if !sameUTC(&got.StartsAt, ist) || !sameUTC(got.EndsAt, endsAt) || !sameUTC(got.Rollout.StartsAt, rampAt) {
+			t.Fatalf("%s snapshot times = %v, %v, %v, want them in UTC", name, got.StartsAt, got.EndsAt, got.Rollout.StartsAt)
+		}
+	}
+	found, err := versions.FindByVersion(ctx, flag.Id, 1)
+	if err != nil {
+		t.Fatalf("FindByVersion: %v", err)
+	}
+	inUTC("FindByVersion", found.Snapshot)
+	page, err := items(versions.FindByFlag(ctx, flag.Id, firstPage))
+	if err != nil || len(page) != 1 {
+		t.Fatalf("FindByFlag = %+v, %v, want one version", page, err)
+	}
+	inUTC("FindByFlag", page[0].Snapshot)
+}
