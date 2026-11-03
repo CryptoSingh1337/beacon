@@ -118,6 +118,41 @@ func TestUserRepository(t *testing.T) {
 	}
 }
 
+func TestUserRepository_UpdateProfile(t *testing.T) {
+	ctx := context.Background()
+	users := NewUserRepository(newTestPool(t))
+	created, err := users.Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	edited := created
+	edited.Name = "Asha Rao"
+	edited.Image = "https://cdn.example.com/a.png"
+	edited.Email = "ignored@example.com"
+	edited.Password = nil
+	edited.Version = 7
+	updated, err := users.UpdateProfile(ctx, edited)
+	if err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	if updated.Name != "Asha Rao" || updated.Image != "https://cdn.example.com/a.png" || updated.UpdatedAt == nil {
+		t.Fatalf("updated = %+v, want the new name and picture with updated_at set", updated)
+	}
+	if updated.Email != "alice@example.com" || updated.Password == nil || *updated.Password != "hash" || updated.Version != 1 {
+		t.Fatalf("updated = %+v, want the email, password and version unchanged", updated)
+	}
+
+	deleted := updated
+	deleted.IsDeleted = true
+	if _, err := users.Update(ctx, deleted); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if _, err := users.UpdateProfile(ctx, edited); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("UpdateProfile of a deleted user err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
 func TestUserIdentityRepository(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)

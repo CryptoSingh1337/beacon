@@ -11,16 +11,23 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-016 · Account management
+### FEAT-016 · Profile editing
 
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
 
-- **Goal:** Users change their name, picture and email, and delete their account.
-- **Scope:** Routes to update the profile, to change the email with confirmation from the new address, and to delete
-  the account, which signs it out everywhere, revokes its personal API keys and ends its memberships; with forms on the
-  account page.
-- **Open questions:** What happens to organizations and projects the user is the last owner of, whether a picture is an
-  upload or a URL, and what an email change does to a linked Google sign-in.
+- **Goal:** Users change their name and picture.
+- **Scope:** A route to update the name and picture, an https image URL or the generated initials, with a form in the
+  Account modal.
+- **Out of scope:** Changing the email, and picture uploads.
+
+### FEAT-028 · Account deletion
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
+
+- **Goal:** Users delete their account.
+- **Scope:** A route that signs the account out everywhere, revokes its personal API keys, ends its memberships and
+  deletes the organizations it is the only owner of, with a preview of those organizations and a confirmation in the
+  Account modal.
 
 ### FEAT-012 · Audit trail
 

@@ -41,6 +41,7 @@ type AuthService interface {
 	ResetPassword(ctx context.Context, command domain.ResetPasswordCommand) (domain.User, error)
 	ChangePassword(ctx context.Context, command domain.ChangePasswordCommand) (string, string, error)
 	SignOutAll(ctx context.Context, command domain.SignOutAllCommand) error
+	UpdateProfile(ctx context.Context, command domain.UpdateProfileCommand) (domain.User, error)
 }
 
 type AuthorizationService interface {

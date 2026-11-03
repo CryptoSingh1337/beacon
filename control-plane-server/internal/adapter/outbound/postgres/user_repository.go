@@ -61,6 +61,16 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, user domain.User) (
 	)
 }
 
+func (r *UserRepository) UpdateProfile(ctx context.Context, user domain.User) (domain.User, error) {
+	e := toUserEntity(user)
+	return queryOne(ctx, r.pool, toUserDomain, `
+		UPDATE users SET name = $2, image = $3
+		WHERE id = $1 AND NOT is_deleted
+		RETURNING `+userColumns,
+		e.Id, e.Name, e.Image,
+	)
+}
+
 func (r *UserRepository) IncrementVersion(ctx context.Context, id uint64) (domain.User, error) {
 	return queryOne(ctx, r.pool, toUserDomain, `
 		UPDATE users SET version = version + 1

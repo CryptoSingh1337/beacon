@@ -46,6 +46,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user domain.User) (domain.User, error)
 	Update(ctx context.Context, user domain.User) (domain.User, error)
 	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
+	UpdateProfile(ctx context.Context, user domain.User) (domain.User, error)
 	IncrementVersion(ctx context.Context, id uint64) (domain.User, error)
 }
 

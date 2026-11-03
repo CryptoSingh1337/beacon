@@ -27,6 +27,7 @@ type stubAuth struct {
 	reset   domain.ResetPasswordCommand
 	change  domain.ChangePasswordCommand
 	signOut domain.SignOutAllCommand
+	profile domain.UpdateProfileCommand
 }
 
 func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -92,6 +93,14 @@ func (s *stubAuth) ChangePassword(_ context.Context, command domain.ChangePasswo
 func (s *stubAuth) SignOutAll(_ context.Context, command domain.SignOutAllCommand) error {
 	s.called, s.signOut = true, command
 	return s.err
+}
+
+func (s *stubAuth) UpdateProfile(_ context.Context, command domain.UpdateProfileCommand) (domain.User, error) {
+	s.called, s.profile = true, command
+	if s.err != nil {
+		return domain.User{}, s.err
+	}
+	return domain.User{Id: command.UserId, Name: command.Name, Email: "alice@example.com", Image: command.Image, Password: new("hashed-secret"), CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
 }
 
 func (s *stubAuth) tokens() (string, string, error) {
@@ -336,5 +345,83 @@ func TestCurrentUser_NoUser(t *testing.T) {
 	}
 	if res.Error == nil || res.Data != nil {
 		t.Fatalf("response = %+v, want an error and no data", res)
+	}
+}
+
+func putProfile(t *testing.T, auth *stubAuth, body string, middleware ...echo.MiddlewareFunc) (int, string, result[map[string]any]) {
+	t.Helper()
+	e := echo.New()
+	e.PUT("/me", NewAuthHandler(auth).UpdateProfile, middleware...)
+	return serve[map[string]any](t, e, jsonRequest(http.MethodPut, "/me", body))
+}
+
+func TestUpdateProfile(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want domain.UpdateProfileCommand
+	}{
+		{"name and picture", `{"name": "Asha Rao", "image": "https://cdn.example.com/a.png"}`, domain.UpdateProfileCommand{UserId: 1, Name: "Asha Rao", Image: "https://cdn.example.com/a.png"}},
+		{"null picture", `{"name": "Asha Rao", "image": null}`, domain.UpdateProfileCommand{UserId: 1, Name: "Asha Rao"}},
+		{"no picture", `{"name": "Asha Rao"}`, domain.UpdateProfileCommand{UserId: 1, Name: "Asha Rao"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth := &stubAuth{}
+			status, body, res := putProfile(t, auth, tt.body, signedIn)
+			if status != http.StatusOK {
+				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+			}
+			if auth.profile != tt.want {
+				t.Fatalf("command = %+v, want %+v", auth.profile, tt.want)
+			}
+			want := map[string]any{"id": float64(1), "name": tt.want.Name, "email": "alice@example.com", "image": tt.want.Image}
+			for k, v := range want {
+				if res.Data[k] != v {
+					t.Fatalf("data[%q] = %v, want %v", k, res.Data[k], v)
+				}
+			}
+			if strings.Contains(body, "password") || strings.Contains(body, "hashed-secret") {
+				t.Fatalf("response leaks the password: %s", body)
+			}
+		})
+	}
+}
+
+func TestUpdateProfile_Error(t *testing.T) {
+	const profile = `{"name": "Asha Rao", "image": "http://cdn.example.com/a.png"}`
+	tests := []struct {
+		name       string
+		body       string
+		middleware []echo.MiddlewareFunc
+		err        error
+		status     int
+		message    string
+		wantCalled bool
+	}{
+		{"malformed json", `{"name": `, []echo.MiddlewareFunc{signedIn}, nil, http.StatusBadRequest, "invalid request body", false},
+		{"missing name", `{"image": "https://cdn.example.com/a.png"}`, []echo.MiddlewareFunc{signedIn}, nil, http.StatusBadRequest, "name is required", false},
+		{"invalid picture", profile, []echo.MiddlewareFunc{signedIn}, fmt.Errorf("%w: image must be an https URL", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: image must be an https URL", true},
+		{"user gone", profile, []echo.MiddlewareFunc{signedIn}, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"unexpected error", profile, []echo.MiddlewareFunc{signedIn}, errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
+		{"no user", profile, nil, nil, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth := &stubAuth{err: tt.err}
+			status, _, res := putProfile(t, auth, tt.body, tt.middleware...)
+			if status != tt.status {
+				t.Fatalf("status = %d, want %d", status, tt.status)
+			}
+			if auth.called != tt.wantCalled {
+				t.Fatalf("service called = %v, want %v", auth.called, tt.wantCalled)
+			}
+			if res.Error == nil || res.Error.Message != tt.message {
+				t.Fatalf("error = %+v, want message %q", res.Error, tt.message)
+			}
+			if res.Data != nil {
+				t.Fatalf("data = %v, want null", res.Data)
+			}
+		})
 	}
 }

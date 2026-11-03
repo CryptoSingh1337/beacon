@@ -4,6 +4,7 @@ entity User {
     /** Unique case-insensitively among non-deleted users: store as citext, or index lower(email). */
     email String required unique
     password String
+    /** An https URL of at most 2048 characters, or the generated initials picture. */
     image String required
     emailVerifiedAt Instant
     passwordChangedAt Instant

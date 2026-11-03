@@ -22,6 +22,7 @@ const (
 	maxPasswordLength  = 20
 	maxPasswordBytes   = 72
 	maxEmailLength     = 255
+	maxImageLength     = 2048
 	maxSignInAttempts  = 5
 	signInLockDuration = 15 * time.Minute
 )
@@ -70,7 +71,7 @@ func (s *AuthDomainService) NewUser(command domain.SignUpCommand) (domain.User, 
 	return domain.User{
 		Name:              name,
 		Email:             email,
-		Image:             "https://api.dicebear.com/9.x/initials/svg?seed=" + url.QueryEscape(name),
+		Image:             generatedImage(name),
 		Password:          &hash,
 		PasswordChangedAt: &now,
 		CreatedAt:         now,
@@ -187,6 +188,26 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 func (s *AuthDomainService) RevokeSessions(ctx context.Context, userId uint64) error {
 	_, err := s.users.IncrementVersion(ctx, userId)
 	return err
+}
+
+func (s *AuthDomainService) UpdateProfile(ctx context.Context, command domain.UpdateProfileCommand) (domain.User, error) {
+	name, err := validateName(command.Name)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user, err := s.users.FindById(ctx, command.UserId)
+	if err != nil {
+		return domain.User{}, err
+	}
+	image := strings.TrimSpace(command.Image)
+	if image == "" || image == generatedImage(user.Name) {
+		image = generatedImage(name)
+	} else if err := validateImage(image); err != nil {
+		return domain.User{}, err
+	}
+	user.Name = name
+	user.Image = image
+	return s.users.UpdateProfile(ctx, user)
 }
 
 func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
@@ -352,6 +373,21 @@ func validatePassword(password string) error {
 		return fmt.Errorf("%w: password must be at most %d bytes", domain.ErrInvalidInput, maxPasswordBytes)
 	}
 	return nil
+}
+
+func validateImage(image string) error {
+	if utf8.RuneCountInString(image) > maxImageLength {
+		return fmt.Errorf("%w: image must be at most %d characters", domain.ErrInvalidInput, maxImageLength)
+	}
+	address, err := url.Parse(image)
+	if err != nil || address.Scheme != "https" || address.Host == "" {
+		return fmt.Errorf("%w: image must be an https URL", domain.ErrInvalidInput)
+	}
+	return nil
+}
+
+func generatedImage(name string) string {
+	return "https://api.dicebear.com/9.x/initials/svg?seed=" + url.QueryEscape(name)
 }
 
 func normalizeEmail(email string) (string, error) {

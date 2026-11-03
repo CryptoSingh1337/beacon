@@ -35,6 +35,12 @@ type SignOutAllCommand struct {
 	UserId uint64
 }
 
+type UpdateProfileCommand struct {
+	UserId uint64
+	Name   string
+	Image  string
+}
+
 type CreateProjectCommand struct {
 	UserId         uint64
 	OrganizationId uint64

@@ -305,8 +305,10 @@ func TestRegisterRoutes_ListsWithoutAProjectKey(t *testing.T) {
 	}
 }
 
-func TestRegisterRoutes_UserApiKeysRequireUserAndVersion(t *testing.T) {
+func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/me"},
+		{http.MethodPut, "/me"},
 		{http.MethodPost, "/me/api-keys"},
 		{http.MethodGet, "/me/api-keys"},
 		{http.MethodDelete, "/me/api-keys/7"},

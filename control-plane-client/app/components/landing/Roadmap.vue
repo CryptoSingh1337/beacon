@@ -20,7 +20,8 @@ const milestones = [{
   title: 'Core flag management',
   goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
-    'Account management',
+    'Profile editing',
+    'Account deletion',
     'Audit trail'
   ]
 }, {

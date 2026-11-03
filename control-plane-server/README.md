@@ -193,17 +193,18 @@ curl -X POST localhost:8080/evaluate \
 | `POST /forgot-password` | `{email}`                          |       | `200`, even if no account has that email               |
 | `POST /reset-password`  | `{token, password}`                |       | `200` with the user                                    |
 | `GET /me`               |                                    | ✓    | `200` with the signed-in user                          |
+| `PUT /me`               | `{name, image}`                    | ✓    | `200` with the user; see [Profile](#profile)           |
 | `POST /change-password` | `{current_password, new_password}` | ✓    | `200` with a new token pair                            |
 | `POST /sign-out-all`    |                                    | ✓    | `200` with no data                                     |
 
-| Status | When                                                                                                                                                                   |
-|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, or a wrong current password |
-| `401`  | Wrong email or password, or an invalid or expired token                                                                                                                |
-| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                            |
-| `404`  | Google sign-in for a deleted account                                                                                                                                   |
-| `409`  | The email is already registered                                                                                                                                        |
-| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                                                            |
+| Status | When                                                                                                                                                                                                                                    |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, a wrong current password, or an `image` that isn't an `https` URL or is over 2048 characters |
+| `401`  | Wrong email or password, or an invalid or expired token                                                                                                                                                                                 |
+| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                             |
+| `404`  | Google sign-in for a deleted account                                                                                                                                                                                                    |
+| `409`  | The email is already registered                                                                                                                                                                                                         |
+| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                                                                                                                             |
 
 Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72 bytes,
 bcrypt's limit, which only 4-byte characters such as emoji can reach. They are hashed with bcrypt; sign-in still accepts
@@ -256,6 +257,18 @@ A password account can't sign in until its email is verified.
 - `POST /sign-out-all` increments `version`, ending every session, including the caller's.
 - After a reset or change, the user gets a "Your Beacon password was changed" email linking to
   `mail.forgot_password_url`, so an owner who didn't make the change can take the account back.
+
+#### Profile
+
+- `PUT /me` replaces the user's `name` and `image`. Both are trimmed, and `name` follows the sign-up rules.
+- `image` is an absolute `https` URL with a host, at most 2048 characters (`maxImageLength` in
+  `internal/core/service/auth.go`).
+- An omitted, null or blank `image` becomes the generated initials picture of the new name (`generatedImage`), which
+  sign-up gives every password account. So does the generated picture of the current name, so the initials follow a
+  rename while a Google or custom picture stays.
+- A Google picture is taken only when the first Google sign-in creates the user; later sign-ins never change it.
+- The email can't be changed. `PUT /me` leaves `version` alone (`UserRepository.UpdateProfile`), so every session
+  stays signed in. The personal organization keeps its name.
 
 #### Google sign-in
 
@@ -1134,8 +1147,8 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
 - **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
   by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins
   with the attempt count, the sign-in block (`WARN`), Google accounts created or linked (linking an unverified account
-  is a `WARN`, as it removes the password), password resets and changes, signing out everywhere, and every email sent,
-  skipped or failed.
+  is a `WARN`, as it removes the password), password resets and changes, signing out everywhere, profile updates, and
+  every email sent, skipped or failed.
 - **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
   pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
   removal from an organization taking the user out of its projects. These run inside the transaction, so they read

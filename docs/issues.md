@@ -48,6 +48,20 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
+### ISS-047 · Google-only accounts see a change-password form they can't use
+
+**Type:** Bug · **Area:** client/account · **Severity:** Low · **Status:** Open · **Found:** 2026-11-04
+
+- **Problem:** The Account modal's Security section shows the password form to every user. An account that signs in
+  only with Google has no password, so `POST /change-password` always answers `400 current password is incorrect`. The
+  form should be hidden or replaced for those accounts.
+- **Repro:** Sign in with Google on an account created by Google sign-in, open Account → Security, and submit any
+  current and new password.
+- **Where:** The Security section of `app/components/account/AccountModal.vue`, and `UserResponse` in
+  `handlers/auth.go`, which doesn't say whether the account has a password.
+- **Impact:** Google users get a form that fails with a misleading error.
+- **Fix:** Expose whether the account has a password on `GET /me`, and show the form only when it does.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

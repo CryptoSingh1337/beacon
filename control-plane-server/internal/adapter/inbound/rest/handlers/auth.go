@@ -47,6 +47,11 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"new_password"`
 }
 
+type UpdateProfileRequest struct {
+	Name  string `json:"name"`
+	Image string `json:"image"`
+}
+
 type UserResponse struct {
 	Id              uint64     `json:"id"`
 	Name            string     `json:"name"`
@@ -93,6 +98,28 @@ func (h *AuthHandler) CurrentUser(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
+}
+
+func (h *AuthHandler) UpdateProfile(c *echo.Context) error {
+	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	var req UpdateProfileRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	}
+
+	command := domain.UpdateProfileCommand{UserId: user.Id, Name: req.Name, Image: req.Image}
+	user, err = h.auth.UpdateProfile(c.Request().Context(), command)
+	if err != nil {
+		return err
+	}
+
 	return c.JSON(http.StatusOK, Response{Data: newUserResponse(user)})
 }
 

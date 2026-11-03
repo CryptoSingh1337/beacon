@@ -69,6 +69,17 @@ func (f *fakeUsers) UpdatePassword(_ context.Context, user domain.User) (domain.
 	return stored, nil
 }
 
+func (f *fakeUsers) UpdateProfile(_ context.Context, user domain.User) (domain.User, error) {
+	stored, ok := f.users[user.Id]
+	if !ok || stored.IsDeleted {
+		return domain.User{}, domain.ErrNotFound
+	}
+	stored.Name = user.Name
+	stored.Image = user.Image
+	f.users[user.Id] = stored
+	return stored, nil
+}
+
 func (f *fakeUsers) IncrementVersion(_ context.Context, id uint64) (domain.User, error) {
 	stored, ok := f.users[id]
 	if !ok {
@@ -718,5 +729,80 @@ func TestRevokeSessions(t *testing.T) {
 	}
 	if err := f.svc.RevokeSessions(context.Background(), 2); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("unknown user err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestUpdateProfile(t *testing.T) {
+	longImage := "https://cdn.example.com/" + strings.Repeat("a", 2024)
+	tests := []struct {
+		name      string
+		image     string
+		command   domain.UpdateProfileCommand
+		wantName  string
+		wantImage string
+	}{
+		{"trims the name and the picture", "", domain.UpdateProfileCommand{Name: "  Asha Rao ", Image: " https://cdn.example.com/a.png "}, "Asha Rao", "https://cdn.example.com/a.png"},
+		{"sets a picture", generatedImage("Alice"), domain.UpdateProfileCommand{Name: "Alice", Image: "https://cdn.example.com/b.png"}, "Alice", "https://cdn.example.com/b.png"},
+		{"picture of 2048 characters", "", domain.UpdateProfileCommand{Name: "Alice", Image: longImage}, "Alice", longImage},
+		{"blank picture becomes the initials", "https://cdn.example.com/a.png", domain.UpdateProfileCommand{Name: "Asha Rao", Image: " "}, "Asha Rao", generatedImage("Asha Rao")},
+		{"initials follow a rename", generatedImage("Alice"), domain.UpdateProfileCommand{Name: "Asha Rao", Image: generatedImage("Alice")}, "Asha Rao", generatedImage("Asha Rao")},
+		{"Google picture survives a rename", "https://lh3.googleusercontent.com/a/x", domain.UpdateProfileCommand{Name: "Asha Rao", Image: "https://lh3.googleusercontent.com/a/x"}, "Asha Rao", "https://lh3.googleusercontent.com/a/x"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			alice := passwordUser(1, "alice@example.com", "password1")
+			alice.Image = tt.image
+			f := newAuthFixture(alice)
+			tt.command.UserId = 1
+
+			user, err := f.svc.UpdateProfile(context.Background(), tt.command)
+			if err != nil {
+				t.Fatalf("UpdateProfile: %v", err)
+			}
+			stored := f.users.users[1]
+			if user.Name != tt.wantName || user.Image != tt.wantImage || stored.Name != tt.wantName || stored.Image != tt.wantImage {
+				t.Fatalf("user = %+v, stored = %+v, want name %q and image %q", user, stored, tt.wantName, tt.wantImage)
+			}
+			if stored.Email != alice.Email || stored.Version != alice.Version {
+				t.Fatalf("stored = %+v, want the email and version unchanged", stored)
+			}
+		})
+	}
+}
+
+func TestUpdateProfile_Invalid(t *testing.T) {
+	tests := []struct {
+		name    string
+		command domain.UpdateProfileCommand
+	}{
+		{"blank name", domain.UpdateProfileCommand{Name: " "}},
+		{"name over 255 characters", domain.UpdateProfileCommand{Name: strings.Repeat("é", 256)}},
+		{"http picture", domain.UpdateProfileCommand{Name: "Alice", Image: "http://cdn.example.com/a.png"}},
+		{"relative picture", domain.UpdateProfileCommand{Name: "Alice", Image: "/a.png"}},
+		{"picture without a host", domain.UpdateProfileCommand{Name: "Alice", Image: "https:///a.png"}},
+		{"script picture", domain.UpdateProfileCommand{Name: "Alice", Image: "javascript:alert(1)"}},
+		{"picture over 2048 characters", domain.UpdateProfileCommand{Name: "Alice", Image: "https://cdn.example.com/" + strings.Repeat("a", 2025)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			alice := passwordUser(1, "alice@example.com", "password1")
+			alice.Image = "https://cdn.example.com/a.png"
+			f := newAuthFixture(alice)
+			tt.command.UserId = 1
+
+			if _, err := f.svc.UpdateProfile(context.Background(), tt.command); !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
+			}
+			if stored := f.users.users[1]; stored.Name != alice.Name || stored.Image != alice.Image {
+				t.Fatalf("stored = %+v, want the profile unchanged", stored)
+			}
+		})
+	}
+}
+
+func TestUpdateProfile_UnknownUser(t *testing.T) {
+	_, err := newAuthFixture().svc.UpdateProfile(context.Background(), domain.UpdateProfileCommand{UserId: 1, Name: "Alice"})
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

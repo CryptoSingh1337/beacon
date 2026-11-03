@@ -168,6 +168,15 @@ func (s *AuthApplicationService) SignOutAll(ctx context.Context, command domain.
 	return nil
 }
 
+func (s *AuthApplicationService) UpdateProfile(ctx context.Context, command domain.UpdateProfileCommand) (domain.User, error) {
+	user, err := s.auth.UpdateProfile(ctx, command)
+	if err != nil {
+		return domain.User{}, err
+	}
+	slog.InfoContext(ctx, "Updated profile")
+	return user, nil
+}
+
 func (s *AuthApplicationService) sendPasswordChangedEmail(ctx context.Context, user domain.User) {
 	if err := s.mailer.SendPasswordChangedEmail(ctx, user); err != nil {
 		slog.ErrorContext(ctx, "Failed to send password changed email", "user_id", user.Id, "error", err)
