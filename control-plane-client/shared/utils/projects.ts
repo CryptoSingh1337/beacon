@@ -121,6 +121,8 @@ export const maxFlagTags = 20
 
 export const maxArchivedFlags = 100
 
+export const maxPromotedFlags = 100
+
 const flagRuleSchema = z.object({
   id: z.string().optional(),
   expression: z.string().nullable(),
@@ -269,6 +271,15 @@ export const flagIdsSchema = z.object({
 
 export const flagRestoreSchema = z.object({ version: id })
 
+export const flagPromoteSchema = z.object({
+  source_environment_id: id,
+  flags: z.array(z.object({
+    key: z.string().regex(flagKeyPattern),
+    version: id,
+    target_version: id.nullable()
+  })).min(1, 'Choose at least one flag').max(maxPromotedFlags, `Choose at most ${maxPromotedFlags} flags`)
+})
+
 function isJsonObject(text: string) {
   try {
     const value = JSON.parse(text)
@@ -380,6 +391,7 @@ export type FlagPatchInput = z.output<typeof flagPatchSchema>
 export type FlagTagsInput = z.output<typeof flagTagsSchema>
 export type FlagIdsInput = z.output<typeof flagIdsSchema>
 export type FlagRestoreInput = z.output<typeof flagRestoreSchema>
+export type FlagPromoteInput = z.output<typeof flagPromoteSchema>
 export type FlagTestInput = z.output<typeof flagTestSchema>
 export type FlagTestFormInput = z.output<typeof flagTestFormSchema>
 export type FlagFormInput = z.output<ReturnType<typeof flagFormSchema>>
@@ -460,6 +472,11 @@ export interface FlagFilter {
   q?: string
   tags: string[]
   archived: boolean
+}
+
+export interface FlagPair {
+  source: Flag
+  target: Flag | null
 }
 
 export interface FlagVersion {

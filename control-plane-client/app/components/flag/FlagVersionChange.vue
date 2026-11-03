@@ -1,8 +1,9 @@
 <script setup lang="ts">
-const { comparison, beforeLabel = '', afterLabel = '', single } = defineProps<{
+const { comparison, beforeLabel = '', afterLabel = '', absent = { before: 'Not in this version', after: 'Not in this version' }, single } = defineProps<{
   comparison: FlagComparison
   beforeLabel?: string
   afterLabel?: string
+  absent?: { before: string, after: string }
   single?: boolean
 }>()
 
@@ -176,7 +177,7 @@ function valueCode(rule: FlagRule) {
             v-else
             class="rounded-md border border-dashed border-default px-3 py-2 text-sm text-muted"
           >
-            Not in this version
+            {{ absent[side] }}
           </p>
         </template>
       </div>

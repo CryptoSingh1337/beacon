@@ -251,6 +251,14 @@ async function confirmDeleteFlag(flag: Flag) {
       >
         <template #links>
           <UButton
+            v-if="canRead && environments && environments.length > 1"
+            label="Compare"
+            icon="i-lucide-git-compare-arrows"
+            color="neutral"
+            variant="outline"
+            :to="{ path: `/projects/${project.key}/environments/compare`, query: { from: environment?.key } }"
+          />
+          <UButton
             v-if="canCreate && !firstRun"
             label="New flag"
             icon="i-lucide-plus"

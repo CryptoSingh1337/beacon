@@ -33,7 +33,7 @@ export const flagLifetimeItems = [
   { label: 'Permanent', value: false, description: 'It stays, such as a kill switch or a setting.' }
 ]
 
-export function flagLifetimeLabel(flag: Flag) {
+export function flagLifetimeLabel(flag: Pick<Flag, 'temporary'>) {
   return flag.temporary ? 'Temporary' : 'Permanent'
 }
 
@@ -273,4 +273,76 @@ function changeLabel(comparison: FlagComparison) {
 export function flagChangeSummary(comparisons: FlagComparison[]) {
   const labels = comparisons.filter(comparison => comparison.status !== 'unchanged').map(changeLabel)
   return [...new Set(labels)].join(', ')
+}
+
+type PromotedFlag = FlagSnapshot & Pick<Flag, 'tags' | 'temporary'>
+
+function promotedRollout(source: FlagRollout | null, target: FlagRollout | null): FlagRollout | null {
+  if (source?.type !== 'GRADUAL') {
+    return source
+  }
+  const sameRamp = target?.type === source.type && JSON.stringify(target.config) === JSON.stringify(source.config)
+  return { ...source, starts_at: sameRamp ? target.starts_at : new Date().toISOString() }
+}
+
+export function promotedFlag({ source, target }: FlagPair): PromotedFlag {
+  return {
+    name: source.name,
+    description: source.description,
+    rules: source.rules,
+    rollout: promotedRollout(source.rollout, target?.rollout ?? null),
+    starts_at: source.starts_at,
+    ends_at: source.ends_at,
+    tags: source.tags,
+    temporary: source.temporary
+  }
+}
+
+function textComparison(key: string, label: string, before: string | null, after: string | null): FlagComparison {
+  return { kind: 'text', key, label, status: before === after ? 'unchanged' : 'changed', before, after }
+}
+
+export function comparePromotion(pair: FlagPair): FlagComparison[] {
+  const after = promotedFlag(pair)
+  const before = pair.target ?? after
+  return [
+    ...compareFlagSnapshots(before, after),
+    textComparison('tags', 'Tags', before.tags.join(', ') || null, after.tags.join(', ') || null),
+    textComparison('lifetime', 'Lifetime', flagLifetimeLabel(before), flagLifetimeLabel(after))
+  ]
+}
+
+export function promotionBlocker({ source, target }: FlagPair, to: Environment) {
+  if (target?.archived_at) {
+    return `Archived in ${to.name}`
+  }
+  if (target && target.type !== source.type) {
+    return `Another type in ${to.name}`
+  }
+  return null
+}
+
+const promotionChangeGroups: Record<string, string> = {
+  name: 'name',
+  description: 'description',
+  starts_at: 'schedule',
+  ends_at: 'schedule',
+  rollout: 'rollout',
+  tags: 'tags',
+  lifetime: 'lifetime'
+}
+
+export function promotionSummary(pair: FlagPair) {
+  if (!pair.target) {
+    return 'Creates the flag'
+  }
+  const changed = comparePromotion(pair).filter(comparison => comparison.status !== 'unchanged')
+  const groups = [...new Set(changed.map(comparison => comparison.kind === 'rule' ? 'rules' : promotionChangeGroups[comparison.key]))].join(', ')
+  return groups ? groups[0]!.toUpperCase() + groups.slice(1) : 'Same'
+}
+
+export function flagSummary(flag: Flag) {
+  const count = flag.rules.length
+  const rules = count ? `${count} ${count === 1 ? 'rule' : 'rules'}` : 'No rules'
+  return flag.rollout ? `${rules} · ${flagRolloutLabel(flag.rollout)}` : rules
 }

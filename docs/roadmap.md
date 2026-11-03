@@ -11,15 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-020 · Flag promotion
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** Users copy one or several flags from one environment to another in one step, after seeing what will change.
-- **Scope:** A preview comparing the chosen flags in the source and target environments, and a route that applies them
-  all or none, creating missing flags and checking each target flag's `version`; with an environment comparison view.
-- **Depends on:** `FEAT-014`, `FEAT-006`.
-
 ### FEAT-016 · Account management
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
@@ -213,6 +204,7 @@ attributes they use.
 
 | ID       | Title                                | Date       |
 |----------|--------------------------------------|------------|
+| FEAT-020 | Flag promotion                       | 2026-11-03 |
 | FEAT-006 | Rollout strategies                   | 2026-11-03 |
 | FEAT-022 | Flag search, tags and archive        | 2026-11-03 |
 | FEAT-005 | Flag version history                 | 2026-11-03 |

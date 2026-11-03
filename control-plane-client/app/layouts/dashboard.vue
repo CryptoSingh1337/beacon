@@ -54,14 +54,18 @@ const sections = computed(() => {
   return []
 })
 
+function navigationItem<T extends { to?: string, exact?: boolean }>(section: T): T & { active?: boolean } {
+  return section.to && !section.exact ? { ...section, active: route.path === section.to || route.path.startsWith(`${section.to}/`) } : section
+}
+
 const navigationItems = computed<NavigationMenuItem[][]>(() => {
   if (project.value) {
     return projectSectionGroups(project.value.key, () => settingsModal.open('project')).map(group => group.label
-      ? [{ label: group.label, type: 'label' }, ...group.sections]
-      : group.sections)
+      ? [{ label: group.label, type: 'label' }, ...group.sections.map(navigationItem)]
+      : group.sections.map(navigationItem))
   }
   if (organization.value) {
-    return [[{ label: 'Organization', type: 'label' }, ...sections.value]]
+    return [[{ label: 'Organization', type: 'label' }, ...sections.value.map(navigationItem)]]
   }
   return []
 })

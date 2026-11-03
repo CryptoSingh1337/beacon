@@ -179,6 +179,8 @@ there are none:
   show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
   and shortcuts.
+- A section is active on its page and every page under its path, so a flag's page keeps Flags highlighted and the
+  compare page Environments (`navigationItem` in the layout). Overview and an organization's Projects match exactly.
 - **Settings** opens a [settings modal](#settings-modals) rather than a page: its entry has the `openSettings` callback
   the layout passes in as `onSelect`, where the others have a `to`.
 
@@ -264,32 +266,33 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                                        | Loaded by                                             | Holds                                                          |
-|--------------------------------------------|-------------------------------------------------------|----------------------------------------------------------------|
-| `['organizations']`                        | `app/layouts/dashboard.vue`                           | The user's organizations, each with their role                 |
-| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`        | Pages of the organization's members and their roles            |
-| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`        | Pages of pending invitations, only for owners and admins       |
-| `['projects']`                             | `app/layouts/dashboard.vue`                           | The user's projects in every organization                      |
-| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                           | Their owner flag, roles and statements on each project         |
-| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                 | The project's environments                                     |
-| `['flags', :key, :environmentId]`          | Nothing; the prefix of the three keys below           | Invalidating it refetches the environment's lists, tags, flags |
-| `[…, 'list', :filter]`                     | `app/pages/projects/[projectKey]/flags/index.vue`     | Pages of the flags matching a search, tags and Active/Archived |
-| `[…, 'tags']`                              | The flags list, `FlagTagsField.vue`                   | The tags the environment's flags use                           |
-| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue`  | One flag                                                       |
-| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                     | Pages of a flag's versions, newest first; a toggle leaves it   |
-| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                               | One version and the one before it                              |
-| `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies   | The project's context attributes                               |
-| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                  | Pages of the flags whose rules use an attribute                |
-| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                  | Rule checks for the listed expressions, in the browser only    |
-| `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`              | The project's rollout strategies                               |
-| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`         | Pages of the project's members, roles and inline policies      |
-| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`         | Pages of pending invitations, only with `member:invite`        |
-| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                   | The built-in and project's roles                               |
-| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                 | The roles the user may invite with                             |
-| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`          | The built-in and project's policies                            |
-| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`        | Pages of the project's API keys, only with `api_key:read`      |
-| `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal                | Pages of the signed-in user's personal API keys                |
-| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`        | Every action, for policy statements and API key scopes         |
+| Key                                        | Loaded by                                            | Holds                                                          |
+|--------------------------------------------|------------------------------------------------------|----------------------------------------------------------------|
+| `['organizations']`                        | `app/layouts/dashboard.vue`                          | The user's organizations, each with their role                 |
+| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`       | Pages of the organization's members and their roles            |
+| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`       | Pages of pending invitations, only for owners and admins       |
+| `['projects']`                             | `app/layouts/dashboard.vue`                          | The user's projects in every organization                      |
+| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                          | Their owner flag, roles and statements on each project         |
+| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                | The project's environments                                     |
+| `['flags', :key, :environmentId]`          | Nothing; the prefix of the four keys below           | Invalidating it refetches the environment's lists, tags, flags |
+| `[…, 'list', :filter]`                     | `app/pages/projects/[projectKey]/flags/index.vue`    | Pages of the flags matching a search, tags and Active/Archived |
+| `[…, 'tags']`                              | The flags list, `FlagTagsField.vue`                  | The tags the environment's flags use                           |
+| `[…, 'compare', :sourceId, :differs]`      | `environments/compare.vue`                           | Pages of the source flags beside the target's, keyed by target |
+| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue` | One flag                                                       |
+| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                    | Pages of a flag's versions, newest first; a toggle leaves it   |
+| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                              | One version and the one before it                              |
+| `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies  | The project's context attributes                               |
+| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                 | Pages of the flags whose rules use an attribute                |
+| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                 | Rule checks for the listed expressions, in the browser only    |
+| `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`             | The project's rollout strategies                               |
+| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`        | Pages of the project's members, roles and inline policies      |
+| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`        | Pages of pending invitations, only with `member:invite`        |
+| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                  | The built-in and project's roles                               |
+| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                | The roles the user may invite with                             |
+| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`         | The built-in and project's policies                            |
+| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only with `api_key:read`      |
+| `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                |
+| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes         |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -454,6 +457,8 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   flag's `version`.
 - **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.
   The ⋯ menu holds Archive (or Unarchive) and Delete; Archive and Delete ask for confirmation.
+- **Compare** in the header opens [Compare and promote](#compare-and-promote) with the viewed environment as From. It
+  shows when the project has two or more environments.
 - **Selection:** with `flag:update`, a checkbox column selects rows (the header box selects the loaded ones), and a
   bar above the table archives or unarchives them in one request, at most 100 (`maxArchivedFlags` in
   `shared/utils/projects.ts`). Only flags that are off can be archived; if one is on, the server's message names it
@@ -564,6 +569,35 @@ create, save and restore is a version; turning the flag on or off isn't. The con
   (`restoreFlagVersion`). Success refetches the flag and its history and selects the new current version; Settings
   shows the restored flag unless it holds unsaved changes. If the flag changed meanwhile, a toast says so and both
   refetch.
+
+### Compare and promote
+
+`environments/compare.vue` (`/projects/:projectKey/environments/compare`) compares two environments' flags and
+promotes the ones picked, all or none. Compare in the Environments and Flags headers opens it, the Flags one with the
+viewed environment as From; both show with two or more environments. The contract is in the server's
+[Promoting flags](../control-plane-server/README.md#promoting-flags).
+
+- **Toolbar:** From and To list the environments the user can read, To without From. Different | All switches between
+  the flags promotion would change and every active flag in From. They live in `?from=`, `?to=` and `?view=all`;
+  without them From is the first readable environment and To the next one.
+- **Table:** each From flag with its key, a summary of each side (`flagSummary`: rules and the rollout served now),
+  and what promoting would change (`promotionSummary`): Creates the flag, the parts that change, or why it can't, such
+  as another type or archived in To (`promotionBlocker`). Those rows can't be selected. Pages load on scroll and rows
+  are virtualized, like the flags list.
+- **Selection:** clicking a row or its checkbox selects it, and the header box selects the loaded rows, at most 100
+  (`maxPromotedFlags` in `shared/utils/projects.ts`). It's kept by key and clears when From, To or the view change,
+  and after promoting.
+- **Preview** (`FlagPromotionPreview.vue`) sits beside the table from `xl`; below it, Review in the selection bar
+  opens it in a slideover. Each flag lists its changes as [History](#flag-history) does, To now beside After promotion
+  (`comparePromotion` in `app/utils/flags.ts`), with Tags and Lifetime too. A flag To lacks shows "New in To, off" and
+  its values. A ramp shows the start promotion gives it: To's own when it already runs the same ramp, otherwise now
+  (`promotedFlag`).
+- **Promote** sends each flag's key, From version and To version, or `null` for a new one (`promoteFlags` in
+  `useFlags`). Success says how many flags were promoted and refetches To's flags, their versions and this comparison.
+  A failure, such as a flag that changed since, shows Beacon's message and refreshes the comparison, keeping the
+  selection.
+- Promote needs `flag:update` in To, and `flag:create` there when a flag is new; otherwise a lock note replaces the
+  button. Anyone who can read both environments can compare and preview.
 
 ## Attributes
 

@@ -80,6 +80,11 @@ export const pageQuerySchema = z.object({
   limit: z.coerce.number().int().nonnegative().optional()
 })
 
+export const flagCompareQuerySchema = pageQuerySchema.extend({
+  source_environment_id: id,
+  differs: z.enum(['true', 'false']).optional()
+})
+
 export const flagListQuerySchema = pageQuerySchema.extend({
   q: z.string().max(255).optional(),
   tag: z.union([z.string(), z.array(z.string())]).transform(tag => [tag].flat()).optional(),

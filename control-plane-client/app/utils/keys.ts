@@ -36,8 +36,16 @@ export function flagKey(projectKey: string, environmentId: number, flagId: numbe
   return [...flagsKey(projectKey, environmentId), flagId]
 }
 
+export function flagComparisonKey(projectKey: string, environmentId: number, sourceEnvironmentId: number, differs: boolean) {
+  return [...flagsKey(projectKey, environmentId), 'compare', sourceEnvironmentId, differs]
+}
+
+export function environmentFlagVersionsKey(projectKey: string, environmentId: number) {
+  return ['flag-versions', projectKey, environmentId]
+}
+
 export function flagVersionsKey(projectKey: string, environmentId: number, flagId: number) {
-  return ['flag-versions', projectKey, environmentId, flagId]
+  return [...environmentFlagVersionsKey(projectKey, environmentId), flagId]
 }
 
 export function flagVersionKey(projectKey: string, environmentId: number, flagId: number, version: number) {

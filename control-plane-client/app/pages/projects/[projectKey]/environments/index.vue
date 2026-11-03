@@ -68,6 +68,14 @@ async function confirmDeleteEnvironment(environment: Environment) {
       >
         <template #links>
           <UButton
+            v-if="environments && environments.length > 1"
+            label="Compare"
+            icon="i-lucide-git-compare-arrows"
+            color="neutral"
+            variant="outline"
+            :to="`/projects/${project.key}/environments/compare`"
+          />
+          <UButton
             v-if="canCreate && environments?.length && environments?.length > 0"
             label="New environment"
             icon="i-lucide-plus"

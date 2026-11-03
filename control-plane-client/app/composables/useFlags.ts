@@ -48,6 +48,21 @@ export function useFlags() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/unarchive`, { method: 'POST', body, headers })
   }
 
+  function flagComparisonQuery(projectKey: string, environmentId: number, sourceEnvironmentId: number, differs: boolean) {
+    return {
+      key: flagComparisonKey(projectKey, environmentId, sourceEnvironmentId, differs),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/compare`, {
+        query: { cursor: pageParam, source_environment_id: sourceEnvironmentId, differs: differs ? 'true' : 'false' }
+      }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<FlagPair>) => page.next_cursor
+    }
+  }
+
+  function promoteFlags(projectKey: string, environmentId: number, body: FlagPromoteInput) {
+    return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/promote`, { method: 'POST', body, headers })
+  }
+
   function deleteFlag(projectKey: string, environmentId: number, flagId: number) {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}/flags/${flagId}`, { method: 'DELETE', headers })
   }
@@ -93,6 +108,8 @@ export function useFlags() {
     patchFlag,
     archiveFlags,
     unarchiveFlags,
+    flagComparisonQuery,
+    promoteFlags,
     deleteFlag,
     testFlag,
     flagVersionsQuery,
