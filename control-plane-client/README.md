@@ -337,6 +337,9 @@ query key.
   `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
   rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
   view, and again after each page while it's still on screen, with a spinner meanwhile.
+- **The flags list is virtualized.** It keeps every loaded page, which can reach thousands of flags, so its table keeps
+  only the rows in view, and 12 either side, in the DOM. The server still renders the whole first page. See the
+  `design-system` skill's Tables for how.
 - **Invalidating an infinite list** refetches every page it has loaded, in order, so rows don't disappear after a
   write.
 

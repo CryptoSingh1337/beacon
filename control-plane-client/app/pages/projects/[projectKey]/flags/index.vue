@@ -167,6 +167,14 @@ const { mutate: removeFlag } = useMutation({
   onError: notifyFailure
 })
 
+const section = useTemplateRef('section')
+const rowHeight = 37
+const virtualize = {
+  estimateSize: rowHeight,
+  initialRect: { width: 0, height: (flags.value?.length ?? 0) * rowHeight },
+  getScrollElement: () => section.value?.scroller ?? null
+}
+
 const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
 
 const columns = computed<TableColumn<Flag>[]>(() => [
@@ -261,6 +269,7 @@ async function confirmDeleteFlag(flag: Flag) {
 
       <PanelSection
         v-else
+        ref="section"
         scroll
         :fill="!canRead || (!isPending && !flags?.length)"
       >
@@ -371,6 +380,7 @@ async function confirmDeleteFlag(flag: Flag) {
             :data="flags ?? []"
             :columns="columns"
             :get-row-id="(flag: Flag) => String(flag.id)"
+            :virtualize="virtualize"
             :loading="isPending"
             @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
           >

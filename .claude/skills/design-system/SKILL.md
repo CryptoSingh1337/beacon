@@ -156,6 +156,7 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 | `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →"), a view switch or a muted note        |
 | `flush`       | No body padding, for a table or list that reaches the edges                                                 |
 | `scroll`      | Like `flush`, and the body scrolls on its own once it's taller than the page, under a header that stays put |
+| `scroller`    | Exposed: the `scroll` body's element, for a [virtualized table](#tables)                                    |
 | `#bar`        | Between the header and the body, staying put while it scrolls, such as the selection bar                    |
 | `fill`        | Stretches to the bottom of the page, while the section shows an empty state                                 |
 
@@ -228,6 +229,10 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   policies). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a pointer cursor and a hover
   tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
+- **Long lists** (the flags list, which can reach thousands of rows) virtualize, so only the rows in view are in the
+  DOM. Put a `ref` on the `scroll` section and give `UTable` a `virtualize` of `estimateSize: 37`,
+  `getScrollElement: () => section.value?.scroller ?? null` and `initialRect: { width: 0, height: rows * 37 }`. The
+  server has no element to measure, so without `initialRect` it renders no rows; with it, it renders every loaded row.
 - **List toolbar** (the flags list): the section's `#header` holds the pickers and filters, each `w-full` on phones
   and a fixed `sm:` width, so they wrap onto their own lines there. A switch between views of the list, such as
   Active | Archived, is `UTabs` with `variant="pill" color="neutral" size="xs" :content="false"` in `#actions`.

@@ -15,6 +15,10 @@ const slots = defineSlots<{
 }>()
 
 const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
+
+const scroller = useTemplateRef<HTMLElement>('scroller')
+
+defineExpose({ scroller })
 </script>
 
 <template>
@@ -52,6 +56,7 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
 
     <div
       v-if="scroll"
+      ref="scroller"
       class="flex min-h-0 flex-1 flex-col overflow-auto *:data-[slot=root]:overflow-visible"
     >
       <slot />
