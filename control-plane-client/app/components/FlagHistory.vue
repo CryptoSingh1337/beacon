@@ -96,8 +96,8 @@ async function confirmRestore(version: FlagVersion) {
     <PanelSection
       title="Versions"
       description="Each save of the flag's settings."
-      flush
-      class="min-h-0 min-w-0 overflow-y-auto xl:max-h-full xl:flex-[2] xl:self-start"
+      scroll
+      class="min-w-0 xl:max-h-full xl:flex-[2] xl:self-start"
     >
       <ul
         v-if="rows.length"

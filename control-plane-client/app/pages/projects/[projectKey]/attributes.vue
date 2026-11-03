@@ -104,7 +104,6 @@ async function confirmDeleteAttribute(attribute: ContextAttribute) {
     <template #body>
       <PanelSection
         v-if="attributes?.length"
-        flush
         scroll
       >
         <UTable

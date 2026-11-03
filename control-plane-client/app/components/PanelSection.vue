@@ -52,7 +52,7 @@ const hasHeader = computed(() => !!title || !!slots.header || !!slots.actions)
 
     <div
       v-if="scroll"
-      class="flex min-h-0 flex-1 flex-col overflow-auto"
+      class="flex min-h-0 flex-1 flex-col overflow-auto *:data-[slot=root]:overflow-visible"
     >
       <slot />
     </div>

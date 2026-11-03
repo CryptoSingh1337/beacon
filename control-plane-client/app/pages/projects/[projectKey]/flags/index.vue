@@ -261,7 +261,6 @@ async function confirmDeleteFlag(flag: Flag) {
 
       <PanelSection
         v-else
-        flush
         scroll
         :fill="!canRead || (!isPending && !flags?.length)"
       >

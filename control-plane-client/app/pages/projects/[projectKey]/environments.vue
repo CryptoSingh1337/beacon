@@ -80,7 +80,6 @@ async function confirmDeleteEnvironment(environment: Environment) {
     <template #body>
       <PanelSection
         v-if="environments?.length"
-        flush
         scroll
       >
         <UTable

@@ -91,7 +91,6 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
     <template #body>
       <PanelSection
         v-if="apiKeys?.length"
-        flush
         scroll
       >
         <UTable

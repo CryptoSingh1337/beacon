@@ -81,7 +81,6 @@ function openEnvironmentModal() {
       <PanelSection
         v-if="environments?.length"
         title="Environments"
-        flush
         scroll
       >
         <template #actions>

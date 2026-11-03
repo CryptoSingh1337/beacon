@@ -166,7 +166,6 @@ async function confirmDeletePolicy(policy: Policy) {
           <PanelSection
             title="Roles"
             description="Members get what their roles' policies allow."
-            flush
             scroll
           >
             <template #actions>
@@ -253,7 +252,6 @@ async function confirmDeletePolicy(policy: Policy) {
           <PanelSection
             title="Policies"
             description="Each policy allows or denies actions on resources."
-            flush
             scroll
           >
             <template #actions>

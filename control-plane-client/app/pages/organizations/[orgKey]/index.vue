@@ -45,7 +45,6 @@ const columns: TableColumn<Project>[] = [
     <template #body>
       <PanelSection
         v-if="projects.length"
-        flush
         scroll
       >
         <UTable

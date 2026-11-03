@@ -148,22 +148,22 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
 `PanelSection` (`app/components/PanelSection.vue`) is the slab every page body is built from: `bg-default` with a
 `border-b`.
 
-| Prop or slot  | Does                                                                                                 |
-|---------------|------------------------------------------------------------------------------------------------------|
-| `title`       | 13px semibold heading                                                                                |
-| `description` | Muted sentence on the same line as the title                                                         |
-| `#header`     | Replaces the title block, for a [list toolbar](#tables) such as the flags list's filters             |
-| `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →"), a view switch or a muted note |
-| `flush`       | No body padding, for a table or list that reaches the edges                                          |
-| `scroll`      | The body scrolls on its own once it's taller than the page, under a header that stays put            |
-| `#bar`        | Between the header and the body, staying put while it scrolls, such as the selection bar             |
-| `fill`        | Stretches to the bottom of the page, while the section shows an empty state                          |
+| Prop or slot  | Does                                                                                                        |
+|---------------|-------------------------------------------------------------------------------------------------------------|
+| `title`       | 13px semibold heading                                                                                       |
+| `description` | Muted sentence on the same line as the title                                                                |
+| `#header`     | Replaces the title block, for a [list toolbar](#tables) such as the flags list's filters                    |
+| `#actions`    | Right-aligned: a small outline button, a `link` button ("View all →"), a view switch or a muted note        |
+| `flush`       | No body padding, for a table or list that reaches the edges                                                 |
+| `scroll`      | Like `flush`, and the body scrolls on its own once it's taller than the page, under a header that stays put |
+| `#bar`        | Between the header and the body, staying put while it scrolls, such as the selection bar                    |
+| `fill`        | Stretches to the bottom of the page, while the section shows an empty state                                 |
 
-- **Table section:** `flush scroll`, with the table and its `ListMore` inside. The page header band, any tab bar, the
+- **Table section:** `scroll`, with the table and its `ListMore` inside. The page header band, any tab bar, the
   section's title or toolbar and the table's head row stay put; only the rows scroll, and `ListMore` loads the next
   page as they near the end. The section keeps its natural height, with the canvas below, until the rows outgrow the
   page. A page whose only content is one table uses an untitled section, so the table starts right under the header
-  band. Every table sits in one, since tables don't scroll themselves (see [Tables](#tables)).
+  band.
 - **Long forms** (the flag page): one section per group, fields filling the section, and a sticky action bar after
   the last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
 - **Columns that scroll on their own** (the flag page): the page's panel doesn't scroll
@@ -178,7 +178,7 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   button in the header opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so
   its state survives closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It
   sits outside the form's `UForm`, so a read-only form doesn't disable it.
-- **List and detail** (the flag page's History): a titled flush section holding a list of `<button>` rows, beside the
+- **List and detail** (the flag page's History): a titled `scroll` section holding a list of `<button>` rows, beside the
   selected item's section, in the same wrapper as a side panel with the list `xl:flex-[2]` and the detail
   `xl:flex-[3] xl:border-s xl:border-default`. Rows are two lines with hairlines between them; the
   selected one is `bg-selected` with the nav's 2px amber bar (`after:absolute after:inset-y-0 after:start-0
@@ -205,8 +205,9 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   projects lead with their `tileAvatar`.
 - **Cells never wrap**, names included: a table too wide for its section scrolls sideways inside the section's
   `scroll` body, and rows stay one line. Never add `whitespace-normal` or `flex-wrap` to a cell.
-- **Scrolling:** the table root is `overflow-visible` and its head row is sticky and solid (`table` defaults), so the
-  `scroll` section around it scrolls both ways while the head row stays at its top.
+- **Scrolling:** a `scroll` section's body turns off the scrolling of a table directly inside it
+  (`*:data-[slot=root]:overflow-visible`) and scrolls both ways itself, while the head row, sticky and solid by
+  default, stays at its top. A table anywhere else scrolls itself, as Nuxt UI's does.
 - **Optional fields get their own column.** Nothing a row may lack sits under another value: a description or a flag's
   schedule is a column of its own, with a muted `—` where it's missing. A description is one line,
   `max-w-xs truncate text-muted` with the full text in `title`, hidden on small screens.
@@ -238,10 +239,7 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   scroll. The selection clears when the filters change and after the action succeeds.
 
 ```vue
-<PanelSection
-  flush
-  scroll
->
+<PanelSection scroll>
   <UTable :data="rows" :columns="columns">
     <template #name-cell="{ row }">
       <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
@@ -455,7 +453,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `tabs` `pill` at `xs`               | 2px list padding, so a view switch is 28px like the controls beside it                                                                             |
 | `formField`                         | 12px descriptions, hints, help and errors                                                                                                          |
 | `dropdownMenu`                      | 16px icons, muted 12px labels                                                                                                                      |
-| `table`                             | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows; no scroll of its own, a sticky solid head row                      |
+| `table`                             | No box or tint; 12px heads, 37px rows, gutter edges, pointer on clickable rows; a sticky, solid head row                                           |
 | `empty`                             | Fills the panel, raised, top-aligned, 13px title in an outlined box                                                                                |
 | `pageCard`                          | 24px padding, 32px from `sm`; 13px title and description (auth cards)                                                                              |
 | `dashboardSidebar`                  | Raised, a 48px rail; sits below the top bar                                                                                                        |

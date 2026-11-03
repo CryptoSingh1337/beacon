@@ -241,7 +241,6 @@ async function confirmRevokeInvitation(invitation: Invitation) {
           <PanelSection
             title="Members"
             :description="`People with access to ${project.name}.`"
-            flush
             scroll
           >
             <UTable
@@ -313,7 +312,6 @@ async function confirmRevokeInvitation(invitation: Invitation) {
           <PanelSection
             title="Pending invitations"
             description="Each emailed link works for 7 days."
-            flush
             scroll
             :fill="!canInvite || !invitations?.length"
           >
