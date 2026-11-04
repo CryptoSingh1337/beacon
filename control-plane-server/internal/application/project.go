@@ -49,7 +49,7 @@ func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command d
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordProjectEvent(ctx, project.Id, domain.AuditProjectUpdated, project.Id, project.Name, command.UserId)
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditProjectUpdated, project.Id, project.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.Project{}, err
