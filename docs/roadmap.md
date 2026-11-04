@@ -17,8 +17,8 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 
 - **Goal:** Owners see who changed what in a project and when.
 - **Scope:** An append-only record of the actor, event and target of every write in the project, from access and
-  settings to flags, written in the same transaction, with a paged list route behind `audit_log:read` and a page in
-  the project.
+  settings to flags, written in the same transaction, with a paged list route behind `project_audit_log:read` and a
+  page in the project.
 - **Out of scope:** Before and after states, denied requests, and deleting old records.
 
 ### FEAT-030 · Organization audit trail

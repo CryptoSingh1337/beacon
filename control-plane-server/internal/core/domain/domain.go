@@ -150,7 +150,7 @@ const (
 	FlagDelete            = "flag:delete"
 	AttributeManage       = "attribute:manage"
 	RolloutStrategyManage = "rollout_strategy:manage"
-	AuditLogRead          = "audit_log:read"
+	ProjectAuditLogRead   = "project_audit_log:read"
 )
 
 const (
@@ -186,7 +186,7 @@ var ActionResourceTypes = map[string]ResourceType{
 	ApiKeyRevoke:          PROJECT,
 	AttributeManage:       PROJECT,
 	RolloutStrategyManage: PROJECT,
-	AuditLogRead:          PROJECT,
+	ProjectAuditLogRead:   PROJECT,
 	EnvironmentRead:       ENVIRONMENT,
 	EnvironmentUpdate:     ENVIRONMENT,
 	EnvironmentDelete:     ENVIRONMENT,

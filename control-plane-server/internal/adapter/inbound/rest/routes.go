@@ -159,7 +159,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.DELETE("/projects/:projectKey/api-keys/:apiKeyId", v1(apiKeys.Delete), can(domain.ApiKeyRevoke))
 
 	audit := handlers.NewAuditHandler(services.AuditService)
-	e.GET("/projects/:projectKey/audit-log", v1(audit.ListProject), can(domain.AuditLogRead))
+	e.GET("/projects/:projectKey/audit-log", v1(audit.ListProject), can(domain.ProjectAuditLogRead))
 	e.GET("/organizations/:orgKey/audit-log", v1(audit.ListOrganization), orgCan(domain.OrganizationAuditLogRead))
 }
 

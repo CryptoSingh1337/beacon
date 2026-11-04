@@ -1050,7 +1050,7 @@ who did what to which thing, and when, in the same transaction as the change. A 
 
 | Route                                  | Body | Action                        | Success                                                      |
 |----------------------------------------|------|-------------------------------|--------------------------------------------------------------|
-| `GET /projects/:projectKey/audit-log`  |      | `audit_log:read`              | `200` with a page of the project's events, newest first      |
+| `GET /projects/:projectKey/audit-log`  |      | `project_audit_log:read`      | `200` with a page of the project's events, newest first      |
 | `GET /organizations/:orgKey/audit-log` |      | `organization_audit_log:read` | `200` with a page of the organization's events, newest first |
 
 ```json
@@ -1061,13 +1061,13 @@ who did what to which thing, and when, in the same transaction as the change. A 
   "created_at": "2026-11-04T14:02:11Z"}], "next_cursor": 40}}
 ```
 
-| Status | When                                                                                                    |
-|--------|---------------------------------------------------------------------------------------------------------|
-| `403`  | The user isn't allowed `audit_log:read`, or their organization role lacks `organization_audit_log:read` |
-| `404`  | The user isn't a member of the project or organization, or it doesn't exist                             |
+| Status | When                                                                                                            |
+|--------|-----------------------------------------------------------------------------------------------------------------|
+| `403`  | The user isn't allowed `project_audit_log:read`, or their organization role lacks `organization_audit_log:read` |
+| `404`  | The user isn't a member of the project or organization, or it doesn't exist                                     |
 
 - Project owners can read the project's log. The built-in `EDITOR` and `VIEWER` roles can't; a policy can grant
-  `audit_log:read`.
+  `project_audit_log:read`.
 - An organization's `OWNER` and `ADMIN` can read its log; a `MEMBER` gets `403`.
 - `actor` is the user who made the change.
 - `target.name` is taken when the event is written: the user's name for members, the email for invitations, the key
@@ -1153,10 +1153,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 `GET /actions` lists the actions policies can name, as `{id, name, description, resource_type}` by `id`.
 `resource_type` (`ActionResourceTypes` in `internal/core/domain/domain.go`) says what the action acts on:
 
-| Resource type | Actions                                                                                                                                                                                                                         | Resource                                    |
-|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage`, `audit_log:read` | `project/<projectKey>`                      |
-| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                                     | `project/<projectKey>/environment/<envKey>` |
+| Resource type | Actions                                                                                                                                                                                                                                 | Resource                                    |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
+| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage`, `project_audit_log:read` | `project/<projectKey>`                      |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                                             | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
