@@ -135,10 +135,16 @@ func (r *OrganizationRepository) SetMemberRole(ctx context.Context, organization
 	)
 }
 
-func (r *OrganizationRepository) DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error {
-	return exec(ctx, r.pool, `
-		UPDATE organization_members SET is_deleted = TRUE, updated_by = $3
-		WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted`,
+func (r *OrganizationRepository) DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) (domain.OrganizationMemberWithUser, error) {
+	return queryOne(ctx, r.pool, toOrganizationMemberWithUserDomain, `
+		WITH om AS (
+			UPDATE organization_members SET is_deleted = TRUE, updated_by = $3
+			WHERE organization_id = $1 AND user_id = $2 AND NOT is_deleted
+			RETURNING id, user_id, role, created_at
+		)
+		SELECT om.id AS member_id, u.id AS user_id, u.name, u.email, u.image, om.role, om.created_at AS joined_at
+		FROM om
+		JOIN users u ON u.id = om.user_id`,
 		organizationId, userId, deletedBy,
 	)
 }

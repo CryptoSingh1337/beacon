@@ -135,14 +135,15 @@ func (f *fakeOrganizations) SetMemberRole(_ context.Context, organizationId uint
 	return domain.OrganizationMemberWithUser{}, domain.ErrNotFound
 }
 
-func (f *fakeOrganizations) DeleteMember(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) error {
+func (f *fakeOrganizations) DeleteMember(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) (domain.OrganizationMemberWithUser, error) {
 	f.deletedMembers = append(f.deletedMembers, [3]uint64{organizationId, userId, deletedBy})
 	for i, member := range f.members {
 		if member.OrganizationId == organizationId && member.UserId == userId {
 			f.members[i].IsDeleted = true
+			return domain.OrganizationMemberWithUser{UserId: userId, Role: member.Role}, nil
 		}
 	}
-	return nil
+	return domain.OrganizationMemberWithUser{}, domain.ErrNotFound
 }
 
 func (f *fakeOrganizations) DeleteMembers(_ context.Context, organizationId uint64, _ uint64) error {

@@ -102,8 +102,12 @@ func TestOrganizationRepository(t *testing.T) {
 		t.Fatalf("WithinTx: %v", err)
 	}
 
-	if err := organizations.DeleteMember(ctx, created.Id, bob.Id, alice.Id); err != nil {
+	removed, err := organizations.DeleteMember(ctx, created.Id, bob.Id, alice.Id)
+	if err != nil {
 		t.Fatalf("DeleteMember: %v", err)
+	}
+	if removed.UserId != bob.Id || removed.Name != bob.Name || removed.Email != bob.Email {
+		t.Fatalf("removed = %+v, want bob with his name and email", removed)
 	}
 	if _, err := organizations.FindMember(ctx, created.Id, bob.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindMember after DeleteMember err = %v, want %v", err, domain.ErrNotFound)

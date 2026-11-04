@@ -144,15 +144,12 @@ func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command
 	if err != nil {
 		return nil, err
 	}
-	deleted := make([]domain.Project, 0, len(projects))
 	for _, project := range projects {
-		project, err := s.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id})
-		if err != nil {
+		if _, err := s.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id}); err != nil {
 			return nil, err
 		}
-		deleted = append(deleted, project)
 	}
-	return deleted, nil
+	return projects, nil
 }
 
 func (s *ProjectDomainService) readableProjects(ctx context.Context, page domain.Page[domain.Access]) (domain.Page[domain.Project], error) {

@@ -42,11 +42,11 @@ func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx con
 
 func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		user, projectIds, err := s.members.Remove(ctx, command)
+		member, projectIds, err := s.members.Remove(ctx, command)
 		if err != nil {
 			return err
 		}
-		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberRemoved, domain.AuditMemberRemoved, user, projectIds, command.UserId)
+		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberRemoved, domain.AuditMemberRemoved, member, projectIds, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -57,11 +57,11 @@ func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx cont
 
 func (s *OrganizationMemberApplicationService) LeaveOrganization(ctx context.Context, command domain.LeaveOrganizationCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		user, projectIds, err := s.members.Leave(ctx, command)
+		member, projectIds, err := s.members.Leave(ctx, command)
 		if err != nil {
 			return err
 		}
-		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, user, projectIds, command.UserId)
+		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, member, projectIds, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -70,12 +70,12 @@ func (s *OrganizationMemberApplicationService) LeaveOrganization(ctx context.Con
 	return nil
 }
 
-func (s *OrganizationMemberApplicationService) recordDeparture(ctx context.Context, organizationId uint64, organizationEvent domain.AuditEventType, projectEvent domain.AuditEventType, user domain.User, projectIds []uint64, userId uint64) error {
-	if err := s.audit.RecordOrganizationEvent(ctx, organizationId, organizationEvent, user.Id, user.Name, userId); err != nil {
+func (s *OrganizationMemberApplicationService) recordDeparture(ctx context.Context, organizationId uint64, organizationEvent domain.AuditEventType, projectEvent domain.AuditEventType, member domain.OrganizationMemberWithUser, projectIds []uint64, userId uint64) error {
+	if err := s.audit.RecordOrganizationEvent(ctx, organizationId, organizationEvent, member.UserId, member.Name, userId); err != nil {
 		return err
 	}
 	for _, projectId := range projectIds {
-		if err := s.audit.RecordProjectEvent(ctx, projectId, projectEvent, user.Id, user.Name, userId); err != nil {
+		if err := s.audit.RecordProjectEvent(ctx, projectId, projectEvent, member.UserId, member.Name, userId); err != nil {
 			return err
 		}
 	}

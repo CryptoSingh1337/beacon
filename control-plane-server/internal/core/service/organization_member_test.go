@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 
@@ -14,7 +13,6 @@ type organizationMemberFixture struct {
 	svc           *OrganizationMemberDomainService
 	organizations *fakeOrganizations
 	access        *fakeAccess
-	users         *fakeUsers
 }
 
 type organizationMembership struct {
@@ -23,13 +21,12 @@ type organizationMembership struct {
 }
 
 func newOrganizationMemberFixture(memberships ...organizationMembership) organizationMemberFixture {
-	f := organizationMemberFixture{organizations: newFakeOrganizations(), access: &fakeAccess{}, users: &fakeUsers{users: map[uint64]domain.User{}}}
+	f := organizationMemberFixture{organizations: newFakeOrganizations(), access: &fakeAccess{}}
 	f.organizations.organizations[4] = domain.Organization{Id: 4, Key: "acme"}
 	for _, m := range memberships {
 		f.organizations.addMember(4, m.userId, m.role)
-		f.users.users[m.userId] = domain.User{Id: m.userId, Name: fmt.Sprintf("User %d", m.userId)}
 	}
-	f.svc = NewOrganizationMemberDomainService(f.organizations, f.access, f.users)
+	f.svc = NewOrganizationMemberDomainService(f.organizations, f.access)
 	return f
 }
 
@@ -118,12 +115,12 @@ func TestRemoveOrganizationMember(t *testing.T) {
 			command := domain.RemoveOrganizationMemberCommand{UserId: tt.userId, OrganizationId: 4, MemberId: tt.memberId}
 			f.access.addMember(5, tt.memberId)
 			f.access.addMember(6, tt.memberId)
-			user, projectIds, err := f.svc.Remove(context.Background(), command)
+			member, projectIds, err := f.svc.Remove(context.Background(), command)
 			if err != nil {
 				t.Fatalf("Remove: %v", err)
 			}
-			if user.Id != tt.memberId || user.Name != fmt.Sprintf("User %d", tt.memberId) || !slices.Equal(projectIds, []uint64{5, 6}) {
-				t.Fatalf("user = %+v, project ids = %v, want user %d and projects [5 6]", user, projectIds, tt.memberId)
+			if member.UserId != tt.memberId || !slices.Equal(projectIds, []uint64{5, 6}) {
+				t.Fatalf("member = %+v, project ids = %v, want user %d and projects [5 6]", member, projectIds, tt.memberId)
 			}
 			want := [][3]uint64{{4, tt.memberId, tt.userId}}
 			if !slices.Equal(f.organizations.deletedMembers, want) || !slices.Equal(f.access.leftProjects, want) {
@@ -162,12 +159,12 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 func TestLeaveOrganization(t *testing.T) {
 	f := newOrganizationMemberFixture(orgMember(3, domain.OWNER), orgMember(9, domain.ADMIN))
 	f.access.addMember(5, 9)
-	user, projectIds, err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 9, OrganizationId: 4})
+	member, projectIds, err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 9, OrganizationId: 4})
 	if err != nil {
 		t.Fatalf("Leave: %v", err)
 	}
-	if user.Id != 9 || !slices.Equal(projectIds, []uint64{5}) {
-		t.Fatalf("user = %+v, project ids = %v, want user 9 and project 5", user, projectIds)
+	if member.UserId != 9 || !slices.Equal(projectIds, []uint64{5}) {
+		t.Fatalf("member = %+v, project ids = %v, want user 9 and project 5", member, projectIds)
 	}
 	if want := [][3]uint64{{4, 9, 9}}; !slices.Equal(f.organizations.deletedMembers, want) {
 		t.Fatalf("deleted = %v, want %v", f.organizations.deletedMembers, want)

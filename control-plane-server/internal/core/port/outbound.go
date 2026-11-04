@@ -222,7 +222,7 @@ type OrganizationRepository interface {
 	FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error)
 	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
 	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
-	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) error
+	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error
 }
 

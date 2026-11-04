@@ -78,10 +78,10 @@ func (s *InvitationApplicationService) AcceptInvitation(ctx context.Context, com
 		if err := s.audit.RecordProjectEvent(ctx, project.Id, domain.AuditMemberJoined, command.UserId, command.Name, command.UserId); err != nil {
 			return err
 		}
-		if !added {
-			return nil
+		if added {
+			return s.audit.RecordOrganizationEvent(ctx, project.OrganizationId, domain.AuditOrganizationMemberJoined, command.UserId, command.Name, command.UserId)
 		}
-		return s.audit.RecordOrganizationEvent(ctx, project.OrganizationId, domain.AuditOrganizationMemberJoined, command.UserId, command.Name, command.UserId)
+		return nil
 	})
 	if err != nil {
 		return domain.Project{}, err
