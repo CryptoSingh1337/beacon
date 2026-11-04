@@ -21,9 +21,9 @@ const milestones = [{
   title: 'Core flag management',
   goal: 'Run real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.',
   items: [
+    'Multi-factor authentication',
     'Account deletion',
-    'Audit trail',
-    'Multi-factor authentication'
+    'Audit trail'
   ]
 }, {
   version: 'v2',

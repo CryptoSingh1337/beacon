@@ -37,4 +37,7 @@ var (
 	ErrTooManyAttributes         = errors.New("too many attributes")
 	ErrRolloutStrategyNameTaken  = errors.New("a rollout strategy with this name already exists in the project")
 	ErrRolloutStrategyChanged    = errors.New("rollout strategy was changed since you read it")
+	ErrTotpEnabled               = errors.New("TOTP is already on")
+	ErrTotpDisabled              = errors.New("TOTP is off")
+	ErrTooManyCodeAttempts       = errors.New("too many wrong codes, try again later")
 )

@@ -6,11 +6,14 @@ type Dependencies struct {
 	Repositories     port.Repositories
 	EvaluationEngine port.EvaluationEngine
 	PasswordHasher   port.PasswordHasher
+	OtpGenerator     port.OtpGenerator
+	SecretCipher     port.SecretCipher
 }
 
 type Services struct {
 	Evaluator              *EvaluatorDomainService
 	Auth                   *AuthDomainService
+	Totp                   *TotpDomainService
 	Authorization          *AuthorizationDomainService
 	Project                *ProjectDomainService
 	Environment            *EnvironmentDomainService
@@ -37,6 +40,13 @@ func New(deps Dependencies) Services {
 			deps.Repositories.UserMetadataRepository,
 			deps.Repositories.OrganizationRepository,
 			deps.PasswordHasher,
+		),
+		Totp: NewTotpDomainService(
+			deps.Repositories.UserTotpRepository,
+			deps.Repositories.UserRecoveryCodeRepository,
+			deps.Repositories.UserMetadataRepository,
+			deps.OtpGenerator,
+			deps.SecretCipher,
 		),
 		Authorization: NewAuthorizationDomainService(
 			deps.Repositories.AccessRepository,

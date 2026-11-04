@@ -11,6 +11,15 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
+### FEAT-029 · Multi-factor authentication with TOTP
+
+**Area:** server, client · **Status:** In progress · **Added:** 2026-11-04
+
+- **Goal:** Users protect their account with an authenticator app, so a stolen password alone can't sign in.
+- **Scope:** Turning TOTP on from the Account modal with a QR code and a confirming code, one-time recovery codes, a
+  second sign-in step that asks for a code after the password or Google, and turning it off with a code.
+- **Out of scope:** SMS and email codes, passkeys, and owners requiring it for an organization's members.
+
 ### FEAT-028 · Account deletion
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
@@ -18,7 +27,7 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 - **Goal:** Users delete their account.
 - **Scope:** A route that signs the account out everywhere, revokes its personal API keys, ends its memberships and
   deletes the organizations it is the only owner of, with a preview of those organizations and a confirmation in the
-  Account modal.
+  Account modal, plus a code when TOTP is on.
 
 ### FEAT-012 · Audit trail
 
@@ -29,17 +38,6 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
   invitations, API keys, environments and the project, with a paged list route and a page in the project.
 - **Open questions:** Whether flag changes (beside `FEAT-005`'s versions), denied requests and organization changes are
   recorded, and how long records are kept.
-
-### FEAT-029 · Multi-factor authentication with TOTP
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
-
-- **Goal:** Users protect their account with an authenticator app, so a stolen password alone can't sign in.
-- **Scope:** Turning TOTP on from the Account modal with a QR code and a confirming code, one-time recovery codes, a
-  second sign-in step that asks for a code after the password, and turning it off with a code.
-- **Out of scope:** SMS and email codes, passkeys, and owners requiring it for an organization's members.
-- **Open questions:** Whether Google sign-in also asks for a code, how many wrong codes block the step, and whether
-  changing the password, resetting it by email or deleting the account asks for one.
 
 ## v2 · Teams, automation and billing
 

@@ -27,9 +27,9 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(ctx, `
-		TRUNCATE user_identities, user_metadata, environments, flags, flag_versions, invitations, api_keys, api_key_scopes,
-			user_api_keys, project_members, member_roles, organization_members, organization_invitations,
-			organization_attributes, context_attributes, rollout_strategies RESTART IDENTITY;
+		TRUNCATE user_identities, user_metadata, user_totp, user_recovery_codes, environments, flags, flag_versions,
+			invitations, api_keys, api_key_scopes, user_api_keys, project_members, member_roles, organization_members,
+			organization_invitations, organization_attributes, context_attributes, rollout_strategies RESTART IDENTITY;
 		DELETE FROM role_policies
 		WHERE role_id IN (SELECT id FROM roles WHERE project_id IS NOT NULL)
 			OR policy_id IN (SELECT id FROM policies WHERE project_id IS NOT NULL);
@@ -230,6 +230,125 @@ func TestUserMetadataRepository(t *testing.T) {
 		if err != nil || incremented.Value != tt.want || incremented.UpdatedAt == nil || !incremented.UpdatedAt.Equal(at) {
 			t.Fatalf("Increment = %+v, %v, want value %q updated at %v", incremented, err, tt.want, at)
 		}
+	}
+}
+
+func TestUserTotpRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user, err := NewUserRepository(pool).Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create user: %v", err)
+	}
+	totps := NewUserTotpRepository(pool)
+
+	if _, err := totps.FindByUser(ctx, user.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByUser before setup err = %v, want %v", err, domain.ErrNotFound)
+	}
+	now := time.Now().UTC()
+	pending, err := totps.UpsertPending(ctx, domain.UserTotp{UserId: user.Id, Secret: "first", CreatedAt: now})
+	if err != nil || pending.Secret != "first" || pending.EnabledAt != nil {
+		t.Fatalf("UpsertPending = %+v, %v, want a pending row", pending, err)
+	}
+	replaced, err := totps.UpsertPending(ctx, domain.UserTotp{UserId: user.Id, Secret: "second", CreatedAt: now})
+	if err != nil || replaced.Id != pending.Id || replaced.Secret != "second" {
+		t.Fatalf("second UpsertPending = %+v, %v, want row %d with the new secret", replaced, err, pending.Id)
+	}
+
+	if _, err := totps.Enable(ctx, pending.Id, "first", now, 100); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Enable with the replaced secret err = %v, want %v", err, domain.ErrNotFound)
+	}
+	enabled, err := totps.Enable(ctx, pending.Id, "second", now, 100)
+	if err != nil || enabled.EnabledAt == nil || enabled.LastUsedStep != 100 {
+		t.Fatalf("Enable = %+v, %v, want enabled at step 100", enabled, err)
+	}
+	if _, err := totps.Enable(ctx, pending.Id, "second", now, 101); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("second Enable err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := totps.UpsertPending(ctx, domain.UserTotp{UserId: user.Id, Secret: "third", CreatedAt: now}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("UpsertPending while on err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	for _, tt := range []struct {
+		step uint64
+		ok   bool
+	}{{101, true}, {101, false}, {100, false}, {103, true}} {
+		used, err := totps.UseStep(ctx, pending.Id, tt.step)
+		if tt.ok && (err != nil || used.LastUsedStep != tt.step) {
+			t.Fatalf("UseStep(%d) = %+v, %v, want step %d stored", tt.step, used, err, tt.step)
+		}
+		if !tt.ok && !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("UseStep(%d) err = %v, want %v", tt.step, err, domain.ErrNotFound)
+		}
+	}
+
+	if err := totps.Delete(ctx, user.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, err := totps.FindByUser(ctx, user.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByUser after Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	again, err := totps.UpsertPending(ctx, domain.UserTotp{UserId: user.Id, Secret: "fourth", CreatedAt: now})
+	if err != nil || again.Id == pending.Id || again.LastUsedStep != 0 {
+		t.Fatalf("UpsertPending after Delete = %+v, %v, want a new pending row", again, err)
+	}
+}
+
+func TestUserRecoveryCodeRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	users := NewUserRepository(pool)
+	alice, err := users.Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create user: %v", err)
+	}
+	bob, err := users.Create(ctx, newUser("bob@example.com"))
+	if err != nil {
+		t.Fatalf("Create user: %v", err)
+	}
+	codes := NewUserRecoveryCodeRepository(pool)
+	now := time.Now().UTC()
+
+	if err := codes.Replace(ctx, alice.Id, []string{"a1", "a2", "a3"}, now); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+	if err := codes.Replace(ctx, bob.Id, []string{"b1"}, now); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+	if err := codes.Use(ctx, alice.Id, "a2", now); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+	for _, tt := range []struct {
+		name   string
+		userId uint64
+		hash   string
+	}{{"used twice", alice.Id, "a2"}, {"another user's code", alice.Id, "b1"}, {"unknown code", alice.Id, "zz"}} {
+		if err := codes.Use(ctx, tt.userId, tt.hash, now); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("Use %s err = %v, want %v", tt.name, err, domain.ErrNotFound)
+		}
+	}
+	if left, err := codes.CountUnused(ctx, alice.Id); err != nil || left != 2 {
+		t.Fatalf("CountUnused = %d, %v, want 2", left, err)
+	}
+
+	if err := codes.Replace(ctx, alice.Id, []string{"a4", "a5"}, now); err != nil {
+		t.Fatalf("second Replace: %v", err)
+	}
+	if err := codes.Use(ctx, alice.Id, "a1", now); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Use of a replaced code err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if left, err := codes.CountUnused(ctx, alice.Id); err != nil || left != 2 {
+		t.Fatalf("CountUnused after Replace = %d, %v, want 2", left, err)
+	}
+
+	if err := codes.DeleteByUser(ctx, alice.Id); err != nil {
+		t.Fatalf("DeleteByUser: %v", err)
+	}
+	if left, err := codes.CountUnused(ctx, alice.Id); err != nil || left != 0 {
+		t.Fatalf("CountUnused after DeleteByUser = %d, %v, want 0", left, err)
+	}
+	if left, err := codes.CountUnused(ctx, bob.Id); err != nil || left != 1 {
+		t.Fatalf("CountUnused for another user = %d, %v, want 1", left, err)
 	}
 }
 

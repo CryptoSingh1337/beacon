@@ -19,6 +19,7 @@ const (
 	refreshTokenType       = "refresh"
 	verificationTokenType  = "email_verification"
 	passwordResetTokenType = "password_reset"
+	mfaTokenType           = "mfa"
 )
 
 var errUnknownSigningKey = errors.New("unknown signing key")
@@ -34,6 +35,8 @@ type Config struct {
 	VerificationTTL      time.Duration
 	PasswordResetSecrets []string
 	PasswordResetTTL     time.Duration
+	MfaSecrets           []string
+	MfaTTL               time.Duration
 }
 
 type claims struct {
@@ -69,6 +72,7 @@ type Issuer struct {
 	refresh       tokenKind
 	verification  tokenKind
 	passwordReset tokenKind
+	mfa           tokenKind
 	now           func() time.Time
 }
 
@@ -80,6 +84,7 @@ func New(cfg Config) *Issuer {
 		refresh:       newTokenKind(cfg.RefreshSecrets, cfg.RefreshTTL),
 		verification:  newTokenKind(cfg.VerificationSecrets, cfg.VerificationTTL),
 		passwordReset: newTokenKind(cfg.PasswordResetSecrets, cfg.PasswordResetTTL),
+		mfa:           newTokenKind(cfg.MfaSecrets, cfg.MfaTTL),
 		now:           time.Now,
 	}
 }
@@ -123,6 +128,15 @@ func (i *Issuer) ParseVerificationToken(token string) (string, error) {
 
 func (i *Issuer) ParsePasswordResetToken(token string) (uint64, uint64, error) {
 	return i.parseUser(token, passwordResetTokenType, i.passwordReset)
+}
+
+func (i *Issuer) IssueMfaToken(userId uint64, version uint64) (string, error) {
+	token, _, err := i.sign(userClaims(mfaTokenType, userId, version), i.mfa)
+	return token, err
+}
+
+func (i *Issuer) ParseMfaToken(token string) (uint64, uint64, error) {
+	return i.parseUser(token, mfaTokenType, i.mfa)
 }
 
 func userClaims(tokenType string, userId uint64, version uint64) claims {

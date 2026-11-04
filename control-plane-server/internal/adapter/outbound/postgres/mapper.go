@@ -87,6 +87,32 @@ func toUserMetadataEntity(d domain.UserMetadata) UserMetadataEntity {
 	}
 }
 
+func toUserTotpDomain(e UserTotpEntity) domain.UserTotp {
+	return domain.UserTotp{
+		Id:           e.Id,
+		UserId:       e.UserId,
+		Secret:       e.Secret,
+		EnabledAt:    e.EnabledAt,
+		LastUsedStep: e.LastUsedStep,
+		IsDeleted:    e.IsDeleted,
+		CreatedAt:    e.CreatedAt,
+		UpdatedAt:    e.UpdatedAt,
+	}
+}
+
+func toUserTotpEntity(d domain.UserTotp) UserTotpEntity {
+	return UserTotpEntity{
+		Id:           d.Id,
+		UserId:       d.UserId,
+		Secret:       d.Secret,
+		EnabledAt:    d.EnabledAt,
+		LastUsedStep: d.LastUsedStep,
+		IsDeleted:    d.IsDeleted,
+		CreatedAt:    d.CreatedAt,
+		UpdatedAt:    d.UpdatedAt,
+	}
+}
+
 func toActionDomain(e ActionEntity) domain.Action {
 	return domain.Action{
 		Id:          e.Id,

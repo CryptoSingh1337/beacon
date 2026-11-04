@@ -42,6 +42,10 @@ type IdProjection struct {
 	Id uint64 `db:"id"`
 }
 
+type CountProjection struct {
+	Count int `db:"count"`
+}
+
 type FlagTagProjection struct {
 	Tag string `db:"tag"`
 }

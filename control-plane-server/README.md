@@ -55,11 +55,11 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 - An environment variable overrides a key **that is present in the file**: uppercase it and replace dots with
   underscores (`database.url` → `DATABASE_URL`). To set a key from the environment, list it in the file, even empty.
 - The server refuses to start if a required key is empty: the server address and port, `database.url`,
-  `api.jwt.audience`, the four `api.jwt.*.secrets`, and every `mail.*` key except the credentials.
-  `config-prod.yaml` leaves these empty, so they come from the environment in production.
+  `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`, and every `mail.*` key except the
+  credentials. `config-prod.yaml` leaves these empty, so they come from the environment in production.
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
-  `api.jwt.*.secrets`, `mail.password`, and any password in `database.url` (`redacted` in `internal/config/config.go`).
-  An empty secret stays empty, so the line shows which are missing.
+  `api.jwt.*.secrets`, `api.totp.encryption_key`, `mail.password`, and any password in `database.url` (`redacted` in
+  `internal/config/config.go`). An empty secret stays empty, so the line shows which are missing.
 
 | Key                                       | Description                                                       |
 |-------------------------------------------|-------------------------------------------------------------------|
@@ -72,6 +72,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `api.jwt.issuer`, `api.jwt.audience`      | `iss` and `aud` of issued tokens                                  |
 | `api.jwt.<type>.secrets`                  | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
 | `api.jwt.<type>.exp`                      | Lifetime in seconds                                               |
+| `api.totp.encryption_key`                 | Key that seals TOTP secrets: 32 bytes, base64-encoded             |
 | `api.oauth.google.client_id`              | Google OAuth client that ID tokens must be issued for             |
 | `database.url`                            | PostgreSQL connection URL                                         |
 | `database.max_conns`, `.min_conns`        | Pool size limits                                                  |
@@ -87,9 +88,9 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `mail.accept_invitation_url`              | Client page for invitation links (`?token=` appended)             |
 | `mail.accept_organization_invitation_url` | Client page for organization invitations (`?token=` appended)     |
 
-`<type>` is `access_token`, `refresh_token`, `email_verification` or `password_reset`. A pool setting that is missing or
-`0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins, with commas
-and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
+`<type>` is `access_token`, `refresh_token`, `email_verification`, `password_reset` or `mfa`. A pool setting that is
+missing or `0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins,
+with commas and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
 
 `api.cors.allowed_origins` lists the exact origins, such as `https://app.example.com`, that get CORS headers: a scheme,
 host and optional port, with no path or trailing slash. The server refuses to start on anything else, `*` included.
@@ -183,39 +184,45 @@ curl -X POST localhost:8080/evaluate \
 
 ### Authentication
 
-| Route                   | Body                               | Token | Success                                                |
-|-------------------------|------------------------------------|-------|--------------------------------------------------------|
-| `POST /sign-up`         | `{name, email, password}`          |       | `201` with the user                                    |
-| `POST /sign-in`         | `{email, password}`                |       | `200` with `{access_token, refresh_token, token_type}` |
-| `POST /sign-in/google`  | `{id_token}`                       |       | `200` with a token pair                                |
-| `POST /refresh-token`   | `{refresh_token}`                  |       | `200` with a new token pair                            |
-| `POST /verify-email`    | `{token}`                          |       | `200` with the verified user                           |
-| `POST /forgot-password` | `{email}`                          |       | `200`, even if no account has that email               |
-| `POST /reset-password`  | `{token, password}`                |       | `200` with the user                                    |
-| `GET /me`               |                                    | ✓    | `200` with the signed-in user                          |
-| `PUT /me`               | `{name, image}`                    | ✓    | `200` with the user; see [Profile](#profile)           |
-| `POST /change-password` | `{current_password, new_password}` | ✓    | `200` with a new token pair                            |
-| `POST /sign-out-all`    |                                    | ✓    | `200` with no data                                     |
+| Route                   | Body                               | Token | Success                                                                  |
+|-------------------------|------------------------------------|-------|--------------------------------------------------------------------------|
+| `POST /sign-up`         | `{name, email, password}`          |       | `201` with the user                                                      |
+| `POST /sign-in`         | `{email, password}`                |       | `200` with `{access_token, refresh_token, token_type}`, or `{mfa_token}` |
+| `POST /sign-in/google`  | `{id_token}`                       |       | `200` with a token pair, or `{mfa_token}`                                |
+| `POST /sign-in/mfa`     | `{mfa_token, code}`                |       | `200` with a token pair                                                  |
+| `POST /refresh-token`   | `{refresh_token}`                  |       | `200` with a new token pair                                              |
+| `POST /verify-email`    | `{token}`                          |       | `200` with the verified user                                             |
+| `POST /forgot-password` | `{email}`                          |       | `200`, even if no account has that email                                 |
+| `POST /reset-password`  | `{token, password}`                |       | `200` with the user                                                      |
+| `GET /me`               |                                    | ✓    | `200` with the signed-in user                                            |
+| `PUT /me`               | `{name, image}`                    | ✓    | `200` with the user; see [Profile](#profile)                             |
+| `POST /change-password` | `{current_password, new_password}` | ✓    | `200` with a new token pair                                              |
+| `POST /sign-out-all`    |                                    | ✓    | `200` with no data                                                       |
+| `GET /me/totp`          |                                    | ✓    | `200` with `{enabled, recovery_codes_left}`                              |
+| `POST /me/totp/setup`   | `{password}`                       | ✓    | `200` with `{secret, uri, qr_code}`                                      |
+| `POST /me/totp/enable`  | `{code}`                           | ✓    | `200` with `{recovery_codes}`                                            |
+| `POST /me/totp/disable` | `{code}`                           | ✓    | `200` with no data                                                       |
 
-| Status | When                                                                                                                                                                                                                                    |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, a wrong current password, or an `image` that isn't an `https` URL or is over 2048 characters |
-| `401`  | Wrong email or password, or an invalid or expired token                                                                                                                                                                                 |
-| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                             |
-| `404`  | Google sign-in for a deleted account                                                                                                                                                                                                    |
-| `409`  | The email is already registered                                                                                                                                                                                                         |
-| `429`  | Too many sign-in attempts for the account, or too many requests from one IP                                                                                                                                                             |
+| Status | When                                                                                                                                                                                                                                                                                                                              |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, a wrong current password, an `image` that isn't an `https` URL or is over 2048 characters, `password` missing on TOTP setup for an account that has one, or a wrong code (`code is incorrect`) |
+| `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                           |
+| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                       |
+| `404`  | Google sign-in for a deleted account, or `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                   |
+| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), or `disable` while it's off (`TOTP is off`)                                                                                                                                                                                      |
+| `429`  | Too many sign-in attempts for the account, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                      |
 
-Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72 bytes,
-bcrypt's limit, which only 4-byte characters such as emoji can reach. They are hashed with bcrypt; sign-in still accepts
-longer passwords set earlier.
+`GET /me` and every route that returns the user include `has_password`, `false` for an account that signs in only with
+Google. Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72
+bytes, bcrypt's limit, which only 4-byte characters such as emoji can reach. They are hashed with bcrypt; sign-in still
+accepts longer passwords set earlier.
 
 #### Tokens and `version`
 
 - Access and refresh tokens are HS256 JWTs signed with separate secrets. A `token_type` claim stops one being used as
   the other. Refreshing doesn't revoke the old refresh token.
-- Every user has a `version`, starting at 1. Access, refresh and password reset tokens carry it, and a token whose
-  `version` isn't the user's current one answers `401`. Incrementing it signs the user out of every session.
+- Every user has a `version`, starting at 1. Access, refresh, password reset and `mfa` tokens carry it, and a token
+  whose `version` isn't the user's current one answers `401`. Incrementing it signs the user out of every session.
 - Every password change increments it: a reset, a change while signed in, or Google sign-in removing the password of
   an unverified account. So does `POST /sign-out-all` (`UserRepository.IncrementVersion`).
 - `UserRepository.UpdatePassword` is the only query that writes `password`. It runs `version = version + 1` only if
@@ -279,6 +286,48 @@ A password account can't sign in until its email is verified.
   the same email. Linking to an unverified account removes its password, so whoever registered the email first can't
   keep access.
 
+#### Two-factor authentication
+
+A user can turn on TOTP with an authenticator app. Every sign-in then takes a code after the password or Google:
+
+```sh
+curl -X POST localhost:8080/sign-in -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
+  -d '{"email": "asha@example.com", "password": "password1"}'
+# {"data": {"mfa_token": "eyJ..."}}
+curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
+  -d '{"mfa_token": "eyJ...", "code": "492039"}'
+# {"data": {"access_token": "...", "refresh_token": "...", "token_type": "Bearer"}}
+```
+
+- **Turning it on** takes two steps. `POST /me/totp/setup` checks `password` like a password change, counted toward the
+  [sign-in block](#sign-in-protection); an account without a password (`has_password: false`) needs none. It answers
+  with the base32 `secret`, its `otpauth://totp/Beacon:<email>?...` `uri`, and that URI as a 256-pixel PNG `qr_code`
+  data URI. Calling it again replaces a setup that wasn't confirmed.
+- `POST /me/totp/enable` confirms the setup with a code from the app and answers with 10 `recovery_codes` such as
+  `k3vq-zbxr-7y2m`. They are shown only here, stored as SHA-256, and each works once. Turning TOTP on again replaces
+  them.
+- **Codes** are RFC 6238 TOTP: HMAC-SHA1, 6 digits, 30-second steps, accepted one step early or late. A code's step must
+  be newer than the last one accepted, so no code works twice. Wherever a code is asked, a recovery code works too, in
+  any case and with or without hyphens and spaces; only `enable` takes TOTP codes alone.
+- **The code step**: `POST /sign-in` and `POST /sign-in/google` answer `{mfa_token}` instead of a token pair. The token
+  has `token_type: mfa`, the user id and `version`, and expires after `api.jwt.mfa.exp` seconds (300 in both configs).
+  `POST /sign-in/mfa` trades it and a code for a token pair. A changed `version` or TOTP turned off since answers `401`,
+  so the client starts the sign-in again.
+- **Wrong codes** answer `400 code is incorrect`, never `401`. They are counted per account in
+  `user_metadata.failed_totp_attempts`, apart from wrong passwords, in one SQL statement before the check. The 6th
+  within 15 minutes of the previous one answers `429` without checking, at the code step and on `disable` alike. A
+  right code resets the count; a right password or a password reset doesn't.
+- `POST /me/totp/disable` takes a code and turns TOTP off, deleting the secret and the recovery codes.
+- Turning TOTP on or off leaves `version` alone, so open sessions stay signed in. A password reset leaves TOTP on.
+- Each change emails "Two-factor authentication is on (or off) for your Beacon account", linking to
+  `mail.forgot_password_url`.
+- Secrets are sealed with AES-256-GCM under `api.totp.encryption_key` (`internal/adapter/outbound/secretcipher`), so a
+  copy of the database alone doesn't give them away. The key can't be rotated without re-sealing every secret.
+- The codes are Beacon's own (`internal/adapter/outbound/otpgenerator`); the QR code comes from `skip2/go-qrcode`. The
+  limits are constants: `maxCodeAttempts`, `codeAttemptWindow` and `recoveryCodeCount` in
+  `internal/core/service/totp.go`.
+- Losing both the app and the recovery codes locks the account out; there's no way to turn TOTP off without a code.
+
 #### Sign-in protection
 
 Per account, for password sign-in only:
@@ -287,13 +336,13 @@ Per account, for password sign-in only:
   password check, so parallel requests can't get past the limit.
 - After 5 attempts, `POST /sign-in` answers `429` without checking the password. Attempts within 15 minutes of the
   previous one add up; after 15 quiet minutes the count starts again at 1.
-- A successful sign-in resets the count. Attempts made before the last password change don't count, so a reset lifts
-  the block.
+- A right password resets the count, even when a TOTP code is still to come. Attempts made before the last password
+  change don't count, so a reset lifts the block.
 - Existing tokens and Google sign-in keep working. `users.locked_until`, which answers `403` to everything, is separate
   and never set by this.
 - Unknown emails aren't counted, but a `429` does reveal that an account exists.
 
-Per IP, `POST /sign-up`, `/sign-in` and `/forgot-password` share 10 requests a minute, then answer
+Per IP, `POST /sign-up`, `/sign-in`, `/sign-in/mfa` and `/forgot-password` share 10 requests a minute, then answer
 `429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits separately. The IP
 comes from `X-Forwarded-For` only through loopback, link-local or private peers (Echo's `ExtractIPFromXFFHeader`), so a
 direct client can't spoof it. The Nuxt server forwards the browser's IP this way.
@@ -1147,8 +1196,9 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
 - **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
   by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins
   with the attempt count, the sign-in block (`WARN`), Google accounts created or linked (linking an unverified account
-  is a `WARN`, as it removes the password), password resets and changes, signing out everywhere, profile updates, and
-  every email sent, skipped or failed.
+  is a `WARN`, as it removes the password), sign-ins that need a code, wrong codes with the attempt count and the code
+  block (`WARN`), TOTP setup, turning it on or off, password resets and changes, signing out everywhere, profile
+  updates, and every email sent, skipped or failed.
 - **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
   pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
   removal from an organization taking the user out of its projects. These run inside the transaction, so they read
@@ -1169,18 +1219,18 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
 
 Ports and adapters (hexagonal).
 
-| Path                                      | Role                                                                                                       |
-|-------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `cmd/`                                    | Composition root: builds and connects services, adapters and the Echo server                               |
-| `cmd/migrate/`                            | Applies or rolls back the SQL migrations                                                                   |
-| `internal/core/domain/`                   | Domain types and errors                                                                                    |
-| `internal/core/port/`                     | Inbound ports that adapters call; outbound ports that core depends on                                      |
-| `internal/core/service/`                  | Domain services: business rules over outbound ports                                                        |
-| `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                         |
-| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                |
-| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                       |
-| `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine` |
-| `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                       |
+| Path                                      | Role                                                                                                                                                        |
+|-------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `cmd/`                                    | Composition root: builds and connects services, adapters and the Echo server                                                                                |
+| `cmd/migrate/`                            | Applies or rolls back the SQL migrations                                                                                                                    |
+| `internal/core/domain/`                   | Domain types and errors                                                                                                                                     |
+| `internal/core/port/`                     | Inbound ports that adapters call; outbound ports that core depends on                                                                                       |
+| `internal/core/service/`                  | Domain services: business rules over outbound ports                                                                                                         |
+| `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                                                                          |
+| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                                                                 |
+| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                                                                        |
+| `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine`, `otpgenerator` (TOTP), `secretcipher` (AES-GCM) |
+| `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                                        |
 
 `cmd/init.go` wires the layers, and dependencies flow one way:
 
@@ -1232,5 +1282,6 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
    - To report a unique constraint as a `domain` error, add the index name and error to `uniqueErrors` in `postgres.go`.
 3. Add a field to `service.Dependencies` and pass it to the services that use it in `service.New`.
 4. Construct it with the others in `postgres.New` (`postgres/repository.go`), which `cmd/init.go` calls with the pool.
-   A repository on another technology is constructed in `cmd/init.go`; if it holds a resource such as a connection,
+| A repository on another technology is constructed in `cmd/init.go`; if it holds a resource such as a connection |
+|-----------------------------------------------------------------------------------------------------------------|
    close it with a `defer` in `App.Run`, which returns after the HTTP server has shut down.

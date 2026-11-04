@@ -9,6 +9,7 @@ import (
 type Services struct {
 	EvaluatorService              EvaluatorService
 	AuthService                   AuthService
+	TotpService                   TotpService
 	AuthorizationService          AuthorizationService
 	ProjectService                ProjectService
 	EnvironmentService            EnvironmentService
@@ -31,9 +32,10 @@ type EvaluatorService interface {
 }
 
 type AuthService interface {
-	SignIn(ctx context.Context, query domain.SignInQuery) (string, string, error)
+	SignIn(ctx context.Context, query domain.SignInQuery) (domain.SignInResult, error)
 	SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error)
-	SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (string, string, error)
+	SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (domain.SignInResult, error)
+	SignInWithCode(ctx context.Context, command domain.SignInWithCodeCommand) (string, string, error)
 	RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error)
 	VerifyAccessToken(ctx context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error)
 	VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error)
@@ -42,6 +44,13 @@ type AuthService interface {
 	ChangePassword(ctx context.Context, command domain.ChangePasswordCommand) (string, string, error)
 	SignOutAll(ctx context.Context, command domain.SignOutAllCommand) error
 	UpdateProfile(ctx context.Context, command domain.UpdateProfileCommand) (domain.User, error)
+}
+
+type TotpService interface {
+	GetTotpStatus(ctx context.Context, query domain.GetTotpStatusQuery) (domain.TotpStatus, error)
+	StartTotpSetup(ctx context.Context, command domain.StartTotpSetupCommand) (domain.TotpSetup, error)
+	EnableTotp(ctx context.Context, command domain.EnableTotpCommand) ([]string, error)
+	DisableTotp(ctx context.Context, command domain.DisableTotpCommand) error
 }
 
 type AuthorizationService interface {

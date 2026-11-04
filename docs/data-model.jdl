@@ -36,6 +36,33 @@ entity UserMetadata {
     updatedAt Instant
 }
 
+/**
+ * A user's authenticator app. One non-deleted row per user: pending while enabledAt is null, on once it is set.
+ * secret is the base32 TOTP secret sealed with AES-256-GCM; lastUsedStep is the newest accepted 30-second step.
+ * Wrong codes are counted in UserMetadata under failed_totp_attempts.
+ */
+entity UserTotp {
+    id Long
+    userId Long required
+    secret String required
+    enabledAt Instant
+    lastUsedStep Long required
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/** One-time codes for signing in without the authenticator app, stored as SHA-256. Replaced each time TOTP is turned on. */
+entity UserRecoveryCode {
+    id Long
+    userId Long required
+    codeHash String required
+    usedAt Instant
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant
+}
+
 enum AuthProvider {
     GOOGLE, GITHUB
 }
@@ -416,6 +443,8 @@ enum RolloutStrategyType {
 relationship OneToMany {
     User{id} to UserIdentity{userId}
     User{id} to UserMetadata{userId}
+    User{id} to UserTotp{userId}
+    User{id} to UserRecoveryCode{userId}
     User{id} to UserApiKey{userId}
     User{id} to ProjectMember{userId}
     User{id} to OrganizationMember{userId}

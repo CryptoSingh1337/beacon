@@ -47,6 +47,18 @@ var (
 		Action:  "Reset password",
 		Footer:  "If you changed it yourself, you can ignore this email.",
 	}
+	totpEnabledEmail = email{
+		Subject: "Two-factor authentication is on for your Beacon account",
+		Intro:   "Signing in to your Beacon account now asks for a code from an authenticator app. If you didn't turn this on, reset your password now.",
+		Action:  "Reset password",
+		Footer:  "If you turned it on yourself, you can ignore this email.",
+	}
+	totpDisabledEmail = email{
+		Subject: "Two-factor authentication is off for your Beacon account",
+		Intro:   "Signing in to your Beacon account no longer asks for a code from an authenticator app. If you didn't turn this off, reset your password now and turn it back on.",
+		Action:  "Reset password",
+		Footer:  "If you turned it off yourself, you can ignore this email.",
+	}
 )
 
 type Config struct {
@@ -90,6 +102,14 @@ func (m *Mailer) SendPasswordResetEmail(_ context.Context, user domain.User, tok
 
 func (m *Mailer) SendPasswordChangedEmail(_ context.Context, user domain.User) error {
 	return m.send(userAddress(user), passwordChangedEmail, m.cfg.ForgotPasswordUrl)
+}
+
+func (m *Mailer) SendTotpEnabledEmail(_ context.Context, user domain.User) error {
+	return m.send(userAddress(user), totpEnabledEmail, m.cfg.ForgotPasswordUrl)
+}
+
+func (m *Mailer) SendTotpDisabledEmail(_ context.Context, user domain.User) error {
+	return m.send(userAddress(user), totpDisabledEmail, m.cfg.ForgotPasswordUrl)
 }
 
 func (m *Mailer) SendInvitationEmail(_ context.Context, invitation domain.PendingInvitation, token string) error {

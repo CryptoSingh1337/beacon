@@ -72,6 +72,7 @@ const (
 const (
 	EmailVerificationExpiresAt = "email_verification_expires_at"
 	FailedSignInAttempts       = "failed_sign_in_attempts"
+	FailedTotpAttempts         = "failed_totp_attempts"
 )
 
 const (
@@ -220,6 +221,34 @@ type UserMetadata struct {
 	IsDeleted bool
 	CreatedAt time.Time
 	UpdatedAt *time.Time
+}
+
+type UserTotp struct {
+	Id           uint64
+	UserId       uint64
+	Secret       string
+	EnabledAt    *time.Time
+	LastUsedStep uint64
+	IsDeleted    bool
+	CreatedAt    time.Time
+	UpdatedAt    *time.Time
+}
+
+type TotpSetup struct {
+	Secret string
+	Uri    string
+	QrCode string
+}
+
+type TotpStatus struct {
+	Enabled           bool
+	RecoveryCodesLeft int
+}
+
+type SignInResult struct {
+	AccessToken  string
+	RefreshToken string
+	MfaToken     string
 }
 
 type Action struct {

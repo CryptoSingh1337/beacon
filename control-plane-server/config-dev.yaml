@@ -18,6 +18,11 @@ api:
     password_reset:
       exp: 1800
       secrets: [dev-password-reset-secret]
+    mfa:
+      exp: 300
+      secrets: [dev-mfa-secret]
+  totp:
+    encryption_key: ZGV2LXRvdHAtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=
   oauth:
     google:
       client_id: ""
@@ -27,6 +32,7 @@ api:
     - /sign-up
     - /sign-in
     - /sign-in/google
+    - /sign-in/mfa
     - /refresh-token
     - /verify-email
     - /forgot-password

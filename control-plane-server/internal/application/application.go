@@ -18,9 +18,16 @@ func New(deps Dependencies) port.Services {
 		EvaluatorService: NewEvaluatorApplicationService(deps.DomainServices.Evaluator),
 		AuthService: NewAuthApplicationService(
 			deps.DomainServices.Auth,
+			deps.DomainServices.Totp,
 			deps.Transactor,
 			deps.TokenIssuer,
 			deps.IdentityVerifier,
+			deps.Mailer,
+		),
+		TotpService: NewTotpApplicationService(
+			deps.DomainServices.Auth,
+			deps.DomainServices.Totp,
+			deps.Transactor,
 			deps.Mailer,
 		),
 		AuthorizationService:          NewAuthorizationApplicationService(deps.DomainServices.Authorization),

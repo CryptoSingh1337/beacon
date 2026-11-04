@@ -25,6 +25,11 @@ type GoogleSignInRequest struct {
 	IdToken string `json:"id_token"`
 }
 
+type SignInWithCodeRequest struct {
+	MfaToken string `json:"mfa_token"`
+	Code     string `json:"code"`
+}
+
 type RefreshTokenRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
@@ -58,6 +63,7 @@ type UserResponse struct {
 	Email           string     `json:"email"`
 	Image           string     `json:"image"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
+	HasPassword     bool       `json:"has_password"`
 	CreatedAt       time.Time  `json:"created_at"`
 }
 
@@ -65,6 +71,10 @@ type TokenResponse struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
 	TokenType    string `json:"token_type"`
+}
+
+type MfaChallengeResponse struct {
+	MfaToken string `json:"mfa_token"`
 }
 
 type AuthHandler struct {
@@ -133,8 +143,8 @@ func (h *AuthHandler) SignIn(c *echo.Context) error {
 	}
 
 	query := domain.SignInQuery{Email: req.Email, Password: req.Password}
-	access, refresh, err := h.auth.SignIn(c.Request().Context(), query)
-	return tokenResponse(c, access, refresh, err)
+	result, err := h.auth.SignIn(c.Request().Context(), query)
+	return signInResponse(c, result, err)
 }
 
 func (h *AuthHandler) SignInWithGoogle(c *echo.Context) error {
@@ -147,7 +157,21 @@ func (h *AuthHandler) SignInWithGoogle(c *echo.Context) error {
 	}
 
 	command := domain.GoogleSignInCommand{IdToken: req.IdToken}
-	access, refresh, err := h.auth.SignInWithGoogle(c.Request().Context(), command)
+	result, err := h.auth.SignInWithGoogle(c.Request().Context(), command)
+	return signInResponse(c, result, err)
+}
+
+func (h *AuthHandler) SignInWithCode(c *echo.Context) error {
+	var req SignInWithCodeRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if req.MfaToken == "" || req.Code == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "mfa_token and code are required")
+	}
+
+	command := domain.SignInWithCodeCommand{MfaToken: req.MfaToken, Code: req.Code}
+	access, refresh, err := h.auth.SignInWithCode(c.Request().Context(), command)
 	return tokenResponse(c, access, refresh, err)
 }
 
@@ -267,6 +291,16 @@ func tokenResponse(c *echo.Context, access string, refresh string, err error) er
 	}})
 }
 
+func signInResponse(c *echo.Context, result domain.SignInResult, err error) error {
+	if err != nil {
+		return err
+	}
+	if result.MfaToken != "" {
+		return c.JSON(http.StatusOK, Response{Data: MfaChallengeResponse{MfaToken: result.MfaToken}})
+	}
+	return tokenResponse(c, result.AccessToken, result.RefreshToken, nil)
+}
+
 func newUserResponse(user domain.User) UserResponse {
 	return UserResponse{
 		Id:              user.Id,
@@ -274,6 +308,7 @@ func newUserResponse(user domain.User) UserResponse {
 		Email:           user.Email,
 		Image:           user.Image,
 		EmailVerifiedAt: user.EmailVerifiedAt,
+		HasPassword:     user.Password != nil,
 		CreatedAt:       user.CreatedAt,
 	}
 }

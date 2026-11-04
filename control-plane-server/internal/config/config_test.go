@@ -41,12 +41,26 @@ func TestValidate_AllowedOrigins(t *testing.T) {
 	}
 }
 
+func TestValidate_RequiresTotpKeys(t *testing.T) {
+	cfg := validConfig()
+	cfg.Api.Jwt.Mfa.Secrets = nil
+	cfg.Api.Totp.EncryptionKey = ""
+	err := validate(cfg)
+	for _, want := range []string{"api.jwt.mfa.secrets (API_JWT_MFA_SECRETS)", "api.totp.encryption_key (API_TOTP_ENCRYPTION_KEY)"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %v, want one naming %s", err, want)
+		}
+	}
+}
+
 func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	cfg := &Config{}
 	cfg.Api.Jwt.AccessToken.Secrets = []string{"access-secret-new", "access-secret-old"}
 	cfg.Api.Jwt.RefreshToken.Secrets = []string{"refresh-secret"}
 	cfg.Api.Jwt.EmailVerification.Secrets = []string{"verification-secret"}
 	cfg.Api.Jwt.PasswordReset.Secrets = []string{""}
+	cfg.Api.Jwt.Mfa.Secrets = []string{"mfa-secret"}
+	cfg.Api.Totp.EncryptionKey = "totp-key-secret"
 	cfg.Mail.Username = "mail-user"
 	cfg.Mail.Password = "mail-secret"
 	cfg.Database.Url = "postgres://beacon:db-secret@localhost:5432/beacon?sslmode=disable&sslpassword=key-secret"
@@ -54,7 +68,7 @@ func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	var line bytes.Buffer
 	slog.New(slog.NewTextHandler(&line, nil)).Info("Configuration loaded", "config", redacted(*cfg))
 
-	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mail-secret", "db-secret", "key-secret"} {
+	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "mail-secret", "db-secret", "key-secret"} {
 		if strings.Contains(line.String(), secret) {
 			t.Errorf("log line holds %q: %s", secret, line.String())
 		}
@@ -100,6 +114,8 @@ func validConfig() *Config {
 	cfg.Api.Jwt.RefreshToken.Secrets = []string{"refresh"}
 	cfg.Api.Jwt.EmailVerification.Secrets = []string{"verification"}
 	cfg.Api.Jwt.PasswordReset.Secrets = []string{"reset"}
+	cfg.Api.Jwt.Mfa.Secrets = []string{"mfa"}
+	cfg.Api.Totp.EncryptionKey = "a2V5"
 	cfg.Mail.Host = "localhost"
 	cfg.Mail.Port = "587"
 	cfg.Mail.From = "Beacon <no-reply@beacon.dev>"

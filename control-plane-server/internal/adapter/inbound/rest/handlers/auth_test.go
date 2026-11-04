@@ -17,10 +17,12 @@ import (
 
 type stubAuth struct {
 	err     error
+	mfa     bool
 	called  bool
 	signUp  domain.SignUpCommand
 	signIn  domain.SignInQuery
 	google  domain.GoogleSignInCommand
+	code    domain.SignInWithCodeCommand
 	refresh domain.RefreshTokenQuery
 	verify  domain.VerifyEmailCommand
 	forgot  domain.ForgotPasswordCommand
@@ -44,14 +46,27 @@ func (s *stubAuth) SignUp(_ context.Context, command domain.SignUpCommand) (doma
 	}, nil
 }
 
-func (s *stubAuth) SignIn(_ context.Context, query domain.SignInQuery) (string, string, error) {
+func (s *stubAuth) SignIn(_ context.Context, query domain.SignInQuery) (domain.SignInResult, error) {
 	s.called, s.signIn = true, query
+	return s.signInResult()
+}
+
+func (s *stubAuth) SignInWithGoogle(_ context.Context, command domain.GoogleSignInCommand) (domain.SignInResult, error) {
+	s.called, s.google = true, command
+	return s.signInResult()
+}
+
+func (s *stubAuth) SignInWithCode(_ context.Context, command domain.SignInWithCodeCommand) (string, string, error) {
+	s.called, s.code = true, command
 	return s.tokens()
 }
 
-func (s *stubAuth) SignInWithGoogle(_ context.Context, command domain.GoogleSignInCommand) (string, string, error) {
-	s.called, s.google = true, command
-	return s.tokens()
+func (s *stubAuth) signInResult() (domain.SignInResult, error) {
+	if s.mfa && s.err == nil {
+		return domain.SignInResult{MfaToken: "mfa"}, nil
+	}
+	access, refresh, err := s.tokens()
+	return domain.SignInResult{AccessToken: access, RefreshToken: refresh}, err
 }
 
 func (s *stubAuth) RefreshToken(_ context.Context, query domain.RefreshTokenQuery) (string, string, error) {
@@ -117,6 +132,7 @@ func postAuth(t *testing.T, auth *stubAuth, path string, body string) (int, stri
 	e.POST("/sign-up", h.SignUp)
 	e.POST("/sign-in", h.SignIn)
 	e.POST("/sign-in/google", h.SignInWithGoogle)
+	e.POST("/sign-in/mfa", h.SignInWithCode)
 	e.POST("/refresh-token", h.RefreshToken)
 	e.POST("/verify-email", h.VerifyEmail)
 	e.POST("/forgot-password", h.ForgotPassword)
@@ -137,10 +153,10 @@ func TestSignUp(t *testing.T) {
 	if auth.signUp != want {
 		t.Fatalf("command = %+v, want %+v", auth.signUp, want)
 	}
-	if res.Data["id"] != float64(1) || res.Data["email"] != "alice@example.com" || res.Data["name"] != "Alice" {
+	if res.Data["id"] != float64(1) || res.Data["email"] != "alice@example.com" || res.Data["name"] != "Alice" || res.Data["has_password"] != true {
 		t.Fatalf("data = %v", res.Data)
 	}
-	if strings.Contains(body, "password") || strings.Contains(body, "hashed-secret") {
+	if strings.Contains(body, `"password"`) || strings.Contains(body, "hashed-secret") {
 		t.Fatalf("response leaks the password: %s", body)
 	}
 }
@@ -216,6 +232,9 @@ func TestTokenRoutes(t *testing.T) {
 		{"/sign-in/google", `{"id_token": "google-token"}`, func(a *stubAuth) bool {
 			return a.google == domain.GoogleSignInCommand{IdToken: "google-token"}
 		}},
+		{"/sign-in/mfa", `{"mfa_token": "mfa", "code": "123456"}`, func(a *stubAuth) bool {
+			return a.code == domain.SignInWithCodeCommand{MfaToken: "mfa", Code: "123456"}
+		}},
 		{"/refresh-token", `{"refresh_token": "old-refresh"}`, func(a *stubAuth) bool {
 			return a.refresh == domain.RefreshTokenQuery{RefreshToken: "old-refresh"}
 		}},
@@ -238,6 +257,27 @@ func TestTokenRoutes(t *testing.T) {
 				if res.Data[k] != v {
 					t.Fatalf("data[%q] = %v, want %v", k, res.Data[k], v)
 				}
+			}
+		})
+	}
+}
+
+func TestSignIn_NeedsCode(t *testing.T) {
+	tests := []struct {
+		path string
+		body string
+	}{
+		{"/sign-in", `{"email": "alice@example.com", "password": "password1"}`},
+		{"/sign-in/google", `{"id_token": "google-token"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			status, _, res := postAuth(t, &stubAuth{mfa: true}, tt.path, tt.body)
+			if status != http.StatusOK {
+				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+			}
+			if len(res.Data) != 1 || res.Data["mfa_token"] != "mfa" {
+				t.Fatalf("data = %v, want only mfa_token", res.Data)
 			}
 		})
 	}
@@ -269,6 +309,10 @@ func TestAuth_Error(t *testing.T) {
 		{"google missing token", "/sign-in/google", `{}`, nil, http.StatusBadRequest, "id_token is required", false},
 		{"google invalid token", "/sign-in/google", `{"id_token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
 		{"google unverified email", "/sign-in/google", `{"id_token": "x"}`, domain.ErrEmailNotVerified, http.StatusForbidden, domain.ErrEmailNotVerified.Error(), true},
+		{"code missing code", "/sign-in/mfa", `{"mfa_token": "mfa"}`, nil, http.StatusBadRequest, "mfa_token and code are required", false},
+		{"code wrong code", "/sign-in/mfa", `{"mfa_token": "mfa", "code": "000000"}`, fmt.Errorf("%w: code is incorrect", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: code is incorrect", true},
+		{"code expired token", "/sign-in/mfa", `{"mfa_token": "x", "code": "000000"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
+		{"code too many attempts", "/sign-in/mfa", `{"mfa_token": "mfa", "code": "000000"}`, domain.ErrTooManyCodeAttempts, http.StatusTooManyRequests, domain.ErrTooManyCodeAttempts.Error(), true},
 		{"refresh missing token", "/refresh-token", `{}`, nil, http.StatusBadRequest, "refresh_token is required", false},
 		{"refresh invalid token", "/refresh-token", `{"refresh_token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
 		{"verify missing token", "/verify-email", `{}`, nil, http.StatusBadRequest, "token is required", false},
@@ -380,7 +424,7 @@ func TestUpdateProfile(t *testing.T) {
 					t.Fatalf("data[%q] = %v, want %v", k, res.Data[k], v)
 				}
 			}
-			if strings.Contains(body, "password") || strings.Contains(body, "hashed-secret") {
+			if strings.Contains(body, `"password"`) || strings.Contains(body, "hashed-secret") {
 				t.Fatalf("response leaks the password: %s", body)
 			}
 		})

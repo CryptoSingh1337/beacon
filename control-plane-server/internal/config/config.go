@@ -45,7 +45,14 @@ type Config struct {
 				Exp     int64    `mapstructure:"exp"`
 				Secrets []string `mapstructure:"secrets"`
 			} `mapstructure:"password_reset"`
+			Mfa struct {
+				Exp     int64    `mapstructure:"exp"`
+				Secrets []string `mapstructure:"secrets"`
+			} `mapstructure:"mfa"`
 		} `mapstructure:"jwt"`
+		Totp struct {
+			EncryptionKey string `mapstructure:"encryption_key"`
+		} `mapstructure:"totp"`
 		OAuth struct {
 			Google struct {
 				ClientId string `mapstructure:"client_id"`
@@ -108,6 +115,8 @@ func validate(cfg *Config) error {
 		{"api.jwt.refresh_token.secrets", validSecrets(jwt.RefreshToken.Secrets)},
 		{"api.jwt.email_verification.secrets", validSecrets(jwt.EmailVerification.Secrets)},
 		{"api.jwt.password_reset.secrets", validSecrets(jwt.PasswordReset.Secrets)},
+		{"api.jwt.mfa.secrets", validSecrets(jwt.Mfa.Secrets)},
+		{"api.totp.encryption_key", cfg.Api.Totp.EncryptionKey != ""},
 		{"mail.host", mail.Host != ""},
 		{"mail.port", mail.Port != ""},
 		{"mail.from", mail.From != ""},
@@ -144,6 +153,8 @@ func redacted(cfg Config) Config {
 	jwt.RefreshToken.Secrets = redactAll(jwt.RefreshToken.Secrets)
 	jwt.EmailVerification.Secrets = redactAll(jwt.EmailVerification.Secrets)
 	jwt.PasswordReset.Secrets = redactAll(jwt.PasswordReset.Secrets)
+	jwt.Mfa.Secrets = redactAll(jwt.Mfa.Secrets)
+	cfg.Api.Totp.EncryptionKey = redact(cfg.Api.Totp.EncryptionKey)
 	cfg.Mail.Password = redact(cfg.Mail.Password)
 	cfg.Database.Url = redactDatabaseUrl(cfg.Database.Url)
 	return cfg

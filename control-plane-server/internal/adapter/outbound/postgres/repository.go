@@ -10,6 +10,8 @@ func New(pool *pgxpool.Pool) port.Repositories {
 		UserRepository:                   NewUserRepository(pool),
 		UserIdentityRepository:           NewUserIdentityRepository(pool),
 		UserMetadataRepository:           NewUserMetadataRepository(pool),
+		UserTotpRepository:               NewUserTotpRepository(pool),
+		UserRecoveryCodeRepository:       NewUserRecoveryCodeRepository(pool),
 		ProjectRepository:                NewProjectRepository(pool),
 		EnvironmentRepository:            NewEnvironmentRepository(pool),
 		FlagRepository:                   NewFlagRepository(pool),

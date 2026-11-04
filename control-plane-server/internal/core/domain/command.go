@@ -35,6 +35,26 @@ type SignOutAllCommand struct {
 	UserId uint64
 }
 
+type SignInWithCodeCommand struct {
+	MfaToken string
+	Code     string
+}
+
+type StartTotpSetupCommand struct {
+	UserId   uint64
+	Password string
+}
+
+type EnableTotpCommand struct {
+	UserId uint64
+	Code   string
+}
+
+type DisableTotpCommand struct {
+	UserId uint64
+	Code   string
+}
+
 type UpdateProfileCommand struct {
 	UserId      uint64
 	CurrentName string

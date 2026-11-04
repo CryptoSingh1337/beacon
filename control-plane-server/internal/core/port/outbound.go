@@ -11,6 +11,8 @@ type Repositories struct {
 	UserRepository                   UserRepository
 	UserIdentityRepository           UserIdentityRepository
 	UserMetadataRepository           UserMetadataRepository
+	UserTotpRepository               UserTotpRepository
+	UserRecoveryCodeRepository       UserRecoveryCodeRepository
 	ProjectRepository                ProjectRepository
 	EnvironmentRepository            EnvironmentRepository
 	FlagRepository                   FlagRepository
@@ -59,6 +61,21 @@ type UserMetadataRepository interface {
 	FindByKey(ctx context.Context, userId uint64, key string) (domain.UserMetadata, error)
 	Upsert(ctx context.Context, metadata domain.UserMetadata) (domain.UserMetadata, error)
 	Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time) (domain.UserMetadata, error)
+}
+
+type UserTotpRepository interface {
+	FindByUser(ctx context.Context, userId uint64) (domain.UserTotp, error)
+	UpsertPending(ctx context.Context, totp domain.UserTotp) (domain.UserTotp, error)
+	Enable(ctx context.Context, id uint64, secret string, enabledAt time.Time, step uint64) (domain.UserTotp, error)
+	UseStep(ctx context.Context, id uint64, step uint64) (domain.UserTotp, error)
+	Delete(ctx context.Context, userId uint64) error
+}
+
+type UserRecoveryCodeRepository interface {
+	Replace(ctx context.Context, userId uint64, codeHashes []string, createdAt time.Time) error
+	Use(ctx context.Context, userId uint64, codeHash string, usedAt time.Time) error
+	CountUnused(ctx context.Context, userId uint64) (int, error)
+	DeleteByUser(ctx context.Context, userId uint64) error
 }
 
 type ProjectRepository interface {
@@ -240,6 +257,18 @@ type TokenIssuer interface {
 	ParseVerificationToken(token string) (string, error)
 	IssuePasswordResetToken(userId uint64, version uint64) (string, error)
 	ParsePasswordResetToken(token string) (uint64, uint64, error)
+	IssueMfaToken(userId uint64, version uint64) (string, error)
+	ParseMfaToken(token string) (uint64, uint64, error)
+}
+
+type OtpGenerator interface {
+	Generate(accountName string) (domain.TotpSetup, error)
+	Validate(secret string, code string, at time.Time) (uint64, bool)
+}
+
+type SecretCipher interface {
+	Seal(plaintext string) string
+	Open(sealed string) (string, error)
 }
 
 type IdentityVerifier interface {
@@ -250,6 +279,8 @@ type Mailer interface {
 	SendVerificationEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordChangedEmail(ctx context.Context, user domain.User) error
+	SendTotpEnabledEmail(ctx context.Context, user domain.User) error
+	SendTotpDisabledEmail(ctx context.Context, user domain.User) error
 	SendInvitationEmail(ctx context.Context, invitation domain.PendingInvitation, token string) error
 	SendOrganizationInvitationEmail(ctx context.Context, invitation domain.PendingOrganizationInvitation, token string) error
 }

@@ -13,8 +13,10 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/evaluationengine"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/googleidentity"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/mailer"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/otpgenerator"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/passwordhasher"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/postgres"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/secretcipher"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/tokenissuer"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/application"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/config"
@@ -63,7 +65,10 @@ func NewApp() *App {
 		VerificationTTL:      time.Duration(jwtCfg.EmailVerification.Exp) * time.Second,
 		PasswordResetSecrets: jwtCfg.PasswordReset.Secrets,
 		PasswordResetTTL:     time.Duration(jwtCfg.PasswordReset.Exp) * time.Second,
+		MfaSecrets:           jwtCfg.Mfa.Secrets,
+		MfaTTL:               time.Duration(jwtCfg.Mfa.Exp) * time.Second,
 	})
+	totpSecrets := util.MustFatalWithReturn(secretcipher.New(app.Config.Api.Totp.EncryptionKey))
 	mailCfg := app.Config.Mail
 	mails := util.MustFatalWithReturn(mailer.New(mailer.Config{
 		Host:                            mailCfg.Host,
@@ -82,6 +87,8 @@ func NewApp() *App {
 		Repositories:     repositories,
 		EvaluationEngine: evaluationengine.New(evalengine.NewEngine()),
 		PasswordHasher:   passwordhasher.New(),
+		OtpGenerator:     otpgenerator.New(),
+		SecretCipher:     totpSecrets,
 	})
 	applicationServices := application.New(application.Dependencies{
 		DomainServices:   domainServices,

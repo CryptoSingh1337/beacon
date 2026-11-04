@@ -41,6 +41,17 @@ type UserMetadataEntity struct {
 	UpdatedAt *time.Time `db:"updated_at"`
 }
 
+type UserTotpEntity struct {
+	Id           uint64     `db:"id"`
+	UserId       uint64     `db:"user_id"`
+	Secret       string     `db:"secret"`
+	EnabledAt    *time.Time `db:"enabled_at"`
+	LastUsedStep uint64     `db:"last_used_step"`
+	IsDeleted    bool       `db:"is_deleted"`
+	CreatedAt    time.Time  `db:"created_at"`
+	UpdatedAt    *time.Time `db:"updated_at"`
+}
+
 type ActionEntity struct {
 	Id          uint64     `db:"id"`
 	Name        string     `db:"name"`

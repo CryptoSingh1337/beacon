@@ -32,6 +32,7 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 	}{
 		{"same IP past the limit", "/sign-in", "203.0.113.7:1234", http.StatusTooManyRequests},
 		{"same IP on another limited route", "/forgot-password", "203.0.113.7:1234", http.StatusTooManyRequests},
+		{"same IP on the code step", "/sign-in/mfa", "203.0.113.7:1234", http.StatusTooManyRequests},
 		{"same IP on an unlimited route", "/refresh-token", "203.0.113.7:1234", http.StatusBadRequest},
 		{"another IP", "/sign-in", "203.0.113.8:1234", http.StatusBadRequest},
 	}
@@ -312,6 +313,10 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 		{http.MethodPost, "/me/api-keys"},
 		{http.MethodGet, "/me/api-keys"},
 		{http.MethodDelete, "/me/api-keys/7"},
+		{http.MethodGet, "/me/totp"},
+		{http.MethodPost, "/me/totp/setup"},
+		{http.MethodPost, "/me/totp/enable"},
+		{http.MethodPost, "/me/totp/disable"},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			e := echo.New()

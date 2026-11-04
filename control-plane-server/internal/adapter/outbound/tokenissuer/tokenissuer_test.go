@@ -24,6 +24,8 @@ func testConfig() Config {
 		VerificationTTL:      24 * time.Hour,
 		PasswordResetSecrets: []string{"password-reset-secret"},
 		PasswordResetTTL:     30 * time.Minute,
+		MfaSecrets:           []string{"mfa-secret"},
+		MfaTTL:               5 * time.Minute,
 	}
 }
 
@@ -45,6 +47,13 @@ func TestIssue_RoundTrip(t *testing.T) {
 	}
 	if id, version, err := issuer.ParsePasswordResetToken(reset); err != nil || id != 42 || version != 3 {
 		t.Fatalf("ParsePasswordResetToken = %d, %d, %v, want 42 and version 3", id, version, err)
+	}
+	mfa, err := issuer.IssueMfaToken(42, 3)
+	if err != nil {
+		t.Fatalf("IssueMfaToken: %v", err)
+	}
+	if id, version, err := issuer.ParseMfaToken(mfa); err != nil || id != 42 || version != 3 {
+		t.Fatalf("ParseMfaToken = %d, %d, %v, want 42 and version 3", id, version, err)
 	}
 }
 
@@ -156,6 +165,7 @@ func TestParseEmailedToken_Rejects(t *testing.T) {
 	sameSecret := testConfig()
 	sameSecret.VerificationSecrets = sameSecret.AccessSecrets
 	sameSecret.PasswordResetSecrets = sameSecret.AccessSecrets
+	sameSecret.MfaSecrets = sameSecret.AccessSecrets
 	issuer := New(sameSecret)
 	access, _, err := issuer.Issue(42, 1)
 	if err != nil {
@@ -178,6 +188,14 @@ func TestParseEmailedToken_Rejects(t *testing.T) {
 	expiredReset, err := expiredSigner.IssuePasswordResetToken(42, 1)
 	if err != nil {
 		t.Fatalf("IssuePasswordResetToken: %v", err)
+	}
+	mfa, err := issuer.IssueMfaToken(42, 1)
+	if err != nil {
+		t.Fatalf("IssueMfaToken: %v", err)
+	}
+	expiredMfa, err := expiredSigner.IssueMfaToken(42, 1)
+	if err != nil {
+		t.Fatalf("IssueMfaToken: %v", err)
 	}
 
 	tests := []struct {
@@ -206,6 +224,22 @@ func TestParseEmailedToken_Rejects(t *testing.T) {
 		}},
 		{"expired password reset", func() error {
 			_, _, err := issuer.ParsePasswordResetToken(expiredReset)
+			return err
+		}},
+		{"access used as mfa", func() error {
+			_, _, err := issuer.ParseMfaToken(access)
+			return err
+		}},
+		{"mfa used as access", func() error {
+			_, _, err := issuer.ParseAccessToken(mfa)
+			return err
+		}},
+		{"mfa used as password reset", func() error {
+			_, _, err := issuer.ParsePasswordResetToken(mfa)
+			return err
+		}},
+		{"expired mfa", func() error {
+			_, _, err := issuer.ParseMfaToken(expiredMfa)
 			return err
 		}},
 	}

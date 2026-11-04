@@ -13,14 +13,15 @@ import (
 
 type AuthApplicationService struct {
 	auth       *service.AuthDomainService
+	totp       *service.TotpDomainService
 	transactor port.Transactor
 	tokens     port.TokenIssuer
 	verifier   port.IdentityVerifier
 	mailer     port.Mailer
 }
 
-func NewAuthApplicationService(auth *service.AuthDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer) *AuthApplicationService {
-	return &AuthApplicationService{auth: auth, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer}
+func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer) *AuthApplicationService {
+	return &AuthApplicationService{auth: auth, totp: totp, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer}
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -40,23 +41,22 @@ func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.Sign
 	return user, nil
 }
 
-func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignInQuery) (string, string, error) {
+func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignInQuery) (domain.SignInResult, error) {
 	user, err := s.auth.Authenticate(ctx, query.Email, query.Password)
 	if errors.Is(err, domain.ErrEmailNotVerified) {
 		s.sendVerificationEmail(ctx, user)
-		return "", "", fmt.Errorf("%w: check your inbox for the verification link", err)
+		return domain.SignInResult{}, fmt.Errorf("%w: check your inbox for the verification link", err)
 	}
 	if err != nil {
-		return "", "", err
+		return domain.SignInResult{}, err
 	}
-	slog.InfoContext(ctx, "Signed in", "user_id", user.Id, "method", "password")
-	return s.tokens.Issue(user.Id, user.Version)
+	return s.startSession(ctx, user, "password")
 }
 
-func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (string, string, error) {
+func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command domain.GoogleSignInCommand) (domain.SignInResult, error) {
 	external, err := s.verifier.Verify(ctx, command.IdToken)
 	if err != nil {
-		return "", "", err
+		return domain.SignInResult{}, err
 	}
 	var user domain.User
 	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
@@ -64,10 +64,50 @@ func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command d
 		return err
 	})
 	if err != nil {
+		return domain.SignInResult{}, err
+	}
+	return s.startSession(ctx, user, "google")
+}
+
+func (s *AuthApplicationService) SignInWithCode(ctx context.Context, command domain.SignInWithCodeCommand) (string, string, error) {
+	userId, version, err := s.tokens.ParseMfaToken(command.MfaToken)
+	if err != nil {
 		return "", "", err
 	}
-	slog.InfoContext(ctx, "Signed in", "user_id", user.Id, "method", "google")
+	user, err := s.tokenUser(ctx, s.auth.GetActiveUser, userId, version)
+	if err != nil {
+		return "", "", err
+	}
+	recovery, err := s.totp.VerifyCode(ctx, user.Id, command.Code)
+	if errors.Is(err, domain.ErrTotpDisabled) {
+		return "", "", fmt.Errorf("%w: TOTP was turned off, sign in again", domain.ErrInvalidToken)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	slog.InfoContext(ctx, "Signed in", "user_id", user.Id, "method", codeMethod(recovery))
 	return s.tokens.Issue(user.Id, user.Version)
+}
+
+func (s *AuthApplicationService) startSession(ctx context.Context, user domain.User, method string) (domain.SignInResult, error) {
+	enabled, err := s.totp.Enabled(ctx, user.Id)
+	if err != nil {
+		return domain.SignInResult{}, err
+	}
+	if enabled {
+		token, err := s.tokens.IssueMfaToken(user.Id, user.Version)
+		if err != nil {
+			return domain.SignInResult{}, err
+		}
+		slog.InfoContext(ctx, "Sign-in needs a code", "user_id", user.Id, "method", method)
+		return domain.SignInResult{MfaToken: token}, nil
+	}
+	access, refresh, err := s.tokens.Issue(user.Id, user.Version)
+	if err != nil {
+		return domain.SignInResult{}, err
+	}
+	slog.InfoContext(ctx, "Signed in", "user_id", user.Id, "method", method)
+	return domain.SignInResult{AccessToken: access, RefreshToken: refresh}, nil
 }
 
 func (s *AuthApplicationService) RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error) {

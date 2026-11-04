@@ -56,15 +56,14 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   email and password as well. `POST /forgot-password` sends it no link, and the Account modal's Security section shows
   it a change-password form that always answers `400 current password is incorrect`.
 - **Where:** `FindPasswordAccount` in `internal/core/service/auth.go`, which `ForgotPassword` and `ChangePassword` use
-  and which skips accounts with no password; `UserResponse` in `handlers/auth.go`, which doesn't say whether the
-  account has one; and the Security section of `app/components/account/AccountModal.vue`.
+  and which skips accounts with no password, and the Security section of `app/components/account/AccountModal.vue`.
 - **Impact:** Google users who want a password too are stuck with Google sign-in, and meanwhile get a form that fails
   with a misleading error.
 - **Fix:** Let `POST /forgot-password` send the reset link to accounts with no password, so the emailed link adds one;
-  expose whether the account has a password on `GET /me`; and for accounts without one, replace the form with an "Add
-  a password" action that sends the link.
+  and for accounts without one (`has_password: false` on `GET /me`), replace the form with an "Add a password" action
+  that sends the link.
 - **Notes:** An emailed link, not a form asking only for a new password, so a stolen session alone can't add a
-  password and keep access.
+  password and keep access. `has_password` came with `FEAT-029`.
 
 ## Resolved
 
