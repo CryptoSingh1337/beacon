@@ -121,27 +121,27 @@ func (s *InvitationDomainService) Revoke(ctx context.Context, command domain.Rev
 	return s.invitations.Delete(ctx, command.ProjectId, command.InvitationId, command.UserId)
 }
 
-func (s *InvitationDomainService) Accept(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error) {
+func (s *InvitationDomainService) Accept(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, bool, error) {
 	invitation, err := s.invitations.FindPendingByTokenHash(ctx, hashToken(command.Token))
 	if err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	now := s.now()
 	if !now.Before(invitation.ExpiresAt) {
-		return domain.Project{}, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
+		return domain.Project{}, false, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
 	}
 	if !strings.EqualFold(invitation.Email, command.Email) {
-		return domain.Project{}, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
+		return domain.Project{}, false, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
 	}
 	roles, err := s.roles.FindByIdsForShare(ctx, invitation.ProjectId, []uint64{invitation.RoleId})
 	if err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	if len(roles) == 0 {
-		return domain.Project{}, fmt.Errorf("%w: the invitation's role no longer exists", domain.ErrNotFound)
+		return domain.Project{}, false, fmt.Errorf("%w: the invitation's role no longer exists", domain.ErrNotFound)
 	}
 	if _, err := s.invitations.Accept(ctx, invitation.Id, command.UserId, now); err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	member, err := s.access.CreateMember(ctx, domain.ProjectMember{
 		ProjectId: invitation.ProjectId,
@@ -150,14 +150,14 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 		CreatedAt: now,
 	})
 	if err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	if err := s.access.SetMemberRoles(ctx, member.Id, []uint64{invitation.RoleId}, invitation.CreatedBy, now); err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	project, err := s.projects.FindById(ctx, invitation.ProjectId)
 	if err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	added, err := s.organizations.CreateMemberIfAbsent(ctx, domain.OrganizationMember{
 		OrganizationId: project.OrganizationId,
@@ -167,12 +167,12 @@ func (s *InvitationDomainService) Accept(ctx context.Context, command domain.Acc
 		CreatedAt:      now,
 	})
 	if err != nil {
-		return domain.Project{}, err
+		return domain.Project{}, false, err
 	}
 	if added {
 		slog.InfoContext(ctx, "Adding invitee to the project's organization", "organization_id", project.OrganizationId, "role", domain.MEMBER)
 	}
-	return project, nil
+	return project, added, nil
 }
 
 func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter domain.Access, roleId uint64) error {

@@ -12,10 +12,11 @@ import (
 type OrganizationMemberDomainService struct {
 	organizations port.OrganizationRepository
 	access        port.AccessRepository
+	users         port.UserRepository
 }
 
-func NewOrganizationMemberDomainService(organizations port.OrganizationRepository, access port.AccessRepository) *OrganizationMemberDomainService {
-	return &OrganizationMemberDomainService{organizations: organizations, access: access}
+func NewOrganizationMemberDomainService(organizations port.OrganizationRepository, access port.AccessRepository, users port.UserRepository) *OrganizationMemberDomainService {
+	return &OrganizationMemberDomainService{organizations: organizations, access: access, users: users}
 }
 
 func (s *OrganizationMemberDomainService) List(ctx context.Context, query domain.ListOrganizationMembersQuery) (domain.Page[domain.OrganizationMemberWithUser], error) {
@@ -43,35 +44,39 @@ func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command d
 	return s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, command.Role, command.UserId)
 }
 
-func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error {
+func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command domain.RemoveOrganizationMemberCommand) (domain.User, []uint64, error) {
 	member, err := s.organizations.FindMember(ctx, command.OrganizationId, command.MemberId)
 	if err != nil {
-		return err
+		return domain.User{}, nil, err
 	}
 	if member.Role == domain.OWNER && command.UserId != command.MemberId {
 		if err := checkOrganizationOwner(ctx, s.organizations, command.OrganizationId, command.UserId, "only owners can remove an owner"); err != nil {
-			return err
+			return domain.User{}, nil, err
 		}
 	}
 	if member.Role == domain.OWNER {
 		if err := s.checkNotLastOwner(ctx, command.OrganizationId, command.MemberId); err != nil {
-			return err
+			return domain.User{}, nil, err
 		}
 	}
+	user, err := s.users.FindById(ctx, command.MemberId)
+	if err != nil {
+		return domain.User{}, nil, err
+	}
 	if err := s.organizations.DeleteMember(ctx, command.OrganizationId, command.MemberId, command.UserId); err != nil {
-		return err
+		return domain.User{}, nil, err
 	}
 	projectIds, err := s.access.DeleteMembershipsInOrganization(ctx, command.OrganizationId, command.MemberId, command.UserId)
 	if err != nil {
-		return err
+		return domain.User{}, nil, err
 	}
 	if len(projectIds) > 0 {
 		slog.InfoContext(ctx, "Removing member from the organization's projects", "organization_id", command.OrganizationId, "member_id", command.MemberId, "project_ids", projectIds)
 	}
-	return nil
+	return user, projectIds, nil
 }
 
-func (s *OrganizationMemberDomainService) Leave(ctx context.Context, command domain.LeaveOrganizationCommand) error {
+func (s *OrganizationMemberDomainService) Leave(ctx context.Context, command domain.LeaveOrganizationCommand) (domain.User, []uint64, error) {
 	return s.Remove(ctx, domain.RemoveOrganizationMemberCommand{UserId: command.UserId, OrganizationId: command.OrganizationId, MemberId: command.UserId})
 }
 

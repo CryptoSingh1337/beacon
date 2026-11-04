@@ -74,3 +74,51 @@ func TestAuditEventRepository(t *testing.T) {
 		t.Fatalf("after deletes = %+v, %v, want both events kept with the deleted environment", page, err)
 	}
 }
+
+func TestAuditEventRepository_FindByOrganization(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	audit := NewAuditEventRepository(pool)
+
+	events := []domain.AuditEvent{
+		{OrganizationId: &checkout.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: checkout.OrganizationId, TargetName: "Acme", CreatedBy: alice.Id},
+		{OrganizationId: &checkout.OrganizationId, ProjectId: &checkout.Id, Type: domain.AuditProjectCreated, TargetId: checkout.Id, TargetName: "Checkout", CreatedBy: alice.Id},
+		{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: 20, TargetName: "Release manager", CreatedBy: alice.Id},
+		{OrganizationId: &search.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: search.OrganizationId, TargetName: "Globex", CreatedBy: alice.Id},
+	}
+	for _, event := range events {
+		if err := audit.Create(ctx, event); err != nil {
+			t.Fatalf("Create %s: %v", event.Type, err)
+		}
+	}
+
+	page, err := audit.FindByOrganization(ctx, checkout.OrganizationId, firstPage)
+	if err != nil {
+		t.Fatalf("FindByOrganization: %v", err)
+	}
+	var types []domain.AuditEventType
+	for _, event := range page.Items {
+		types = append(types, event.Type)
+	}
+	if want := []domain.AuditEventType{domain.AuditProjectCreated, domain.AuditOrganizationUpdated}; !reflect.DeepEqual(types, want) || page.NextCursor != nil {
+		t.Fatalf("types = %v, next = %v, want %v and no next cursor", types, page.NextCursor, want)
+	}
+	if created := page.Items[0]; created.TargetId != checkout.Id || created.TargetName != "Checkout" || created.Actor.UserId != alice.Id || created.Environment != nil {
+		t.Fatalf("project.created = %+v, want checkout created by alice with no environment", created)
+	}
+
+	page, err = audit.FindByProject(ctx, checkout.Id, firstPage)
+	if err != nil {
+		t.Fatalf("FindByProject: %v", err)
+	}
+	types = nil
+	for _, event := range page.Items {
+		types = append(types, event.Type)
+	}
+	if want := []domain.AuditEventType{domain.AuditRoleCreated, domain.AuditProjectCreated}; !reflect.DeepEqual(types, want) {
+		t.Fatalf("project types = %v, want %v", types, want)
+	}
+}

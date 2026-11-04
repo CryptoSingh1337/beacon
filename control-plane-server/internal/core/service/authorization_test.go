@@ -188,7 +188,13 @@ func (f *fakeAccess) DeleteMember(_ context.Context, projectId uint64, userId ui
 
 func (f *fakeAccess) DeleteMembershipsInOrganization(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error) {
 	f.leftProjects = append(f.leftProjects, [3]uint64{organizationId, userId, deletedBy})
-	return nil, nil
+	var projectIds []uint64
+	for _, member := range f.members {
+		if member.UserId == userId {
+			projectIds = append(projectIds, member.ProjectId)
+		}
+	}
+	return projectIds, nil
 }
 
 func (f *fakeAccess) DeleteProjectMembers(_ context.Context, projectId uint64, _ uint64) error {
@@ -310,10 +316,13 @@ func TestAuthorizeOrganization(t *testing.T) {
 		{1, domain.ProjectCreate, nil},
 		{2, domain.OrganizationMemberManage, nil},
 		{2, domain.ProjectCreate, nil},
+		{1, domain.OrganizationAuditLogRead, nil},
+		{2, domain.OrganizationAuditLogRead, nil},
 		{2, domain.OrganizationDelete, domain.ErrForbidden},
 		{3, domain.OrganizationRead, nil},
 		{3, domain.OrganizationUpdate, domain.ErrForbidden},
 		{3, domain.ProjectCreate, domain.ErrForbidden},
+		{3, domain.OrganizationAuditLogRead, domain.ErrForbidden},
 		{3, domain.ProjectRead, domain.ErrForbidden},
 		{9, domain.OrganizationRead, domain.ErrNotFound},
 	}

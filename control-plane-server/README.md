@@ -1045,12 +1045,13 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 
 ### Audit log
 
-Every write in a project records who did what to which thing, and when, in the same transaction as the change. A
-rejected write records nothing.
+Every write in a project, and every change to an organization, its members, its invitations or its projects, records
+who did what to which thing, and when, in the same transaction as the change. A rejected write records nothing.
 
-| Route                                 | Body | Action           | Success                                                 |
-|---------------------------------------|------|------------------|---------------------------------------------------------|
-| `GET /projects/:projectKey/audit-log` |      | `audit_log:read` | `200` with a page of the project's events, newest first |
+| Route                                  | Body | Action                        | Success                                                      |
+|----------------------------------------|------|-------------------------------|--------------------------------------------------------------|
+| `GET /projects/:projectKey/audit-log`  |      | `audit_log:read`              | `200` with a page of the project's events, newest first      |
+| `GET /organizations/:orgKey/audit-log` |      | `organization_audit_log:read` | `200` with a page of the organization's events, newest first |
 
 ```json
 {"data": {"items": [{"id": 41, "type": "flag.enabled",
@@ -1060,28 +1061,33 @@ rejected write records nothing.
   "created_at": "2026-11-04T14:02:11Z"}], "next_cursor": 40}}
 ```
 
-| Status | When                                                        |
-|--------|-------------------------------------------------------------|
-| `403`  | The user isn't allowed `audit_log:read`                     |
-| `404`  | The user isn't a member of the project, or it doesn't exist |
+| Status | When                                                                                                    |
+|--------|---------------------------------------------------------------------------------------------------------|
+| `403`  | The user isn't allowed `audit_log:read`, or their organization role lacks `organization_audit_log:read` |
+| `404`  | The user isn't a member of the project or organization, or it doesn't exist                             |
 
-- Owners can read the log. The built-in `EDITOR` and `VIEWER` roles can't; a policy can grant `audit_log:read`.
+- Project owners can read the project's log. The built-in `EDITOR` and `VIEWER` roles can't; a policy can grant
+  `audit_log:read`.
+- An organization's `OWNER` and `ADMIN` can read its log; a `MEMBER` gets `403`.
 - `actor` is the user who made the change.
 - `target.name` is taken when the event is written: the user's name for members, the email for invitations, the key
   for flags, the path for attributes, and the name otherwise. A rename shows on the events after it.
 - `environment` is the flag's environment on flag events and `null` on the others.
 - The list pages by `id`, newest first: `next_cursor` is the last id on the page.
-- Events are never changed or deleted. They stay after their target, environment or project is deleted, but the route
-  of a deleted project answers `404`.
+- Events are never changed or deleted. They stay after their target, environment, project or organization is deleted,
+  but the log of a deleted project or organization answers `404`.
 - Denied requests aren't recorded. Each authorization check is [logged](#logging) at `DEBUG` instead.
+
+A project's log holds these events:
 
 | `type`                                                                             | Written by                                                                                                          |
 |------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| `project.created`                                                                  | `POST /organizations/:orgKey/projects`; it is also in the organization's log                                        |
 | `project.updated`                                                                  | `PUT /projects/:projectKey`                                                                                         |
 | `environment.created`, `environment.updated`, `environment.deleted`                | The [environment](#projects-and-environments) routes                                                                |
 | `member.joined`                                                                    | `POST /accept-invitation`, with the invitee as the actor                                                            |
 | `member.roles_changed`, `member.policy_changed`                                    | `PUT .../members/:userId/roles`; `PUT` and `DELETE .../members/:userId/policy`                                      |
-| `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`                                                               |
+| `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`; leaving or removal from the organization                     |
 | `invitation.created`, `invitation.revoked`                                         | The [invitation](#invitations) routes; inviting an email again is another `invitation.created`                      |
 | `role.created`, `role.updated`, `role.deleted`                                     | The [role](#roles) routes                                                                                           |
 | `policy.created`, `policy.updated`, `policy.deleted`                               | The [policy](#policies) routes; the roles a deleted policy leaves get no event                                      |
@@ -1093,6 +1099,21 @@ rejected write records nothing.
 | `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag in the request                                                                |
 | `flag.promoted`                                                                    | [Promotion](#promoting-flags), one per flag in the target environment, created or updated                           |
 
+An organization's log holds organization events only; changes inside a project stay in the project's log:
+
+| `type`                                                               | Written by                                                                                                               |
+|----------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| `organization.created`                                               | `POST /organizations`, sign-up, and a first Google sign-in that creates the personal organization                        |
+| `organization.updated`, `organization.deleted`                       | `PUT` and `DELETE /organizations/:orgKey`                                                                                |
+| `organization_member.joined`                                         | `POST /accept-organization-invitation`, and `POST /accept-invitation` when it adds the invitee; the invitee is the actor |
+| `organization_member.role_changed`                                   | `PUT .../members/:userId`                                                                                                |
+| `organization_member.removed`, `organization_member.left`            | `DELETE .../members/:userId`; `DELETE .../members/me`                                                                    |
+| `organization_invitation.created`, `organization_invitation.revoked` | The [organization](#organizations) invitation routes; inviting an email again is another `.created`                      |
+| `project.created`, `project.deleted`                                 | `POST /organizations/:orgKey/projects`; `DELETE /projects/:projectKey`                                                   |
+
+- Removing a member from an organization, or a member leaving it, also writes `member.removed` or `member.left` in
+  each of its projects the user was in.
+- Deleting an organization writes `project.deleted` for each of its projects, then `organization.deleted`.
 - An event names its target, not what changed: a flag's [versions](#version-history) hold its fields, and the target's
   own routes show its current state.
 
@@ -1213,11 +1234,11 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 
 Organization routes check the member's role against `OrganizationRoleActions` in `internal/core/domain/domain.go`:
 
-| Role     | Actions                                                                                                           |
-|----------|-------------------------------------------------------------------------------------------------------------------|
-| `OWNER`  | `organization:read`, `organization:update`, `organization:delete`, `organization_member:manage`, `project:create` |
-| `ADMIN`  | Every `OWNER` action except `organization:delete`                                                                 |
-| `MEMBER` | `organization:read`                                                                                               |
+| Role     | Actions                                                                                                                                          |
+|----------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| `OWNER`  | `organization:read`, `organization:update`, `organization:delete`, `organization_member:manage`, `organization_audit_log:read`, `project:create` |
+| `ADMIN`  | Every `OWNER` action except `organization:delete`                                                                                                |
+| `MEMBER` | `organization:read`                                                                                                                              |
 
 - A non-member gets `404`, and a role without the action `403 permission denied: <action>`.
 - These actions aren't in the catalog, so `GET /actions` doesn't list them and no policy can grant them.
@@ -1319,9 +1340,9 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
 2. Put its business rules in a domain service in `internal/core/service/`, with a constructor that takes only what it
    uses. Construct it in `service.New`.
 3. Implement the inbound port in `internal/application/`, wrapping work that must be atomic in `Transactor.WithinTx`.
-   Construct it in `application.New`. A write in a project records its [audit event](#audit-log) here, through
-   `AuditDomainService`, in the same `WithinTx` after the domain call succeeds. Domain services never record events,
-   so their write methods return the row they touched for the event to name.
+   Construct it in `application.New`. A write in a project or an organization records its [audit event](#audit-log)
+   here, through `AuditDomainService`, in the same `WithinTx` after the domain call succeeds. Domain services never
+   record events, so their write methods return the row they touched for the event to name.
 4. Add a handler in `internal/adapter/inbound/rest/handlers/` and its routes, wrapped in `v1(...)`, in `rest/routes.go`.
    Handlers return errors instead of writing error responses; map new domain errors to status codes in `statusFor` in
    `handlers/errors.go`.

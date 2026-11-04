@@ -216,8 +216,12 @@ func TestDeleteOrganization(t *testing.T) {
 	f := newOrganizationFixture()
 	organization, _ := f.svc.Create(context.Background(), domain.CreateOrganizationCommand{UserId: 3, Name: "Acme"})
 
-	if err := f.svc.Delete(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: organization.Id}); err != nil {
+	deleted, err := f.svc.Delete(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: organization.Id})
+	if err != nil {
 		t.Fatalf("Delete: %v", err)
+	}
+	if deleted.Id != organization.Id || deleted.Name != "Acme" {
+		t.Fatalf("deleted = %+v, want organization %d named Acme", deleted, organization.Id)
 	}
 	if !f.organizations.organizations[organization.Id].IsDeleted {
 		t.Fatalf("organization = %+v, want it deleted", f.organizations.organizations[organization.Id])
@@ -226,7 +230,7 @@ func TestDeleteOrganization(t *testing.T) {
 		t.Fatalf("deleted members of %v and invitations of %v, want [%d]", f.organizations.deletedOrganizations, f.invitations.deletedOrganizations, organization.Id)
 	}
 
-	err := f.svc.Delete(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: organization.Id})
+	_, err = f.svc.Delete(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: organization.Id})
 	if !errors.Is(err, domain.ErrNotFound) || len(f.organizations.deletedOrganizations) != 1 {
 		t.Fatalf("second Delete = %v, want %v and no new delete", err, domain.ErrNotFound)
 	}

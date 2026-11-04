@@ -146,6 +146,7 @@ type RolloutStrategyRepository interface {
 type AuditEventRepository interface {
 	Create(ctx context.Context, event domain.AuditEvent) error
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error)
+	FindByOrganization(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error)
 }
 
 type ActionRepository interface {

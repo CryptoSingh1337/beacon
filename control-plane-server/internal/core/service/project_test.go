@@ -372,8 +372,12 @@ func TestDeleteProject(t *testing.T) {
 	project, _ := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Checkout"})
 	f.environments.environments[1] = domain.Environment{Id: 1, ProjectId: project.Id}
 
-	if err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id}); err != nil {
+	removed, err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})
+	if err != nil {
 		t.Fatalf("Delete: %v", err)
+	}
+	if removed.Id != project.Id || removed.OrganizationId != project.OrganizationId || removed.Name != project.Name {
+		t.Fatalf("removed = %+v, want project %+v", removed, project)
 	}
 	if !f.projects.projects[project.Id].IsDeleted || !f.environments.environments[1].IsDeleted {
 		t.Fatalf("project = %+v, environment = %+v, want both deleted", f.projects.projects[project.Id], f.environments.environments[1])
@@ -394,7 +398,7 @@ func TestDeleteProject(t *testing.T) {
 		}
 	}
 
-	err := f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})
+	_, err = f.svc.Delete(context.Background(), domain.DeleteProjectCommand{UserId: 3, ProjectId: project.Id})
 	if !errors.Is(err, domain.ErrNotFound) || len(f.access.deletedProjects) != 1 {
 		t.Fatalf("second Delete = %v with %d member deletes, want %v and no new delete", err, len(f.access.deletedProjects), domain.ErrNotFound)
 	}
@@ -408,8 +412,17 @@ func TestDeleteProjectsByOrganization(t *testing.T) {
 		5: {Id: 5, OrganizationId: 6},
 	}
 
-	if err := f.svc.DeleteByOrganization(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: 4}); err != nil {
+	projects, err := f.svc.DeleteByOrganization(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: 4})
+	if err != nil {
 		t.Fatalf("DeleteByOrganization: %v", err)
+	}
+	var ids []uint64
+	for _, project := range projects {
+		ids = append(ids, project.Id)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []uint64{3, 4}) {
+		t.Fatalf("deleted projects = %v, want [3 4]", ids)
 	}
 	for id, wantDeleted := range map[uint64]bool{3: true, 4: true, 5: false} {
 		if f.projects.projects[id].IsDeleted != wantDeleted {

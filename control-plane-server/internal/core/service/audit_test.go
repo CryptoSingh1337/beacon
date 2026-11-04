@@ -28,6 +28,16 @@ func (f *fakeAuditEvents) FindByProject(_ context.Context, projectId uint64, _ d
 	return domain.Page[domain.AuditEventWithActor]{Items: items}, nil
 }
 
+func (f *fakeAuditEvents) FindByOrganization(_ context.Context, organizationId uint64, _ domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error) {
+	items := []domain.AuditEventWithActor{}
+	for _, event := range slices.Backward(f.events) {
+		if event.OrganizationId != nil && *event.OrganizationId == organizationId {
+			items = append(items, domain.AuditEventWithActor{Type: event.Type, TargetId: event.TargetId, TargetName: event.TargetName})
+		}
+	}
+	return domain.Page[domain.AuditEventWithActor]{Items: items}, nil
+}
+
 func TestRecordProjectEvent(t *testing.T) {
 	audit := &fakeAuditEvents{}
 	svc := NewAuditDomainService(audit)
@@ -77,6 +87,63 @@ func TestListProjectAuditEvents(t *testing.T) {
 		types = append(types, event.Type)
 	}
 	if want := []domain.AuditEventType{domain.AuditRoleDeleted, domain.AuditRoleCreated}; !slices.Equal(types, want) {
+		t.Fatalf("types = %v, want %v", types, want)
+	}
+}
+
+func TestRecordOrganizationEvent(t *testing.T) {
+	audit := &fakeAuditEvents{}
+	svc := NewAuditDomainService(audit)
+
+	if err := svc.RecordOrganizationEvent(context.Background(), 4, domain.AuditOrganizationUpdated, 4, "Acme", 3); err != nil {
+		t.Fatalf("RecordOrganizationEvent: %v", err)
+	}
+	want := []domain.AuditEvent{{OrganizationId: new(uint64(4)), Type: domain.AuditOrganizationUpdated, TargetId: 4, TargetName: "Acme", CreatedBy: 3}}
+	if !reflect.DeepEqual(audit.events, want) {
+		t.Fatalf("events = %+v, want %+v", audit.events, want)
+	}
+}
+
+func TestRecordProjectLifecycleEvent(t *testing.T) {
+	audit := &fakeAuditEvents{}
+	svc := NewAuditDomainService(audit)
+	project := domain.Project{Id: 5, OrganizationId: 4, Key: "checkout", Name: "Checkout"}
+
+	if err := svc.RecordProjectLifecycleEvent(context.Background(), domain.AuditProjectCreated, project, 3); err != nil {
+		t.Fatalf("RecordProjectLifecycleEvent: %v", err)
+	}
+	want := []domain.AuditEvent{{OrganizationId: new(uint64(4)), ProjectId: new(uint64(5)), Type: domain.AuditProjectCreated, TargetId: 5, TargetName: "Checkout", CreatedBy: 3}}
+	if !reflect.DeepEqual(audit.events, want) {
+		t.Fatalf("events = %+v, want %+v", audit.events, want)
+	}
+}
+
+func TestListOrganizationAuditEvents(t *testing.T) {
+	audit := &fakeAuditEvents{}
+	svc := NewAuditDomainService(audit)
+	ctx := context.Background()
+	if err := svc.RecordOrganizationEvent(ctx, 4, domain.AuditOrganizationUpdated, 4, "Acme", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordOrganizationEvent(ctx, 6, domain.AuditOrganizationUpdated, 6, "Globex", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordProjectEvent(ctx, 5, domain.AuditProjectUpdated, 5, "Checkout", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordProjectLifecycleEvent(ctx, domain.AuditProjectCreated, domain.Project{Id: 5, OrganizationId: 4, Name: "Checkout"}, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := svc.ListOrganizationEvents(ctx, domain.ListOrganizationAuditEventsQuery{OrganizationId: 4, Page: domain.PageRequest{Limit: 50}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []domain.AuditEventType
+	for _, event := range page.Items {
+		types = append(types, event.Type)
+	}
+	if want := []domain.AuditEventType{domain.AuditProjectCreated, domain.AuditOrganizationUpdated}; !slices.Equal(types, want) {
 		t.Fatalf("types = %v, want %v", types, want)
 	}
 }

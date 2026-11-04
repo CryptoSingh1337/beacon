@@ -127,6 +127,7 @@ type RolloutStrategyService interface {
 
 type AuditService interface {
 	ListProjectAuditEvents(ctx context.Context, query domain.ListProjectAuditEventsQuery) (domain.Page[domain.AuditEventWithActor], error)
+	ListOrganizationAuditEvents(ctx context.Context, query domain.ListOrganizationAuditEventsQuery) (domain.Page[domain.AuditEventWithActor], error)
 }
 
 type ContextAttributeService interface {

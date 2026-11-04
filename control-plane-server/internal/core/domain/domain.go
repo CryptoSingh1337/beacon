@@ -106,6 +106,18 @@ const (
 	AuditFlagUnarchived         AuditEventType = "flag.unarchived"
 	AuditFlagPromoted           AuditEventType = "flag.promoted"
 	AuditFlagDeleted            AuditEventType = "flag.deleted"
+
+	AuditOrganizationCreated           AuditEventType = "organization.created"
+	AuditOrganizationUpdated           AuditEventType = "organization.updated"
+	AuditOrganizationDeleted           AuditEventType = "organization.deleted"
+	AuditOrganizationMemberJoined      AuditEventType = "organization_member.joined"
+	AuditOrganizationMemberRoleChanged AuditEventType = "organization_member.role_changed"
+	AuditOrganizationMemberRemoved     AuditEventType = "organization_member.removed"
+	AuditOrganizationMemberLeft        AuditEventType = "organization_member.left"
+	AuditOrganizationInvitationCreated AuditEventType = "organization_invitation.created"
+	AuditOrganizationInvitationRevoked AuditEventType = "organization_invitation.revoked"
+	AuditProjectCreated                AuditEventType = "project.created"
+	AuditProjectDeleted                AuditEventType = "project.deleted"
 )
 
 const (
@@ -152,12 +164,13 @@ const (
 	OrganizationUpdate       = "organization:update"
 	OrganizationDelete       = "organization:delete"
 	OrganizationMemberManage = "organization_member:manage"
+	OrganizationAuditLogRead = "organization_audit_log:read"
 	ProjectCreate            = "project:create"
 )
 
 var OrganizationRoleActions = map[OrganizationRole][]string{
-	OWNER:  {OrganizationRead, OrganizationUpdate, OrganizationDelete, OrganizationMemberManage, ProjectCreate},
-	ADMIN:  {OrganizationRead, OrganizationUpdate, OrganizationMemberManage, ProjectCreate},
+	OWNER:  {OrganizationRead, OrganizationUpdate, OrganizationDelete, OrganizationMemberManage, OrganizationAuditLogRead, ProjectCreate},
+	ADMIN:  {OrganizationRead, OrganizationUpdate, OrganizationMemberManage, OrganizationAuditLogRead, ProjectCreate},
 	MEMBER: {OrganizationRead},
 }
 

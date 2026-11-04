@@ -24,7 +24,10 @@ func (s *ProjectApplicationService) CreateProject(ctx context.Context, command d
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		project, err = s.projects.Create(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectCreated, project, command.UserId)
 	})
 	if err != nil {
 		return domain.Project{}, err
@@ -60,7 +63,11 @@ func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command d
 
 func (s *ProjectApplicationService) DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.projects.Delete(ctx, command)
+		project, err := s.projects.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, project, command.UserId)
 	})
 	if err != nil {
 		return err

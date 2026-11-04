@@ -244,6 +244,7 @@ func TestRegisterRoutes_GuardsOrganizationRoutes(t *testing.T) {
 		"DELETE /organizations/:orgKey/invitations/:invitationId": domain.OrganizationMemberManage,
 		"POST /organizations/:orgKey/projects":                    domain.ProjectCreate,
 		"GET /organizations/:orgKey/projects":                     domain.OrganizationRead,
+		"GET /organizations/:orgKey/audit-log":                    domain.OrganizationAuditLogRead,
 	}
 	authorization := &stubAuthorization{err: domain.ErrForbidden}
 	e := echo.New()

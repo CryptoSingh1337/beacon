@@ -160,6 +160,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 
 	audit := handlers.NewAuditHandler(services.AuditService)
 	e.GET("/projects/:projectKey/audit-log", v1(audit.ListProject), can(domain.AuditLogRead))
+	e.GET("/organizations/:orgKey/audit-log", v1(audit.ListOrganization), orgCan(domain.OrganizationAuditLogRead))
 }
 
 func versioned(header string, byVersion map[string]echo.HandlerFunc) echo.HandlerFunc {

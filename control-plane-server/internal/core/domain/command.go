@@ -403,6 +403,7 @@ type RevokeOrganizationInvitationCommand struct {
 
 type AcceptOrganizationInvitationCommand struct {
 	UserId uint64
+	Name   string
 	Email  string
 	Token  string
 }

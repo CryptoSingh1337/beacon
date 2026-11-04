@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -13,6 +14,7 @@ type organizationMemberFixture struct {
 	svc           *OrganizationMemberDomainService
 	organizations *fakeOrganizations
 	access        *fakeAccess
+	users         *fakeUsers
 }
 
 type organizationMembership struct {
@@ -21,12 +23,13 @@ type organizationMembership struct {
 }
 
 func newOrganizationMemberFixture(memberships ...organizationMembership) organizationMemberFixture {
-	f := organizationMemberFixture{organizations: newFakeOrganizations(), access: &fakeAccess{}}
+	f := organizationMemberFixture{organizations: newFakeOrganizations(), access: &fakeAccess{}, users: &fakeUsers{users: map[uint64]domain.User{}}}
 	f.organizations.organizations[4] = domain.Organization{Id: 4, Key: "acme"}
 	for _, m := range memberships {
 		f.organizations.addMember(4, m.userId, m.role)
+		f.users.users[m.userId] = domain.User{Id: m.userId, Name: fmt.Sprintf("User %d", m.userId)}
 	}
-	f.svc = NewOrganizationMemberDomainService(f.organizations, f.access)
+	f.svc = NewOrganizationMemberDomainService(f.organizations, f.access, f.users)
 	return f
 }
 
@@ -113,8 +116,14 @@ func TestRemoveOrganizationMember(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrganizationMemberFixture(tt.memberships...)
 			command := domain.RemoveOrganizationMemberCommand{UserId: tt.userId, OrganizationId: 4, MemberId: tt.memberId}
-			if err := f.svc.Remove(context.Background(), command); err != nil {
+			f.access.addMember(5, tt.memberId)
+			f.access.addMember(6, tt.memberId)
+			user, projectIds, err := f.svc.Remove(context.Background(), command)
+			if err != nil {
 				t.Fatalf("Remove: %v", err)
+			}
+			if user.Id != tt.memberId || user.Name != fmt.Sprintf("User %d", tt.memberId) || !slices.Equal(projectIds, []uint64{5, 6}) {
+				t.Fatalf("user = %+v, project ids = %v, want user %d and projects [5 6]", user, projectIds, tt.memberId)
 			}
 			want := [][3]uint64{{4, tt.memberId, tt.userId}}
 			if !slices.Equal(f.organizations.deletedMembers, want) || !slices.Equal(f.access.leftProjects, want) {
@@ -140,7 +149,7 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrganizationMemberFixture(tt.memberships...)
 			command := domain.RemoveOrganizationMemberCommand{UserId: tt.userId, OrganizationId: 4, MemberId: tt.memberId}
-			if err := f.svc.Remove(context.Background(), command); !errors.Is(err, tt.want) {
+			if _, _, err := f.svc.Remove(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
 			if len(f.organizations.deletedMembers) != 0 || len(f.access.leftProjects) != 0 {
@@ -152,8 +161,13 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 
 func TestLeaveOrganization(t *testing.T) {
 	f := newOrganizationMemberFixture(orgMember(3, domain.OWNER), orgMember(9, domain.ADMIN))
-	if err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 9, OrganizationId: 4}); err != nil {
+	f.access.addMember(5, 9)
+	user, projectIds, err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 9, OrganizationId: 4})
+	if err != nil {
 		t.Fatalf("Leave: %v", err)
+	}
+	if user.Id != 9 || !slices.Equal(projectIds, []uint64{5}) {
+		t.Fatalf("user = %+v, project ids = %v, want user 9 and project 5", user, projectIds)
 	}
 	if want := [][3]uint64{{4, 9, 9}}; !slices.Equal(f.organizations.deletedMembers, want) {
 		t.Fatalf("deleted = %v, want %v", f.organizations.deletedMembers, want)
@@ -162,7 +176,7 @@ func TestLeaveOrganization(t *testing.T) {
 
 func TestLeaveOrganization_LastOwner(t *testing.T) {
 	f := newOrganizationMemberFixture(orgMember(3, domain.OWNER), orgMember(9, domain.MEMBER))
-	err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 3, OrganizationId: 4})
+	_, _, err := f.svc.Leave(context.Background(), domain.LeaveOrganizationCommand{UserId: 3, OrganizationId: 4})
 	if !errors.Is(err, domain.ErrLastOrganizationOwner) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrLastOrganizationOwner)
 	}

@@ -43,14 +43,18 @@ func (s *OrganizationDomainService) Update(ctx context.Context, command domain.U
 	return s.organizations.Update(ctx, domain.Organization{Id: command.OrganizationId, Name: name, UpdatedBy: &command.UserId})
 }
 
-func (s *OrganizationDomainService) Delete(ctx context.Context, command domain.DeleteOrganizationCommand) error {
-	if _, err := s.organizations.Delete(ctx, command.OrganizationId, command.UserId); err != nil {
-		return err
+func (s *OrganizationDomainService) Delete(ctx context.Context, command domain.DeleteOrganizationCommand) (domain.Organization, error) {
+	organization, err := s.organizations.Delete(ctx, command.OrganizationId, command.UserId)
+	if err != nil {
+		return domain.Organization{}, err
 	}
 	if err := s.organizations.DeleteMembers(ctx, command.OrganizationId, command.UserId); err != nil {
-		return err
+		return domain.Organization{}, err
 	}
-	return s.invitations.DeleteByOrganization(ctx, command.OrganizationId, command.UserId)
+	if err := s.invitations.DeleteByOrganization(ctx, command.OrganizationId, command.UserId); err != nil {
+		return domain.Organization{}, err
+	}
+	return organization, nil
 }
 
 func createOrganization(ctx context.Context, organizations port.OrganizationRepository, name string, ownerId uint64, now time.Time) (domain.Organization, error) {

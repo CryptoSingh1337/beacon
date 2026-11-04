@@ -12,11 +12,12 @@ import (
 type OrganizationApplicationService struct {
 	organizations *service.OrganizationDomainService
 	projects      *service.ProjectDomainService
+	audit         *service.AuditDomainService
 	transactor    port.Transactor
 }
 
-func NewOrganizationApplicationService(organizations *service.OrganizationDomainService, projects *service.ProjectDomainService, transactor port.Transactor) *OrganizationApplicationService {
-	return &OrganizationApplicationService{organizations: organizations, projects: projects, transactor: transactor}
+func NewOrganizationApplicationService(organizations *service.OrganizationDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, transactor port.Transactor) *OrganizationApplicationService {
+	return &OrganizationApplicationService{organizations: organizations, projects: projects, audit: audit, transactor: transactor}
 }
 
 func (s *OrganizationApplicationService) CreateOrganization(ctx context.Context, command domain.CreateOrganizationCommand) (domain.Organization, error) {
@@ -24,7 +25,10 @@ func (s *OrganizationApplicationService) CreateOrganization(ctx context.Context,
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		organization, err = s.organizations.Create(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, organization.Id, domain.AuditOrganizationCreated, organization.Id, organization.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.Organization{}, err
@@ -42,7 +46,15 @@ func (s *OrganizationApplicationService) GetOrganization(ctx context.Context, qu
 }
 
 func (s *OrganizationApplicationService) UpdateOrganization(ctx context.Context, command domain.UpdateOrganizationCommand) (domain.Organization, error) {
-	organization, err := s.organizations.Update(ctx, command)
+	var organization domain.Organization
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		organization, err = s.organizations.Update(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationUpdated, organization.Id, organization.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Organization{}, err
 	}
@@ -52,10 +64,20 @@ func (s *OrganizationApplicationService) UpdateOrganization(ctx context.Context,
 
 func (s *OrganizationApplicationService) DeleteOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.projects.DeleteByOrganization(ctx, command); err != nil {
+		projects, err := s.projects.DeleteByOrganization(ctx, command)
+		if err != nil {
 			return err
 		}
-		return s.organizations.Delete(ctx, command)
+		for _, project := range projects {
+			if err := s.audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, project, command.UserId); err != nil {
+				return err
+			}
+		}
+		organization, err := s.organizations.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationDeleted, organization.Id, organization.Name, command.UserId)
 	})
 	if err != nil {
 		return err

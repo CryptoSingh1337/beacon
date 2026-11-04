@@ -137,7 +137,7 @@ func (h *OrganizationInvitationHandler) Accept(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "token is required")
 	}
 
-	command := domain.AcceptOrganizationInvitationCommand{UserId: user.Id, Email: user.Email, Token: req.Token}
+	command := domain.AcceptOrganizationInvitationCommand{UserId: user.Id, Name: user.Name, Email: user.Email, Token: req.Token}
 	organization, err := h.invitations.AcceptOrganizationInvitation(c.Request().Context(), command)
 	if err != nil {
 		return err

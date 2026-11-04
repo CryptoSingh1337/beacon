@@ -78,7 +78,7 @@ func (s *AuthDomainService) NewUser(command domain.SignUpCommand) (domain.User, 
 	}, nil
 }
 
-func (s *AuthDomainService) Register(ctx context.Context, user domain.User) (domain.User, error) {
+func (s *AuthDomainService) Register(ctx context.Context, user domain.User) (domain.User, domain.Organization, error) {
 	return s.createUser(ctx, user)
 }
 
@@ -119,21 +119,21 @@ func (s *AuthDomainService) ConfirmPassword(ctx context.Context, email string, p
 	return user, err
 }
 
-func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
+func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, *domain.Organization, error) {
 	if !external.EmailVerified {
-		return domain.User{}, domain.ErrEmailNotVerified
+		return domain.User{}, nil, domain.ErrEmailNotVerified
 	}
-	user, err := s.findOrCreateByIdentity(ctx, external)
+	user, organization, err := s.findOrCreateByIdentity(ctx, external)
 	if err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	if user.IsDeleted {
-		return domain.User{}, fmt.Errorf("%w: account was deleted", domain.ErrNotFound)
+		return domain.User{}, nil, fmt.Errorf("%w: account was deleted", domain.ErrNotFound)
 	}
 	if err := s.checkAccess(user); err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
-	return user, nil
+	return user, organization, nil
 }
 
 func (s *AuthDomainService) GetActiveUser(ctx context.Context, id uint64) (domain.User, error) {
@@ -255,19 +255,21 @@ func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (doma
 	return s.users.Update(ctx, user)
 }
 
-func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
+func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, *domain.Organization, error) {
 	identity, err := s.identities.FindByProviderSubject(ctx, external.Provider, external.Subject)
 	if err == nil {
-		return s.users.FindById(ctx, identity.UserId)
+		user, err := s.users.FindById(ctx, identity.UserId)
+		return user, nil, err
 	}
 	if !errors.Is(err, domain.ErrNotFound) {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	email, err := normalizeEmail(external.Email)
 	if err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	now := s.now()
+	var organization *domain.Organization
 	user, err := s.users.FindByEmail(ctx, email)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -275,7 +277,8 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		if name == "" {
 			name, _, _ = strings.Cut(email, "@")
 		}
-		user, err = s.createUser(ctx, domain.User{
+		var created domain.Organization
+		user, created, err = s.createUser(ctx, domain.User{
 			Name:            name,
 			Email:           email,
 			Image:           external.Picture,
@@ -283,6 +286,7 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 			CreatedAt:       now,
 		})
 		if err == nil {
+			organization = &created
 			slog.InfoContext(ctx, "Creating user from Google identity", "user_id", user.Id)
 		}
 	case err == nil && user.EmailVerifiedAt == nil:
@@ -294,7 +298,7 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		}
 	}
 	if err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	_, err = s.identities.Create(ctx, domain.UserIdentity{
 		UserId:          user.Id,
@@ -303,21 +307,22 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		CreatedAt:       now,
 	})
 	if err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	slog.InfoContext(ctx, "Linking Google identity", "user_id", user.Id, "provider", external.Provider)
-	return user, nil
+	return user, organization, nil
 }
 
-func (s *AuthDomainService) createUser(ctx context.Context, user domain.User) (domain.User, error) {
+func (s *AuthDomainService) createUser(ctx context.Context, user domain.User) (domain.User, domain.Organization, error) {
 	user, err := s.users.Create(ctx, user)
 	if err != nil {
-		return domain.User{}, err
+		return domain.User{}, domain.Organization{}, err
 	}
-	if _, err := createOrganization(ctx, s.organizations, user.Name, user.Id, user.CreatedAt); err != nil {
-		return domain.User{}, err
+	organization, err := createOrganization(ctx, s.organizations, user.Name, user.Id, user.CreatedAt)
+	if err != nil {
+		return domain.User{}, domain.Organization{}, err
 	}
-	return user, nil
+	return user, organization, nil
 }
 
 func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User) (int, error) {

@@ -119,7 +119,7 @@ func TestAcceptOrganizationInvitation(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	want := domain.AcceptOrganizationInvitationCommand{UserId: 1, Email: "alice@example.com", Token: "secret"}
+	want := domain.AcceptOrganizationInvitationCommand{UserId: 1, Name: "Alice", Email: "alice@example.com", Token: "secret"}
 	if invitations.accept != want {
 		t.Fatalf("command = %+v, want %+v", invitations.accept, want)
 	}

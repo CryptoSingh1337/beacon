@@ -85,6 +85,11 @@ type ListProjectAuditEventsQuery struct {
 	Page      PageRequest
 }
 
+type ListOrganizationAuditEventsQuery struct {
+	OrganizationId uint64
+	Page           PageRequest
+}
+
 type CompareFlagsQuery struct {
 	Access              Access
 	EnvironmentId       uint64

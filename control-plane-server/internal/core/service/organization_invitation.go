@@ -68,9 +68,8 @@ func (s *OrganizationInvitationDomainService) List(ctx context.Context, query do
 	return s.invitations.FindPendingByOrganization(ctx, query.OrganizationId, query.Page)
 }
 
-func (s *OrganizationInvitationDomainService) Revoke(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error {
-	_, err := s.invitations.Delete(ctx, command.OrganizationId, command.InvitationId, command.UserId)
-	return err
+func (s *OrganizationInvitationDomainService) Revoke(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) (domain.OrganizationInvitation, error) {
+	return s.invitations.Delete(ctx, command.OrganizationId, command.InvitationId, command.UserId)
 }
 
 func (s *OrganizationInvitationDomainService) Accept(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error) {

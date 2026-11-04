@@ -69,12 +69,19 @@ func (s *InvitationApplicationService) RevokeInvitation(ctx context.Context, com
 func (s *InvitationApplicationService) AcceptInvitation(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error) {
 	var project domain.Project
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var added bool
 		var err error
-		project, err = s.invitations.Accept(ctx, command)
+		project, added, err = s.invitations.Accept(ctx, command)
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordProjectEvent(ctx, project.Id, domain.AuditMemberJoined, command.UserId, command.Name, command.UserId)
+		if err := s.audit.RecordProjectEvent(ctx, project.Id, domain.AuditMemberJoined, command.UserId, command.Name, command.UserId); err != nil {
+			return err
+		}
+		if !added {
+			return nil
+		}
+		return s.audit.RecordOrganizationEvent(ctx, project.OrganizationId, domain.AuditOrganizationMemberJoined, command.UserId, command.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.Project{}, err

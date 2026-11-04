@@ -11,12 +11,13 @@ import (
 
 type OrganizationInvitationApplicationService struct {
 	invitations *service.OrganizationInvitationDomainService
+	audit       *service.AuditDomainService
 	transactor  port.Transactor
 	mailer      port.Mailer
 }
 
-func NewOrganizationInvitationApplicationService(invitations *service.OrganizationInvitationDomainService, transactor port.Transactor, mailer port.Mailer) *OrganizationInvitationApplicationService {
-	return &OrganizationInvitationApplicationService{invitations: invitations, transactor: transactor, mailer: mailer}
+func NewOrganizationInvitationApplicationService(invitations *service.OrganizationInvitationDomainService, audit *service.AuditDomainService, transactor port.Transactor, mailer port.Mailer) *OrganizationInvitationApplicationService {
+	return &OrganizationInvitationApplicationService{invitations: invitations, audit: audit, transactor: transactor, mailer: mailer}
 }
 
 func (s *OrganizationInvitationApplicationService) InviteOrganizationMember(ctx context.Context, command domain.InviteOrganizationMemberCommand) (domain.PendingOrganizationInvitation, bool, error) {
@@ -25,7 +26,10 @@ func (s *OrganizationInvitationApplicationService) InviteOrganizationMember(ctx 
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		invitation, token, err = s.invitations.Invite(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationInvitationCreated, invitation.Id, invitation.Email, command.UserId)
 	})
 	if err != nil {
 		return domain.PendingOrganizationInvitation{}, false, err
@@ -44,7 +48,14 @@ func (s *OrganizationInvitationApplicationService) ListOrganizationInvitations(c
 }
 
 func (s *OrganizationInvitationApplicationService) RevokeOrganizationInvitation(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error {
-	if err := s.invitations.Revoke(ctx, command); err != nil {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		invitation, err := s.invitations.Revoke(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationInvitationRevoked, invitation.Id, invitation.Email, command.UserId)
+	})
+	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Revoked organization invitation", "organization_id", command.OrganizationId, "invitation_id", command.InvitationId)
@@ -56,7 +67,10 @@ func (s *OrganizationInvitationApplicationService) AcceptOrganizationInvitation(
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		organization, err = s.invitations.Accept(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, organization.Id, domain.AuditOrganizationMemberJoined, command.UserId, command.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.Organization{}, err

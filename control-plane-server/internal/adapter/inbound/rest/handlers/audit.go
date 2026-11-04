@@ -15,6 +15,11 @@ type ListProjectAuditEventsRequest struct {
 	Limit  int    `query:"limit"`
 }
 
+type ListOrganizationAuditEventsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type AuditEventResponse struct {
 	Id          uint64                    `json:"id"`
 	Type        domain.AuditEventType     `json:"type"`
@@ -67,6 +72,34 @@ func (h *AuditHandler) ListProject(c *echo.Context) error {
 
 	query := domain.ListProjectAuditEventsQuery{ProjectId: project.Id, Page: page}
 	events, err := h.audit.ListProjectAuditEvents(c.Request().Context(), query)
+	if err != nil {
+		return err
+	}
+
+	responses := make([]AuditEventResponse, 0, len(events.Items))
+	for _, event := range events.Items {
+		responses = append(responses, newAuditEventResponse(event))
+	}
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[AuditEventResponse]{Items: responses, NextCursor: events.NextCursor}})
+}
+
+func (h *AuditHandler) ListOrganization(c *echo.Context) error {
+	organization, err := ContextOrganization(c)
+	if err != nil {
+		return err
+	}
+
+	req := ListOrganizationAuditEventsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage.Wrap(err)
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+
+	query := domain.ListOrganizationAuditEventsQuery{OrganizationId: organization.Id, Page: page}
+	events, err := h.audit.ListOrganizationAuditEvents(c.Request().Context(), query)
 	if err != nil {
 		return err
 	}

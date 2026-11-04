@@ -175,6 +175,11 @@ func TestLists_Page(t *testing.T) {
 			status, _, res := serveAudit[any](t, s, http.MethodGet, path)
 			return status, res, s.called, s.list.Page
 		}},
+		{"/organizations/acme/audit-log", func(t *testing.T, path string) (int, result[any], bool, domain.PageRequest) {
+			s := &stubAudit{}
+			status, _, res := serveAudit[any](t, s, http.MethodGet, path)
+			return status, res, s.called, s.org.Page
+		}},
 	}
 	invalid := map[string]string{
 		"limit=0":   "invalid input: limit must be between 1 and 100",

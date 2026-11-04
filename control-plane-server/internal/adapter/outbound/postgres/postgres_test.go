@@ -553,4 +553,15 @@ func TestListPages(t *testing.T) {
 	if !slices.Equal(newestEvents, []uint64{5, 4, 3, 2, 1}) {
 		t.Fatalf("audit FindByProject = %v, want the newest event first", newestEvents)
 	}
+	for i := range uint64(5) {
+		if err := audit.Create(ctx, domain.AuditEvent{OrganizationId: &checkout.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: i + 1, TargetName: "organization", CreatedBy: alice.Id}); err != nil {
+			t.Fatalf("Create organization audit event: %v", err)
+		}
+	}
+	newestOrganizationEvents := walkPages(t, "audit FindByOrganization", func(page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error) {
+		return audit.FindByOrganization(ctx, checkout.OrganizationId, page)
+	}, func(event domain.AuditEventWithActor) uint64 { return event.Id })
+	if !slices.Equal(newestOrganizationEvents, []uint64{10, 9, 8, 7, 6}) {
+		t.Fatalf("audit FindByOrganization = %v, want the newest event first", newestOrganizationEvents)
+	}
 }

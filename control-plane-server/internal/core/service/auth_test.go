@@ -210,9 +210,12 @@ func TestRegister(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewUser: %v", err)
 	}
-	user, err = f.svc.Register(context.Background(), user)
+	user, organization, err := f.svc.Register(context.Background(), user)
 	if err != nil {
 		t.Fatalf("Register: %v", err)
+	}
+	if organization.Id != 1 || organization.Name != "Alice" {
+		t.Fatalf("organization = %+v, want the personal organization", organization)
 	}
 	if user.Id == 0 || user.Name != "Alice" || user.Email != "alice@example.com" {
 		t.Fatalf("user = %+v, want trimmed name and lowercased email", user)
@@ -276,7 +279,7 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewUser: %v", err)
 	}
-	_, err = f.svc.Register(context.Background(), user)
+	_, _, err = f.svc.Register(context.Background(), user)
 	if !errors.Is(err, domain.ErrEmailTaken) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrEmailTaken)
 	}
@@ -501,9 +504,12 @@ func googleIdentity() domain.ExternalIdentity {
 
 func TestResolveExternalIdentity_NewUser(t *testing.T) {
 	f := newAuthFixture()
-	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	user, organization, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
 	if err != nil {
 		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if organization == nil || organization.Id != 1 {
+		t.Fatalf("organization = %+v, want the personal organization", organization)
 	}
 	if user.Id == 0 || user.Email != "alice@example.com" || user.Name != "Alice G" || user.Image != "https://example.com/alice.png" {
 		t.Fatalf("user = %+v", user)
@@ -524,7 +530,7 @@ func TestResolveExternalIdentity_NameFallsBackToEmail(t *testing.T) {
 	f := newAuthFixture()
 	identity := googleIdentity()
 	identity.Name = ""
-	user, err := f.svc.ResolveExternalIdentity(context.Background(), identity)
+	user, _, err := f.svc.ResolveExternalIdentity(context.Background(), identity)
 	if err != nil {
 		t.Fatalf("ResolveExternalIdentity: %v", err)
 	}
@@ -537,9 +543,12 @@ func TestResolveExternalIdentity_ExistingIdentity(t *testing.T) {
 	f := newAuthFixture(domain.User{Id: 7, Name: "Alice", Email: "old@example.com", EmailVerifiedAt: new(now), CreatedAt: now})
 	f.identities.identities = []domain.UserIdentity{{Id: 1, UserId: 7, Provider: domain.GOOGLE, ProviderSubject: "google-123"}}
 
-	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	user, organization, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
 	if err != nil {
 		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if organization != nil {
+		t.Fatalf("organization = %+v, want nil for an existing user", organization)
 	}
 	if user.Id != 7 {
 		t.Fatalf("user id = %d, want 7", user.Id)
@@ -554,9 +563,12 @@ func TestResolveExternalIdentity_LinksVerifiedAccount(t *testing.T) {
 	existing.EmailVerifiedAt = new(now.Add(-time.Hour))
 	f := newAuthFixture(existing)
 
-	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	user, organization, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
 	if err != nil {
 		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if organization != nil {
+		t.Fatalf("organization = %+v, want nil for an existing user", organization)
 	}
 	if user.Id != 3 {
 		t.Fatalf("user id = %d, want 3", user.Id)
@@ -574,9 +586,12 @@ func TestResolveExternalIdentity_LinksUnverifiedAccount(t *testing.T) {
 	unverified.EmailVerifiedAt = nil
 	f := newAuthFixture(unverified)
 
-	user, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	user, organization, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
 	if err != nil {
 		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if organization != nil {
+		t.Fatalf("organization = %+v, want nil for an existing user", organization)
 	}
 	stored := f.users.users[3]
 	if user.Password != nil || stored.Password != nil {
@@ -612,7 +627,7 @@ func TestResolveExternalIdentity_Error(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newAuthFixture(tt.users...)
-			_, err := f.svc.ResolveExternalIdentity(context.Background(), tt.identity)
+			_, _, err := f.svc.ResolveExternalIdentity(context.Background(), tt.identity)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

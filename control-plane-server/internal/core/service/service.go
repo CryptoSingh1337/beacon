@@ -111,6 +111,7 @@ func New(deps Dependencies) Services {
 		OrganizationMember: NewOrganizationMemberDomainService(
 			deps.Repositories.OrganizationRepository,
 			deps.Repositories.AccessRepository,
+			deps.Repositories.UserRepository,
 		),
 		OrganizationInvitation: NewOrganizationInvitationDomainService(
 			deps.Repositories.OrganizationInvitationRepository,

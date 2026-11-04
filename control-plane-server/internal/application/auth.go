@@ -14,14 +14,15 @@ import (
 type AuthApplicationService struct {
 	auth       *service.AuthDomainService
 	totp       *service.TotpDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 	tokens     port.TokenIssuer
 	verifier   port.IdentityVerifier
 	mailer     port.Mailer
 }
 
-func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer) *AuthApplicationService {
-	return &AuthApplicationService{auth: auth, totp: totp, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer}
+func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer) *AuthApplicationService {
+	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer}
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -30,8 +31,12 @@ func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.Sign
 		return domain.User{}, err
 	}
 	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		user, err = s.auth.Register(ctx, user)
-		return err
+		var organization domain.Organization
+		user, organization, err = s.auth.Register(ctx, user)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, organization.Id, domain.AuditOrganizationCreated, organization.Id, organization.Name, user.Id)
 	})
 	if err != nil {
 		return domain.User{}, err
@@ -60,8 +65,12 @@ func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command d
 	}
 	var user domain.User
 	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		user, err = s.auth.ResolveExternalIdentity(ctx, external)
-		return err
+		var organization *domain.Organization
+		user, organization, err = s.auth.ResolveExternalIdentity(ctx, external)
+		if err != nil || organization == nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, organization.Id, domain.AuditOrganizationCreated, organization.Id, organization.Name, user.Id)
 	})
 	if err != nil {
 		return domain.SignInResult{}, err

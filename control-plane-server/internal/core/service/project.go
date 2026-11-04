@@ -104,48 +104,55 @@ func (s *ProjectDomainService) Update(ctx context.Context, command domain.Update
 	})
 }
 
-func (s *ProjectDomainService) Delete(ctx context.Context, command domain.DeleteProjectCommand) error {
-	if _, err := s.projects.Delete(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+func (s *ProjectDomainService) Delete(ctx context.Context, command domain.DeleteProjectCommand) (domain.Project, error) {
+	project, err := s.projects.Delete(ctx, command.ProjectId, command.UserId)
+	if err != nil {
+		return domain.Project{}, err
 	}
 	if err := s.access.DeleteProjectMembers(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.roles.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.policies.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.invitations.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.apiKeys.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.attributes.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.strategies.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
 	if err := s.flags.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return err
+		return domain.Project{}, err
 	}
-	return s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId)
+	if err := s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
+		return domain.Project{}, err
+	}
+	return project, nil
 }
 
-func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error {
+func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) ([]domain.Project, error) {
 	projects, err := s.projects.FindByOrganization(ctx, command.OrganizationId)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	deleted := make([]domain.Project, 0, len(projects))
 	for _, project := range projects {
-		if err := s.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id}); err != nil {
-			return err
+		project, err := s.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id})
+		if err != nil {
+			return nil, err
 		}
+		deleted = append(deleted, project)
 	}
-	return nil
+	return deleted, nil
 }
 
 func (s *ProjectDomainService) readableProjects(ctx context.Context, page domain.Page[domain.Access]) (domain.Page[domain.Project], error) {

@@ -19,6 +19,25 @@ func (s *AuditDomainService) ListProjectEvents(ctx context.Context, query domain
 	return s.events.FindByProject(ctx, query.ProjectId, query.Page)
 }
 
+func (s *AuditDomainService) ListOrganizationEvents(ctx context.Context, query domain.ListOrganizationAuditEventsQuery) (domain.Page[domain.AuditEventWithActor], error) {
+	return s.events.FindByOrganization(ctx, query.OrganizationId, query.Page)
+}
+
+func (s *AuditDomainService) RecordOrganizationEvent(ctx context.Context, organizationId uint64, eventType domain.AuditEventType, targetId uint64, targetName string, userId uint64) error {
+	return s.events.Create(ctx, domain.AuditEvent{OrganizationId: &organizationId, Type: eventType, TargetId: targetId, TargetName: targetName, CreatedBy: userId})
+}
+
+func (s *AuditDomainService) RecordProjectLifecycleEvent(ctx context.Context, eventType domain.AuditEventType, project domain.Project, userId uint64) error {
+	return s.events.Create(ctx, domain.AuditEvent{
+		OrganizationId: &project.OrganizationId,
+		ProjectId:      &project.Id,
+		Type:           eventType,
+		TargetId:       project.Id,
+		TargetName:     project.Name,
+		CreatedBy:      userId,
+	})
+}
+
 func (s *AuditDomainService) RecordProjectEvent(ctx context.Context, projectId uint64, eventType domain.AuditEventType, targetId uint64, targetName string, userId uint64) error {
 	return s.events.Create(ctx, domain.AuditEvent{ProjectId: &projectId, Type: eventType, TargetId: targetId, TargetName: targetName, CreatedBy: userId})
 }

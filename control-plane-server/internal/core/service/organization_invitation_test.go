@@ -244,14 +244,18 @@ func TestRevokeOrganizationInvitation(t *testing.T) {
 	f.addInvitation(domain.OrganizationInvitation{Id: 1, OrganizationId: 4, Email: "bob@example.com"})
 	f.addInvitation(domain.OrganizationInvitation{Id: 2, OrganizationId: 6, Email: "bob@example.com"})
 
-	if err := f.svc.Revoke(context.Background(), domain.RevokeOrganizationInvitationCommand{UserId: 3, OrganizationId: 4, InvitationId: 1}); err != nil {
+	invitation, err := f.svc.Revoke(context.Background(), domain.RevokeOrganizationInvitationCommand{UserId: 3, OrganizationId: 4, InvitationId: 1})
+	if err != nil {
 		t.Fatalf("Revoke: %v", err)
+	}
+	if invitation.Id != 1 || invitation.Email != "bob@example.com" {
+		t.Fatalf("revoked = %+v, want invitation 1 to bob@example.com", invitation)
 	}
 	if revoked := f.invitations.invitations[1]; !revoked.IsDeleted || *revoked.UpdatedBy != 3 {
 		t.Fatalf("invitation = %+v, want it deleted by user 3", revoked)
 	}
 	for _, id := range []uint64{1, 2} {
-		err := f.svc.Revoke(context.Background(), domain.RevokeOrganizationInvitationCommand{UserId: 3, OrganizationId: 4, InvitationId: id})
+		_, err := f.svc.Revoke(context.Background(), domain.RevokeOrganizationInvitationCommand{UserId: 3, OrganizationId: 4, InvitationId: id})
 		if !errors.Is(err, domain.ErrNotFound) {
 			t.Fatalf("Revoke invitation %d err = %v, want %v", id, err, domain.ErrNotFound)
 		}

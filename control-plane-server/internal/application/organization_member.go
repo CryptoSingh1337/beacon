@@ -11,11 +11,12 @@ import (
 
 type OrganizationMemberApplicationService struct {
 	members    *service.OrganizationMemberDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewOrganizationMemberApplicationService(members *service.OrganizationMemberDomainService, transactor port.Transactor) *OrganizationMemberApplicationService {
-	return &OrganizationMemberApplicationService{members: members, transactor: transactor}
+func NewOrganizationMemberApplicationService(members *service.OrganizationMemberDomainService, audit *service.AuditDomainService, transactor port.Transactor) *OrganizationMemberApplicationService {
+	return &OrganizationMemberApplicationService{members: members, audit: audit, transactor: transactor}
 }
 
 func (s *OrganizationMemberApplicationService) ListOrganizationMembers(ctx context.Context, query domain.ListOrganizationMembersQuery) (domain.Page[domain.OrganizationMemberWithUser], error) {
@@ -27,7 +28,10 @@ func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx con
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		member, err = s.members.SetRole(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationMemberRoleChanged, member.UserId, member.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.OrganizationMemberWithUser{}, err
@@ -38,7 +42,11 @@ func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx con
 
 func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.members.Remove(ctx, command)
+		user, projectIds, err := s.members.Remove(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberRemoved, domain.AuditMemberRemoved, user, projectIds, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -49,11 +57,27 @@ func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx cont
 
 func (s *OrganizationMemberApplicationService) LeaveOrganization(ctx context.Context, command domain.LeaveOrganizationCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.members.Leave(ctx, command)
+		user, projectIds, err := s.members.Leave(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, user, projectIds, command.UserId)
 	})
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Left organization", "organization_id", command.OrganizationId)
+	return nil
+}
+
+func (s *OrganizationMemberApplicationService) recordDeparture(ctx context.Context, organizationId uint64, organizationEvent domain.AuditEventType, projectEvent domain.AuditEventType, user domain.User, projectIds []uint64, userId uint64) error {
+	if err := s.audit.RecordOrganizationEvent(ctx, organizationId, organizationEvent, user.Id, user.Name, userId); err != nil {
+		return err
+	}
+	for _, projectId := range projectIds {
+		if err := s.audit.RecordProjectEvent(ctx, projectId, projectEvent, user.Id, user.Name, userId); err != nil {
+			return err
+		}
+	}
 	return nil
 }

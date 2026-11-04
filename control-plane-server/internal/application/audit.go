@@ -18,3 +18,7 @@ func NewAuditApplicationService(audit *service.AuditDomainService) *AuditApplica
 func (s *AuditApplicationService) ListProjectAuditEvents(ctx context.Context, query domain.ListProjectAuditEventsQuery) (domain.Page[domain.AuditEventWithActor], error) {
 	return s.audit.ListProjectEvents(ctx, query)
 }
+
+func (s *AuditApplicationService) ListOrganizationAuditEvents(ctx context.Context, query domain.ListOrganizationAuditEventsQuery) (domain.Page[domain.AuditEventWithActor], error) {
+	return s.audit.ListOrganizationEvents(ctx, query)
+}
