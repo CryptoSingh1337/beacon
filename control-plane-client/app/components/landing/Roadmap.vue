@@ -27,8 +27,8 @@ const milestones = [{
   ]
 }, {
   version: 'v2',
-  title: 'Teams, automation and billing',
-  goal: 'Scripts and AI tools work with Beacon, and larger teams get finer access, approvals and a Pro plan.',
+  title: 'Teams, automation and plans',
+  goal: 'Scripts and AI tools work with Beacon, larger teams get finer access and approvals, and Enterprise runs self-hosted.',
   items: [
     'API key authentication',
     'MCP server for AI tools',
@@ -36,7 +36,9 @@ const milestones = [{
     'Per-flag permissions',
     'Change requests and approvals',
     'Webhooks and Slack notifications',
-    'Pro plan and billing',
+    'Free plan limits',
+    'Pricing and Enterprise contact',
+    'Self-hosted Enterprise',
     'GitHub sign-in',
     'Access explanations'
   ]

@@ -20,10 +20,10 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
   deletes the organizations it is the only owner of, with a preview of those organizations and a confirmation in the
   Account modal, plus a code when TOTP is on.
 
-## v2 · Teams, automation and billing
+## v2 · Teams, automation and plans
 
-Scripts, AI tools and other systems work with Beacon, larger teams get finer access and approvals, and organizations
-pay for Pro.
+Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
+on the hosted Free plan and run Enterprise on their own infrastructure.
 
 ### FEAT-002 · API key authentication
 
@@ -80,7 +80,7 @@ pay for Pro.
 - **Out of scope:** Multi-step approvals and scheduled requests.
 - **Depends on:** `FEAT-012`, `FEAT-020`.
 - **Open questions:** Whether turning a flag on or off skips approval, whether authors can approve their own requests,
-  and whether it is a Pro feature.
+  and whether the Free plan includes it.
 
 ### FEAT-024 · Webhooks and Slack notifications
 
@@ -92,30 +92,46 @@ pay for Pro.
 - **Open questions:** Which events beside flag changes are sent, whether events come from `FEAT-012`'s audit records,
   and whether Slack uses an app install or an incoming webhook URL.
 
-### FEAT-008 · Organization billing
+### FEAT-008 · Free plan limits
 
 **Area:** server · **Status:** Planned · **Added:** 2026-10-27
 
-- **Goal:** Owners subscribe an organization to Pro through Razorpay and buy extra seats; Beacon enforces each plan's
-  limits and falls back to Free when payment stops.
-- **Scope:** Free and Pro plans in config, Pro monthly or yearly in INR with included seats plus seats owners buy;
-  routes to subscribe, change seats, cancel at period end and list invoices; a signature-verified webhook; and limits
-  on projects, members, environments and flags.
-- **Out of scope:** Trials, GST invoices with a GSTIN, usage-based pricing (needs `FEAT-004`), and blocking flag
-  evaluation over billing.
+- **Goal:** On the hosted Beacon, every organization is on the Free plan, which gives enough room for a proof of
+  concept; self-hosted Enterprise installs run without limits.
+- **Scope:** Limits in config on projects and members per organization, environments per project and flags per
+  environment, checked when something is created, with pending invitations counted as members. A create past a limit
+  answers `403` naming the limit. A route returns an organization's usage against its limits. Unset limits mean none.
+- **Out of scope:** Payments and paid plans, time limits, and blocking flag evaluation.
 - **Depends on:** `FEAT-007`.
-- **Open questions:** How a base price plus seats maps onto Razorpay's plan-times-quantity subscriptions, and how seat
-  and period changes apply to UPI and e-mandate subscriptions.
 
-### FEAT-010 · Billing pages
+### FEAT-031 · Pricing and Enterprise contact
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-11-05
+
+- **Goal:** Visitors compare the Free and Enterprise plans and ask for Enterprise.
+- **Scope:** A pricing section on the landing page: Free, hosted, for trying Beacon and building a proof of concept;
+  Enterprise, self-hosted on the customer's infrastructure. An Enterprise contact form (name, work email, company and
+  message) behind Turnstile and a rate limit, which the server emails to a sales address set in config.
+- **Out of scope:** Prices, payments and a CRM.
+
+### FEAT-010 · Plan and usage page
 
 **Area:** client · **Status:** Planned · **Added:** 2026-10-27
 
-- **Goal:** Owners upgrade to Pro, buy seats, cancel and see invoices in the app, and everyone sees when a plan limit
-  stops them.
-- **Scope:** A billing page under `/organizations/[orgKey]` with the plan, usage against limits, seats and invoices,
-  Razorpay Checkout for upgrading, a past-due banner, and an upgrade prompt when a create hits a limit.
-- **Depends on:** `FEAT-008`, `FEAT-009`.
+- **Goal:** Owners see the organization's plan and how close it is to each limit, and everyone sees why a create was
+  stopped and how to get Enterprise.
+- **Scope:** A plan section under `/organizations/[orgKey]` with Free's usage against each limit and a link to the
+  Enterprise contact form, and a toast with that link when a create hits a limit. Without limits it doesn't show.
+- **Depends on:** `FEAT-008`, `FEAT-009`, `FEAT-031`.
+
+### FEAT-032 · Self-hosted Enterprise package
+
+**Area:** infra · **Status:** Planned · **Added:** 2026-11-05
+
+- **Goal:** Enterprise customers run Beacon on their own infrastructure.
+- **Scope:** Published Docker images for the control plane and the client, a docker-compose with Postgres, and docs
+  for installing, configuring, upgrading (running the migrations) and backing up. Plan limits are off by default.
+- **Out of scope:** License keys, Helm charts and a managed upgrade service; terms are handled by contract.
 
 ### FEAT-017 · GitHub sign-in
 
