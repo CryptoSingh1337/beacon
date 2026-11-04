@@ -15,4 +15,4 @@ CREATE INDEX IF NOT EXISTS audit_events_project_id_id_idx ON audit_events (proje
 CREATE INDEX IF NOT EXISTS audit_events_organization_id_id_idx ON audit_events (organization_id, id) WHERE organization_id IS NOT NULL;
 
 INSERT INTO actions (name, description)
-VALUES ('audit_log:read', 'Read the project''s audit log');
+VALUES ('project_audit_log:read', 'Read the project''s audit log');
