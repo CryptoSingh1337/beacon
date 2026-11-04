@@ -287,24 +287,31 @@ func (s *FlagDomainService) Patch(ctx context.Context, command domain.PatchFlagC
 	return domain.Flag{}, domain.ErrFlagArchived
 }
 
-func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveFlagsCommand) error {
+func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
 	flags, err := s.lock(ctx, command.EnvironmentId, command.FlagIds)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, flag := range flags {
 		if flag.Enabled {
-			return fmt.Errorf("flag %s is on: %w", flag.Key, domain.ErrFlagEnabled)
+			return nil, fmt.Errorf("flag %s is on: %w", flag.Key, domain.ErrFlagEnabled)
 		}
 	}
-	return s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId)
+	if err := s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
+		return nil, err
+	}
+	return flags, nil
 }
 
-func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
-	if _, err := s.lock(ctx, command.EnvironmentId, command.FlagIds); err != nil {
-		return err
+func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
+	flags, err := s.lock(ctx, command.EnvironmentId, command.FlagIds)
+	if err != nil {
+		return nil, err
 	}
-	return s.flags.Unarchive(ctx, command.EnvironmentId, command.FlagIds, command.UserId)
+	if err := s.flags.Unarchive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
+		return nil, err
+	}
+	return flags, nil
 }
 
 func (s *FlagDomainService) lock(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
@@ -518,9 +525,8 @@ func flagsByKey(flags []domain.Flag) map[string]domain.Flag {
 	return byKey
 }
 
-func (s *FlagDomainService) Delete(ctx context.Context, command domain.DeleteFlagCommand) error {
-	_, err := s.flags.Delete(ctx, command.EnvironmentId, command.FlagId, command.UserId)
-	return err
+func (s *FlagDomainService) Delete(ctx context.Context, command domain.DeleteFlagCommand) (domain.Flag, error) {
+	return s.flags.Delete(ctx, command.EnvironmentId, command.FlagId, command.UserId)
 }
 
 func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag, stored []domain.FlagRule) (domain.Flag, error) {

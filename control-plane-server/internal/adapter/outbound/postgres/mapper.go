@@ -952,3 +952,37 @@ func toPendingOrganizationInvitationDomain(p PendingOrganizationInvitationProjec
 		CreatedAt:      p.CreatedAt,
 	}
 }
+
+func toAuditEventEntity(d domain.AuditEvent) AuditEventEntity {
+	return AuditEventEntity{
+		Id:             d.Id,
+		OrganizationId: d.OrganizationId,
+		ProjectId:      d.ProjectId,
+		EnvironmentId:  d.EnvironmentId,
+		Type:           d.Type,
+		TargetId:       d.TargetId,
+		TargetName:     d.TargetName,
+		CreatedBy:      d.CreatedBy,
+		CreatedAt:      d.CreatedAt,
+	}
+}
+
+func toAuditEventWithActorDomain(p AuditEventWithActorProjection) domain.AuditEventWithActor {
+	event := domain.AuditEventWithActor{
+		Id:         p.Id,
+		Type:       p.Type,
+		TargetId:   p.TargetId,
+		TargetName: p.TargetName,
+		Actor: domain.AuditActor{
+			UserId: p.ActorId,
+			Name:   p.ActorName,
+			Email:  p.ActorEmail,
+			Image:  p.ActorImage,
+		},
+		CreatedAt: p.CreatedAt,
+	}
+	if p.EnvironmentId != nil {
+		event.Environment = &domain.AuditEnvironment{Id: *p.EnvironmentId, Key: *p.EnvironmentKey, Name: *p.EnvironmentName}
+	}
+	return event
+}

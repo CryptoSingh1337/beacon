@@ -495,8 +495,9 @@ func TestUpdatePolicy_Rejected(t *testing.T) {
 
 func TestDeletePolicy(t *testing.T) {
 	f := newPolicyFixture()
-	if err := f.svc.Delete(context.Background(), domain.DeletePolicyCommand{UserId: 3, ProjectId: 5, PolicyId: 10}); err != nil {
-		t.Fatalf("Delete: %v", err)
+	deleted, err := f.svc.Delete(context.Background(), domain.DeletePolicyCommand{UserId: 3, ProjectId: 5, PolicyId: 10})
+	if err != nil || deleted.Id != 10 || deleted.Name != "Release" {
+		t.Fatalf("Delete = %+v, %v, want policy 10", deleted, err)
 	}
 	if want := [][3]uint64{{5, 10, 3}}; !slices.Equal(f.policies.deleted, want) {
 		t.Fatalf("deleted = %v, want %v", f.policies.deleted, want)
@@ -510,7 +511,7 @@ func TestDeletePolicy(t *testing.T) {
 		{11, domain.ErrNotFound},
 	}
 	for _, tt := range tests {
-		err := f.svc.Delete(context.Background(), domain.DeletePolicyCommand{UserId: 3, ProjectId: 5, PolicyId: tt.policyId})
+		_, err := f.svc.Delete(context.Background(), domain.DeletePolicyCommand{UserId: 3, ProjectId: 5, PolicyId: tt.policyId})
 		if !errors.Is(err, tt.want) {
 			t.Fatalf("Delete policy %d err = %v, want %v", tt.policyId, err, tt.want)
 		}

@@ -347,3 +347,15 @@ type ApiKeyScopeEntity struct {
 	CreatedBy uint64    `db:"created_by"`
 	CreatedAt time.Time `db:"created_at"`
 }
+
+type AuditEventEntity struct {
+	Id             uint64                `db:"id"`
+	OrganizationId *uint64               `db:"organization_id"`
+	ProjectId      *uint64               `db:"project_id"`
+	EnvironmentId  *uint64               `db:"environment_id"`
+	Type           domain.AuditEventType `db:"type"`
+	TargetId       uint64                `db:"target_id"`
+	TargetName     string                `db:"target_name"`
+	CreatedBy      uint64                `db:"created_by"`
+	CreatedAt      time.Time             `db:"created_at"`
+}

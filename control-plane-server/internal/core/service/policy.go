@@ -93,11 +93,15 @@ func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdateP
 	return updated, err
 }
 
-func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeletePolicyCommand) error {
-	if _, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId); err != nil {
-		return err
+func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeletePolicyCommand) (domain.Policy, error) {
+	policy, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId)
+	if err != nil {
+		return domain.Policy{}, err
 	}
-	return s.policies.Delete(ctx, command.ProjectId, command.PolicyId, command.UserId)
+	if err := s.policies.Delete(ctx, command.ProjectId, command.PolicyId, command.UserId); err != nil {
+		return domain.Policy{}, err
+	}
+	return policy, nil
 }
 
 func (s *PolicyDomainService) findCustomPolicy(ctx context.Context, projectId uint64, policyId uint64) (domain.Policy, error) {

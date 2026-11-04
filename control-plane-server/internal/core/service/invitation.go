@@ -117,9 +117,8 @@ func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.Li
 	return domain.Page[domain.RoleWithPolicies]{Items: kept, NextCursor: page.NextCursor}, nil
 }
 
-func (s *InvitationDomainService) Revoke(ctx context.Context, command domain.RevokeInvitationCommand) error {
-	_, err := s.invitations.Delete(ctx, command.ProjectId, command.InvitationId, command.UserId)
-	return err
+func (s *InvitationDomainService) Revoke(ctx context.Context, command domain.RevokeInvitationCommand) (domain.Invitation, error) {
+	return s.invitations.Delete(ctx, command.ProjectId, command.InvitationId, command.UserId)
 }
 
 func (s *InvitationDomainService) Accept(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, error) {

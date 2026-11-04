@@ -11,11 +11,12 @@ import (
 
 type ApiKeyApplicationService struct {
 	apiKeys    *service.ApiKeyDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewApiKeyApplicationService(apiKeys *service.ApiKeyDomainService, transactor port.Transactor) *ApiKeyApplicationService {
-	return &ApiKeyApplicationService{apiKeys: apiKeys, transactor: transactor}
+func NewApiKeyApplicationService(apiKeys *service.ApiKeyDomainService, audit *service.AuditDomainService, transactor port.Transactor) *ApiKeyApplicationService {
+	return &ApiKeyApplicationService{apiKeys: apiKeys, audit: audit, transactor: transactor}
 }
 
 func (s *ApiKeyApplicationService) CreateApiKey(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error) {
@@ -24,7 +25,10 @@ func (s *ApiKeyApplicationService) CreateApiKey(ctx context.Context, command dom
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		apiKey, key, err = s.apiKeys.Create(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditApiKeyCreated, apiKey.Id, apiKey.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.ScopedApiKey{}, "", err
@@ -38,7 +42,14 @@ func (s *ApiKeyApplicationService) ListApiKeys(ctx context.Context, query domain
 }
 
 func (s *ApiKeyApplicationService) RevokeApiKey(ctx context.Context, command domain.RevokeApiKeyCommand) error {
-	if err := s.apiKeys.Revoke(ctx, command); err != nil {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		apiKey, err := s.apiKeys.Revoke(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditApiKeyRevoked, apiKey.Id, apiKey.Name, command.UserId)
+	})
+	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Revoked API key", "project_id", command.ProjectId, "api_key_id", command.ApiKeyId)

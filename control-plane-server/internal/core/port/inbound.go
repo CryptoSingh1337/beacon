@@ -25,6 +25,7 @@ type Services struct {
 	OrganizationInvitationService OrganizationInvitationService
 	ContextAttributeService       ContextAttributeService
 	RolloutStrategyService        RolloutStrategyService
+	AuditService                  AuditService
 }
 
 type EvaluatorService interface {
@@ -122,6 +123,10 @@ type RolloutStrategyService interface {
 	CreateRolloutStrategy(ctx context.Context, command domain.CreateRolloutStrategyCommand) (domain.RolloutStrategy, error)
 	UpdateRolloutStrategy(ctx context.Context, command domain.UpdateRolloutStrategyCommand) (domain.RolloutStrategy, error)
 	DeleteRolloutStrategy(ctx context.Context, command domain.DeleteRolloutStrategyCommand) error
+}
+
+type AuditService interface {
+	ListProjectAuditEvents(ctx context.Context, query domain.ListProjectAuditEventsQuery) (domain.Page[domain.AuditEventWithActor], error)
 }
 
 type ContextAttributeService interface {

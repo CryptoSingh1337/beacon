@@ -105,36 +105,44 @@ func (s *MemberDomainService) findMemberAtVersion(ctx context.Context, projectId
 	return member, nil
 }
 
-func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveMemberCommand) error {
-	if _, err := s.access.FindProjectMember(ctx, command.ProjectId, command.MemberId); err != nil {
-		return err
+func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveMemberCommand) (domain.Member, error) {
+	member, err := s.access.FindMember(ctx, command.ProjectId, command.MemberId)
+	if err != nil {
+		return domain.Member{}, err
 	}
 	owners, err := s.access.LockProjectOwners(ctx, command.ProjectId)
 	if err != nil {
-		return err
+		return domain.Member{}, err
 	}
 	isOwner := slices.ContainsFunc(owners, func(owner domain.ProjectMember) bool { return owner.UserId == command.MemberId })
 	if isOwner && command.UserId != command.MemberId {
 		access, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
 		if err != nil {
-			return err
+			return domain.Member{}, err
 		}
 		if !access.Owner {
-			return fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
+			return domain.Member{}, fmt.Errorf("%w: only owners can remove an owner", domain.ErrForbidden)
 		}
 	}
 	if isLastOwner(owners, command.MemberId) {
-		return domain.ErrLastOwner
+		return domain.Member{}, domain.ErrLastOwner
 	}
-	return s.access.DeleteMember(ctx, command.ProjectId, command.MemberId, command.UserId)
+	if err := s.access.DeleteMember(ctx, command.ProjectId, command.MemberId, command.UserId); err != nil {
+		return domain.Member{}, err
+	}
+	return member, nil
 }
 
-func (s *MemberDomainService) Leave(ctx context.Context, command domain.LeaveProjectCommand) error {
+func (s *MemberDomainService) Leave(ctx context.Context, command domain.LeaveProjectCommand) (domain.Project, domain.Member, error) {
 	project, err := s.projects.FindByKey(ctx, command.ProjectKey)
 	if err != nil {
-		return err
+		return domain.Project{}, domain.Member{}, err
 	}
-	return s.Remove(ctx, domain.RemoveMemberCommand{UserId: command.UserId, ProjectId: project.Id, MemberId: command.UserId})
+	member, err := s.Remove(ctx, domain.RemoveMemberCommand{UserId: command.UserId, ProjectId: project.Id, MemberId: command.UserId})
+	if err != nil {
+		return domain.Project{}, domain.Member{}, err
+	}
+	return project, member, nil
 }
 
 func isLastOwner(owners []domain.ProjectMember, memberId uint64) bool {

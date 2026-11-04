@@ -144,3 +144,18 @@ type PendingOrganizationInvitationProjection struct {
 	ExpiresAt      time.Time               `db:"expires_at"`
 	CreatedAt      time.Time               `db:"created_at"`
 }
+
+type AuditEventWithActorProjection struct {
+	Id              uint64                `db:"id"`
+	Type            domain.AuditEventType `db:"type"`
+	TargetId        uint64                `db:"target_id"`
+	TargetName      string                `db:"target_name"`
+	ActorId         uint64                `db:"actor_id"`
+	ActorName       string                `db:"actor_name"`
+	ActorEmail      string                `db:"actor_email"`
+	ActorImage      string                `db:"actor_image"`
+	EnvironmentId   *uint64               `db:"environment_id"`
+	EnvironmentKey  *string               `db:"environment_key"`
+	EnvironmentName *string               `db:"environment_name"`
+	CreatedAt       time.Time             `db:"created_at"`
+}

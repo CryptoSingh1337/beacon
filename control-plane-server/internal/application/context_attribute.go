@@ -11,11 +11,12 @@ import (
 
 type ContextAttributeApplicationService struct {
 	attributes *service.ContextAttributeDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewContextAttributeApplicationService(attributes *service.ContextAttributeDomainService, transactor port.Transactor) *ContextAttributeApplicationService {
-	return &ContextAttributeApplicationService{attributes: attributes, transactor: transactor}
+func NewContextAttributeApplicationService(attributes *service.ContextAttributeDomainService, audit *service.AuditDomainService, transactor port.Transactor) *ContextAttributeApplicationService {
+	return &ContextAttributeApplicationService{attributes: attributes, audit: audit, transactor: transactor}
 }
 
 func (s *ContextAttributeApplicationService) ListContextAttributes(ctx context.Context, query domain.ListContextAttributesQuery) (domain.Page[domain.ContextAttribute], error) {
@@ -27,7 +28,10 @@ func (s *ContextAttributeApplicationService) CreateContextAttribute(ctx context.
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		attribute, err = s.attributes.Create(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditAttributeCreated, attribute.Id, attribute.Path, command.UserId)
 	})
 	if err != nil {
 		return domain.ContextAttribute{}, err
@@ -41,7 +45,15 @@ func (s *ContextAttributeApplicationService) ImportContextAttributes(ctx context
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		result, err = s.attributes.Import(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		for _, attribute := range result.Added {
+			if err := s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditAttributeCreated, attribute.Id, attribute.Path, command.UserId); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return domain.ContextAttributeImport{}, err
@@ -55,7 +67,15 @@ func (s *ContextAttributeApplicationService) ImportContextAttributes(ctx context
 }
 
 func (s *ContextAttributeApplicationService) UpdateContextAttribute(ctx context.Context, command domain.UpdateContextAttributeCommand) (domain.ContextAttribute, error) {
-	attribute, err := s.attributes.Update(ctx, command)
+	var attribute domain.ContextAttribute
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		attribute, err = s.attributes.Update(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditAttributeUpdated, attribute.Id, attribute.Path, command.UserId)
+	})
 	if err != nil {
 		return domain.ContextAttribute{}, err
 	}
@@ -64,7 +84,14 @@ func (s *ContextAttributeApplicationService) UpdateContextAttribute(ctx context.
 }
 
 func (s *ContextAttributeApplicationService) DeleteContextAttribute(ctx context.Context, command domain.DeleteContextAttributeCommand) error {
-	if err := s.attributes.Delete(ctx, command); err != nil {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		attribute, err := s.attributes.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditAttributeDeleted, attribute.Id, attribute.Path, command.UserId)
+	})
+	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Deleted context attribute", "project_id", command.ProjectId, "attribute_id", command.AttributeId)

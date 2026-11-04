@@ -11,6 +11,25 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
+### FEAT-012 · Project audit trail
+
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-28
+
+- **Goal:** Owners see who changed what in a project and when.
+- **Scope:** An append-only record of the actor, event and target of every write in the project, from access and
+  settings to flags, written in the same transaction, with a paged list route behind `audit_log:read` and a page in
+  the project.
+- **Out of scope:** Before and after states, denied requests, and deleting old records.
+
+### FEAT-030 · Organization audit trail
+
+**Area:** server, client · **Status:** In progress · **Added:** 2026-11-05
+
+- **Goal:** Organization owners and admins see who changed the organization, its members and its projects, and when.
+- **Scope:** Records of renames, organization members and invitations, and projects created or deleted, in
+  `FEAT-012`'s table, with a paged list route for `OWNER` and `ADMIN` and a tab on the organization page.
+- **Depends on:** `FEAT-012`.
+
 ### FEAT-028 · Account deletion
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
@@ -19,16 +38,6 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 - **Scope:** A route that signs the account out everywhere, revokes its personal API keys, ends its memberships and
   deletes the organizations it is the only owner of, with a preview of those organizations and a confirmation in the
   Account modal, plus a code when TOTP is on.
-
-### FEAT-012 · Audit trail
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-28
-
-- **Goal:** Owners see who changed a project's access and settings, what changed and when.
-- **Scope:** An append-only record written in the same transaction as each change to members, roles, policies,
-  invitations, API keys, environments and the project, with a paged list route and a page in the project.
-- **Open questions:** Whether flag changes (beside `FEAT-005`'s versions), denied requests and organization changes are
-  recorded, and how long records are kept.
 
 ## v2 · Teams, automation and billing
 

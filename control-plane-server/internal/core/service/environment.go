@@ -57,9 +57,13 @@ func (s *EnvironmentDomainService) Update(ctx context.Context, command domain.Up
 	})
 }
 
-func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.DeleteEnvironmentCommand) error {
-	if _, err := s.environments.Delete(ctx, command.ProjectId, command.EnvironmentId, command.UserId); err != nil {
-		return err
+func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.DeleteEnvironmentCommand) (domain.Environment, error) {
+	environment, err := s.environments.Delete(ctx, command.ProjectId, command.EnvironmentId, command.UserId)
+	if err != nil {
+		return domain.Environment{}, err
 	}
-	return s.flags.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId)
+	if err := s.flags.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId); err != nil {
+		return domain.Environment{}, err
+	}
+	return environment, nil
 }

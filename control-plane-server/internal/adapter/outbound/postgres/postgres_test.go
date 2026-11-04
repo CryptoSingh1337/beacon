@@ -29,7 +29,7 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, `
 		TRUNCATE user_identities, user_metadata, user_totp, user_recovery_codes, environments, flags, flag_versions,
 			invitations, api_keys, api_key_scopes, user_api_keys, project_members, member_roles, organization_members,
-			organization_invitations, organization_attributes, context_attributes, rollout_strategies RESTART IDENTITY;
+			organization_invitations, organization_attributes, context_attributes, rollout_strategies, audit_events RESTART IDENTITY;
 		DELETE FROM role_policies
 		WHERE role_id IN (SELECT id FROM roles WHERE project_id IS NOT NULL)
 			OR policy_id IN (SELECT id FROM policies WHERE project_id IS NOT NULL);
@@ -541,4 +541,16 @@ func TestListPages(t *testing.T) {
 	walkPages(t, "personal API key FindByUser", func(page domain.PageRequest) (domain.Page[domain.UserApiKey], error) {
 		return NewUserApiKeyRepository(pool).FindByUser(ctx, alice.Id, page)
 	}, func(apiKey domain.UserApiKey) uint64 { return apiKey.Id })
+	audit := NewAuditEventRepository(pool)
+	for i := range uint64(5) {
+		if err := audit.Create(ctx, domain.AuditEvent{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: i + 1, TargetName: "role", CreatedBy: alice.Id}); err != nil {
+			t.Fatalf("Create audit event: %v", err)
+		}
+	}
+	newestEvents := walkPages(t, "audit FindByProject", func(page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error) {
+		return audit.FindByProject(ctx, checkout.Id, page)
+	}, func(event domain.AuditEventWithActor) uint64 { return event.Id })
+	if !slices.Equal(newestEvents, []uint64{5, 4, 3, 2, 1}) {
+		t.Fatalf("audit FindByProject = %v, want the newest event first", newestEvents)
+	}
 }

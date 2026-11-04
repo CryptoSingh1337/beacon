@@ -11,11 +11,12 @@ import (
 
 type PolicyApplicationService struct {
 	policies   *service.PolicyDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewPolicyApplicationService(policies *service.PolicyDomainService, transactor port.Transactor) *PolicyApplicationService {
-	return &PolicyApplicationService{policies: policies, transactor: transactor}
+func NewPolicyApplicationService(policies *service.PolicyDomainService, audit *service.AuditDomainService, transactor port.Transactor) *PolicyApplicationService {
+	return &PolicyApplicationService{policies: policies, audit: audit, transactor: transactor}
 }
 
 func (s *PolicyApplicationService) ListPolicies(ctx context.Context, query domain.ListPoliciesQuery) (domain.Page[domain.Policy], error) {
@@ -23,7 +24,15 @@ func (s *PolicyApplicationService) ListPolicies(ctx context.Context, query domai
 }
 
 func (s *PolicyApplicationService) CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error) {
-	policy, err := s.policies.Create(ctx, command)
+	var policy domain.Policy
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		policy, err = s.policies.Create(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditPolicyCreated, policy.Id, policy.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -32,7 +41,15 @@ func (s *PolicyApplicationService) CreatePolicy(ctx context.Context, command dom
 }
 
 func (s *PolicyApplicationService) UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error) {
-	policy, err := s.policies.Update(ctx, command)
+	var policy domain.Policy
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		policy, err = s.policies.Update(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditPolicyUpdated, policy.Id, policy.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -42,7 +59,11 @@ func (s *PolicyApplicationService) UpdatePolicy(ctx context.Context, command dom
 
 func (s *PolicyApplicationService) DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.policies.Delete(ctx, command)
+		policy, err := s.policies.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditPolicyDeleted, policy.Id, policy.Name, command.UserId)
 	})
 	if err != nil {
 		return err

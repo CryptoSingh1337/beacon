@@ -74,6 +74,6 @@ func (s *RolloutStrategyDomainService) Update(ctx context.Context, command domai
 	return updated, err
 }
 
-func (s *RolloutStrategyDomainService) Delete(ctx context.Context, command domain.DeleteRolloutStrategyCommand) error {
+func (s *RolloutStrategyDomainService) Delete(ctx context.Context, command domain.DeleteRolloutStrategyCommand) (domain.RolloutStrategy, error) {
 	return s.strategies.Delete(ctx, command.ProjectId, command.StrategyId, command.UserId)
 }

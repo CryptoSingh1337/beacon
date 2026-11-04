@@ -58,14 +58,13 @@ func (r *RolloutStrategyRepository) Update(ctx context.Context, strategy domain.
 	)
 }
 
-func (r *RolloutStrategyRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error {
-	_, err := queryOne(ctx, r.pool, toRolloutStrategyDomain, `
+func (r *RolloutStrategyRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.RolloutStrategy, error) {
+	return queryOne(ctx, r.pool, toRolloutStrategyDomain, `
 		UPDATE rollout_strategies SET is_deleted = TRUE, updated_by = $3
 		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
 		RETURNING `+rolloutStrategyColumns,
 		id, projectId, deletedBy,
 	)
-	return err
 }
 
 func (r *RolloutStrategyRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {

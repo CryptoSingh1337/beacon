@@ -416,7 +416,7 @@ func TestPatchFlag(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 			}
-			if want := (domain.PatchFlagCommand{UserId: 1, EnvironmentId: 4, FlagId: 9, Patch: tt.want}); !reflect.DeepEqual(flags.patch, want) {
+			if want := (domain.PatchFlagCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagId: 9, Patch: tt.want}); !reflect.DeepEqual(flags.patch, want) {
 				t.Fatalf("command = %+v, want %+v", flags.patch, want)
 			}
 			if res.Data["id"] != float64(9) {
@@ -432,7 +432,7 @@ func TestArchiveFlags(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if want := (domain.ArchiveFlagsCommand{UserId: 1, EnvironmentId: 4, FlagIds: []uint64{9, 3}}); !reflect.DeepEqual(flags.archive, want) {
+	if want := (domain.ArchiveFlagsCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagIds: []uint64{9, 3}}); !reflect.DeepEqual(flags.archive, want) {
 		t.Fatalf("command = %+v, want %+v", flags.archive, want)
 	}
 	if res.Data != nil || res.Error != nil {
@@ -446,7 +446,7 @@ func TestUnarchiveFlags(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if want := (domain.UnarchiveFlagsCommand{UserId: 1, EnvironmentId: 4, FlagIds: []uint64{9}}); !reflect.DeepEqual(flags.unarchive, want) {
+	if want := (domain.UnarchiveFlagsCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagIds: []uint64{9}}); !reflect.DeepEqual(flags.unarchive, want) {
 		t.Fatalf("command = %+v, want %+v", flags.unarchive, want)
 	}
 	if res.Data != nil || res.Error != nil {
@@ -460,7 +460,7 @@ func TestDeleteFlag(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if flags.delete != (domain.DeleteFlagCommand{UserId: 1, EnvironmentId: 4, FlagId: 9}) {
+	if flags.delete != (domain.DeleteFlagCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagId: 9}) {
 		t.Fatalf("command = %+v", flags.delete)
 	}
 	if res.Data != nil || res.Error != nil {

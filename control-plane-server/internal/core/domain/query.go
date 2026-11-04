@@ -80,6 +80,11 @@ type ListFlagVersionsQuery struct {
 	Page          PageRequest
 }
 
+type ListProjectAuditEventsQuery struct {
+	ProjectId uint64
+	Page      PageRequest
+}
+
 type CompareFlagsQuery struct {
 	Access              Access
 	EnvironmentId       uint64

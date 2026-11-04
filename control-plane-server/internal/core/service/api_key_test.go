@@ -199,15 +199,16 @@ func TestRevokeApiKey(t *testing.T) {
 	f.apiKeys.apiKeys[1] = domain.ApiKey{Id: 1, ProjectId: 5, Name: "ci"}
 	f.apiKeys.apiKeys[2] = domain.ApiKey{Id: 2, ProjectId: 6, Name: "ci"}
 
-	if err := f.svc.Revoke(context.Background(), domain.RevokeApiKeyCommand{UserId: 3, ProjectId: 5, ApiKeyId: 1}); err != nil {
-		t.Fatalf("Revoke: %v", err)
+	revoked, err := f.svc.Revoke(context.Background(), domain.RevokeApiKeyCommand{UserId: 3, ProjectId: 5, ApiKeyId: 1})
+	if err != nil || revoked.Id != 1 || revoked.Name != "ci" {
+		t.Fatalf("Revoke = %+v, %v, want key 1", revoked, err)
 	}
 	if revoked := f.apiKeys.apiKeys[1]; !revoked.IsDeleted || *revoked.UpdatedBy != 3 {
 		t.Fatalf("key = %+v, want it deleted by user 3", revoked)
 	}
 
 	for _, id := range []uint64{1, 2} {
-		err := f.svc.Revoke(context.Background(), domain.RevokeApiKeyCommand{UserId: 3, ProjectId: 5, ApiKeyId: id})
+		_, err := f.svc.Revoke(context.Background(), domain.RevokeApiKeyCommand{UserId: 3, ProjectId: 5, ApiKeyId: id})
 		if !errors.Is(err, domain.ErrNotFound) {
 			t.Fatalf("Revoke key %d err = %v, want %v", id, err, domain.ErrNotFound)
 		}

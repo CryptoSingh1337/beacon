@@ -447,6 +447,10 @@ func (h *FlagHandler) Patch(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -464,6 +468,7 @@ func (h *FlagHandler) Patch(c *echo.Context) error {
 	}
 	command := domain.PatchFlagCommand{
 		UserId:        user.Id,
+		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		FlagId:        flagId,
 		Patch:         domain.FlagPatch{Enabled: req.Enabled, Tags: req.Tags, Temporary: req.Temporary},
@@ -480,6 +485,10 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -492,7 +501,7 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "flag_ids is required")
 	}
 
-	command := domain.ArchiveFlagsCommand{UserId: user.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
+	command := domain.ArchiveFlagsCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
 	if err := h.flags.ArchiveFlags(c.Request().Context(), command); err != nil {
 		return err
 	}
@@ -502,6 +511,10 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 
 func (h *FlagHandler) Unarchive(c *echo.Context) error {
 	user, err := ContextUser(c)
+	if err != nil {
+		return err
+	}
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
@@ -517,7 +530,7 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "flag_ids is required")
 	}
 
-	command := domain.UnarchiveFlagsCommand{UserId: user.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
+	command := domain.UnarchiveFlagsCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
 	if err := h.flags.UnarchiveFlags(c.Request().Context(), command); err != nil {
 		return err
 	}
@@ -635,6 +648,10 @@ func (h *FlagHandler) Delete(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -644,7 +661,7 @@ func (h *FlagHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteFlagCommand{UserId: user.Id, EnvironmentId: environment.Id, FlagId: flagId}
+	command := domain.DeleteFlagCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagId: flagId}
 	if err := h.flags.DeleteFlag(c.Request().Context(), command); err != nil {
 		return err
 	}

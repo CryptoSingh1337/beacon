@@ -1,0 +1,98 @@
+package handlers
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+)
+
+type ListProjectAuditEventsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
+type AuditEventResponse struct {
+	Id          uint64                    `json:"id"`
+	Type        domain.AuditEventType     `json:"type"`
+	Actor       AuditActorResponse        `json:"actor"`
+	Target      AuditTargetResponse       `json:"target"`
+	Environment *AuditEnvironmentResponse `json:"environment"`
+	CreatedAt   time.Time                 `json:"created_at"`
+}
+
+type AuditActorResponse struct {
+	UserId uint64 `json:"user_id"`
+	Name   string `json:"name"`
+	Email  string `json:"email"`
+	Image  string `json:"image"`
+}
+
+type AuditTargetResponse struct {
+	Id   uint64 `json:"id"`
+	Name string `json:"name"`
+}
+
+type AuditEnvironmentResponse struct {
+	Id   uint64 `json:"id"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+type AuditHandler struct {
+	audit port.AuditService
+}
+
+func NewAuditHandler(audit port.AuditService) *AuditHandler {
+	return &AuditHandler{audit: audit}
+}
+
+func (h *AuditHandler) ListProject(c *echo.Context) error {
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+
+	req := ListProjectAuditEventsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage.Wrap(err)
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+
+	query := domain.ListProjectAuditEventsQuery{ProjectId: project.Id, Page: page}
+	events, err := h.audit.ListProjectAuditEvents(c.Request().Context(), query)
+	if err != nil {
+		return err
+	}
+
+	responses := make([]AuditEventResponse, 0, len(events.Items))
+	for _, event := range events.Items {
+		responses = append(responses, newAuditEventResponse(event))
+	}
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[AuditEventResponse]{Items: responses, NextCursor: events.NextCursor}})
+}
+
+func newAuditEventResponse(event domain.AuditEventWithActor) AuditEventResponse {
+	response := AuditEventResponse{
+		Id:   event.Id,
+		Type: event.Type,
+		Actor: AuditActorResponse{
+			UserId: event.Actor.UserId,
+			Name:   event.Actor.Name,
+			Email:  event.Actor.Email,
+			Image:  event.Actor.Image,
+		},
+		Target:    AuditTargetResponse{Id: event.TargetId, Name: event.TargetName},
+		CreatedAt: event.CreatedAt,
+	}
+	if event.Environment != nil {
+		response.Environment = &AuditEnvironmentResponse{Id: event.Environment.Id, Key: event.Environment.Key, Name: event.Environment.Name}
+	}
+	return response
+}

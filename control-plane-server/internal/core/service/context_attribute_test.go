@@ -367,10 +367,11 @@ func TestDeleteContextAttribute(t *testing.T) {
 	stored := f.declare("Rider.city", domain.AttributeString)
 	command := domain.DeleteContextAttributeCommand{UserId: 4, ProjectId: 5, AttributeId: stored.Id}
 
-	if err := f.svc.Delete(context.Background(), command); err != nil || !f.attributes.attributes[stored.Id].IsDeleted {
-		t.Fatalf("Delete = %v, attribute = %+v, want deleted", err, f.attributes.attributes[stored.Id])
+	deleted, err := f.svc.Delete(context.Background(), command)
+	if err != nil || !f.attributes.attributes[stored.Id].IsDeleted || deleted.Path != "Rider.city" {
+		t.Fatalf("Delete = %+v, %v, attribute = %+v, want Rider.city deleted", deleted, err, f.attributes.attributes[stored.Id])
 	}
-	if err := f.svc.Delete(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.svc.Delete(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete = %v, want %v", err, domain.ErrNotFound)
 	}
 }

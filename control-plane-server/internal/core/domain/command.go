@@ -150,6 +150,7 @@ type RestoreFlagVersionCommand struct {
 
 type PatchFlagCommand struct {
 	UserId        uint64
+	ProjectId     uint64
 	EnvironmentId uint64
 	FlagId        uint64
 	Patch         FlagPatch
@@ -157,12 +158,14 @@ type PatchFlagCommand struct {
 
 type ArchiveFlagsCommand struct {
 	UserId        uint64
+	ProjectId     uint64
 	EnvironmentId uint64
 	FlagIds       []uint64
 }
 
 type UnarchiveFlagsCommand struct {
 	UserId        uint64
+	ProjectId     uint64
 	EnvironmentId uint64
 	FlagIds       []uint64
 }
@@ -183,6 +186,7 @@ type FlagPromotion struct {
 
 type DeleteFlagCommand struct {
 	UserId        uint64
+	ProjectId     uint64
 	EnvironmentId uint64
 	FlagId        uint64
 }
@@ -202,6 +206,7 @@ type RevokeInvitationCommand struct {
 
 type AcceptInvitationCommand struct {
 	UserId uint64
+	Name   string
 	Email  string
 	Token  string
 }

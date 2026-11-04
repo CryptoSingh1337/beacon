@@ -11,11 +11,12 @@ import (
 
 type MemberApplicationService struct {
 	members    *service.MemberDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewMemberApplicationService(members *service.MemberDomainService, transactor port.Transactor) *MemberApplicationService {
-	return &MemberApplicationService{members: members, transactor: transactor}
+func NewMemberApplicationService(members *service.MemberDomainService, audit *service.AuditDomainService, transactor port.Transactor) *MemberApplicationService {
+	return &MemberApplicationService{members: members, audit: audit, transactor: transactor}
 }
 
 func (s *MemberApplicationService) ListMembers(ctx context.Context, query domain.ListMembersQuery) (domain.Page[domain.Member], error) {
@@ -27,7 +28,10 @@ func (s *MemberApplicationService) SetMemberRoles(ctx context.Context, command d
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		member, err = s.members.SetRoles(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditMemberRolesChanged, member.UserId, member.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.Member{}, err
@@ -37,7 +41,15 @@ func (s *MemberApplicationService) SetMemberRoles(ctx context.Context, command d
 }
 
 func (s *MemberApplicationService) SetMemberPolicy(ctx context.Context, command domain.SetMemberPolicyCommand) (domain.Member, error) {
-	member, err := s.members.SetPolicy(ctx, command)
+	var member domain.Member
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		member, err = s.members.SetPolicy(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditMemberPolicyChanged, member.UserId, member.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Member{}, err
 	}
@@ -46,7 +58,15 @@ func (s *MemberApplicationService) SetMemberPolicy(ctx context.Context, command 
 }
 
 func (s *MemberApplicationService) RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error) {
-	member, err := s.members.RemovePolicy(ctx, command)
+	var member domain.Member
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		member, err = s.members.RemovePolicy(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditMemberPolicyChanged, member.UserId, member.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Member{}, err
 	}
@@ -56,7 +76,11 @@ func (s *MemberApplicationService) RemoveMemberPolicy(ctx context.Context, comma
 
 func (s *MemberApplicationService) RemoveMember(ctx context.Context, command domain.RemoveMemberCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.members.Remove(ctx, command)
+		member, err := s.members.Remove(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditMemberRemoved, member.UserId, member.Name, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -67,7 +91,11 @@ func (s *MemberApplicationService) RemoveMember(ctx context.Context, command dom
 
 func (s *MemberApplicationService) LeaveProject(ctx context.Context, command domain.LeaveProjectCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.members.Leave(ctx, command)
+		project, member, err := s.members.Leave(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, project.Id, domain.AuditMemberLeft, member.UserId, member.Name, command.UserId)
 	})
 	if err != nil {
 		return err

@@ -29,6 +29,7 @@ type Services struct {
 	OrganizationInvitation *OrganizationInvitationDomainService
 	ContextAttribute       *ContextAttributeDomainService
 	RolloutStrategy        *RolloutStrategyDomainService
+	Audit                  *AuditDomainService
 }
 
 func New(deps Dependencies) Services {
@@ -127,5 +128,6 @@ func New(deps Dependencies) Services {
 			deps.Repositories.RolloutStrategyRepository,
 			deps.Repositories.ContextAttributeRepository,
 		),
+		Audit: NewAuditDomainService(deps.Repositories.AuditEventRepository),
 	}
 }

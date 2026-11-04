@@ -487,7 +487,7 @@ func TestCreateFlag_KeyTaken(t *testing.T) {
 	if _, err := f.svc.Create(context.Background(), other); err != nil {
 		t.Fatalf("Create in another environment: %v", err)
 	}
-	if err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id}); err != nil {
+	if _, err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if _, err := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "false")); err != nil {
@@ -805,7 +805,7 @@ func TestArchivedFlag_IsReadOnly(t *testing.T) {
 	if _, err := f.svc.Patch(ctx, patchFlagCommand(created.Id, domain.FlagPatch{Enabled: new(false)})); err != nil {
 		t.Fatalf("Patch: %v", err)
 	}
-	if err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{created.Id}}); err != nil {
+	if _, err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{created.Id}}); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 
@@ -834,7 +834,7 @@ func TestArchivedFlag_IsReadOnly(t *testing.T) {
 	if _, err := f.svc.ListVersions(ctx, domain.ListFlagVersionsQuery{EnvironmentId: 4, FlagId: created.Id, Page: domain.PageRequest{Limit: 50}}); err != nil {
 		t.Fatalf("ListVersions: %v", err)
 	}
-	if err := f.svc.Delete(ctx, domain.DeleteFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id}); err != nil {
+	if _, err := f.svc.Delete(ctx, domain.DeleteFlagCommand{UserId: 6, EnvironmentId: 4, FlagId: created.Id}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 }
@@ -849,8 +849,9 @@ func TestArchiveFlags(t *testing.T) {
 	stored.ArchivedAt = &archivedAt
 	f.flags.flags[second.Id] = stored
 
-	if err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{second.Id, first.Id}}); err != nil {
-		t.Fatalf("Archive: %v", err)
+	archived, err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{second.Id, first.Id}})
+	if err != nil || len(archived) != 2 {
+		t.Fatalf("Archive = %+v, %v, want both flags", archived, err)
 	}
 	if got := f.flags.flags[first.Id]; got.ArchivedAt == nil || !got.ArchivedAt.Equal(now) || *got.UpdatedBy != 6 || got.Enabled {
 		t.Fatalf("first = %+v, want it archived now by user 6 and still off", got)
@@ -892,7 +893,7 @@ func TestArchiveFlags_Rejected(t *testing.T) {
 			otherCommand.EnvironmentId = 5
 			other, _ := f.svc.Create(ctx, otherCommand)
 
-			err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: tt.flagIds(off, on, other)})
+			_, err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: tt.flagIds(off, on, other)})
 			if !errors.Is(err, tt.want) || (tt.message != "" && err.Error() != tt.message) {
 				t.Fatalf("err = %v, want %v %q", err, tt.want, tt.message)
 			}
@@ -910,21 +911,21 @@ func TestUnarchiveFlags(t *testing.T) {
 	ctx := context.Background()
 	first, _ := f.svc.Create(ctx, createFlagCommand("first", domain.BOOLEAN, "true"))
 	second, _ := f.svc.Create(ctx, createFlagCommand("second", domain.BOOLEAN, "true"))
-	if err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{first.Id}}); err != nil {
+	if _, err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{first.Id}}); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 
-	if err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, first.Id}}); !errors.Is(err, domain.ErrInvalidInput) {
+	if _, err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, first.Id}}); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("Unarchive with a repeated id err = %v, want %v", err, domain.ErrInvalidInput)
 	}
-	if err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 5, FlagIds: []uint64{first.Id}}); !errors.Is(err, domain.ErrInvalidInput) {
+	if _, err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 5, FlagIds: []uint64{first.Id}}); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("Unarchive in another environment err = %v, want %v", err, domain.ErrInvalidInput)
 	}
 	if f.flags.flags[first.Id].ArchivedAt == nil {
 		t.Fatalf("first = %+v, want it still archived", f.flags.flags[first.Id])
 	}
 
-	if err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, second.Id}}); err != nil {
+	if _, err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, second.Id}}); err != nil {
 		t.Fatalf("Unarchive: %v", err)
 	}
 	if got := f.flags.flags[first.Id]; got.ArchivedAt != nil || got.Enabled || *got.UpdatedBy != 7 {
@@ -1016,11 +1017,12 @@ func TestDeleteFlag(t *testing.T) {
 	f := newFlagFixture()
 	created, _ := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
 
-	if err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 5, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 5, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Delete in another environment err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id}); err != nil {
-		t.Fatalf("Delete: %v", err)
+	deleted, err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id})
+	if err != nil || deleted.Id != created.Id || deleted.Key != "dark" {
+		t.Fatalf("Delete = %+v, %v, want the deleted flag", deleted, err)
 	}
 	if !f.flags.flags[created.Id].IsDeleted {
 		t.Fatalf("flag = %+v, want deleted", f.flags.flags[created.Id])
@@ -1028,7 +1030,7 @@ func TestDeleteFlag(t *testing.T) {
 	if _, err := f.svc.Get(context.Background(), domain.GetFlagQuery{EnvironmentId: 4, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Get after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.svc.Delete(context.Background(), domain.DeleteFlagCommand{UserId: 3, EnvironmentId: 4, FlagId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

@@ -53,14 +53,14 @@ func (f *fakeRolloutStrategies) Update(ctx context.Context, strategy domain.Roll
 	return stored, nil
 }
 
-func (f *fakeRolloutStrategies) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error {
+func (f *fakeRolloutStrategies) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.RolloutStrategy, error) {
 	stored, err := f.FindById(ctx, projectId, id)
 	if err != nil {
-		return err
+		return domain.RolloutStrategy{}, err
 	}
 	stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
 	f.strategies[id] = stored
-	return nil
+	return stored, nil
 }
 
 func (f *fakeRolloutStrategies) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
@@ -226,10 +226,11 @@ func TestRolloutStrategies(t *testing.T) {
 		t.Fatalf("List = %+v, %v, want the one strategy", page, err)
 	}
 
-	if err := f.svc.Delete(ctx, domain.DeleteRolloutStrategyCommand{UserId: 4, ProjectId: 5, StrategyId: created.Id}); err != nil {
-		t.Fatalf("Delete: %v", err)
+	deleted, err := f.svc.Delete(ctx, domain.DeleteRolloutStrategyCommand{UserId: 4, ProjectId: 5, StrategyId: created.Id})
+	if err != nil || deleted.Id != created.Id || deleted.Name != "Five percent" {
+		t.Fatalf("Delete = %+v, %v, want the deleted strategy", deleted, err)
 	}
-	if err := f.svc.Delete(ctx, domain.DeleteRolloutStrategyCommand{UserId: 4, ProjectId: 5, StrategyId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.svc.Delete(ctx, domain.DeleteRolloutStrategyCommand{UserId: 4, ProjectId: 5, StrategyId: created.Id}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

@@ -72,13 +72,13 @@ func TestRolloutStrategyRepository(t *testing.T) {
 		t.Fatalf("second page = %+v, %v, want the second strategy and no cursor", page, err)
 	}
 
-	if err := strategies.Delete(ctx, search.Id, created.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := strategies.Delete(ctx, search.Id, created.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Delete from another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if err := strategies.Delete(ctx, checkout.Id, created.Id, user.Id); err != nil {
+	if _, err := strategies.Delete(ctx, checkout.Id, created.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if err := strategies.Delete(ctx, checkout.Id, created.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := strategies.Delete(ctx, checkout.Id, created.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if _, err := strategies.Create(ctx, strategy(checkout.Id, "Nobody yet")); err != nil {

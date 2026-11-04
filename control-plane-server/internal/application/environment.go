@@ -11,15 +11,24 @@ import (
 
 type EnvironmentApplicationService struct {
 	environments *service.EnvironmentDomainService
+	audit        *service.AuditDomainService
 	transactor   port.Transactor
 }
 
-func NewEnvironmentApplicationService(environments *service.EnvironmentDomainService, transactor port.Transactor) *EnvironmentApplicationService {
-	return &EnvironmentApplicationService{environments: environments, transactor: transactor}
+func NewEnvironmentApplicationService(environments *service.EnvironmentDomainService, audit *service.AuditDomainService, transactor port.Transactor) *EnvironmentApplicationService {
+	return &EnvironmentApplicationService{environments: environments, audit: audit, transactor: transactor}
 }
 
 func (s *EnvironmentApplicationService) CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error) {
-	environment, err := s.environments.Create(ctx, command)
+	var environment domain.Environment
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		environment, err = s.environments.Create(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditEnvironmentCreated, environment.Id, environment.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Environment{}, err
 	}
@@ -32,7 +41,15 @@ func (s *EnvironmentApplicationService) ListEnvironments(ctx context.Context, qu
 }
 
 func (s *EnvironmentApplicationService) UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
-	environment, err := s.environments.Update(ctx, command)
+	var environment domain.Environment
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		environment, err = s.environments.Update(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditEnvironmentUpdated, environment.Id, environment.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Environment{}, err
 	}
@@ -42,7 +59,11 @@ func (s *EnvironmentApplicationService) UpdateEnvironment(ctx context.Context, c
 
 func (s *EnvironmentApplicationService) DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.environments.Delete(ctx, command)
+		environment, err := s.environments.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditEnvironmentDeleted, environment.Id, environment.Name, command.UserId)
 	})
 	if err != nil {
 		return err

@@ -11,11 +11,12 @@ import (
 
 type FlagApplicationService struct {
 	flags      *service.FlagDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewFlagApplicationService(flags *service.FlagDomainService, transactor port.Transactor) *FlagApplicationService {
-	return &FlagApplicationService{flags: flags, transactor: transactor}
+func NewFlagApplicationService(flags *service.FlagDomainService, audit *service.AuditDomainService, transactor port.Transactor) *FlagApplicationService {
+	return &FlagApplicationService{flags: flags, audit: audit, transactor: transactor}
 }
 
 func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -23,7 +24,10 @@ func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		flag, err = s.flags.Create(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagCreated, flag, command.UserId)
 	})
 	if err != nil {
 		return domain.Flag{}, err
@@ -53,7 +57,10 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		flag, err = s.flags.Update(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagUpdated, flag, command.UserId)
 	})
 	if err != nil {
 		return domain.Flag{}, err
@@ -71,7 +78,10 @@ func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		flag, err = s.flags.Restore(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagRestored, flag, command.UserId)
 	})
 	if err != nil {
 		return domain.Flag{}, err
@@ -81,7 +91,27 @@ func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command
 }
 
 func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
-	flag, err := s.flags.Patch(ctx, command)
+	var flag domain.Flag
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		flag, err = s.flags.Patch(ctx, command)
+		if err != nil {
+			return err
+		}
+		if command.Patch.Enabled != nil {
+			eventType := domain.AuditFlagDisabled
+			if *command.Patch.Enabled {
+				eventType = domain.AuditFlagEnabled
+			}
+			if err := s.audit.RecordFlagEvent(ctx, command.ProjectId, eventType, flag, command.UserId); err != nil {
+				return err
+			}
+		}
+		if command.Patch.Tags != nil || command.Patch.Temporary != nil {
+			return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagUpdated, flag, command.UserId)
+		}
+		return nil
+	})
 	if err != nil {
 		return domain.Flag{}, err
 	}
@@ -92,7 +122,11 @@ func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.P
 
 func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.flags.Archive(ctx, command)
+		flags, err := s.flags.Archive(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.recordEach(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -103,7 +137,11 @@ func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domai
 
 func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.flags.Unarchive(ctx, command)
+		flags, err := s.flags.Unarchive(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.recordEach(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -121,7 +159,10 @@ func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domai
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		flags, err = s.flags.Promote(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.recordEach(ctx, command.Access.ProjectId, domain.AuditFlagPromoted, flags, command.UserId)
 	})
 	if err != nil {
 		return nil, err
@@ -135,9 +176,25 @@ func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domai
 }
 
 func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error {
-	if err := s.flags.Delete(ctx, command); err != nil {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		flag, err := s.flags.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagDeleted, flag, command.UserId)
+	})
+	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Deleted flag", "environment_id", command.EnvironmentId, "flag_id", command.FlagId)
+	return nil
+}
+
+func (s *FlagApplicationService) recordEach(ctx context.Context, projectId uint64, eventType domain.AuditEventType, flags []domain.Flag, userId uint64) error {
+	for _, flag := range flags {
+		if err := s.audit.RecordFlagEvent(ctx, projectId, eventType, flag, userId); err != nil {
+			return err
+		}
+	}
 	return nil
 }

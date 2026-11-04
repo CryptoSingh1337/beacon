@@ -75,9 +75,8 @@ func (s *ApiKeyDomainService) List(ctx context.Context, query domain.ListApiKeys
 	return s.apiKeys.FindByProject(ctx, query.ProjectId, query.Page)
 }
 
-func (s *ApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeApiKeyCommand) error {
-	_, err := s.apiKeys.Delete(ctx, command.ProjectId, command.ApiKeyId, command.UserId)
-	return err
+func (s *ApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeApiKeyCommand) (domain.ApiKey, error) {
+	return s.apiKeys.Delete(ctx, command.ProjectId, command.ApiKeyId, command.UserId)
 }
 
 func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.CreateApiKeyCommand) error {

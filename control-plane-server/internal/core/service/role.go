@@ -88,18 +88,22 @@ func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRol
 	return s.roles.FindById(ctx, command.ProjectId, command.RoleId)
 }
 
-func (s *RoleDomainService) Delete(ctx context.Context, command domain.DeleteRoleCommand) error {
-	if _, err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId); err != nil {
-		return err
+func (s *RoleDomainService) Delete(ctx context.Context, command domain.DeleteRoleCommand) (domain.Role, error) {
+	role, err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId)
+	if err != nil {
+		return domain.Role{}, err
 	}
 	inUse, err := s.roles.IsInUse(ctx, command.RoleId, s.now())
 	if err != nil {
-		return err
+		return domain.Role{}, err
 	}
 	if inUse {
-		return domain.ErrRoleInUse
+		return domain.Role{}, domain.ErrRoleInUse
 	}
-	return s.roles.Delete(ctx, command.RoleId, command.UserId)
+	if err := s.roles.Delete(ctx, command.RoleId, command.UserId); err != nil {
+		return domain.Role{}, err
+	}
+	return role, nil
 }
 
 func (s *RoleDomainService) lockCustomRole(ctx context.Context, projectId uint64, roleId uint64) (domain.Role, error) {

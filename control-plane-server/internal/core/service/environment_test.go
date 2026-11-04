@@ -178,8 +178,9 @@ func TestDeleteEnvironment(t *testing.T) {
 	f := newEnvironmentFixture()
 	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
 
-	if err := f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id}); err != nil {
-		t.Fatalf("Delete: %v", err)
+	deleted, err := f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id})
+	if err != nil || deleted.Id != created.Id || deleted.Name != "Production" {
+		t.Fatalf("Delete = %+v, %v, want the deleted environment", deleted, err)
 	}
 	if !f.environments.environments[created.Id].IsDeleted {
 		t.Fatalf("environment = %+v, want deleted", f.environments.environments[created.Id])
@@ -188,7 +189,7 @@ func TestDeleteEnvironment(t *testing.T) {
 		t.Fatalf("deleted flags of environments %v, want [%d]", f.flags.deletedEnvironments, created.Id)
 	}
 
-	err := f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id})
+	_, err = f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id})
 	if !errors.Is(err, domain.ErrNotFound) || len(f.flags.deletedEnvironments) != 1 {
 		t.Fatalf("second Delete = %v, want %v and no new flag delete", err, domain.ErrNotFound)
 	}

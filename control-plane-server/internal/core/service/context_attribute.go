@@ -142,9 +142,8 @@ func (s *ContextAttributeDomainService) Update(ctx context.Context, command doma
 	return updated, err
 }
 
-func (s *ContextAttributeDomainService) Delete(ctx context.Context, command domain.DeleteContextAttributeCommand) error {
-	_, err := s.attributes.Delete(ctx, command.ProjectId, command.AttributeId, command.UserId)
-	return err
+func (s *ContextAttributeDomainService) Delete(ctx context.Context, command domain.DeleteContextAttributeCommand) (domain.ContextAttribute, error) {
+	return s.attributes.Delete(ctx, command.ProjectId, command.AttributeId, command.UserId)
 }
 
 func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query domain.ListContextAttributeFlagsQuery) (domain.Page[domain.FlagRef], error) {

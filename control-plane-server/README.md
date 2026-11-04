@@ -1,8 +1,9 @@
 # Control plane server
 
 The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per
-organization and project, stores users, organizations, projects, environments, flags, context attributes and API keys
-in PostgreSQL, and evaluates rules with the [evaluation engine](../evaluation-engine/README.md).
+organization and project, stores users, organizations, projects, environments, flags, context attributes, API keys
+and an [audit log](#audit-log) in PostgreSQL, and evaluates rules with the
+[evaluation engine](../evaluation-engine/README.md).
 
 ## Quick start
 
@@ -148,7 +149,8 @@ curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 - `next_cursor` is `null` on the last page. Pass it back as `cursor` as it is: some lists page by an id the response
   doesn't hold.
 - Pages keep each list's order: by `id`, except organizations and members, which follow the order users joined,
-  context attributes, which are by `path`, and [flag versions](#version-history), newest first.
+  context attributes, which are by `path`, and [flag versions](#version-history) and the [audit log](#audit-log),
+  newest first.
 - Paging is by keyset, so a row added or deleted between two requests never shifts the rest into a repeat or a gap.
 - `GET /projects` and `GET /organizations/:orgKey/projects` drop the projects the user can't read after reading a page,
   so a page can hold fewer than `limit` items, even none, while `next_cursor` is set. Only `null` means the end.
@@ -1041,6 +1043,59 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 - Scopes are fixed. To change them, revoke the key and create another. Revoking soft-deletes the key.
 - Nothing authenticates with a key: routes take only access tokens, and `last_used_at` stays `null`.
 
+### Audit log
+
+Every write in a project records who did what to which thing, and when, in the same transaction as the change. A
+rejected write records nothing.
+
+| Route                                 | Body | Action           | Success                                                 |
+|---------------------------------------|------|------------------|---------------------------------------------------------|
+| `GET /projects/:projectKey/audit-log` |      | `audit_log:read` | `200` with a page of the project's events, newest first |
+
+```json
+{"data": {"items": [{"id": 41, "type": "flag.enabled",
+  "actor": {"user_id": 3, "name": "Asha", "email": "asha@example.com", "image": "https://..."},
+  "target": {"id": 7, "name": "new-checkout"},
+  "environment": {"id": 2, "key": "production", "name": "Production"},
+  "created_at": "2026-11-04T14:02:11Z"}], "next_cursor": 40}}
+```
+
+| Status | When                                                        |
+|--------|-------------------------------------------------------------|
+| `403`  | The user isn't allowed `audit_log:read`                     |
+| `404`  | The user isn't a member of the project, or it doesn't exist |
+
+- Owners can read the log. The built-in `EDITOR` and `VIEWER` roles can't; a policy can grant `audit_log:read`.
+- `actor` is the user who made the change.
+- `target.name` is taken when the event is written: the user's name for members, the email for invitations, the key
+  for flags, the path for attributes, and the name otherwise. A rename shows on the events after it.
+- `environment` is the flag's environment on flag events and `null` on the others.
+- The list pages by `id`, newest first: `next_cursor` is the last id on the page.
+- Events are never changed or deleted. They stay after their target, environment or project is deleted, but the route
+  of a deleted project answers `404`.
+- Denied requests aren't recorded. Each authorization check is [logged](#logging) at `DEBUG` instead.
+
+| `type`                                                                             | Written by                                                                                                          |
+|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| `project.updated`                                                                  | `PUT /projects/:projectKey`                                                                                         |
+| `environment.created`, `environment.updated`, `environment.deleted`                | The [environment](#projects-and-environments) routes                                                                |
+| `member.joined`                                                                    | `POST /accept-invitation`, with the invitee as the actor                                                            |
+| `member.roles_changed`, `member.policy_changed`                                    | `PUT .../members/:userId/roles`; `PUT` and `DELETE .../members/:userId/policy`                                      |
+| `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`                                                               |
+| `invitation.created`, `invitation.revoked`                                         | The [invitation](#invitations) routes; inviting an email again is another `invitation.created`                      |
+| `role.created`, `role.updated`, `role.deleted`                                     | The [role](#roles) routes                                                                                           |
+| `policy.created`, `policy.updated`, `policy.deleted`                               | The [policy](#policies) routes; the roles a deleted policy leaves get no event                                      |
+| `api_key.created`, `api_key.revoked`                                               | The [API key](#api-keys) routes                                                                                     |
+| `attribute.created`, `attribute.updated`, `attribute.deleted`                      | The [context attribute](#context-attributes) routes; an import writes one `attribute.created` per attribute it adds |
+| `rollout_strategy.created`, `rollout_strategy.updated`, `rollout_strategy.deleted` | The [rollout strategy](#rollout-strategies) routes                                                                  |
+| `flag.created`, `flag.updated`, `flag.restored`, `flag.deleted`                    | Flag create, PUT, restore and DELETE; a PATCH of `tags` or `temporary` is a `flag.updated`                          |
+| `flag.enabled`, `flag.disabled`                                                    | A PATCH of `enabled`. One that also sends `tags` or `temporary` writes a `flag.updated` too                         |
+| `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag in the request                                                                |
+| `flag.promoted`                                                                    | [Promotion](#promoting-flags), one per flag in the target environment, created or updated                           |
+
+- An event names its target, not what changed: a flag's [versions](#version-history) hold its fields, and the target's
+  own routes show its current state.
+
 ## Authorization
 
 Access is decided per request from the policies the user holds in the project, the route's action and the resource
@@ -1077,10 +1132,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 `GET /actions` lists the actions policies can name, as `{id, name, description, resource_type}` by `id`.
 `resource_type` (`ActionResourceTypes` in `internal/core/domain/domain.go`) says what the action acts on:
 
-| Resource type | Actions                                                                                                                                                                                                       | Resource                                    |
-|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage` | `project/<projectKey>`                      |
-| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                   | `project/<projectKey>/environment/<envKey>` |
+| Resource type | Actions                                                                                                                                                                                                                         | Resource                                    |
+|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
+| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage`, `audit_log:read` | `project/<projectKey>`                      |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                                     | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
@@ -1264,7 +1319,9 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
 2. Put its business rules in a domain service in `internal/core/service/`, with a constructor that takes only what it
    uses. Construct it in `service.New`.
 3. Implement the inbound port in `internal/application/`, wrapping work that must be atomic in `Transactor.WithinTx`.
-   Construct it in `application.New`.
+   Construct it in `application.New`. A write in a project records its [audit event](#audit-log) here, through
+   `AuditDomainService`, in the same `WithinTx` after the domain call succeeds. Domain services never record events,
+   so their write methods return the row they touched for the event to name.
 4. Add a handler in `internal/adapter/inbound/rest/handlers/` and its routes, wrapped in `v1(...)`, in `rest/routes.go`.
    Handlers return errors instead of writing error responses; map new domain errors to status codes in `statusFor` in
    `handlers/errors.go`.

@@ -11,11 +11,12 @@ import (
 
 type RoleApplicationService struct {
 	roles      *service.RoleDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewRoleApplicationService(roles *service.RoleDomainService, transactor port.Transactor) *RoleApplicationService {
-	return &RoleApplicationService{roles: roles, transactor: transactor}
+func NewRoleApplicationService(roles *service.RoleDomainService, audit *service.AuditDomainService, transactor port.Transactor) *RoleApplicationService {
+	return &RoleApplicationService{roles: roles, audit: audit, transactor: transactor}
 }
 
 func (s *RoleApplicationService) ListRoles(ctx context.Context, query domain.ListRolesQuery) (domain.Page[domain.RoleWithPolicies], error) {
@@ -27,7 +28,10 @@ func (s *RoleApplicationService) CreateRole(ctx context.Context, command domain.
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		role, err = s.roles.Create(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditRoleCreated, role.Id, role.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.RoleWithPolicies{}, err
@@ -41,7 +45,10 @@ func (s *RoleApplicationService) UpdateRole(ctx context.Context, command domain.
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
 		role, err = s.roles.Update(ctx, command)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditRoleUpdated, role.Id, role.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.RoleWithPolicies{}, err
@@ -52,7 +59,11 @@ func (s *RoleApplicationService) UpdateRole(ctx context.Context, command domain.
 
 func (s *RoleApplicationService) DeleteRole(ctx context.Context, command domain.DeleteRoleCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.roles.Delete(ctx, command)
+		role, err := s.roles.Delete(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditRoleDeleted, role.Id, role.Name, command.UserId)
 	})
 	if err != nil {
 		return err

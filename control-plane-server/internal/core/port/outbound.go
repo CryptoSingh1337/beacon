@@ -28,6 +28,7 @@ type Repositories struct {
 	OrganizationInvitationRepository OrganizationInvitationRepository
 	ContextAttributeRepository       ContextAttributeRepository
 	RolloutStrategyRepository        RolloutStrategyRepository
+	AuditEventRepository             AuditEventRepository
 }
 
 type EvaluationEngine interface {
@@ -138,8 +139,13 @@ type RolloutStrategyRepository interface {
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.RolloutStrategy], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.RolloutStrategy, error)
 	Update(ctx context.Context, strategy domain.RolloutStrategy) (domain.RolloutStrategy, error)
-	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error
+	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.RolloutStrategy, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+}
+
+type AuditEventRepository interface {
+	Create(ctx context.Context, event domain.AuditEvent) error
+	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error)
 }
 
 type ActionRepository interface {

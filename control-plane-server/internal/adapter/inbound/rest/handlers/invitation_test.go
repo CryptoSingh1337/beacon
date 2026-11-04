@@ -182,7 +182,7 @@ func TestAcceptInvitation(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if invitations.accept != (domain.AcceptInvitationCommand{UserId: 1, Email: "alice@example.com", Token: "abc"}) {
+	if invitations.accept != (domain.AcceptInvitationCommand{UserId: 1, Name: "Alice", Email: "alice@example.com", Token: "abc"}) {
 		t.Fatalf("command = %+v", invitations.accept)
 	}
 	if res.Data["id"] != float64(5) || res.Data["key"] != "checkout" || res.Data["name"] != "Checkout" {

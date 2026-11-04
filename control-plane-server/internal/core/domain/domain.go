@@ -69,6 +69,45 @@ const (
 	GRADUAL    RolloutStrategyType = "GRADUAL"
 )
 
+type AuditEventType string
+
+const (
+	AuditProjectUpdated         AuditEventType = "project.updated"
+	AuditEnvironmentCreated     AuditEventType = "environment.created"
+	AuditEnvironmentUpdated     AuditEventType = "environment.updated"
+	AuditEnvironmentDeleted     AuditEventType = "environment.deleted"
+	AuditMemberJoined           AuditEventType = "member.joined"
+	AuditMemberRolesChanged     AuditEventType = "member.roles_changed"
+	AuditMemberPolicyChanged    AuditEventType = "member.policy_changed"
+	AuditMemberRemoved          AuditEventType = "member.removed"
+	AuditMemberLeft             AuditEventType = "member.left"
+	AuditInvitationCreated      AuditEventType = "invitation.created"
+	AuditInvitationRevoked      AuditEventType = "invitation.revoked"
+	AuditRoleCreated            AuditEventType = "role.created"
+	AuditRoleUpdated            AuditEventType = "role.updated"
+	AuditRoleDeleted            AuditEventType = "role.deleted"
+	AuditPolicyCreated          AuditEventType = "policy.created"
+	AuditPolicyUpdated          AuditEventType = "policy.updated"
+	AuditPolicyDeleted          AuditEventType = "policy.deleted"
+	AuditApiKeyCreated          AuditEventType = "api_key.created"
+	AuditApiKeyRevoked          AuditEventType = "api_key.revoked"
+	AuditAttributeCreated       AuditEventType = "attribute.created"
+	AuditAttributeUpdated       AuditEventType = "attribute.updated"
+	AuditAttributeDeleted       AuditEventType = "attribute.deleted"
+	AuditRolloutStrategyCreated AuditEventType = "rollout_strategy.created"
+	AuditRolloutStrategyUpdated AuditEventType = "rollout_strategy.updated"
+	AuditRolloutStrategyDeleted AuditEventType = "rollout_strategy.deleted"
+	AuditFlagCreated            AuditEventType = "flag.created"
+	AuditFlagUpdated            AuditEventType = "flag.updated"
+	AuditFlagRestored           AuditEventType = "flag.restored"
+	AuditFlagEnabled            AuditEventType = "flag.enabled"
+	AuditFlagDisabled           AuditEventType = "flag.disabled"
+	AuditFlagArchived           AuditEventType = "flag.archived"
+	AuditFlagUnarchived         AuditEventType = "flag.unarchived"
+	AuditFlagPromoted           AuditEventType = "flag.promoted"
+	AuditFlagDeleted            AuditEventType = "flag.deleted"
+)
+
 const (
 	EmailVerificationExpiresAt = "email_verification_expires_at"
 	FailedSignInAttempts       = "failed_sign_in_attempts"
@@ -99,6 +138,7 @@ const (
 	FlagDelete            = "flag:delete"
 	AttributeManage       = "attribute:manage"
 	RolloutStrategyManage = "rollout_strategy:manage"
+	AuditLogRead          = "audit_log:read"
 )
 
 const (
@@ -133,6 +173,7 @@ var ActionResourceTypes = map[string]ResourceType{
 	ApiKeyRevoke:          PROJECT,
 	AttributeManage:       PROJECT,
 	RolloutStrategyManage: PROJECT,
+	AuditLogRead:          PROJECT,
 	EnvironmentRead:       ENVIRONMENT,
 	EnvironmentUpdate:     ENVIRONMENT,
 	EnvironmentDelete:     ENVIRONMENT,
@@ -749,4 +790,39 @@ type ScopedApiKey struct {
 type Scope struct {
 	ActionId uint64
 	Action   string
+}
+
+type AuditEvent struct {
+	Id             uint64
+	OrganizationId *uint64
+	ProjectId      *uint64
+	EnvironmentId  *uint64
+	Type           AuditEventType
+	TargetId       uint64
+	TargetName     string
+	CreatedBy      uint64
+	CreatedAt      time.Time
+}
+
+type AuditEventWithActor struct {
+	Id          uint64
+	Type        AuditEventType
+	TargetId    uint64
+	TargetName  string
+	Actor       AuditActor
+	Environment *AuditEnvironment
+	CreatedAt   time.Time
+}
+
+type AuditActor struct {
+	UserId uint64
+	Name   string
+	Email  string
+	Image  string
+}
+
+type AuditEnvironment struct {
+	Id   uint64
+	Key  string
+	Name string
 }

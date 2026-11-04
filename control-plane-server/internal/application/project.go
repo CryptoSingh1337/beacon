@@ -11,11 +11,12 @@ import (
 
 type ProjectApplicationService struct {
 	projects   *service.ProjectDomainService
+	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewProjectApplicationService(projects *service.ProjectDomainService, transactor port.Transactor) *ProjectApplicationService {
-	return &ProjectApplicationService{projects: projects, transactor: transactor}
+func NewProjectApplicationService(projects *service.ProjectDomainService, audit *service.AuditDomainService, transactor port.Transactor) *ProjectApplicationService {
+	return &ProjectApplicationService{projects: projects, audit: audit, transactor: transactor}
 }
 
 func (s *ProjectApplicationService) CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
@@ -41,7 +42,15 @@ func (s *ProjectApplicationService) ListOrganizationProjects(ctx context.Context
 }
 
 func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
-	project, err := s.projects.Update(ctx, command)
+	var project domain.Project
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		project, err = s.projects.Update(ctx, command)
+		if err != nil {
+			return err
+		}
+		return s.audit.RecordProjectEvent(ctx, project.Id, domain.AuditProjectUpdated, project.Id, project.Name, command.UserId)
+	})
 	if err != nil {
 		return domain.Project{}, err
 	}

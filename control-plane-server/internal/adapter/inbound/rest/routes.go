@@ -157,6 +157,9 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/projects/:projectKey/api-keys", v1(apiKeys.Create), can(domain.ApiKeyCreate))
 	e.GET("/projects/:projectKey/api-keys", v1(apiKeys.List), can(domain.ApiKeyRead))
 	e.DELETE("/projects/:projectKey/api-keys/:apiKeyId", v1(apiKeys.Delete), can(domain.ApiKeyRevoke))
+
+	audit := handlers.NewAuditHandler(services.AuditService)
+	e.GET("/projects/:projectKey/audit-log", v1(audit.ListProject), can(domain.AuditLogRead))
 }
 
 func versioned(header string, byVersion map[string]echo.HandlerFunc) echo.HandlerFunc {

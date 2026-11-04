@@ -1,0 +1,76 @@
+package postgres
+
+import (
+	"context"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+func TestAuditEventRepository(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	bobUser := newUser("bob@example.com")
+	bobUser.Name, bobUser.Image = "Bob", "https://example.com/bob.png"
+	bob, err := NewUserRepository(pool).Create(ctx, bobUser)
+	if err != nil {
+		t.Fatalf("Create bob: %v", err)
+	}
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	audit := NewAuditEventRepository(pool)
+
+	events := []domain.AuditEvent{
+		{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: 20, TargetName: "Release manager", CreatedBy: alice.Id},
+		{ProjectId: &search.Id, Type: domain.AuditRoleCreated, TargetId: 21, TargetName: "Auditor", CreatedBy: alice.Id},
+		{ProjectId: &checkout.Id, EnvironmentId: &production.Id, Type: domain.AuditFlagEnabled, TargetId: 7, TargetName: "new-checkout", CreatedBy: bob.Id},
+	}
+	start := time.Now()
+	for _, event := range events {
+		if err := audit.Create(ctx, event); err != nil {
+			t.Fatalf("Create %s: %v", event.Type, err)
+		}
+	}
+
+	page, err := audit.FindByProject(ctx, checkout.Id, firstPage)
+	if err != nil {
+		t.Fatalf("FindByProject: %v", err)
+	}
+	if len(page.Items) != 2 || page.NextCursor != nil {
+		t.Fatalf("page = %+v, want checkout's two events and no next cursor", page)
+	}
+	enabled, created := page.Items[0], page.Items[1]
+	wantEnabled := domain.AuditEventWithActor{
+		Id:          3,
+		Type:        domain.AuditFlagEnabled,
+		TargetId:    7,
+		TargetName:  "new-checkout",
+		Actor:       domain.AuditActor{UserId: bob.Id, Name: "Bob", Email: "bob@example.com", Image: "https://example.com/bob.png"},
+		Environment: &domain.AuditEnvironment{Id: production.Id, Key: "production", Name: "production"},
+		CreatedAt:   enabled.CreatedAt,
+	}
+	if !reflect.DeepEqual(enabled, wantEnabled) {
+		t.Fatalf("newest = %+v, want %+v", enabled, wantEnabled)
+	}
+	if enabled.CreatedAt.Before(start.Add(-time.Minute)) || enabled.CreatedAt.After(time.Now().Add(time.Minute)) {
+		t.Fatalf("created_at = %v, want about now", enabled.CreatedAt)
+	}
+	if created.Id != 1 || created.Type != domain.AuditRoleCreated || created.TargetName != "Release manager" || created.Actor.UserId != alice.Id || created.Environment != nil {
+		t.Fatalf("oldest = %+v, want alice's role.created with no environment", created)
+	}
+
+	if _, err := NewProjectRepository(pool).Delete(ctx, checkout.Id, alice.Id); err != nil {
+		t.Fatalf("Delete project: %v", err)
+	}
+	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, production.Id, alice.Id); err != nil {
+		t.Fatalf("Delete environment: %v", err)
+	}
+	page, err = audit.FindByProject(ctx, checkout.Id, firstPage)
+	if err != nil || len(page.Items) != 2 || page.Items[0].Environment == nil || page.Items[0].Environment.Key != "production" {
+		t.Fatalf("after deletes = %+v, %v, want both events kept with the deleted environment", page, err)
+	}
+}

@@ -166,8 +166,9 @@ func TestUpdateRole_Rejected(t *testing.T) {
 
 func TestDeleteRole(t *testing.T) {
 	f := newRoleFixture()
-	if err := f.svc.Delete(context.Background(), domain.DeleteRoleCommand{UserId: 3, ProjectId: 5, RoleId: releaseRoleId}); err != nil {
-		t.Fatalf("Delete: %v", err)
+	deleted, err := f.svc.Delete(context.Background(), domain.DeleteRoleCommand{UserId: 3, ProjectId: 5, RoleId: releaseRoleId})
+	if err != nil || deleted.Id != releaseRoleId || deleted.Name != "Release manager" {
+		t.Fatalf("Delete = %+v, %v, want the release manager role", deleted, err)
 	}
 	if !slices.Equal(f.roles.deleted, []uint64{releaseRoleId}) || !f.roles.inUseAt.Equal(now) {
 		t.Fatalf("deleted = %v, checked use at %v, want [%d] checked now", f.roles.deleted, f.roles.inUseAt, releaseRoleId)
@@ -189,7 +190,7 @@ func TestDeleteRole_Rejected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newRoleFixture()
 			f.roles.inUse[tt.roleId] = tt.inUse
-			err := f.svc.Delete(context.Background(), domain.DeleteRoleCommand{UserId: 3, ProjectId: 5, RoleId: tt.roleId})
+			_, err := f.svc.Delete(context.Background(), domain.DeleteRoleCommand{UserId: 3, ProjectId: 5, RoleId: tt.roleId})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
