@@ -24,7 +24,7 @@ export type OrganizationInput = z.output<typeof organizationSchema>
 export type OrganizationInvitationInput = z.output<typeof organizationInvitationSchema>
 export type OrganizationMemberRoleInput = z.output<typeof organizationMemberRoleSchema>
 export type OrganizationAction = 'organization:read' | 'organization:update' | 'organization:delete'
-  | 'organization_member:manage' | 'project:create'
+  | 'organization_member:manage' | 'organization_audit_log:read' | 'project:create'
 
 export interface Organization {
   id: number

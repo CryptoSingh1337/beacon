@@ -11,25 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-012 · Project audit trail
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-28
-
-- **Goal:** Owners see who changed what in a project and when.
-- **Scope:** An append-only record of the actor, event and target of every write in the project, from access and
-  settings to flags, written in the same transaction, with a paged list route behind `project_audit_log:read` and a
-  page in the project.
-- **Out of scope:** Before and after states, denied requests, and deleting old records.
-
-### FEAT-030 · Organization audit trail
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-11-05
-
-- **Goal:** Organization owners and admins see who changed the organization, its members and its projects, and when.
-- **Scope:** Records of renames, organization members and invitations, and projects created or deleted, in
-  `FEAT-012`'s table, with a paged list route for `OWNER` and `ADMIN` and a tab on the organization page.
-- **Depends on:** `FEAT-012`.
-
 ### FEAT-028 · Account deletion
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
@@ -211,6 +192,8 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-030 | Organization audit trail              | 2026-11-05 |
+| FEAT-012 | Project audit trail                   | 2026-11-05 |
 | FEAT-029 | Multi-factor authentication with TOTP | 2026-11-04 |
 | FEAT-016 | Profile editing                       | 2026-11-04 |
 | FEAT-020 | Flag promotion                        | 2026-11-03 |

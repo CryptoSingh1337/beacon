@@ -194,9 +194,10 @@ The **top bar**, from left to right:
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
 - **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes, Rollout
-  strategies; Team: Members & invitations, Access; Connect: API keys; then Settings) and show under their group names.
-- **Organization sections** come from `organizationSections` (Projects, Members & invitations, Settings) and
-  show under "Organization".
+  strategies; Team: Members & invitations, Access, Audit log; Connect: API keys; then Settings) and show under their
+  group names.
+- **Organization sections** come from `organizationSections` (Projects, Members & invitations, Audit log, Settings)
+  and show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
   and shortcuts.
 - A section is active on its page and every page under its path, so a flag's page keeps Flags highlighted and the
@@ -216,14 +217,14 @@ While the sidebar is open, the top bar's logo block is as wide as it (`14rem`, l
 divider after the logo lines up with the sidebar's edge. The block reads the sidebar's `data-collapsed` with
 `group-has-*`, so SSR renders the right width without waiting for the sidebar's state.
 
-| Shortcut                              | Does                                                                               |
-|---------------------------------------|------------------------------------------------------------------------------------|
-| Ctrl K / ⌘K                           | Open search                                                                        |
-| `[`                                   | Collapse or expand the sidebar                                                     |
-| `g` `a`                               | Open the account modal                                                             |
-| `g` `p`, `m`, `s`                     | On an organization page: its Projects, Members & invitations or Settings           |
-| `g` `o`, `f`, `e`, `t`, `l`           | The project's Overview, Flags, Environments, Attributes or Rollout strategies      |
-| `g` `m`, `r`, `k`, `s`                | The project's Members & invitations, Access, API keys or Settings                  |
+| Shortcut                    | Does                                                                                |
+|-----------------------------|-------------------------------------------------------------------------------------|
+| Ctrl K / ⌘K                 | Open search                                                                         |
+| `[`                         | Collapse or expand the sidebar                                                      |
+| `g` `a`                     | Open the account modal                                                              |
+| `g` `p`, `m`, `u`, `s`      | On an organization page: its Projects, Members & invitations, Audit log or Settings |
+| `g` `o`, `f`, `e`, `t`, `l` | The project's Overview, Flags, Environments, Attributes or Rollout strategies       |
+| `g` `m`, `r`, `u`, `k`, `s` | The project's Members & invitations, Access, Audit log, API keys or Settings        |
 
 Shortcuts don't fire while typing in a field.
 
@@ -297,34 +298,36 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
   `useQueryCache().invalidateQueries({ key })` for the changed keys, then closes the modal or navigates. `onError` shows
   the server's message through `useNotify`. Buttons show `isLoading`.
 
-| Key                                        | Loaded by                                            | Holds                                                          |
-|--------------------------------------------|------------------------------------------------------|----------------------------------------------------------------|
-| `['organizations']`                        | `app/layouts/dashboard.vue`                          | The user's organizations, each with their role                 |
-| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`       | Pages of the organization's members and their roles            |
-| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`       | Pages of pending invitations, only for owners and admins       |
-| `['projects']`                             | `app/layouts/dashboard.vue`                          | The user's projects in every organization                      |
-| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                          | Their owner flag, roles and statements on each project         |
-| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                | The project's environments                                     |
-| `['flags', :key, :environmentId]`          | Nothing; the prefix of the four keys below           | Invalidating it refetches the environment's lists, tags, flags |
-| `[…, 'list', :filter]`                     | `app/pages/projects/[projectKey]/flags/index.vue`    | Pages of the flags matching a search, tags and Active/Archived |
-| `[…, 'tags']`                              | The flags list, `FlagTagsField.vue`                  | The tags the environment's flags use                           |
-| `[…, 'compare', :sourceId, :differs]`      | `environments/compare.vue`                           | Pages of the source flags beside the target's, keyed by target |
-| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue` | One flag                                                       |
-| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                    | Pages of a flag's versions, newest first; a toggle leaves it   |
-| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                              | One version and the one before it                              |
-| `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies  | The project's context attributes                               |
-| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                 | Pages of the flags whose rules use an attribute                |
-| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                 | Rule checks for the listed expressions, in the browser only    |
-| `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`             | The project's rollout strategies                               |
-| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`        | Pages of the project's members, roles and inline policies      |
-| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`        | Pages of pending invitations, only with `member:invite`        |
-| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                  | The built-in and project's roles                               |
-| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                | The roles the user may invite with                             |
-| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`         | The built-in and project's policies                            |
-| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only with `api_key:read`      |
-| `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                |
-| `['totp']`                                 | `TotpSection.vue` in the account modal               | Whether TOTP is on, and the recovery codes left                |
-| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes         |
+| Key                                        | Loaded by                                            | Holds                                                                   |
+|--------------------------------------------|------------------------------------------------------|-------------------------------------------------------------------------|
+| `['organizations']`                        | `app/layouts/dashboard.vue`                          | The user's organizations, each with their role                          |
+| `['organization-members', :key]`           | `app/pages/organizations/[orgKey]/members.vue`       | Pages of the organization's members and their roles                     |
+| `['organization-invitations', :key]`       | `app/pages/organizations/[orgKey]/members.vue`       | Pages of pending invitations, only for owners and admins                |
+| `['projects']`                             | `app/layouts/dashboard.vue`                          | The user's projects in every organization                               |
+| `['projects', 'access']`                   | `app/layouts/dashboard.vue`                          | Their owner flag, roles and statements on each project                  |
+| `['environments', :key]`                   | `app/pages/projects/[projectKey].vue`                | The project's environments                                              |
+| `['flags', :key, :environmentId]`          | Nothing; the prefix of the four keys below           | Invalidating it refetches the environment's lists, tags, flags          |
+| `[…, 'list', :filter]`                     | `app/pages/projects/[projectKey]/flags/index.vue`    | Pages of the flags matching a search, tags and Active/Archived          |
+| `[…, 'tags']`                              | The flags list, `FlagTagsField.vue`                  | The tags the environment's flags use                                    |
+| `[…, 'compare', :sourceId, :differs]`      | `environments/compare.vue`                           | Pages of the source flags beside the target's, keyed by target          |
+| `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue` | One flag                                                                |
+| `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                    | Pages of a flag's versions, newest first; a toggle leaves it            |
+| `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                              | One version and the one before it                                       |
+| `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies  | The project's context attributes                                        |
+| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                 | Pages of the flags whose rules use an attribute                         |
+| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                 | Rule checks for the listed expressions, in the browser only             |
+| `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`             | The project's rollout strategies                                        |
+| `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`        | Pages of the project's members, roles and inline policies               |
+| `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`        | Pages of pending invitations, only with `member:invite`                 |
+| `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                  | The built-in and project's roles                                        |
+| `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                | The roles the user may invite with                                      |
+| `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`         | The built-in and project's policies                                     |
+| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only with `api_key:read`               |
+| `['project-audit-log', :key]`              | `app/pages/projects/[projectKey]/audit-log.vue`      | Pages of the project's audit events, only with `project_audit_log:read` |
+| `['organization-audit-log', :key]`         | `app/pages/organizations/[orgKey]/audit-log.vue`     | Pages of the organization's audit events, only for owners and admins    |
+| `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                         |
+| `['totp']`                                 | `TotpSection.vue` in the account modal               | Whether TOTP is on, and the recovery codes left                         |
+| `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes                  |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
 refetches the access.
@@ -390,8 +393,8 @@ query key.
 ## Organizations
 
 Every project belongs to an organization, and the user works in one organization at a time (see
-[App shell](#app-shell)). Each organization has two sections under `/organizations/:orgKey`, Projects and Members &
-invitations, and a [settings modal](#settings-modals).
+[App shell](#app-shell)). Each organization has three sections under `/organizations/:orgKey`, Projects, Members &
+invitations and Audit log, and a [settings modal](#settings-modals).
 
 The user's role comes with each organization in `['organizations']`. `organizationCan(organization, action)` in
 `app/utils/organizations.ts` mirrors the server's
@@ -403,6 +406,7 @@ The user's role comes with each organization in `['organizations']`. `organizati
 | "New project"                                                   | Owner or admin |
 | Edit the name in Settings                                       | Owner or admin |
 | See and manage invitations; change roles and remove members     | Owner or admin |
+| See the audit log                                               | Owner or admin |
 | Invite as, change or remove an Owner, or resend an Owner invite | An owner       |
 | The Settings danger zone                                        | An owner       |
 
@@ -418,6 +422,8 @@ The user's role comes with each organization in `['organizations']`. `organizati
 - **Invitations**, for owners and admins, work like [project invitations](#invitations), with the role picked from
   Owner, Admin and Member and the link going to `/accept-organization-invitation?token=...`. That page answers like
   `/accept-invitation`, except that `409` says "You're already a member of this organization".
+- **Audit log** lists who changed the organization, its members, its invitations and its projects. See
+  [Audit log](#audit-log).
 - **Settings** ([settings modal](#settings-modals)) edits the name. Deleting the organization asks for its name and
   deletes its projects too.
 - Owners and admins of a project's organization are owners of the project without being its members: `owner` is true
@@ -452,6 +458,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | See the API keys                           | `api_key:read`                                                    |
 | "New API key"                              | `api_key:create`                                                  |
 | Revoke an API key                          | `api_key:revoke`                                                  |
+| See the audit log                          | `project_audit_log:read`                                          |
 | New attribute, Import, Edit and Delete     | `attribute:manage`                                                |
 | New strategy, Edit and Delete a strategy   | `rollout_strategy:manage`                                         |
 | Change a member's roles and inline policy  | An owner                                                          |
@@ -810,6 +817,22 @@ request shows a retry action inside the section, leaving the rest of the modal u
 - **Revoke** asks for confirmation and removes the key from the list. Keys have no edit action.
 - The section and creation modal state that key authentication isn't available yet. These keys cannot be used for API
   requests. See the server's [personal API keys](../control-plane-server/README.md#personal-api-keys) contract.
+
+## Audit log
+
+A project and an organization each have an **Audit log** section listing who changed what, newest first, from
+Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. `AuditLogTable.vue` in
+`app/components/audit/` renders both.
+
+- Each row shows when, who (name, email and picture), and the change as a sentence, such as "Turned on
+  `new-checkout`" or "Changed Ravi's roles". The project's log adds an Environment column for flag events, hidden on
+  small screens.
+- `auditChange` in `app/utils/audit.ts` maps each event type to its sentence, with the target's name set in
+  `font-mono` for flag keys and attribute paths. An unknown type shows as a mono badge before the target's name.
+- The target's name is the one it had when the change was made, so a renamed target shows its old name on older rows.
+- Rows have no click or ⋯ menu: the row is the whole event. Older changes load as the table scrolls (`ListMore`).
+- The project's log needs `project_audit_log:read`, which owners have and a policy can grant. The organization's is for
+  owners and admins. Anyone else sees an empty state saying who can.
 
 ## Design system
 

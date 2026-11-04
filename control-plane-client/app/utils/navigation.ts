@@ -12,6 +12,7 @@ export function organizationSections(organizationKey: string, openSettings: () =
   return [
     { label: 'Projects', icon: 'i-lucide-folders', to: base, exact: true, kbds: ['g', 'p'] },
     { label: 'Members & invitations', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
+    { label: 'Audit log', icon: 'i-lucide-scroll-text', to: `${base}/audit-log`, kbds: ['g', 'u'] },
     { label: 'Settings', icon: 'i-lucide-settings', onSelect: openSettings, kbds: ['g', 's'] }
   ]
 }
@@ -33,7 +34,8 @@ export function projectSectionGroups(projectKey: string, openSettings: () => voi
       label: 'Team',
       sections: [
         { label: 'Members & invitations', icon: 'i-lucide-users', to: `${base}/members`, kbds: ['g', 'm'] },
-        { label: 'Access', icon: 'i-lucide-shield-check', to: `${base}/access`, kbds: ['g', 'r'] }
+        { label: 'Access', icon: 'i-lucide-shield-check', to: `${base}/access`, kbds: ['g', 'r'] },
+        { label: 'Audit log', icon: 'i-lucide-scroll-text', to: `${base}/audit-log`, kbds: ['g', 'u'] }
       ]
     },
     {

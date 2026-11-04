@@ -420,6 +420,7 @@ export type Action = 'project:read' | 'project:update' | 'project:delete'
   | 'api_key:read' | 'api_key:create' | 'api_key:revoke'
   | 'attribute:manage'
   | 'rollout_strategy:manage'
+  | 'project_audit_log:read'
 
 export interface Project {
   id: number

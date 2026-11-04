@@ -1,6 +1,6 @@
 const organizationRoleActions: Record<OrganizationRole, OrganizationAction[]> = {
-  OWNER: ['organization:read', 'organization:update', 'organization:delete', 'organization_member:manage', 'project:create'],
-  ADMIN: ['organization:read', 'organization:update', 'organization_member:manage', 'project:create'],
+  OWNER: ['organization:read', 'organization:update', 'organization:delete', 'organization_member:manage', 'organization_audit_log:read', 'project:create'],
+  ADMIN: ['organization:read', 'organization:update', 'organization_member:manage', 'organization_audit_log:read', 'project:create'],
   MEMBER: ['organization:read']
 }
 
