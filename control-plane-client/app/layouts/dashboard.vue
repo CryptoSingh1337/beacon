@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
+import type { EntryKey } from '@pinia/colada'
 
 const route = useRoute()
 const { user, clear } = useUserSession()
@@ -24,6 +25,18 @@ if (error.value) {
 
 function retry() {
   return Promise.all([refetchOrganizations(), refetchProjects(), access.refetch()])
+}
+
+const queryCache = useQueryCache()
+const refreshing = ref(false)
+
+async function refreshPage(key: EntryKey) {
+  refreshing.value = true
+  try {
+    await queryCache.invalidateQueries({ key })
+  } finally {
+    refreshing.value = false
+  }
 }
 
 const collapsed = ref(false)
@@ -211,6 +224,16 @@ defineShortcuts(computed(() => ({
           label="Search or jump to..."
           collapsed
           class="md:hidden"
+        />
+
+        <UButton
+          v-if="route.meta.refreshKey"
+          icon="i-lucide-refresh-cw"
+          color="neutral"
+          variant="ghost"
+          aria-label="Refresh"
+          :loading="refreshing"
+          @click="refreshPage(route.meta.refreshKey)"
         />
 
         <UColorModeButton />

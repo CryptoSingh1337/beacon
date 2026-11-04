@@ -1,4 +1,8 @@
 <script setup lang="ts">
+definePageMeta({
+  refreshKey: auditLogsKey
+})
+
 const { organization } = defineProps<{
   organization: OrganizationWithRole
 }>()
@@ -29,18 +33,13 @@ if (canRead.value && isPending.value) {
     </template>
 
     <template #body>
-      <PanelSection
+      <AuditLogSection
         v-if="events?.length"
-        scroll
-      >
-        <AuditLogTable :events="events" />
-
-        <ListMore
-          :has-next-page="hasNextPage"
-          :loading="isLoading"
-          @load="loadNextPage()"
-        />
-      </PanelSection>
+        :events="events"
+        :has-next-page="hasNextPage"
+        :loading="isLoading"
+        @load="loadNextPage()"
+      />
 
       <UEmpty
         v-else-if="canRead"

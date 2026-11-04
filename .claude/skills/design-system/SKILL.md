@@ -229,10 +229,11 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   policies). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a pointer cursor and a hover
   tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
-- **Long lists** (the flags list, which can reach thousands of rows) virtualize, so only the rows in view are in the
-  DOM. Put a `ref` on the `scroll` section and give `UTable` a `virtualize` of `estimateSize: 37`,
+- **Long lists** (the flags list and the audit logs, which can reach thousands of rows) virtualize, so only the rows in
+  view are in the DOM. Put a `ref` on the `scroll` section and give `UTable` a `virtualize` of `estimateSize: 37`,
   `getScrollElement: () => section.value?.scroller ?? null` and `initialRect: { width: 0, height: rows * 37 }`. The
   server has no element to measure, so without `initialRect` it renders no rows; with it, it renders every loaded row.
+  Rows with a two-line `UUser` are 45px, so the audit logs estimate 45.
 - **List toolbar** (the flags list): the section's `#header` holds the pickers and filters, each `w-full` on phones
   and a fixed `sm:` width, so they wrap onto their own lines there. A switch between views of the list, such as
   Active | Archived, is `UTabs` with `variant="pill" color="neutral" size="xs" :content="false"` in `#actions`.
@@ -399,6 +400,8 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 - Below `lg` the sidebar is a slideover. Its `h-12` header holds the logo on the left and the close button on the
   right, and the organization switcher sits above the sections with no hairline. The top bar then shows only the menu
   button and the project switcher on the left, so the project's name has room.
+- A page whose data others change while it's open (the audit logs) sets `refreshKey` in `definePageMeta`; the top bar
+  then shows a ghost `i-lucide-refresh-cw` icon button before the theme button, spinning while it refetches.
 - Navigation rows are 30px with 16px icons; the active item is `font-medium text-highlighted` on `bg-selected`, with
   a 2px amber bar.
   Groups have muted labels, and the rail shows a divider between groups.

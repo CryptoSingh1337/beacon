@@ -96,12 +96,14 @@ export const actionsKey = ['actions']
 
 export const userApiKeysKey = ['user-api-keys']
 
+export const auditLogsKey = ['audit-log']
+
 export function projectAuditLogKey(projectKey: string) {
-  return ['project-audit-log', projectKey]
+  return [...auditLogsKey, 'project', projectKey]
 }
 
 export function organizationAuditLogKey(organizationKey: string) {
-  return ['organization-audit-log', organizationKey]
+  return [...auditLogsKey, 'organization', organizationKey]
 }
 
 export const totpKey = ['totp']
@@ -113,6 +115,5 @@ export const keysShowingUsers = [
   ['invitations'],
   ['flag-versions'],
   ['api-keys'],
-  ['project-audit-log'],
-  ['organization-audit-log']
+  ['audit-log']
 ]

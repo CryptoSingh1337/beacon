@@ -187,6 +187,10 @@ The **top bar**, from left to right:
   From `lg` it reads `Organization / Project`.
 - **Search** (`app/components/app/AppSearch.vue`): lists the current sections, the project's environments, the current
   organization's projects, every organization, a few actions and a theme switcher.
+- **Refresh button:** a ghost icon before the theme button, only on pages whose `definePageMeta` sets `refreshKey`, the
+  query key to refetch (typed in `app/types/page-meta.d.ts`). It awaits `queryCache.invalidateQueries` on that key,
+  which refetches the matching queries on screen, and spins meanwhile. An infinite list refetches every page it has
+  loaded, in order, so the scroll position holds.
 - **Theme button.**
 - **User's avatar:** opens the user menu with Account, which opens the [account modal](#account-modal), and "Sign
   out".
@@ -323,8 +327,8 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                | The roles the user may invite with                                      |
 | `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`         | The built-in and project's policies                                     |
 | `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only with `api_key:read`               |
-| `['project-audit-log', :key]`              | `app/pages/projects/[projectKey]/audit-log.vue`      | Pages of the project's audit events, only with `project_audit_log:read` |
-| `['organization-audit-log', :key]`         | `app/pages/organizations/[orgKey]/audit-log.vue`     | Pages of the organization's audit events, only for owners and admins    |
+| `['audit-log', 'project', :key]`           | `app/pages/projects/[projectKey]/audit-log.vue`      | Pages of the project's audit events, only with `project_audit_log:read` |
+| `['audit-log', 'organization', :key]`      | `app/pages/organizations/[orgKey]/audit-log.vue`     | Pages of the organization's audit events, only for owners and admins    |
 | `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                         |
 | `['totp']`                                 | `TotpSection.vue` in the account modal               | Whether TOTP is on, and the recovery codes left                         |
 | `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes                  |
@@ -376,9 +380,9 @@ query key.
   `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
   rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
   view, and again after each page while it's still on screen, with a spinner meanwhile.
-- **The flags list is virtualized.** It keeps every loaded page, which can reach thousands of flags, so its table keeps
-  only the rows in view, and 12 either side, in the DOM. The server still renders the whole first page. See the
-  `design-system` skill's Tables for how.
+- **The flags list and the audit logs are virtualized.** They keep every loaded page, which can reach thousands of
+  rows, so their tables keep only the rows in view, and 12 either side, in the DOM. The server still renders the whole
+  first page. See the `design-system` skill's Tables for how.
 - **Invalidating an infinite list** refetches every page it has loaded, in order, so rows don't disappear after a
   write.
 
@@ -821,8 +825,8 @@ request shows a retry action inside the section, leaving the rest of the modal u
 ## Audit log
 
 A project and an organization each have an **Audit log** section listing who changed what, newest first, from
-Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. `AuditLogTable.vue` in
-`app/components/audit/` renders both.
+Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. Both render `AuditLogSection.vue` in
+`app/components/audit/`: an untitled section with the table and its `ListMore`.
 
 - Each row shows when, who (name, email and picture), and the change as a sentence, such as "Turned on
   `new-checkout`" or "Changed Ravi's roles". The project's log adds an Environment column for flag events, hidden on
@@ -830,7 +834,10 @@ Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. `Audit
 - `auditChange` in `app/utils/audit.ts` maps each event type to its sentence, with the target's name set in
   `font-mono` for flag keys and attribute paths. An unknown type shows as a mono badge before the target's name.
 - The target's name is the one it had when the change was made, so a renamed target shows its old name on older rows.
-- Rows have no click or ⋯ menu: the row is the whole event. Older changes load as the table scrolls (`ListMore`).
+- Rows have no click or ⋯ menu: the row is the whole event. Older changes load as the table scrolls (`ListMore`), and
+  the rows are virtualized, like the flags list.
+- The top bar's [refresh button](#app-shell) reloads the log: both pages set `refreshKey` to `['audit-log']`, the
+  prefix of both logs' keys, and new changes show at the top.
 - The project's log needs `project_audit_log:read`, which owners have and a policy can grant. The organization's is for
   owners and admins. Anyone else sees an empty state saying who can.
 
