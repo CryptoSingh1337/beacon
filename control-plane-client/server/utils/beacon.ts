@@ -1,10 +1,16 @@
-import type { H3Error, H3Event } from 'h3'
+import type { H3Error, H3Event, SessionConfig } from 'h3'
 import type { User } from '#auth-utils'
 
 interface BeaconTokens {
   access_token: string
   refresh_token: string
 }
+
+interface BeaconChallenge {
+  mfa_token: string
+}
+
+const pendingSignInSeconds = 5 * 60
 
 interface BeaconError {
   error?: { message: string }
@@ -50,6 +56,7 @@ function toSessionUser(user: User): User {
     email: user.email,
     image: user.image,
     email_verified_at: user.email_verified_at,
+    has_password: user.has_password,
     created_at: user.created_at
   }
 }
@@ -61,9 +68,38 @@ function toSecureSession(tokens: BeaconTokens) {
   }
 }
 
+function pendingSignIn(event: H3Event) {
+  const { session } = useRuntimeConfig(event)
+  return useSession<{ mfaToken?: string }>(event, { ...session as SessionConfig, name: `${session.name}-mfa`, maxAge: pendingSignInSeconds })
+}
+
 export async function startBeaconSession(event: H3Event, signInPath: string, body: Record<string, unknown>) {
-  const tokens = await beaconFetch<BeaconTokens>(event, signInPath, { body })
-  await replaceUserSession(event, { secure: toSecureSession(tokens) })
+  const result = await beaconFetch<BeaconTokens | BeaconChallenge>(event, signInPath, { body })
+  if ('mfa_token' in result) {
+    const pending = await pendingSignIn(event)
+    await pending.update({ mfaToken: result.mfa_token })
+    return { twoFactor: true }
+  }
+  await replaceUserSession(event, { secure: toSecureSession(result) })
+  return { twoFactor: false }
+}
+
+export async function finishBeaconSignIn(event: H3Event, code: string) {
+  const pending = await pendingSignIn(event)
+  if (!pending.data.mfaToken) {
+    throw createError({ statusCode: 401, message: 'Log in again to continue' })
+  }
+
+  try {
+    const tokens = await beaconFetch<BeaconTokens>(event, '/sign-in/mfa', { body: { mfa_token: pending.data.mfaToken, code } })
+    await pending.clear()
+    await replaceUserSession(event, { secure: toSecureSession(tokens) })
+  } catch (error) {
+    if ((error as H3Error).statusCode === 401) {
+      await pending.clear()
+    }
+    throw error
+  }
 }
 
 export async function refreshBeaconSession(event: H3Event, refreshToken: string) {

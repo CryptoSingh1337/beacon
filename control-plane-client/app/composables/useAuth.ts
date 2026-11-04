@@ -7,6 +7,10 @@ export function useAuth() {
     return requestFetch('/api/auth/sign-in', { method: 'POST', body, headers: { ...headers, 'turnstile-token': turnstileToken } })
   }
 
+  function signInWithCode(body: TotpCode) {
+    return requestFetch('/api/auth/two-factor', { method: 'POST', body, headers })
+  }
+
   function signUp(body: SignUp, turnstileToken: string) {
     return requestFetch('/api/auth/sign-up', { method: 'POST', body, headers: { ...headers, 'turnstile-token': turnstileToken } })
   }
@@ -35,5 +39,5 @@ export function useAuth() {
     return requestFetch('/api/me', { method: 'PUT', body, headers })
   }
 
-  return { signIn, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll, updateProfile }
+  return { signIn, signInWithCode, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll, updateProfile }
 }

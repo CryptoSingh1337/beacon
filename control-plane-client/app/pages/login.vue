@@ -40,7 +40,11 @@ onMounted(() => {
 
 const { mutate, isLoading } = useMutation({
   mutation: (credentials: SignIn) => signIn(credentials, turnstileToken.value),
-  onSuccess: async () => {
+  onSuccess: async ({ two_factor }) => {
+    if (two_factor) {
+      await navigateTo('/two-factor')
+      return
+    }
     notifySuccess('Signed in')
     await fetchSession()
     await navigateTo('/dashboard')

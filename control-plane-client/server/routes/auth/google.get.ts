@@ -9,12 +9,13 @@ export default defineOAuthGoogleEventHandler({
     scope: ['openid', 'email', 'profile']
   },
   async onSuccess(event, { tokens }) {
+    let twoFactor: boolean
     try {
-      await startBeaconSession(event, '/sign-in/google', { id_token: tokens.id_token })
+      ({ twoFactor } = await startBeaconSession(event, '/sign-in/google', { id_token: tokens.id_token }))
     } catch (error) {
       return redirectToLogin(event, (error as Error).message)
     }
-    return sendRedirect(event, '/dashboard')
+    return sendRedirect(event, twoFactor ? '/two-factor' : '/dashboard')
   },
   onError(event) {
     return redirectToLogin(event, 'Google sign-in failed')

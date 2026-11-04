@@ -96,6 +96,8 @@ export const actionsKey = ['actions']
 
 export const userApiKeysKey = ['user-api-keys']
 
+export const totpKey = ['totp']
+
 export const keysShowingUsers = [
   ['organization-members'],
   ['organization-invitations'],

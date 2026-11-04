@@ -11,15 +11,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 
 A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
 
-### FEAT-029 · Multi-factor authentication with TOTP
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-11-04
-
-- **Goal:** Users protect their account with an authenticator app, so a stolen password alone can't sign in.
-- **Scope:** Turning TOTP on from the Account modal with a QR code and a confirming code, one-time recovery codes, a
-  second sign-in step that asks for a code after the password or Google, and turning it off with a code.
-- **Out of scope:** SMS and email codes, passkeys, and owners requiring it for an organization's members.
-
 ### FEAT-028 · Account deletion
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
@@ -209,16 +200,17 @@ attributes they use.
 
 ## Done
 
-| ID       | Title                                | Date       |
-|----------|--------------------------------------|------------|
-| FEAT-016 | Profile editing                      | 2026-11-04 |
-| FEAT-020 | Flag promotion                       | 2026-11-03 |
-| FEAT-006 | Rollout strategies                   | 2026-11-03 |
-| FEAT-022 | Flag search, tags and archive        | 2026-11-03 |
-| FEAT-005 | Flag version history                 | 2026-11-03 |
-| FEAT-026 | Context schema                       | 2026-11-02 |
-| FEAT-015 | Flag testing                         | 2026-11-02 |
-| FEAT-014 | Targeting rules                      | 2026-10-31 |
-| FEAT-001 | Paginated lists with infinite scroll | 2026-10-28 |
-| FEAT-009 | Organization pages                   | 2026-10-27 |
-| FEAT-007 | Organizations                        | 2026-10-27 |
+| ID       | Title                                 | Date       |
+|----------|---------------------------------------|------------|
+| FEAT-029 | Multi-factor authentication with TOTP | 2026-11-04 |
+| FEAT-016 | Profile editing                       | 2026-11-04 |
+| FEAT-020 | Flag promotion                        | 2026-11-03 |
+| FEAT-006 | Rollout strategies                    | 2026-11-03 |
+| FEAT-022 | Flag search, tags and archive         | 2026-11-03 |
+| FEAT-005 | Flag version history                  | 2026-11-03 |
+| FEAT-026 | Context schema                        | 2026-11-02 |
+| FEAT-015 | Flag testing                          | 2026-11-02 |
+| FEAT-014 | Targeting rules                       | 2026-10-31 |
+| FEAT-001 | Paginated lists with infinite scroll  | 2026-10-28 |
+| FEAT-009 | Organization pages                    | 2026-10-27 |
+| FEAT-007 | Organizations                         | 2026-10-27 |

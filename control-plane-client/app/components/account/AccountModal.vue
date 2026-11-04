@@ -278,6 +278,10 @@ async function signOutEverywhere() {
 
             <USeparator />
 
+            <AccountTotpSection />
+
+            <USeparator />
+
             <section class="flex flex-wrap items-center justify-between gap-4">
               <div class="min-w-0 flex-1 basis-64">
                 <h3 class="text-sm font-semibold text-highlighted">

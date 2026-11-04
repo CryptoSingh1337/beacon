@@ -101,22 +101,38 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 
 ## Authentication
 
-| Page                                     | Nuxt route                  | Beacon route            | Result                                           |
-|------------------------------------------|-----------------------------|-------------------------|--------------------------------------------------|
-| `/signup`                                | `/api/auth/sign-up`         | `POST /sign-up`         | Beacon emails a verification link; not signed in |
-| `/verify-email?token=`                   | `/api/auth/verify-email`    | `POST /verify-email`    | Goes to `/login`                                 |
-| `/login`                                 | `/api/auth/sign-in`         | `POST /sign-in`         | Signed in. `403` until the email is verified     |
-| `/login` → Google                        | `/auth/google`              | `POST /sign-in/google`  | Signed in                                        |
-| `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password` | Beacon emails a reset link                       |
-| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end             |
-| Account → Security → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end     |
-| Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`          |
+| Page                                     | Nuxt route                  | Beacon route            | Result                                                         |
+|------------------------------------------|-----------------------------|-------------------------|----------------------------------------------------------------|
+| `/signup`                                | `/api/auth/sign-up`         | `POST /sign-up`         | Beacon emails a verification link; not signed in               |
+| `/verify-email?token=`                   | `/api/auth/verify-email`    | `POST /verify-email`    | Goes to `/login`                                               |
+| `/login`                                 | `/api/auth/sign-in`         | `POST /sign-in`         | Signed in, or `/two-factor`. `403` until the email is verified |
+| `/login` → Google                        | `/auth/google`              | `POST /sign-in/google`  | Signed in, or `/two-factor`                                    |
+| `/two-factor`                            | `/api/auth/two-factor`      | `POST /sign-in/mfa`     | Signed in. A `401` goes back to `/login`                       |
+| `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password` | Beacon emails a reset link                                     |
+| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end                           |
+| Account → Security → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end                   |
+| Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`                        |
 
 - `/verify-email` and `/reset-password` first check that the token looks like an unexpired JWT of the right
   `token_type` (`isWellFormedToken` in `shared/utils/jwt.ts`). If not, they show an error without calling Beacon. They
   can't check the signature, so Beacon still does.
 - Beacon's errors, such as `invalid email or password` or a `429` from its
   [sign-in protection](../control-plane-server/README.md#sign-in-protection), show as toasts.
+
+### Two-factor sign-in
+
+When the account has [TOTP](../control-plane-server/README.md#two-factor-authentication) on, Beacon answers the password
+or Google step with an `mfa_token` instead of tokens (`startBeaconSession` in `server/utils/beacon.ts`):
+
+- The token waits in a second sealed, HTTP-only cookie, `nuxt-session-mfa` (`pendingSignIn`), with nuxt-auth-utils'
+  password and a 5-minute lifetime. The session cookie stays empty, so the user is signed out until the code step
+  succeeds and the route guard treats them that way.
+- `/api/auth/sign-in` answers `{ two_factor: true }` and `login.vue` goes to `/two-factor`; Google sign-in redirects
+  there.
+- `/two-factor` takes one code, from the authenticator app or a recovery code. `finishBeaconSignIn` trades the cookie's
+  token and the code for the session and clears the cookie. A wrong code (`400`) or too many (`429`) keeps it, so the
+  user can retry; a `401`, or no pending token, clears it and sends the user back to `/login`.
+- The code step has no Turnstile: the password step had one, and Beacon limits codes per IP and per account.
 
 ### Turnstile
 
@@ -137,9 +153,9 @@ Sign-up, login and forgot password carry a [Cloudflare Turnstile](https://develo
 `app/middleware/auth.global.ts` guards every page:
 
 - Pages need a signed-in user by default. `auth: false` opens a page to everyone; `auth: { unauthenticatedOnly: true }`
-  (login, sign-up, forgot password) sends a signed-in user to `/dashboard`.
+  (login, two-factor, sign-up, forgot password) sends a signed-in user to `/dashboard`.
 - A signed-out visitor goes to `/login`, and the page they asked for is kept in a `redirect` cookie for an hour. The
-  first page opened after signing in, with a password or Google, goes there instead.
+  first page opened after signing in, with a password or Google and any two-factor code, goes there instead.
 - If the session hasn't been read yet, the guard reads it before deciding.
 
 ### Keeping the session current
@@ -227,13 +243,18 @@ signed-in page:
 |------------|-------------|-------------------------------------------------------------------------------|
 | Profile    | `profile`   | The user, email verification, member-since date; the name and picture form    |
 | API keys   | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                    |
-| Security   | `security`  | Change password; sign out everywhere                                          |
+| Security   | `security`  | Change password; two-factor authentication; sign out everywhere               |
 
 - **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`). It re-reads the session, so the top bar shows the
   change, and invalidates the lists that show names and pictures (`keysShowingUsers` in `app/utils/keys.ts`). The
   server's rules are in its [Profile](../control-plane-server/README.md#profile) section.
 - **Picture field:** it's empty while the user has the generated initials picture (`isInitialsPicture` in
   `app/utils/avatar.ts`). Saving it empty keeps the initials, which then follow a rename.
+- **Two-factor authentication** (`TotpSection.vue`) shows whether TOTP is on and how many recovery codes are left, from
+  `GET /api/me/totp`. Turn on opens `TotpSetupModal.vue`: the current password (skipped when the user has none,
+  `has_password` on the session user), then the server's QR code, the key to type in and a code to confirm, then the
+  recovery codes, shown once, which only Done closes. Turn off opens `TotpDisableModal.vue`, which takes a code or a
+  recovery code. Both invalidate `['totp']`.
 
 ### Settings modals
 
@@ -302,6 +323,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`         | The built-in and project's policies                            |
 | `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only with `api_key:read`      |
 | `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                |
+| `['totp']`                                 | `TotpSection.vue` in the account modal               | Whether TOTP is on, and the recovery codes left                |
 | `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes         |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also

@@ -5,6 +5,7 @@ declare module '#auth-utils' {
     email: string
     image: string
     email_verified_at: string | null
+    has_password: boolean
     created_at: string
   }
 
