@@ -66,7 +66,7 @@ func (h *TotpHandler) StartSetup(c *echo.Context) error {
 		return errInvalidBody.Wrap(err)
 	}
 
-	command := domain.StartTotpSetupCommand{UserId: user.Id, Password: req.Password}
+	command := domain.StartTotpSetupCommand{UserId: user.Id, Email: user.Email, HasPassword: user.Password != nil, Password: req.Password}
 	setup, err := h.totp.StartTotpSetup(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -87,7 +87,8 @@ func (h *TotpHandler) Enable(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "code is required")
 	}
 
-	codes, err := h.totp.EnableTotp(c.Request().Context(), domain.EnableTotpCommand{UserId: user.Id, Code: req.Code})
+	command := domain.EnableTotpCommand{UserId: user.Id, Name: user.Name, Email: user.Email, Code: req.Code}
+	codes, err := h.totp.EnableTotp(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}
@@ -107,7 +108,8 @@ func (h *TotpHandler) Disable(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "code is required")
 	}
 
-	if err := h.totp.DisableTotp(c.Request().Context(), domain.DisableTotpCommand{UserId: user.Id, Code: req.Code}); err != nil {
+	command := domain.DisableTotpCommand{UserId: user.Id, Name: user.Name, Email: user.Email, Code: req.Code}
+	if err := h.totp.DisableTotp(c.Request().Context(), command); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, Response{})

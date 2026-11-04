@@ -41,17 +41,23 @@ type SignInWithCodeCommand struct {
 }
 
 type StartTotpSetupCommand struct {
-	UserId   uint64
-	Password string
+	UserId      uint64
+	Email       string
+	HasPassword bool
+	Password    string
 }
 
 type EnableTotpCommand struct {
 	UserId uint64
+	Name   string
+	Email  string
 	Code   string
 }
 
 type DisableTotpCommand struct {
 	UserId uint64
+	Name   string
+	Email  string
 	Code   string
 }
 

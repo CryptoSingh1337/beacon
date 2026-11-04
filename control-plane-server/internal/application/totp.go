@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -27,23 +26,15 @@ func (s *TotpApplicationService) GetTotpStatus(ctx context.Context, query domain
 }
 
 func (s *TotpApplicationService) StartTotpSetup(ctx context.Context, command domain.StartTotpSetupCommand) (domain.TotpSetup, error) {
-	user, err := s.auth.GetActiveUser(ctx, command.UserId)
-	if err != nil {
-		return domain.TotpSetup{}, err
-	}
-	if user.Password != nil {
+	if command.HasPassword {
 		if command.Password == "" {
 			return domain.TotpSetup{}, fmt.Errorf("%w: password is required", domain.ErrInvalidInput)
 		}
-		_, err := s.auth.Authenticate(ctx, user.Email, command.Password)
-		if errors.Is(err, domain.ErrInvalidCredentials) {
-			return domain.TotpSetup{}, fmt.Errorf("%w: current password is incorrect", domain.ErrInvalidInput)
-		}
-		if err != nil {
+		if _, err := s.auth.ConfirmPassword(ctx, command.Email, command.Password); err != nil {
 			return domain.TotpSetup{}, err
 		}
 	}
-	setup, err := s.totp.StartSetup(ctx, user)
+	setup, err := s.totp.StartSetup(ctx, command.UserId, command.Email)
 	if err != nil {
 		return domain.TotpSetup{}, err
 	}
@@ -52,49 +43,36 @@ func (s *TotpApplicationService) StartTotpSetup(ctx context.Context, command dom
 }
 
 func (s *TotpApplicationService) EnableTotp(ctx context.Context, command domain.EnableTotpCommand) ([]string, error) {
-	user, err := s.auth.GetActiveUser(ctx, command.UserId)
-	if err != nil {
-		return nil, err
-	}
 	var codes []string
-	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		codes, err = s.totp.Enable(ctx, user.Id, command.Code)
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		codes, err = s.totp.Enable(ctx, command.UserId, command.Code)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	slog.InfoContext(ctx, "Turned TOTP on")
-	s.sendTotpEmail(ctx, user, s.mailer.SendTotpEnabledEmail, "TOTP enabled")
+	user := domain.User{Id: command.UserId, Name: command.Name, Email: command.Email}
+	sendUserEmail(ctx, user, s.mailer.SendTotpEnabledEmail, "TOTP enabled")
 	return codes, nil
 }
 
 func (s *TotpApplicationService) DisableTotp(ctx context.Context, command domain.DisableTotpCommand) error {
-	user, err := s.auth.GetActiveUser(ctx, command.UserId)
-	if err != nil {
-		return err
-	}
-	recovery, err := s.totp.VerifyCode(ctx, user.Id, command.Code)
+	recovery, err := s.totp.VerifyCode(ctx, command.UserId, command.Code)
 	if err != nil {
 		return err
 	}
 	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return s.totp.Disable(ctx, user.Id)
+		return s.totp.Disable(ctx, command.UserId)
 	})
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Turned TOTP off", "method", codeMethod(recovery))
-	s.sendTotpEmail(ctx, user, s.mailer.SendTotpDisabledEmail, "TOTP disabled")
+	user := domain.User{Id: command.UserId, Name: command.Name, Email: command.Email}
+	sendUserEmail(ctx, user, s.mailer.SendTotpDisabledEmail, "TOTP disabled")
 	return nil
-}
-
-func (s *TotpApplicationService) sendTotpEmail(ctx context.Context, user domain.User, send func(context.Context, domain.User) error, name string) {
-	if err := send(ctx, user); err != nil {
-		slog.ErrorContext(ctx, "Failed to send "+name+" email", "user_id", user.Id, "error", err)
-		return
-	}
-	slog.InfoContext(ctx, "Sent "+name+" email", "user_id", user.Id)
 }
 
 func codeMethod(recovery bool) string {

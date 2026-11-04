@@ -179,15 +179,12 @@ func (s *AuthApplicationService) ResetPassword(ctx context.Context, command doma
 		return domain.User{}, err
 	}
 	slog.InfoContext(ctx, "Reset password", "user_id", user.Id)
-	s.sendPasswordChangedEmail(ctx, user)
+	sendUserEmail(ctx, user, s.mailer.SendPasswordChangedEmail, "password changed")
 	return user, nil
 }
 
 func (s *AuthApplicationService) ChangePassword(ctx context.Context, command domain.ChangePasswordCommand) (string, string, error) {
-	user, err := s.auth.Authenticate(ctx, command.Email, command.CurrentPassword)
-	if errors.Is(err, domain.ErrInvalidCredentials) {
-		return "", "", fmt.Errorf("%w: current password is incorrect", domain.ErrInvalidInput)
-	}
+	user, err := s.auth.ConfirmPassword(ctx, command.Email, command.CurrentPassword)
 	if err != nil {
 		return "", "", err
 	}
@@ -196,7 +193,7 @@ func (s *AuthApplicationService) ChangePassword(ctx context.Context, command dom
 		return "", "", err
 	}
 	slog.InfoContext(ctx, "Changed password")
-	s.sendPasswordChangedEmail(ctx, user)
+	sendUserEmail(ctx, user, s.mailer.SendPasswordChangedEmail, "password changed")
 	return s.tokens.Issue(user.Id, user.Version)
 }
 
@@ -217,12 +214,12 @@ func (s *AuthApplicationService) UpdateProfile(ctx context.Context, command doma
 	return user, nil
 }
 
-func (s *AuthApplicationService) sendPasswordChangedEmail(ctx context.Context, user domain.User) {
-	if err := s.mailer.SendPasswordChangedEmail(ctx, user); err != nil {
-		slog.ErrorContext(ctx, "Failed to send password changed email", "user_id", user.Id, "error", err)
+func sendUserEmail(ctx context.Context, user domain.User, send func(context.Context, domain.User) error, name string) {
+	if err := send(ctx, user); err != nil {
+		slog.ErrorContext(ctx, "Failed to send "+name+" email", "user_id", user.Id, "error", err)
 		return
 	}
-	slog.InfoContext(ctx, "Sent password changed email", "user_id", user.Id)
+	slog.InfoContext(ctx, "Sent "+name+" email", "user_id", user.Id)
 }
 
 func (s *AuthApplicationService) tokenUser(ctx context.Context, find func(context.Context, uint64) (domain.User, error), userId uint64, version uint64) (domain.User, error) {

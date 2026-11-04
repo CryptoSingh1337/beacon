@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"time"
@@ -21,14 +22,16 @@ import (
 const (
 	issuer      = "Beacon"
 	digits      = 6
-	modulus     = 1_000_000
 	period      = 30
 	skew        = 1
 	secretBytes = 20
 	qrCodeSize  = 256
 )
 
-var secretEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+var (
+	secretEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+	modulus        = uint32(math.Pow10(digits))
+)
 
 type Generator struct{}
 

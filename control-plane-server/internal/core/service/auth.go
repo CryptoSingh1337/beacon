@@ -101,7 +101,7 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 		slog.InfoContext(ctx, "Sign-in failed: wrong password", "user_id", user.Id, "attempts", attempts)
 		return domain.User{}, err
 	}
-	if err := s.clearSignInAttempts(ctx, user.Id); err != nil {
+	if err := resetAttempts(ctx, s.metadata, user.Id, domain.FailedSignInAttempts, s.now()); err != nil {
 		return domain.User{}, err
 	}
 	if err := s.checkAccess(user); err != nil {
@@ -109,6 +109,14 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 		return user, err
 	}
 	return user, nil
+}
+
+func (s *AuthDomainService) ConfirmPassword(ctx context.Context, email string, password string) (domain.User, error) {
+	user, err := s.Authenticate(ctx, email, password)
+	if errors.Is(err, domain.ErrInvalidCredentials) {
+		return domain.User{}, fmt.Errorf("%w: current password is incorrect", domain.ErrInvalidInput)
+	}
+	return user, err
 }
 
 func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
@@ -318,11 +326,7 @@ func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.
 	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(resetBefore) {
 		resetBefore = *user.PasswordChangedAt
 	}
-	metadata, err := s.metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, now, resetBefore)
-	if err != nil {
-		return 0, err
-	}
-	attempts, err := strconv.Atoi(metadata.Value)
+	attempts, err := incrementAttempts(ctx, s.metadata, user.Id, domain.FailedSignInAttempts, now, resetBefore)
 	if err != nil {
 		return 0, err
 	}
@@ -333,15 +337,16 @@ func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.
 	return attempts, nil
 }
 
-func (s *AuthDomainService) clearSignInAttempts(ctx context.Context, userId uint64) error {
-	now := s.now()
-	_, err := s.metadata.Upsert(ctx, domain.UserMetadata{
-		UserId:    userId,
-		Key:       domain.FailedSignInAttempts,
-		Value:     "0",
-		CreatedAt: now,
-		UpdatedAt: &now,
-	})
+func incrementAttempts(ctx context.Context, metadata port.UserMetadataRepository, userId uint64, key string, now time.Time, resetBefore time.Time) (int, error) {
+	row, err := metadata.Increment(ctx, userId, key, now, resetBefore)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(row.Value)
+}
+
+func resetAttempts(ctx context.Context, metadata port.UserMetadataRepository, userId uint64, key string, now time.Time) error {
+	_, err := metadata.Upsert(ctx, domain.UserMetadata{UserId: userId, Key: key, Value: "0", CreatedAt: now, UpdatedAt: &now})
 	return err
 }
 

@@ -335,6 +335,30 @@ func TestAuthenticate_Error(t *testing.T) {
 	}
 }
 
+func TestConfirmPassword(t *testing.T) {
+	tests := []struct {
+		name     string
+		password string
+		want     error
+		message  string
+	}{
+		{"right password", "password1", nil, ""},
+		{"wrong password", "nope", domain.ErrInvalidInput, "invalid input: current password is incorrect"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+			user, err := f.svc.ConfirmPassword(context.Background(), "alice@example.com", tt.password)
+			if !errors.Is(err, tt.want) || (err != nil && err.Error() != tt.message) {
+				t.Fatalf("err = %v, want %v with message %q", err, tt.want, tt.message)
+			}
+			if tt.want == nil && user.Id != 1 {
+				t.Fatalf("user = %+v, want user 1", user)
+			}
+		})
+	}
+}
+
 func TestAuthenticate_FailedAttempts(t *testing.T) {
 	failures := slices.Repeat([]string{"nope"}, maxSignInAttempts)
 	tests := []struct {

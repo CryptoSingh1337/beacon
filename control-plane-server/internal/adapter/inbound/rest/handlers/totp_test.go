@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -60,11 +59,7 @@ func callTotp(t *testing.T, totp *stubTotp, method string, path string, body str
 	e.POST("/me/totp/enable", h.Enable, signedIn)
 	e.POST("/me/totp/disable", h.Disable, signedIn)
 
-	req := jsonRequest(method, path, body)
-	if body == "" {
-		req = httptest.NewRequest(method, path, nil)
-	}
-	status, _, res := serve[map[string]any](t, e, req)
+	status, _, res := serve[map[string]any](t, e, jsonRequest(method, path, body))
 	return status, res
 }
 
@@ -88,8 +83,8 @@ func TestTotp_StartSetup(t *testing.T) {
 		body string
 		want domain.StartTotpSetupCommand
 	}{
-		{"with password", `{"password": "password1"}`, domain.StartTotpSetupCommand{UserId: 1, Password: "password1"}},
-		{"without a body", "", domain.StartTotpSetupCommand{UserId: 1}},
+		{"with password", `{"password": "password1"}`, domain.StartTotpSetupCommand{UserId: 1, Email: "alice@example.com", Password: "password1"}},
+		{"without a body", "", domain.StartTotpSetupCommand{UserId: 1, Email: "alice@example.com"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,7 +112,7 @@ func TestTotp_Enable(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if totp.enable != (domain.EnableTotpCommand{UserId: 1, Code: "123456"}) {
+	if totp.enable != (domain.EnableTotpCommand{UserId: 1, Name: "Alice", Email: "alice@example.com", Code: "123456"}) {
 		t.Fatalf("command = %+v", totp.enable)
 	}
 	codes, ok := res.Data["recovery_codes"].([]any)
@@ -132,7 +127,7 @@ func TestTotp_Disable(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if totp.disable != (domain.DisableTotpCommand{UserId: 1, Code: "abcd-efgh-ijkl"}) {
+	if totp.disable != (domain.DisableTotpCommand{UserId: 1, Name: "Alice", Email: "alice@example.com", Code: "abcd-efgh-ijkl"}) {
 		t.Fatalf("command = %+v", totp.disable)
 	}
 	if res.Data != nil || res.Error != nil {

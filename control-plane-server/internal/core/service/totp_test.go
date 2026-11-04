@@ -145,7 +145,6 @@ type totpFixture struct {
 	totps         *fakeTotps
 	recoveryCodes *fakeRecoveryCodes
 	metadata      *fakeMetadata
-	otp           *fakeOtp
 	at            time.Time
 }
 
@@ -154,17 +153,17 @@ func newTotpFixture() *totpFixture {
 		totps:         &fakeTotps{rows: map[uint64]domain.UserTotp{}},
 		recoveryCodes: &fakeRecoveryCodes{codes: map[uint64][]recoveryCode{}},
 		metadata:      &fakeMetadata{rows: map[metadataKey]domain.UserMetadata{}},
-		otp:           &fakeOtp{steps: map[string]uint64{"100100": 100, "100101": 101, "100102": 102}},
 		at:            now,
 	}
-	f.svc = NewTotpDomainService(f.totps, f.recoveryCodes, f.metadata, f.otp, fakeCipher{})
+	otp := &fakeOtp{steps: map[string]uint64{"100100": 100, "100101": 101, "100102": 102}}
+	f.svc = NewTotpDomainService(f.totps, f.recoveryCodes, f.metadata, otp, fakeCipher{})
 	f.svc.now = func() time.Time { return f.at }
 	return f
 }
 
 func (f *totpFixture) enable(t *testing.T, userId uint64) []string {
 	t.Helper()
-	if _, err := f.svc.StartSetup(context.Background(), domain.User{Id: userId, Email: "alice@example.com"}); err != nil {
+	if _, err := f.svc.StartSetup(context.Background(), userId, "alice@example.com"); err != nil {
 		t.Fatalf("StartSetup: %v", err)
 	}
 	codes, err := f.svc.Enable(context.Background(), userId, "100100")
@@ -181,9 +180,8 @@ func (f *totpFixture) attempts(userId uint64) string {
 func TestTotpStartSetup(t *testing.T) {
 	ctx := context.Background()
 	f := newTotpFixture()
-	alice := domain.User{Id: 1, Email: "alice@example.com"}
 
-	setup, err := f.svc.StartSetup(ctx, alice)
+	setup, err := f.svc.StartSetup(ctx, 1, "alice@example.com")
 	if err != nil {
 		t.Fatalf("StartSetup: %v", err)
 	}
@@ -194,7 +192,7 @@ func TestTotpStartSetup(t *testing.T) {
 		t.Fatalf("stored = %+v, want the sealed secret, pending", stored)
 	}
 
-	again, err := f.svc.StartSetup(ctx, alice)
+	again, err := f.svc.StartSetup(ctx, 1, "alice@example.com")
 	if err != nil || again.Secret != "SECRETAA" || f.totps.rows[1].Secret != "sealed:SECRETAA" {
 		t.Fatalf("second StartSetup = %+v, %v, stored %+v, want the pending secret replaced", again, err, f.totps.rows[1])
 	}
@@ -202,7 +200,7 @@ func TestTotpStartSetup(t *testing.T) {
 	if _, err := f.svc.Enable(ctx, 1, "100100"); err != nil {
 		t.Fatalf("Enable: %v", err)
 	}
-	if _, err := f.svc.StartSetup(ctx, alice); !errors.Is(err, domain.ErrTotpEnabled) {
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); !errors.Is(err, domain.ErrTotpEnabled) {
 		t.Fatalf("StartSetup while on = %v, want %v", err, domain.ErrTotpEnabled)
 	}
 }
@@ -214,7 +212,7 @@ func TestTotpEnable(t *testing.T) {
 	if _, err := f.svc.Enable(ctx, 1, "100100"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Enable without setup = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := f.svc.StartSetup(ctx, domain.User{Id: 1, Email: "alice@example.com"}); err != nil {
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
 		t.Fatalf("StartSetup: %v", err)
 	}
 	if _, err := f.svc.Enable(ctx, 1, "999999"); !errors.Is(err, domain.ErrInvalidInput) {
@@ -316,7 +314,7 @@ func TestTotpStatus(t *testing.T) {
 	if status, err := f.svc.Status(ctx, 1); err != nil || status != (domain.TotpStatus{}) {
 		t.Fatalf("Status without TOTP = %+v, %v, want off", status, err)
 	}
-	if _, err := f.svc.StartSetup(ctx, domain.User{Id: 1, Email: "alice@example.com"}); err != nil {
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
 		t.Fatalf("StartSetup: %v", err)
 	}
 	if status, err := f.svc.Status(ctx, 1); err != nil || status != (domain.TotpStatus{}) {
