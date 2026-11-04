@@ -78,10 +78,10 @@ export async function startBeaconSession(event: H3Event, signInPath: string, bod
   if ('mfa_token' in result) {
     const pending = await pendingSignIn(event)
     await pending.update({ mfaToken: result.mfa_token })
-    return { twoFactor: true }
+    return true
   }
   await replaceUserSession(event, { secure: toSecureSession(result) })
-  return { twoFactor: false }
+  return false
 }
 
 export async function finishBeaconSignIn(event: H3Event, code: string) {

@@ -24,7 +24,6 @@ export interface TotpStatus {
 
 export interface TotpSetup {
   secret: string
-  uri: string
   qr_code: string
 }
 

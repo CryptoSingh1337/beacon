@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FormSubmitEvent } from '@nuxt/ui'
+import { useClipboard } from '@vueuse/core'
 
 const emit = defineEmits<{
   close: []
@@ -15,8 +16,7 @@ const passwordSubmitted = ref(false)
 const codeSubmitted = ref(false)
 const setup = ref<TotpSetup>()
 const recoveryCodes = ref<string[]>()
-const copied = ref(false)
-let copiedTimeout: ReturnType<typeof setTimeout> | undefined
+const { copy, copied } = useClipboard({ source: () => recoveryCodes.value?.join('\n') ?? '', copiedDuring: 2000 })
 
 const step = computed(() => {
   if (recoveryCodes.value) {
@@ -60,23 +60,12 @@ onMounted(() => {
   }
 })
 
-onBeforeUnmount(() => clearTimeout(copiedTimeout))
-
 function onPasswordSubmit(event: FormSubmitEvent<TotpPassword>) {
   start(event.data)
 }
 
 function onCodeSubmit(event: FormSubmitEvent<TotpCode>) {
   enable(event.data)
-}
-
-async function copyCodes() {
-  await navigator.clipboard.writeText(recoveryCodes.value?.join('\n') ?? '')
-  copied.value = true
-  clearTimeout(copiedTimeout)
-  copiedTimeout = setTimeout(() => {
-    copied.value = false
-  }, 2000)
 }
 </script>
 
@@ -192,7 +181,7 @@ async function copyCodes() {
               color="neutral"
               variant="outline"
               size="xs"
-              @click="copyCodes"
+              @click="copy()"
             />
           </div>
           <ul class="grid grid-cols-2 gap-x-6 gap-y-1.5 px-4 py-3 font-mono text-sm text-highlighted">

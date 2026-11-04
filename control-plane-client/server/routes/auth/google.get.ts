@@ -11,7 +11,7 @@ export default defineOAuthGoogleEventHandler({
   async onSuccess(event, { tokens }) {
     let twoFactor: boolean
     try {
-      ({ twoFactor } = await startBeaconSession(event, '/sign-in/google', { id_token: tokens.id_token }))
+      twoFactor = await startBeaconSession(event, '/sign-in/google', { id_token: tokens.id_token })
     } catch (error) {
       return redirectToLogin(event, (error as Error).message)
     }
