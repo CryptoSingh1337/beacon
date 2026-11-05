@@ -18,7 +18,7 @@ func NewServer(cfg *config.Config, services port.Services, logger *slog.Logger) 
 	e := echo.New()
 	e.Logger = logger
 	e.HTTPErrorHandler = handlers.ErrorHandler
-	e.IPExtractor = echo.ExtractIPFromXFFHeader()
+	e.IPExtractor = rest.ClientIpExtractor(cfg.Api.Proxy.Secret)
 	if origins := cfg.Api.Cors.AllowedOrigins; len(origins) > 0 {
 		e.Use(middleware.CORSWithConfig(middleware.CORSConfig{AllowOrigins: origins}))
 	}

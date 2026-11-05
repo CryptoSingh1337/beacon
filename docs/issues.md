@@ -50,7 +50,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 ### ISS-048 · The auth rate limit counts the Nuxt server's IP, not the browser's
 
-**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
+**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** In progress · **Found:** 2026-11-05
 
 - **Problem:** The Nuxt server forwards the browser's IP in `X-Forwarded-For`, but Render appends the Vercel egress IP
   after it, and Echo's `ExtractIPFromXFFHeader` takes the rightmost public address. Every user behind one Vercel IP then
@@ -60,7 +60,9 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** One client sending 10 requests a minute could block sign-up, sign-in, the code step and forgot password
   for everyone.
 - **Fix:** Trust the Nuxt hop, for example by a shared secret header, and take the browser's IP from what it forwards.
-- **Notes:** Unconfirmed in production: log the IP the server sees for one request first. Related to `ISS-006`.
+- **Notes:** Confirmed in production: `remote_ip` on the Render request logs isn't the browser's. Related to `ISS-006`.
+  The server half is done: with `api.proxy.secret` set, `ClientIpExtractor` counts a request carrying that secret in
+  `X-Beacon-Proxy-Secret` as its `X-Beacon-Client-Ip`. The Nuxt server sending both is left.
 
 ### ISS-049 · No per-account limit on password reset emails
 

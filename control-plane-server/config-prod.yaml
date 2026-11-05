@@ -40,6 +40,8 @@ api:
   version_header: X-API-Version
   cors:
     allowed_origins: []
+  proxy:
+    secret: ""
 database:
   url: ""
   max_conns: 10

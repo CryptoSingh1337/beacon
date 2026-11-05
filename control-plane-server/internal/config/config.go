@@ -26,6 +26,9 @@ type Config struct {
 		Cors            struct {
 			AllowedOrigins []string `mapstructure:"allowed_origins"`
 		} `mapstructure:"cors"`
+		Proxy struct {
+			Secret string `mapstructure:"secret"`
+		} `mapstructure:"proxy"`
 		Jwt struct {
 			Audience    string `mapstructure:"audience"`
 			Issuer      string `mapstructure:"issuer"`
@@ -155,6 +158,7 @@ func redacted(cfg Config) Config {
 	jwt.PasswordReset.Secrets = redactAll(jwt.PasswordReset.Secrets)
 	jwt.Mfa.Secrets = redactAll(jwt.Mfa.Secrets)
 	cfg.Api.Totp.EncryptionKey = redact(cfg.Api.Totp.EncryptionKey)
+	cfg.Api.Proxy.Secret = redact(cfg.Api.Proxy.Secret)
 	cfg.Mail.Password = redact(cfg.Mail.Password)
 	cfg.Database.Url = redactDatabaseUrl(cfg.Database.Url)
 	return cfg

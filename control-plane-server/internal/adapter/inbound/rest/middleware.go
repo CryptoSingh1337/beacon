@@ -1,8 +1,10 @@
 package rest
 
 import (
+	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 
@@ -15,6 +17,24 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 )
+
+const (
+	clientIpHeader    = "X-Beacon-Client-Ip"
+	proxySecretHeader = "X-Beacon-Proxy-Secret"
+)
+
+func ClientIpExtractor(proxySecret string) echo.IPExtractor {
+	fromForwardedFor := echo.ExtractIPFromXFFHeader()
+	return func(req *http.Request) string {
+		sent := req.Header.Get(proxySecretHeader)
+		if proxySecret != "" && subtle.ConstantTimeCompare([]byte(sent), []byte(proxySecret)) == 1 {
+			if ip := net.ParseIP(req.Header.Get(clientIpHeader)); ip != nil {
+				return ip.String()
+			}
+		}
+		return fromForwardedFor(req)
+	}
+}
 
 func LoggingMiddleware(logger *slog.Logger) echo.MiddlewareFunc {
 	return middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{

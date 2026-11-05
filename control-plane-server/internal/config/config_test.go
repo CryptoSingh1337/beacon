@@ -61,6 +61,7 @@ func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	cfg.Api.Jwt.PasswordReset.Secrets = []string{""}
 	cfg.Api.Jwt.Mfa.Secrets = []string{"mfa-secret"}
 	cfg.Api.Totp.EncryptionKey = "totp-key-secret"
+	cfg.Api.Proxy.Secret = "proxy-secret"
 	cfg.Mail.Username = "mail-user"
 	cfg.Mail.Password = "mail-secret"
 	cfg.Database.Url = "postgres://beacon:db-secret@localhost:5432/beacon?sslmode=disable&sslpassword=key-secret"
@@ -68,7 +69,7 @@ func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	var line bytes.Buffer
 	slog.New(slog.NewTextHandler(&line, nil)).Info("Configuration loaded", "config", redacted(*cfg))
 
-	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "mail-secret", "db-secret", "key-secret"} {
+	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "proxy-secret", "mail-secret", "db-secret", "key-secret"} {
 		if strings.Contains(line.String(), secret) {
 			t.Errorf("log line holds %q: %s", secret, line.String())
 		}

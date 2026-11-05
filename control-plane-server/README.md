@@ -59,8 +59,9 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
   `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`, and every `mail.*` key except the
   credentials. `config-prod.yaml` leaves these empty, so they come from the environment in production.
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
-  `api.jwt.*.secrets`, `api.totp.encryption_key`, `mail.password`, and any password in `database.url` (`redacted` in
-  `internal/config/config.go`). An empty secret stays empty, so the line shows which are missing.
+  `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.password`, and any password in
+  `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the line shows which are
+  missing.
 
 | Key                                       | Description                                                       |
 |-------------------------------------------|-------------------------------------------------------------------|
@@ -70,6 +71,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `api.whitelisted_path`                    | Paths that don't need an access token                             |
 | `api.version_header`                      | Header that selects the API version                               |
 | `api.cors.allowed_origins`                | Origins browsers may call the API from directly                   |
+| `api.proxy.secret`                        | Secret the web app's server sends with the browser's IP           |
 | `api.jwt.issuer`, `api.jwt.audience`      | `iss` and `aud` of issued tokens                                  |
 | `api.jwt.<type>.secrets`                  | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
 | `api.jwt.<type>.exp`                      | Lifetime in seconds                                               |
@@ -379,9 +381,14 @@ Per account, for password sign-in only:
 - Unknown emails aren't counted, but a `429` does reveal that an account exists.
 
 Per IP, `POST /sign-up`, `/sign-in`, `/sign-in/mfa` and `/forgot-password` share 10 requests a minute, then answer
-`429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits separately. The IP
-comes from `X-Forwarded-For` only through loopback, link-local or private peers (Echo's `ExtractIPFromXFFHeader`), so a
-direct client can't spoof it. The Nuxt server forwards the browser's IP this way.
+`429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits separately. The IP,
+also logged as `remote_ip`, comes from `ClientIpExtractor` in `internal/adapter/inbound/rest/middleware.go`:
+
+- A request whose `X-Beacon-Proxy-Secret` matches `api.proxy.secret` counts as its `X-Beacon-Client-Ip`. This is for
+  the web app's server: behind a hosted proxy, Beacon would otherwise see one address for every browser.
+- Any other request counts as its `X-Forwarded-For` address, read only through loopback, link-local or private peers
+  (Echo's `ExtractIPFromXFFHeader`), so a direct client can't spoof it. With `api.proxy.secret` empty, every request
+  counts this way.
 
 The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `internal/core/service/auth.go`, and
 `authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.
