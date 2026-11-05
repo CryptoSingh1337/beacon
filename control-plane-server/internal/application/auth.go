@@ -257,7 +257,7 @@ func (s *AuthApplicationService) sendVerificationEmail(ctx context.Context, user
 }
 
 func (s *AuthApplicationService) deliverVerificationEmail(ctx context.Context, user domain.User) error {
-	due, err := s.auth.VerificationEmailDue(ctx, user)
+	due, err := s.auth.ClaimVerificationEmail(ctx, user, s.tokens.VerificationTokenLifetime())
 	if err != nil {
 		return err
 	}
@@ -273,5 +273,5 @@ func (s *AuthApplicationService) deliverVerificationEmail(ctx context.Context, u
 		return err
 	}
 	slog.InfoContext(ctx, "Sent verification email", "user_id", user.Id, "expires_at", expiresAt)
-	return s.auth.RecordVerificationEmail(ctx, user.Id, expiresAt)
+	return nil
 }

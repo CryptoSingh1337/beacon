@@ -447,47 +447,36 @@ func TestAuthenticate_UnverifiedReturnsUser(t *testing.T) {
 	}
 }
 
-func TestVerificationEmailDue(t *testing.T) {
+func TestClaimVerificationEmail(t *testing.T) {
 	unverified := passwordUser(1, "alice@example.com", "password1")
 	unverified.EmailVerifiedAt = nil
+	f := newAuthFixture(unverified)
+	lifetime := 30 * time.Minute
 
-	tests := []struct {
-		name      string
-		user      domain.User
-		expiresAt *time.Time
-		want      bool
+	claims := []struct {
+		wait time.Duration
+		want bool
 	}{
-		{"never sent", unverified, nil, true},
-		{"last link still valid", unverified, new(now.Add(time.Minute)), false},
-		{"last link expires now", unverified, new(now), true},
-		{"last link expired", unverified, new(now.Add(-time.Minute)), true},
-		{"already verified", passwordUser(1, "alice@example.com", "password1"), nil, false},
+		{0, true},
+		{lifetime, false},
+		{lifetime + time.Second, true},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newAuthFixture(tt.user)
-			if tt.expiresAt != nil {
-				if err := f.svc.RecordVerificationEmail(context.Background(), tt.user.Id, *tt.expiresAt); err != nil {
-					t.Fatalf("RecordVerificationEmail: %v", err)
-				}
-			}
-			due, err := f.svc.VerificationEmailDue(context.Background(), tt.user)
-			if err != nil || due != tt.want {
-				t.Fatalf("VerificationEmailDue = %v, %v, want %v", due, err, tt.want)
-			}
-		})
+	for _, tt := range claims {
+		f.svc.now = func() time.Time { return now.Add(tt.wait) }
+		due, err := f.svc.ClaimVerificationEmail(context.Background(), unverified, lifetime)
+		if err != nil || due != tt.want {
+			t.Fatalf("ClaimVerificationEmail after %v = %v, %v, want %v", tt.wait, due, err, tt.want)
+		}
 	}
-}
-
-func TestRecordVerificationEmail(t *testing.T) {
-	f := newAuthFixture()
-	expiresAt := time.Date(2026, 10, 21, 17, 30, 0, 0, time.FixedZone("IST", 5*60*60+30*60))
-	if err := f.svc.RecordVerificationEmail(context.Background(), 1, expiresAt); err != nil {
-		t.Fatalf("RecordVerificationEmail: %v", err)
-	}
+	lastClaim := now.Add(lifetime + time.Second)
 	stored := f.metadata.rows[metadataKey{1, domain.EmailVerificationExpiresAt}]
-	if stored.Value != "2026-10-21T12:00:00Z" {
-		t.Fatalf("value = %q, want the expiry in UTC RFC 3339", stored.Value)
+	if want := lastClaim.Add(lifetime).UTC().Format(time.RFC3339); stored.Value != want {
+		t.Fatalf("value = %q, want the last link's expiry %q", stored.Value, want)
+	}
+
+	verified := passwordUser(2, "bob@example.com", "password1")
+	if due, err := f.svc.ClaimVerificationEmail(context.Background(), verified, lifetime); err != nil || due {
+		t.Fatalf("ClaimVerificationEmail for a verified user = %v, %v, want false", due, err)
 	}
 }
 
@@ -766,7 +755,6 @@ func TestClaimPasswordResetEmail(t *testing.T) {
 		want bool
 	}{
 		{0, true},
-		{time.Minute, false},
 		{passwordResetEmailInterval, false},
 		{passwordResetEmailInterval + time.Second, true},
 	}

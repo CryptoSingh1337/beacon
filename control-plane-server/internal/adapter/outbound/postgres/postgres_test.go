@@ -293,6 +293,15 @@ func TestUserMetadataRepository(t *testing.T) {
 			t.Fatalf("UpsertIfUpdatedBefore at %v = %+v, %v, want %v", tt.at, claimed, err, tt.want)
 		}
 	}
+
+	if _, err := pool.Exec(ctx, `UPDATE user_metadata SET updated_at = NULL WHERE user_id = $1 AND key = $2`, user.Id, domain.PasswordResetEmailSentAt); err != nil {
+		t.Fatalf("clearing updated_at: %v", err)
+	}
+	later := now.Add(time.Hour)
+	stale := domain.UserMetadata{UserId: user.Id, Key: domain.PasswordResetEmailSentAt, Value: "later", CreatedAt: later, UpdatedAt: &later}
+	if _, err := metadata.UpsertIfUpdatedBefore(ctx, stale, now.Add(time.Minute)); err != nil {
+		t.Fatalf("UpsertIfUpdatedBefore over a null updated_at = %v, want the created_at to count", err)
+	}
 }
 
 func TestUserTotpRepository(t *testing.T) {

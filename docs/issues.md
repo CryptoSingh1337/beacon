@@ -217,6 +217,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-064 | Parallel requests can each send a verification email                                       | Fixed                                          | 2026-11-06 |
 | ISS-049 | No per-account limit on password reset emails                                              | Fixed                                          | 2026-11-06 |
 | ISS-048 | The auth rate limit counts the Nuxt server's IP, not the browser's                         | Fixed                                          | 2026-11-06 |
 | ISS-047 | Google-only accounts have no way to add a password                                         | Fixed                                          | 2026-11-05 |

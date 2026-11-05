@@ -251,8 +251,9 @@ A password account can't sign in until its email is verified.
 
 1. `POST /sign-up` emails a link to `mail.verify_url?token=<jwt>`. The JWT has `token_type: email_verification` and the
    user's `email`, and expires after `api.jwt.email_verification.exp` seconds.
-2. After a successful send, that expiry is stored in `user_metadata.email_verification_expires_at`, and no new link is
-   sent until it passes.
+2. Before sending, one SQL statement claims the send and stores that expiry in
+   `user_metadata.email_verification_expires_at`, so parallel requests send one email and no new link goes out until it
+   passes. A failed send keeps the claim; forgot password still reaches the inbox, and a reset verifies the email.
 3. Signing in with the right password before verifying answers `403`, and emails a new link if the last one expired.
 4. `POST /verify-email` sets `email_verified_at`. Verifying twice succeeds; a bad or expired token answers `401`.
 

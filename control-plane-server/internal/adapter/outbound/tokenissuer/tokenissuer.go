@@ -105,6 +105,10 @@ func (i *Issuer) IssueVerificationToken(email string) (string, time.Time, error)
 	return i.sign(claims{TokenType: verificationTokenType, Email: email}, i.verification)
 }
 
+func (i *Issuer) VerificationTokenLifetime() time.Duration {
+	return i.verification.ttl
+}
+
 func (i *Issuer) IssuePasswordResetToken(userId uint64, version uint64) (string, error) {
 	token, _, err := i.sign(userClaims(passwordResetTokenType, userId, version), i.passwordReset)
 	return token, err

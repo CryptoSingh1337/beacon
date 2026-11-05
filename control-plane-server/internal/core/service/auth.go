@@ -226,49 +226,40 @@ func (s *AuthDomainService) UpdateProfile(ctx context.Context, command domain.Up
 	return s.users.UpdateProfile(ctx, domain.User{Id: command.UserId, Name: name, Image: image})
 }
 
-func (s *AuthDomainService) VerificationEmailDue(ctx context.Context, user domain.User) (bool, error) {
+func (s *AuthDomainService) ClaimVerificationEmail(ctx context.Context, user domain.User, lifetime time.Duration) (bool, error) {
 	if user.EmailVerifiedAt != nil {
 		return false, nil
 	}
-	metadata, err := s.metadata.FindByKey(ctx, user.Id, domain.EmailVerificationExpiresAt)
-	if errors.Is(err, domain.ErrNotFound) {
-		return true, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	expiresAt, err := time.Parse(time.RFC3339, metadata.Value)
-	if err != nil {
-		return false, err
-	}
-	return !s.now().Before(expiresAt), nil
-}
-
-func (s *AuthDomainService) RecordVerificationEmail(ctx context.Context, userId uint64, expiresAt time.Time) error {
 	now := s.now()
-	_, err := s.metadata.Upsert(ctx, domain.UserMetadata{
-		UserId:    userId,
+	return claimEmail(ctx, s.metadata, domain.UserMetadata{
+		UserId:    user.Id,
 		Key:       domain.EmailVerificationExpiresAt,
-		Value:     expiresAt.UTC().Format(time.RFC3339),
+		Value:     now.Add(lifetime).UTC().Format(time.RFC3339),
 		CreatedAt: now,
 		UpdatedAt: &now,
-	})
-	return err
+	}, now.Add(-lifetime))
 }
 
 func (s *AuthDomainService) ClaimPasswordResetEmail(ctx context.Context, userId uint64) (bool, error) {
 	now := s.now()
-	_, err := s.metadata.UpsertIfUpdatedBefore(ctx, domain.UserMetadata{
+	return claimEmail(ctx, s.metadata, domain.UserMetadata{
 		UserId:    userId,
 		Key:       domain.PasswordResetEmailSentAt,
 		Value:     now.UTC().Format(time.RFC3339),
 		CreatedAt: now,
 		UpdatedAt: &now,
 	}, now.Add(-passwordResetEmailInterval))
+}
+
+func claimEmail(ctx context.Context, metadata port.UserMetadataRepository, claim domain.UserMetadata, lastSentBefore time.Time) (bool, error) {
+	_, err := metadata.UpsertIfUpdatedBefore(ctx, claim, lastSentBefore)
 	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (domain.User, error) {

@@ -46,7 +46,7 @@ func (r *UserMetadataRepository) UpsertIfUpdatedBefore(ctx context.Context, meta
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (user_id, key) WHERE NOT is_deleted
 		DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
-		WHERE user_metadata.updated_at < $7
+		WHERE COALESCE(user_metadata.updated_at, user_metadata.created_at) < $7
 		RETURNING `+userMetadataColumns,
 		e.UserId, e.Key, e.Value, e.IsDeleted, e.CreatedAt, e.UpdatedAt, before,
 	)

@@ -268,6 +268,7 @@ type TokenIssuer interface {
 	ParseAccessToken(token string) (uint64, uint64, error)
 	ParseRefreshToken(token string) (uint64, uint64, error)
 	IssueVerificationToken(email string) (string, time.Time, error)
+	VerificationTokenLifetime() time.Duration
 	ParseVerificationToken(token string) (string, error)
 	IssuePasswordResetToken(userId uint64, version uint64) (string, error)
 	ParsePasswordResetToken(token string) (uint64, uint64, error)

@@ -156,6 +156,9 @@ func TestIssueVerificationToken_RoundTrip(t *testing.T) {
 	if !expiresAt.Equal(now.Add(24 * time.Hour)) {
 		t.Fatalf("expires at = %v, want %v", expiresAt, now.Add(24*time.Hour))
 	}
+	if lifetime := issuer.VerificationTokenLifetime(); lifetime != 24*time.Hour {
+		t.Fatalf("VerificationTokenLifetime = %v, want 24h", lifetime)
+	}
 	if email, err := issuer.ParseVerificationToken(token); err != nil || email != "alice@example.com" {
 		t.Fatalf("ParseVerificationToken = %q, %v, want alice@example.com", email, err)
 	}
