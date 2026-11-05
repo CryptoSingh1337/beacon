@@ -65,6 +65,195 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** An emailed link, not a form asking only for a new password, so a stolen session alone can't add a
   password and keep access. `has_password` came with `FEAT-029`.
 
+### ISS-048 · The auth rate limit counts the Nuxt server's IP, not the browser's
+
+**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** The Nuxt server forwards the browser's IP in `X-Forwarded-For`, but Render appends the Vercel egress IP
+  after it, and Echo's `ExtractIPFromXFFHeader` takes the rightmost public address. Every user behind one Vercel IP then
+  shares the 10-a-minute auth limit.
+- **Where:** `e.IPExtractor` in `cmd/server.go`, and the `X-Forwarded-For` header in
+  `control-plane-client/server/utils/beacon.ts`.
+- **Impact:** One client sending 10 requests a minute could block sign-up, sign-in, the code step and forgot password
+  for everyone.
+- **Fix:** Trust the Nuxt hop, for example by a shared secret header, and take the browser's IP from what it forwards.
+- **Notes:** Unconfirmed in production: log the IP the server sees for one request first. Related to `ISS-006`.
+
+### ISS-049 · No per-account limit on password reset emails
+
+**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** Every `POST /forgot-password` for a password account sends a new reset email. Only the per-IP limit of 10
+  a minute applies; verification emails have a resend guard, reset emails don't.
+- **Where:** `ForgotPassword` in `internal/application/auth.go`.
+- **Impact:** Anyone can flood a user's inbox with reset emails from a few IPs and use up the SMTP quota.
+- **Fix:** Skip the send when one went out in the last few minutes, tracked in `user_metadata`.
+
+### ISS-050 · Anyone who knows an email can keep its password sign-in blocked
+
+**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** Every attempt, blocked ones and the owner's right ones included, moves the counter's `updated_at`
+  forward, so the 15-minute window restarts each time. Six wrong passwords, then one request every 14 minutes, keep
+  `POST /sign-in` at `429` for as long as the sender likes.
+- **Where:** `Increment` in `internal/adapter/outbound/postgres/user_metadata_repository.go`, and `countSignInAttempt`
+  in `internal/core/service/auth.go`.
+- **Impact:** A targeted user can't sign in with their password. A password reset lifts the block until the next six
+  requests; Google sign-in and open sessions keep working.
+- **Fix:** Don't move the window on blocked attempts, so a block ends 15 minutes after it began, and consider counting
+  per account and IP.
+- **Notes:** The README documents the sliding window but not this consequence. `failed_totp_attempts` slides the same
+  way, but reaching the code step needs the password.
+
+### ISS-051 · `POST /forgot-password` answers slower for emails that have an account
+
+**Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** For a password account the route sends the email over SMTP before answering; for an unknown email it
+  answers right after the lookup. The README says the route doesn't reveal which emails exist.
+- **Where:** `ForgotPassword` in `internal/application/auth.go`, and `Mailer.send` in
+  `internal/adapter/outbound/mailer/mailer.go`.
+- **Impact:** Comparing response times tells which emails have accounts. `smtp.SendMail` has no timeout, so a stalled
+  SMTP server also holds these requests until the 60-second write timeout.
+- **Fix:** Send the email after answering, and give the SMTP connection a timeout.
+
+### ISS-052 · Ids and cursors above the BIGINT maximum answer 500
+
+**Type:** Bug · **Area:** server/api · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** Path ids and `cursor` are parsed as `uint64` and passed to pgx, which refuses values over the `BIGINT`
+  maximum, so the request answers `500` instead of `400 invalid <name>` or `400 invalid cursor or limit`.
+- **Repro:** `GET /projects/<key>/environments/18446744073709551615/flags` as a project member.
+- **Where:** `parseId` in `internal/adapter/inbound/rest/handlers/params.go`, and every `Cursor uint64` request field in
+  `handlers/`.
+- **Impact:** Bad input logs an error and shows "internal server error"; no data is at risk.
+- **Fix:** Reject values above `math.MaxInt64` where ids and cursors are parsed.
+
+### ISS-053 · A lost race on the identity or TOTP unique index answers 500
+
+**Type:** Bug · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `uniqueErrors` has no entry for `user_identities_provider_subject_key` or `user_totp_user_id_key`, so a
+  unique violation on either answers `500` instead of a conflict.
+- **Repro:** Sign in with Google for the first time on an existing email account from two tabs at once.
+- **Where:** `uniqueErrors` in `internal/adapter/outbound/postgres/postgres.go`.
+- **Impact:** Rare: the losing request shows "internal server error", and a retry works.
+- **Fix:** Map both indexes to domain errors, or look the identity up again after the conflict.
+
+### ISS-054 · Archiving an archived flag records another audit event
+
+**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `Archive` and `Unarchive` return every flag they lock, while the SQL changes only flags in the other
+  state, so a flag already archived (or live) gets a `flag.archived` (or `flag.unarchived`) event for no change.
+- **Repro:** Send `POST .../flags/archive` with `{"flag_ids": [5]}` twice; the project audit log shows two
+  `flag.archived` events.
+- **Where:** `FlagDomainService.Archive` and `Unarchive` in `internal/core/service/flag.go`.
+- **Impact:** The audit log shows changes nobody made.
+- **Fix:** Return only the flags whose `archived_at` changes, and record events for those.
+
+### ISS-055 · Google sign-in relies on the identity row alone to refuse deleted accounts
+
+**Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** Account deletion removed the `IsDeleted` check from `ResolveExternalIdentity`. A known identity loads its
+  user with `FindById`, which doesn't filter deleted users, and `checkAccess` doesn't check `IsDeleted`.
+- **Where:** `ResolveExternalIdentity` and `findOrCreateByIdentity` in `internal/core/service/auth.go`.
+- **Impact:** None today, because `DeleteUser` marks the identities deleted in the same transaction. A user deleted any
+  other way, by hand or by a future path, would get tokens from Google sign-in.
+- **Fix:** Check `IsDeleted` in `checkAccess`.
+
+### ISS-056 · Deleting a policy gives no warning when roles use it
+
+**Type:** Gap · **Area:** server/policies · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** Deleting a policy detaches it from every role with no check, while a role in use can't be deleted
+  (`ErrRoleInUse`).
+- **Where:** `PolicyDomainService.Delete` in `internal/core/service/policy.go`, and `PolicyRepository.Delete`.
+- **Impact:** Deleting a policy that holds a `DENY` widens the access of everyone with its roles, with no prompt. Only
+  owners can do it.
+- **Fix:** Refuse to delete a policy attached to roles, as for roles, or have the client warn with the role count.
+- **Notes:** The README documents the detaching ("Deleting a policy also detaches it from every role").
+
+### ISS-057 · An admin can change a new owner's role in a race with the promotion
+
+**Type:** Security · **Area:** server/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `SetRole` and `Remove` read the target's role without a lock and check for the owner role on that copy,
+  and `SetMemberRole` and `DeleteMember` don't check the role again in SQL. An ADMIN's change that began while the
+  target was an ADMIN still applies after an OWNER promotes them.
+- **Where:** `OrganizationMemberDomainService.SetRole` and `Remove` in `internal/core/service/organization_member.go`.
+- **Impact:** Needs a precise race: an ADMIN could demote or remove a member who just became an OWNER. The last-owner
+  check still holds.
+- **Fix:** Lock the target's member row (`FOR UPDATE`) before the checks.
+
+### ISS-058 · Project API keys outlive their creator's access
+
+**Type:** Gap · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** A key's scopes are checked against its creator only when it is made. Removing the creator from the
+  organization, or reducing their access, leaves their keys in place.
+- **Where:** `checkScopes` in `internal/core/service/api_key.go`, and `Remove` in
+  `internal/core/service/organization_member.go`.
+- **Impact:** None yet, since API key authentication isn't built. Once it is, a removed member's keys keep working until
+  an owner revokes them.
+- **Fix:** Decide before API key authentication ships: revoke a member's keys on removal, or leave them to owners like
+  invitations (`ISS-033`).
+
+### ISS-059 · The engine's compiled-rule cache never shrinks
+
+**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** Compiled rules are cached by rule id and replaced on a new version, but never removed, so rules that were
+  deleted or belong to deleted flags stay in memory.
+- **Where:** `EvaluationEngine.compile` in `evaluation-engine/engine.go`.
+- **Impact:** Memory grows with every rule evaluated since the last restart; small at today's volume.
+- **Fix:** Bound the cache, for example as an LRU.
+
+### ISS-060 · Shutdown waits 3 seconds for requests that may take 60
+
+**Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `GracefulTimeout` is 3 seconds while a response may take up to 60, so a stop or deploy cuts off slower
+  requests.
+- **Where:** `App.Run` in `cmd/init.go`.
+- **Impact:** A request that committed but hadn't answered loses its response and its email; one still in its
+  transaction rolls back, and the client sees a reset connection.
+- **Fix:** Raise the timeout to fit the host's shutdown grace period.
+
+### ISS-061 · JWT secrets of any length pass config validation
+
+**Type:** Security · **Area:** server/config · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `validSecrets` only requires a non-empty list with no empty items, so a one-character JWT secret starts
+  the server.
+- **Where:** `validSecrets` in `internal/config/config.go`.
+- **Impact:** A careless production config makes HS256 tokens guessable offline, and anyone who guesses the access
+  secret can act as any user.
+- **Fix:** Require at least 32 bytes per secret.
+
+### ISS-062 · The Docker build context includes `.env.secret`
+
+**Type:** Debt · **Area:** infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `Dockerfile.dockerignore` excludes `**/.env` but not `.env.secret`, so `COPY control-plane-server ./`
+  puts it in the build stage.
+- **Where:** `control-plane-server/Dockerfile.dockerignore` and `control-plane-server/Dockerfile`.
+- **Impact:** None today: the final stage copies only the binary and configs. A later `COPY` change or a cache export
+  could ship the secrets.
+- **Fix:** Ignore `**/.env*`.
+
+### ISS-063 · Environments are saved without a version check
+
+**Type:** Gap · **Area:** server/environments · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
+
+- **Problem:** `PUT /projects/:projectKey/environments/:environmentId` takes no `version`, so of two concurrent edits
+  the later one silently overwrites the earlier. Flags, roles, policies, attributes and strategies all check one.
+- **Where:** `EnvironmentDomainService.Update` in `internal/core/service/environment.go`, and
+  `EnvironmentRepository.Update`.
+- **Impact:** Only an environment's name and description can be lost.
+- **Fix:** Take a `version`, as `ISS-030` did for roles.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
