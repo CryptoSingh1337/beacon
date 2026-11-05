@@ -392,6 +392,10 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
   default slot fills the body, such as the flags an attribute's deletion affects; a component wrapping it is opened
   with `useOverlay`, which passes props but not slots. A change that matters but can be undone, such as restoring a
   flag version, confirms with `confirmColor="primary"` instead of the red button.
+- **A confirmation with its own form or data**, such as deleting the account (`AccountDeletionModal.vue`), which lists
+  what goes with it and asks for a TOTP code, is its own modal laid out like `ConfirmModal`: the question as the title,
+  the typed value labelled "Type … to confirm" in mono, the form fields after it, and the solid error button in the
+  footer, disabled until the typed value matches.
 
 ## Shell and navigation
 

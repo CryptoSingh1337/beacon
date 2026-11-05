@@ -108,6 +108,8 @@ export function organizationAuditLogKey(organizationKey: string) {
 
 export const totpKey = ['totp']
 
+export const accountDeletionKey = ['account-deletion']
+
 export const keysShowingUsers = [
   ['organization-members'],
   ['organization-invitations'],

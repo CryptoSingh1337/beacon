@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
-import { LazyConfirmModal } from '#components'
+import { LazyAccountDeletionModal, LazyConfirmModal } from '#components'
 
 const sections = [
   { label: 'Profile', icon: 'i-lucide-user', value: 'profile' },
@@ -24,6 +24,7 @@ const { changePassword, signOutAll, updateProfile } = useAuth()
 const { user, clear, fetch: fetchSession } = useUserSession()
 const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
+const deletionModal = useOverlay().create(LazyAccountDeletionModal)
 const passwordFormKey = ref(0)
 const submitted = ref(false)
 
@@ -246,6 +247,27 @@ async function signOutEverywhere() {
                   />
                 </div>
               </UForm>
+            </section>
+
+            <USeparator />
+
+            <section class="flex flex-wrap items-center justify-between gap-4">
+              <div class="min-w-0 flex-1 basis-64">
+                <h3 class="text-sm font-semibold text-error">
+                  Delete your account
+                </h3>
+                <p class="text-sm text-muted">
+                  It also deletes the organizations you're the only owner of. You'll be asked to type your email to confirm.
+                </p>
+              </div>
+
+              <UButton
+                label="Delete account"
+                icon="i-lucide-trash"
+                color="error"
+                variant="subtle"
+                @click="deletionModal.open()"
+              />
             </section>
           </div>
 

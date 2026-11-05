@@ -39,5 +39,16 @@ export function useAuth() {
     return requestFetch('/api/me', { method: 'PUT', body, headers })
   }
 
-  return { signIn, signInWithCode, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll, updateProfile }
+  function accountDeletionQuery() {
+    return {
+      key: accountDeletionKey,
+      query: () => requestFetch('/api/me/deletion')
+    }
+  }
+
+  function deleteAccount(body: AccountDeletionInput) {
+    return requestFetch('/api/me', { method: 'DELETE', body, headers })
+  }
+
+  return { signIn, signInWithCode, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll, updateProfile, accountDeletionQuery, deleteAccount }
 }

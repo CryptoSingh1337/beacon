@@ -47,9 +47,26 @@ export const profileSchema = z.object({
     .refine(value => !value || URL.parse(value)?.protocol === 'https:', 'Enter an https URL')
 })
 
+export const accountDeletionSchema = z.object({
+  code: z.string().optional()
+})
+
+export interface SoleOwnedOrganization {
+  id: number
+  key: string
+  name: string
+  member_count: number
+  project_count: number
+}
+
+export interface AccountDeletion {
+  organizations: SoleOwnedOrganization[]
+}
+
 export type SignIn = z.output<typeof signInSchema>
 export type SignUp = z.output<typeof signUpSchema>
 export type ForgotPassword = z.output<typeof forgotPasswordSchema>
 export type ResetPassword = z.output<typeof resetPasswordSchema>
 export type ChangePassword = z.output<typeof changePasswordSchema>
 export type Profile = z.output<typeof profileSchema>
+export type AccountDeletionInput = z.output<typeof accountDeletionSchema>

@@ -7,19 +7,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 `engine`, `server` (the control plane), `client`, `distribution` (the distribution plane and the SDK) or `infra`.
 **Status:** Planned or In progress.
 
-## v1 · Core flag management
-
-A team runs real flags safely from the app: targeting, testing, rollouts, history, promotion and an audit trail.
-
-### FEAT-028 · Account deletion
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-11-04
-
-- **Goal:** Users delete their account.
-- **Scope:** A route that signs the account out everywhere, revokes its personal API keys, ends its memberships and
-  deletes the organizations it is the only owner of, with a preview of those organizations and a confirmation in the
-  Account modal, plus a code when TOTP is on.
-
 ## v2 · Teams, automation and plans
 
 Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
@@ -208,6 +195,7 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-028 | Account deletion                      | 2026-11-05 |
 | FEAT-030 | Organization audit trail              | 2026-11-05 |
 | FEAT-012 | Project audit trail                   | 2026-11-05 |
 | FEAT-029 | Multi-factor authentication with TOTP | 2026-11-04 |

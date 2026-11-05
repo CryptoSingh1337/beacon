@@ -112,6 +112,7 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 | `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end                           |
 | Account → Security → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end                   |
 | Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`                        |
+| Account → Profile → Delete account       | `DELETE /api/me`            | `DELETE /me`            | Clears the session and goes to `/`                             |
 
 - `/verify-email` and `/reset-password` first check that the token looks like an unexpired JWT of the right
   `token_type` (`isWellFormedToken` in `shared/utils/jwt.ts`). If not, they show an error without calling Beacon. They
@@ -244,17 +245,22 @@ signed-in page:
 - **Layout:** sections are listed on the left, or as a scrolling row on small screens, with the open section on the
   right. Its height is fixed (`36rem`, or the viewport), so switching sections doesn't resize it.
 
-| Section    | `?account=` | Holds                                                                         |
-|------------|-------------|-------------------------------------------------------------------------------|
-| Profile    | `profile`   | The user, email verification, member-since date; the name and picture form    |
-| API keys   | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                    |
-| Security   | `security`  | Change password; two-factor authentication; sign out everywhere               |
+| Section  | `?account=` | Holds                                                                                            |
+|----------|-------------|--------------------------------------------------------------------------------------------------|
+| Profile  | `profile`   | The user, email verification, member-since date; the name and picture form; deleting the account |
+| API keys | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                                       |
+| Security | `security`  | Change password; two-factor authentication; sign out everywhere                                  |
 
 - **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`). It re-reads the session, so the top bar shows the
   change, and invalidates the lists that show names and pictures (`keysShowingUsers` in `app/utils/keys.ts`). The
   server's rules are in its [Profile](../control-plane-server/README.md#profile) section.
 - **Picture field:** it's empty while the user has the generated initials picture (`isInitialsPicture` in
   `app/utils/avatar.ts`). Saving it empty keeps the initials, which then follow a rename.
+- **Deleting the account:** the danger row at the end of Profile opens `AccountDeletionModal.vue`. It lists the
+  organizations deleted with the account, with their member and project counts, from `GET /api/me/deletion`, and asks
+  the user to type their email, plus a code or recovery code while TOTP is on. Delete account sends `DELETE /api/me`,
+  then clears the session and goes to `/`. What Beacon deletes is in its
+  [Account deletion](../control-plane-server/README.md#account-deletion) section.
 - **Two-factor authentication** (`TotpSection.vue`) shows whether TOTP is on and how many recovery codes are left, from
   `GET /api/me/totp`. Turn on opens `TotpSetupModal.vue`: the current password (skipped when the user has none,
   `has_password` on the session user), then the server's QR code, the key to type in and a code to confirm, then the
@@ -331,6 +337,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['audit-log', 'organization', :key]`      | `app/pages/organizations/[orgKey]/audit-log.vue`     | Pages of the organization's audit events, only for owners and admins    |
 | `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                         |
 | `['totp']`                                 | `TotpSection.vue` in the account modal               | Whether TOTP is on, and the recovery codes left                         |
+| `['account-deletion']`                     | `AccountDeletionModal.vue`                           | The organizations deleting the account would delete                     |
 | `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes                  |
 
 Keys live in `app/utils/keys.ts`. A key matches every key that starts with it, so invalidating `['projects']` also
