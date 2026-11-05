@@ -48,22 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-050 · Anyone who knows an email can keep its password sign-in blocked
-
-**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** Every attempt, blocked ones and the owner's right ones included, moves the counter's `updated_at`
-  forward, so the 15-minute window restarts each time. Six wrong passwords, then one request every 14 minutes, keep
-  `POST /sign-in` at `429` for as long as the sender likes.
-- **Where:** `Increment` in `internal/adapter/outbound/postgres/user_metadata_repository.go`, and `countSignInAttempt`
-  in `internal/core/service/auth.go`.
-- **Impact:** A targeted user can't sign in with their password. A password reset lifts the block until the next six
-  requests; Google sign-in and open sessions keep working.
-- **Fix:** Don't move the window on blocked attempts, so a block ends 15 minutes after it began, and consider counting
-  per account and IP.
-- **Notes:** The README documents the sliding window but not this consequence. `failed_totp_attempts` slides the same
-  way, but reaching the code step needs the password.
-
 ### ISS-051 · `POST /forgot-password` answers slower for emails that have an account
 
 **Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -213,10 +197,23 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Only an environment's name and description can be lost.
 - **Fix:** Take a `version`, as `ISS-030` did for roles.
 
+### ISS-065 · One IPv6 host counts as many IPs for sign-in limits
+
+**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-06
+
+- **Problem:** The per-IP sign-in count and the auth rate limit key on the exact address, so a host with an IPv6 /64,
+  which most providers hand out, gets a fresh limit from each address it uses.
+- **Where:** `signInIpKey` and `countSignInAttempt` in `internal/core/service/auth.go`, and `RateLimitMiddleware` in
+  `internal/adapter/inbound/rest/middleware.go`.
+- **Impact:** One IPv6 host can reach the 20-failure account cap and keep the account's password sign-in blocked for
+  everyone, the attack `ISS-050` closed for IPv4. It also slips past the 10-requests-a-minute auth limit.
+- **Fix:** Key IPv6 addresses by their /64 prefix in both places.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-050 | Anyone who knows an email can keep its password sign-in blocked                            | Fixed                                          | 2026-11-06 |
 | ISS-064 | Parallel requests can each send a verification email                                       | Fixed                                          | 2026-11-06 |
 | ISS-049 | No per-account limit on password reset emails                                              | Fixed                                          | 2026-11-06 |
 | ISS-048 | The auth rate limit counts the Nuxt server's IP, not the browser's                         | Fixed                                          | 2026-11-06 |

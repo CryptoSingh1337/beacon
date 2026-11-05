@@ -142,7 +142,7 @@ func (h *AuthHandler) SignIn(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "email and password are required")
 	}
 
-	query := domain.SignInQuery{Email: req.Email, Password: req.Password}
+	query := domain.SignInQuery{Email: req.Email, Password: req.Password, Ip: c.RealIP()}
 	result, err := h.auth.SignIn(c.Request().Context(), query)
 	return signInResponse(c, result, err)
 }
@@ -255,7 +255,7 @@ func (h *AuthHandler) ChangePassword(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "current_password and new_password are required")
 	}
 
-	command := domain.ChangePasswordCommand{Email: user.Email, CurrentPassword: req.CurrentPassword, NewPassword: req.NewPassword}
+	command := domain.ChangePasswordCommand{Email: user.Email, CurrentPassword: req.CurrentPassword, NewPassword: req.NewPassword, Ip: c.RealIP()}
 	access, refresh, err := h.auth.ChangePassword(c.Request().Context(), command)
 	return tokenResponse(c, access, refresh, err)
 }

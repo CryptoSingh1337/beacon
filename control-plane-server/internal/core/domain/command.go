@@ -29,6 +29,7 @@ type ChangePasswordCommand struct {
 	Email           string
 	CurrentPassword string
 	NewPassword     string
+	Ip              string
 }
 
 type SignOutAllCommand struct {
@@ -45,6 +46,7 @@ type StartTotpSetupCommand struct {
 	Email       string
 	HasPassword bool
 	Password    string
+	Ip          string
 }
 
 type EnableTotpCommand struct {

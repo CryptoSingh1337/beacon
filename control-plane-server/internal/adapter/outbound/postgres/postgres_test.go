@@ -264,13 +264,21 @@ func TestUserMetadataRepository(t *testing.T) {
 		at          time.Time
 		resetBefore time.Time
 		want        string
+		wantErr     error
 	}{
-		{now, now.Add(-time.Minute), "1"},
-		{now.Add(time.Second), now.Add(-time.Minute), "2"},
-		{now.Add(2 * time.Second), now.Add(2 * time.Second), "1"},
+		{now, now.Add(-time.Minute), "1", nil},
+		{now.Add(time.Second), now.Add(-time.Minute), "2", nil},
+		{now.Add(2 * time.Second), now.Add(-time.Minute), "", domain.ErrNotFound},
+		{now.Add(3 * time.Second), now.Add(1500 * time.Millisecond), "1", nil},
 	}
 	for _, tt := range increments {
-		incremented, err := metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, tt.at, tt.resetBefore)
+		incremented, err := metadata.Increment(ctx, user.Id, domain.FailedSignInAttempts, tt.at, tt.resetBefore, 2)
+		if tt.wantErr != nil {
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Increment at the limit err = %v, want %v", err, tt.wantErr)
+			}
+			continue
+		}
 		at := tt.at.Truncate(time.Microsecond)
 		if err != nil || incremented.Value != tt.want || incremented.UpdatedAt == nil || !incremented.UpdatedAt.Equal(at) {
 			t.Fatalf("Increment = %+v, %v, want value %q updated at %v", incremented, err, tt.want, at)

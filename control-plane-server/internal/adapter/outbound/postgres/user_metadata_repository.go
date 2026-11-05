@@ -52,7 +52,7 @@ func (r *UserMetadataRepository) UpsertIfUpdatedBefore(ctx context.Context, meta
 	)
 }
 
-func (r *UserMetadataRepository) Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time) (domain.UserMetadata, error) {
+func (r *UserMetadataRepository) Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time, limit int) (domain.UserMetadata, error) {
 	return queryOne(ctx, r.pool, toUserMetadataDomain, `
 		INSERT INTO user_metadata (user_id, key, value, is_deleted, created_at, updated_at)
 		VALUES ($1, $2, '1', FALSE, $3, $3)
@@ -60,7 +60,8 @@ func (r *UserMetadataRepository) Increment(ctx context.Context, userId uint64, k
 		DO UPDATE SET value = CASE WHEN user_metadata.updated_at >= $4
 				THEN user_metadata.value::integer + 1 ELSE 1 END::text,
 			updated_at = EXCLUDED.updated_at
+		WHERE user_metadata.updated_at < $4 OR user_metadata.value::integer < $5
 		RETURNING `+userMetadataColumns,
-		userId, key, now, resetBefore,
+		userId, key, now, resetBefore, limit,
 	)
 }

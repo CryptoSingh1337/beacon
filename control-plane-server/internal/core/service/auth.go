@@ -18,13 +18,14 @@ import (
 )
 
 const (
-	minPasswordLength  = 8
-	maxPasswordLength  = 20
-	maxPasswordBytes   = 72
-	maxEmailLength     = 255
-	maxImageLength     = 2048
-	maxSignInAttempts  = 5
-	signInLockDuration = 15 * time.Minute
+	minPasswordLength        = 8
+	maxPasswordLength        = 20
+	maxPasswordBytes         = 72
+	maxEmailLength           = 255
+	maxImageLength           = 2048
+	maxIpSignInAttempts      = 5
+	maxAccountSignInAttempts = 20
+	signInLockDuration       = 15 * time.Minute
 
 	passwordResetEmailInterval = 5 * time.Minute
 )
@@ -84,7 +85,7 @@ func (s *AuthDomainService) Register(ctx context.Context, user domain.User) (dom
 	return s.createUser(ctx, user)
 }
 
-func (s *AuthDomainService) Authenticate(ctx context.Context, email string, password string) (domain.User, error) {
+func (s *AuthDomainService) Authenticate(ctx context.Context, email string, password string, ip string) (domain.User, error) {
 	user, err := s.FindPasswordAccount(ctx, email)
 	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidInput) {
 		if hash, err := s.dummyHash(); err == nil {
@@ -95,16 +96,19 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	if err != nil {
 		return domain.User{}, err
 	}
-	attempts, err := s.countSignInAttempt(ctx, user)
+	ipAttempts, accountAttempts, err := s.countSignInAttempt(ctx, user, ip)
 	if err != nil {
 		return domain.User{}, err
 	}
 	if err := s.hasher.Compare(*user.Password, password); err != nil {
-		slog.InfoContext(ctx, "Sign-in failed: wrong password", "user_id", user.Id, "attempts", attempts)
+		slog.InfoContext(ctx, "Sign-in failed: wrong password", "user_id", user.Id, "ip_attempts", ipAttempts, "account_attempts", accountAttempts)
 		return domain.User{}, err
 	}
-	if err := resetAttempts(ctx, s.metadata, user.Id, domain.FailedSignInAttempts, s.now()); err != nil {
-		return domain.User{}, err
+	now := s.now()
+	for _, key := range []string{signInIpKey(ip), domain.FailedSignInAttempts} {
+		if err := resetAttempts(ctx, s.metadata, user.Id, key, now); err != nil {
+			return domain.User{}, err
+		}
 	}
 	if err := s.checkAccess(user); err != nil {
 		slog.InfoContext(ctx, "Sign-in refused", "user_id", user.Id, "error", err)
@@ -113,8 +117,8 @@ func (s *AuthDomainService) Authenticate(ctx context.Context, email string, pass
 	return user, nil
 }
 
-func (s *AuthDomainService) ConfirmPassword(ctx context.Context, email string, password string) (domain.User, error) {
-	user, err := s.Authenticate(ctx, email, password)
+func (s *AuthDomainService) ConfirmPassword(ctx context.Context, email string, password string, ip string) (domain.User, error) {
+	user, err := s.Authenticate(ctx, email, password, ip)
 	if errors.Is(err, domain.ErrInvalidCredentials) {
 		return domain.User{}, fmt.Errorf("%w: current password is incorrect", domain.ErrInvalidInput)
 	}
@@ -345,25 +349,60 @@ func (s *AuthDomainService) createUser(ctx context.Context, user domain.User) (d
 	return user, organization, nil
 }
 
-func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User) (int, error) {
+func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.User, ip string) (int, int, error) {
 	now := s.now()
 	resetBefore := now.Add(-signInLockDuration)
 	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(resetBefore) {
 		resetBefore = *user.PasswordChangedAt
 	}
-	attempts, err := incrementAttempts(ctx, s.metadata, user.Id, domain.FailedSignInAttempts, now, resetBefore)
+	blocked, err := attemptsReached(ctx, s.metadata, user.Id, domain.FailedSignInAttempts, resetBefore, maxAccountSignInAttempts)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	if attempts > maxSignInAttempts {
-		slog.WarnContext(ctx, "Sign-in blocked: too many failed attempts", "user_id", user.Id, "attempts", attempts)
-		return attempts, domain.ErrTooManyAttempts
+	if blocked {
+		slog.WarnContext(ctx, "Sign-in blocked: too many failed attempts on the account", "user_id", user.Id)
+		return 0, 0, domain.ErrTooManyAttempts
 	}
-	return attempts, nil
+	ipAttempts, err := incrementAttempts(ctx, s.metadata, user.Id, signInIpKey(ip), now, resetBefore, maxIpSignInAttempts)
+	if errors.Is(err, domain.ErrNotFound) {
+		slog.WarnContext(ctx, "Sign-in blocked: too many failed attempts from this IP", "user_id", user.Id)
+		return 0, 0, domain.ErrTooManyAttempts
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	accountAttempts, err := incrementAttempts(ctx, s.metadata, user.Id, domain.FailedSignInAttempts, now, resetBefore, maxAccountSignInAttempts)
+	if errors.Is(err, domain.ErrNotFound) {
+		slog.WarnContext(ctx, "Sign-in blocked: too many failed attempts on the account", "user_id", user.Id)
+		return 0, 0, domain.ErrTooManyAttempts
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	return ipAttempts, accountAttempts, nil
 }
 
-func incrementAttempts(ctx context.Context, metadata port.UserMetadataRepository, userId uint64, key string, now time.Time, resetBefore time.Time) (int, error) {
-	row, err := metadata.Increment(ctx, userId, key, now, resetBefore)
+func signInIpKey(ip string) string {
+	return domain.FailedSignInAttempts + ":" + ip
+}
+
+func attemptsReached(ctx context.Context, metadata port.UserMetadataRepository, userId uint64, key string, resetBefore time.Time, limit int) (bool, error) {
+	row, err := metadata.FindByKey(ctx, userId, key)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if row.UpdatedAt == nil || row.UpdatedAt.Before(resetBefore) {
+		return false, nil
+	}
+	attempts, err := strconv.Atoi(row.Value)
+	return attempts >= limit, err
+}
+
+func incrementAttempts(ctx context.Context, metadata port.UserMetadataRepository, userId uint64, key string, now time.Time, resetBefore time.Time, limit int) (int, error) {
+	row, err := metadata.Increment(ctx, userId, key, now, resetBefore, limit)
 	if err != nil {
 		return 0, err
 	}

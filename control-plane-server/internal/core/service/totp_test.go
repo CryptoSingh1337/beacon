@@ -300,6 +300,10 @@ func TestTotpVerifyCode_TooManyAttempts(t *testing.T) {
 	if left, _ := f.recoveryCodes.CountUnused(ctx, 1); left != recoveryCodeCount {
 		t.Fatalf("recovery codes left = %d, want %d: a blocked attempt must not use one", left, recoveryCodeCount)
 	}
+	f.at = now.Add(10 * time.Minute)
+	if _, err := f.svc.VerifyCode(ctx, 1, "999999"); !errors.Is(err, domain.ErrTooManyCodeAttempts) {
+		t.Fatalf("wrong code while blocked = %v, want %v", err, domain.ErrTooManyCodeAttempts)
+	}
 
 	f.at = now.Add(codeAttemptWindow + time.Second)
 	if _, err := f.svc.VerifyCode(ctx, 1, codes[0]); err != nil || f.attempts(1) != "0" {

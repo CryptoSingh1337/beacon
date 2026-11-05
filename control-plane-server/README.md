@@ -216,7 +216,7 @@ curl -X POST localhost:8080/evaluate \
 | `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                                                                                                     |
 | `404`  | `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                                                                                                                                          |
 | `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), or `disable` while it's off (`TOTP is off`)                                                                                                                                                                                                                                                                    |
-| `429`  | Too many sign-in attempts for the account, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                                     |
+| `429`  | Too many failed sign-ins on the account from the IP or in all, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                 |
 
 `GET /me` and every route that returns the user include `has_password`, `false` for an account that signs in only with
 Google. Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72
@@ -330,9 +330,10 @@ curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H '
   `POST /sign-in/mfa` trades it and a code for a token pair. A changed `version` or TOTP turned off since answers `401`,
   so the client starts the sign-in again.
 - **Wrong codes** answer `400 code is incorrect`, never `401`. They are counted per account in
-  `user_metadata.failed_totp_attempts`, apart from wrong passwords, in one SQL statement before the check. The 6th
-  within 15 minutes of the previous one answers `429` without checking, at the code step, on `disable` and on
-  `DELETE /me` alike. A right code resets the count; a right password or a password reset doesn't.
+  `user_metadata.failed_totp_attempts`, apart from wrong passwords, in one SQL statement before the check. Codes
+  within 15 minutes of the previous counted one add up. After 5, codes answer `429` without checking until 15 minutes
+  after the 5th, at the code step, on `disable` and on `DELETE /me` alike; refused codes aren't counted, so retrying
+  doesn't extend the block. A right code resets the count; a right password or a password reset doesn't.
 - `POST /me/totp/disable` takes a code and turns TOTP off, deleting the secret and the recovery codes.
 - Turning TOTP on or off leaves `version` alone, so open sessions stay signed in. A password reset leaves TOTP on.
 - Each change emails "Two-factor authentication is on (or off) for your Beacon account", linking to
@@ -373,17 +374,27 @@ curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H '
 
 #### Sign-in protection
 
-Per account, for password sign-in only:
+For password sign-in only, including the password checks of `POST /change-password` and `POST /me/totp/setup`, failed
+attempts are counted twice in `user_metadata`:
 
-- Failed attempts are counted in `user_metadata.failed_sign_in_attempts`, incremented in one SQL statement before the
-  password check, so parallel requests can't get past the limit.
-- After 5 attempts, `POST /sign-in` answers `429` without checking the password. Attempts within 15 minutes of the
-  previous one add up; after 15 quiet minutes the count starts again at 1.
-- A right password resets the count, even when a TOTP code is still to come. Attempts made before the last password
-  change don't count, so a reset lifts the block.
+| Count                       | Key                            | Limit |
+|-----------------------------|--------------------------------|-------|
+| Per account and IP          | `failed_sign_in_attempts:<ip>` | 5     |
+| Per account, across all IPs | `failed_sign_in_attempts`      | 20    |
+
+- Both are incremented before the password check, each in one SQL statement that stops at its limit
+  (`UserMetadataRepository.Increment`), so parallel requests can't get past it.
+- Attempts within 15 minutes of the previous counted one add up. Once a count is at its limit, `POST /sign-in` answers
+  `429` without checking the password until 15 minutes after the last counted attempt; then the count starts at 1.
+- Refused attempts count nowhere: an IP's attempts past its limit don't add to the account's count, and attempts while
+  the account is blocked don't add to the IP's. One IP can only block itself, blocking an account for everyone takes
+  failures from at least 4 IPs, and retrying never extends a block.
+- A right password resets both counts, even when a TOTP code is still to come. Attempts made before the last password
+  change don't count, so a reset lifts both blocks.
 - Existing tokens and Google sign-in keep working. `users.locked_until`, which answers `403` to everything, is separate
   and never set by this.
 - Unknown emails aren't counted, but a `429` does reveal that an account exists.
+- The IP is the one the rate limit below uses.
 
 Per IP, `POST /sign-up`, `/sign-in`, `/sign-in/mfa` and `/forgot-password` share 10 requests a minute, then answer
 `429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits separately. The IP,
@@ -397,8 +408,8 @@ also logged as `remote_ip`, comes from `ClientIpExtractor` in `internal/adapter/
   (Echo's `ExtractIPFromXFFHeader`), so a direct client can't spoof it. With `api.proxy.secret` empty, every request
   counts this way.
 
-The limits are constants: `maxSignInAttempts` and `signInLockDuration` in `internal/core/service/auth.go`, and
-`authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.
+The limits are constants: `maxIpSignInAttempts`, `maxAccountSignInAttempts` and `signInLockDuration` in
+`internal/core/service/auth.go`, and `authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.
 
 ### Organizations
 
@@ -1324,10 +1335,11 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
   appends them, so a line logged with `slog.*Context(ctx, ...)` gets them.
 - **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
   by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins
-  with the attempt count, the sign-in block (`WARN`), Google accounts created or linked (linking an unverified account
-  is a `WARN`, as it removes the password), sign-ins that need a code, wrong codes with the attempt count and the code
-  block (`WARN`), TOTP setup, turning it on or off, password resets and changes, signing out everywhere, profile
-  updates, account deletions with the organizations deleted and left, and every email sent, skipped or failed.
+  with the IP's and the account's attempt counts, the sign-in block and the limit it hit (`WARN`), Google accounts
+  created or linked (linking an unverified account is a `WARN`, as it removes the password), sign-ins that need a code,
+  wrong codes with the attempt count and the code block (`WARN`), TOTP setup, turning it on or off, password resets and
+  changes, signing out everywhere, profile updates, account deletions with the organizations deleted and left, and
+  every email sent, skipped or failed.
 - **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
   pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
   removal from an organization taking the user out of its projects. These run inside the transaction, so they read

@@ -8,6 +8,7 @@ type PageRequest struct {
 type SignInQuery struct {
 	Email    string
 	Password string
+	Ip       string
 }
 
 type GetTotpStatusQuery struct {

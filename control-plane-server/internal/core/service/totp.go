@@ -187,13 +187,13 @@ func (s *TotpDomainService) validate(totp domain.UserTotp, code string) (uint64,
 
 func (s *TotpDomainService) countCodeAttempt(ctx context.Context, userId uint64) (int, error) {
 	now := s.now()
-	attempts, err := incrementAttempts(ctx, s.metadata, userId, domain.FailedTotpAttempts, now, now.Add(-codeAttemptWindow))
+	attempts, err := incrementAttempts(ctx, s.metadata, userId, domain.FailedTotpAttempts, now, now.Add(-codeAttemptWindow), maxCodeAttempts)
+	if errors.Is(err, domain.ErrNotFound) {
+		slog.WarnContext(ctx, "Code check blocked: too many wrong codes", "user_id", userId)
+		return 0, domain.ErrTooManyCodeAttempts
+	}
 	if err != nil {
 		return 0, err
-	}
-	if attempts > maxCodeAttempts {
-		slog.WarnContext(ctx, "Code check blocked: too many wrong codes", "user_id", userId, "attempts", attempts)
-		return attempts, domain.ErrTooManyCodeAttempts
 	}
 	return attempts, nil
 }

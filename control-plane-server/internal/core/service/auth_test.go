@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -159,10 +160,13 @@ func (f *fakeMetadata) UpsertIfUpdatedBefore(_ context.Context, metadata domain.
 	return metadata, nil
 }
 
-func (f *fakeMetadata) Increment(_ context.Context, userId uint64, key string, at time.Time, resetBefore time.Time) (domain.UserMetadata, error) {
+func (f *fakeMetadata) Increment(_ context.Context, userId uint64, key string, at time.Time, resetBefore time.Time, limit int) (domain.UserMetadata, error) {
 	count := 1
 	if row, ok := f.rows[metadataKey{userId, key}]; ok && !row.UpdatedAt.Before(resetBefore) {
 		previous, _ := strconv.Atoi(row.Value)
+		if previous >= limit {
+			return domain.UserMetadata{}, domain.ErrNotFound
+		}
 		count = previous + 1
 	}
 	row := domain.UserMetadata{UserId: userId, Key: key, Value: strconv.Itoa(count), CreatedAt: at, UpdatedAt: &at}
@@ -315,7 +319,7 @@ func TestRegister_DuplicateEmail(t *testing.T) {
 
 func TestAuthenticate(t *testing.T) {
 	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
-	user, err := f.svc.Authenticate(context.Background(), " Alice@Example.com", "password1")
+	user, err := f.svc.Authenticate(context.Background(), " Alice@Example.com", "password1", testIp)
 	if err != nil {
 		t.Fatalf("Authenticate: %v", err)
 	}
@@ -355,7 +359,7 @@ func TestAuthenticate_Error(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newAuthFixture(tt.user)
-			_, err := f.svc.Authenticate(context.Background(), tt.email, tt.password)
+			_, err := f.svc.Authenticate(context.Background(), tt.email, tt.password, testIp)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -379,7 +383,7 @@ func TestConfirmPassword(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
-			user, err := f.svc.ConfirmPassword(context.Background(), "alice@example.com", tt.password)
+			user, err := f.svc.ConfirmPassword(context.Background(), "alice@example.com", tt.password, testIp)
 			if !errors.Is(err, tt.want) || (err != nil && err.Error() != tt.message) {
 				t.Fatalf("err = %v, want %v with message %q", err, tt.want, tt.message)
 			}
@@ -390,30 +394,58 @@ func TestConfirmPassword(t *testing.T) {
 	}
 }
 
+const testIp = "192.0.2.1"
+
+type signInAttempt struct {
+	at       time.Duration
+	ip       string
+	password string
+}
+
+func wrongPasswords(at time.Duration, ip string, count int) []signInAttempt {
+	return slices.Repeat([]signInAttempt{{at, ip, "nope"}}, count)
+}
+
+func wrongPasswordsUpToAccountLimit() []signInAttempt {
+	var attempts []signInAttempt
+	for i := range maxAccountSignInAttempts / maxIpSignInAttempts {
+		attempts = append(attempts, wrongPasswords(0, fmt.Sprintf("203.0.113.%d", i+1), maxIpSignInAttempts)...)
+	}
+	return attempts
+}
+
 func TestAuthenticate_FailedAttempts(t *testing.T) {
-	failures := slices.Repeat([]string{"nope"}, maxSignInAttempts)
+	ipLimit := wrongPasswords(0, testIp, maxIpSignInAttempts)
+	accountLimit := wrongPasswordsUpToAccountLimit()
+	afterLock := signInLockDuration + time.Second
 	tests := []struct {
 		name           string
-		attempts       []string
-		wait           time.Duration
+		attempts       []signInAttempt
 		changePassword bool
-		password       string
+		last           signInAttempt
 		want           error
 	}{
-		{"wrong password up to the limit", failures[1:], 0, false, "nope", domain.ErrInvalidCredentials},
-		{"right password past the limit", failures, 0, false, "password1", domain.ErrTooManyAttempts},
-		{"before the lock expires", failures, signInLockDuration, false, "password1", domain.ErrTooManyAttempts},
-		{"after the lock expires", failures, signInLockDuration + time.Second, false, "password1", nil},
-		{"success clears earlier failures", slices.Concat(failures[1:], []string{"password1"}, failures[1:]), 0, false, "nope", domain.ErrInvalidCredentials},
-		{"a password change lifts the lock", failures, time.Second, true, "password1", nil},
+		{"wrong password up to the IP limit", ipLimit[1:], false, signInAttempt{0, testIp, "nope"}, domain.ErrInvalidCredentials},
+		{"right password past the IP limit", ipLimit, false, signInAttempt{0, testIp, "password1"}, domain.ErrTooManyAttempts},
+		{"before the IP lock expires", ipLimit, false, signInAttempt{signInLockDuration, testIp, "password1"}, domain.ErrTooManyAttempts},
+		{"after the IP lock expires", ipLimit, false, signInAttempt{afterLock, testIp, "password1"}, nil},
+		{"blocked attempts don't extend the IP lock", slices.Concat(ipLimit, wrongPasswords(10*time.Minute, testIp, 3)), false, signInAttempt{afterLock, testIp, "password1"}, nil},
+		{"another IP past its limit", wrongPasswords(0, "198.51.100.1", 50), false, signInAttempt{0, testIp, "password1"}, nil},
+		{"right password past the account limit", accountLimit, false, signInAttempt{0, testIp, "password1"}, domain.ErrTooManyAttempts},
+		{"before the account lock expires", accountLimit, false, signInAttempt{signInLockDuration, testIp, "password1"}, domain.ErrTooManyAttempts},
+		{"blocked attempts don't extend the account lock", slices.Concat(accountLimit, wrongPasswords(10*time.Minute, testIp, 3)), false, signInAttempt{afterLock, testIp, "password1"}, nil},
+		{"success clears earlier failures", slices.Concat(ipLimit[1:], []signInAttempt{{0, testIp, "password1"}}, ipLimit[1:]), false, signInAttempt{0, testIp, "nope"}, domain.ErrInvalidCredentials},
+		{"a password change lifts the IP lock", ipLimit, true, signInAttempt{time.Second, testIp, "password1"}, nil},
+		{"a password change lifts the account lock", accountLimit, true, signInAttempt{time.Second, testIp, "password1"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
-			for _, password := range tt.attempts {
-				_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", password)
+			for _, attempt := range tt.attempts {
+				f.svc.now = func() time.Time { return now.Add(attempt.at) }
+				_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", attempt.password, attempt.ip)
 			}
-			f.svc.now = func() time.Time { return now.Add(tt.wait) }
+			f.svc.now = func() time.Time { return now.Add(tt.last.at) }
 			if tt.changePassword {
 				if _, err := f.svc.SetPassword(context.Background(), f.users.users[1], "password1"); err != nil {
 					t.Fatalf("SetPassword: %v", err)
@@ -421,7 +453,7 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 			}
 			compares := f.hasher.compares
 
-			_, err := f.svc.Authenticate(context.Background(), "alice@example.com", tt.password)
+			_, err := f.svc.Authenticate(context.Background(), "alice@example.com", tt.last.password, tt.last.ip)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -436,12 +468,34 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 	}
 }
 
+func TestAuthenticate_BlockedAttemptsAreNotCounted(t *testing.T) {
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+	for _, attempt := range wrongPasswordsUpToAccountLimit() {
+		_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", attempt.password, attempt.ip)
+	}
+	_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", "nope", "203.0.113.1")
+	if _, err := f.svc.Authenticate(context.Background(), "alice@example.com", "nope", testIp); !errors.Is(err, domain.ErrTooManyAttempts) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrTooManyAttempts)
+	}
+
+	counts := map[string]string{
+		domain.FailedSignInAttempts: strconv.Itoa(maxAccountSignInAttempts),
+		signInIpKey("203.0.113.1"):  strconv.Itoa(maxIpSignInAttempts),
+		signInIpKey(testIp):         "",
+	}
+	for key, want := range counts {
+		if got := f.metadata.rows[metadataKey{1, key}].Value; got != want {
+			t.Fatalf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
 func TestAuthenticate_UnverifiedReturnsUser(t *testing.T) {
 	unverified := passwordUser(1, "alice@example.com", "password1")
 	unverified.EmailVerifiedAt = nil
 	f := newAuthFixture(unverified)
 
-	user, err := f.svc.Authenticate(context.Background(), "alice@example.com", "password1")
+	user, err := f.svc.Authenticate(context.Background(), "alice@example.com", "password1", testIp)
 	if !errors.Is(err, domain.ErrEmailNotVerified) || user.Id != 1 {
 		t.Fatalf("Authenticate = user %d, %v, want user 1 and %v", user.Id, err, domain.ErrEmailNotVerified)
 	}
@@ -774,7 +828,7 @@ func TestResetPasswordAddsFirstPassword(t *testing.T) {
 	if _, err := f.svc.ResetPassword(context.Background(), googleOnly, "new-password"); err != nil {
 		t.Fatalf("ResetPassword: %v", err)
 	}
-	user, err := f.svc.Authenticate(context.Background(), "bob@example.com", "new-password")
+	user, err := f.svc.Authenticate(context.Background(), "bob@example.com", "new-password", testIp)
 	if err != nil || user.Id != 2 {
 		t.Fatalf("Authenticate = user %d, %v, want user 2", user.Id, err)
 	}

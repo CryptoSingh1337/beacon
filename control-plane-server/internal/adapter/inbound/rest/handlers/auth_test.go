@@ -227,7 +227,7 @@ func TestTokenRoutes(t *testing.T) {
 		check func(*stubAuth) bool
 	}{
 		{"/sign-in", `{"email": "alice@example.com", "password": "password1"}`, func(a *stubAuth) bool {
-			return a.signIn == domain.SignInQuery{Email: "alice@example.com", Password: "password1"}
+			return a.signIn == domain.SignInQuery{Email: "alice@example.com", Password: "password1", Ip: "192.0.2.1"}
 		}},
 		{"/sign-in/google", `{"id_token": "google-token"}`, func(a *stubAuth) bool {
 			return a.google == domain.GoogleSignInCommand{IdToken: "google-token"}
@@ -239,7 +239,7 @@ func TestTokenRoutes(t *testing.T) {
 			return a.refresh == domain.RefreshTokenQuery{RefreshToken: "old-refresh"}
 		}},
 		{"/change-password", `{"current_password": "old-password", "new_password": "new-password"}`, func(a *stubAuth) bool {
-			return a.change == domain.ChangePasswordCommand{Email: "alice@example.com", CurrentPassword: "old-password", NewPassword: "new-password"}
+			return a.change == domain.ChangePasswordCommand{Email: "alice@example.com", CurrentPassword: "old-password", NewPassword: "new-password", Ip: "192.0.2.1"}
 		}},
 	}
 	for _, tt := range tests {

@@ -83,8 +83,8 @@ func TestTotp_StartSetup(t *testing.T) {
 		body string
 		want domain.StartTotpSetupCommand
 	}{
-		{"with password", `{"password": "password1"}`, domain.StartTotpSetupCommand{UserId: 1, Email: "alice@example.com", Password: "password1"}},
-		{"without a body", "", domain.StartTotpSetupCommand{UserId: 1, Email: "alice@example.com"}},
+		{"with password", `{"password": "password1"}`, domain.StartTotpSetupCommand{UserId: 1, Email: "alice@example.com", Password: "password1", Ip: "192.0.2.1"}},
+		{"without a body", "", domain.StartTotpSetupCommand{UserId: 1, Email: "alice@example.com", Ip: "192.0.2.1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

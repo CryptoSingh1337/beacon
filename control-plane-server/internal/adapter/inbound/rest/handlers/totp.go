@@ -66,7 +66,7 @@ func (h *TotpHandler) StartSetup(c *echo.Context) error {
 		return errInvalidBody.Wrap(err)
 	}
 
-	command := domain.StartTotpSetupCommand{UserId: user.Id, Email: user.Email, HasPassword: user.Password != nil, Password: req.Password}
+	command := domain.StartTotpSetupCommand{UserId: user.Id, Email: user.Email, HasPassword: user.Password != nil, Password: req.Password, Ip: c.RealIP()}
 	setup, err := h.totp.StartTotpSetup(c.Request().Context(), command)
 	if err != nil {
 		return err

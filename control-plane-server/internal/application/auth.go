@@ -47,7 +47,7 @@ func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.Sign
 }
 
 func (s *AuthApplicationService) SignIn(ctx context.Context, query domain.SignInQuery) (domain.SignInResult, error) {
-	user, err := s.auth.Authenticate(ctx, query.Email, query.Password)
+	user, err := s.auth.Authenticate(ctx, query.Email, query.Password, query.Ip)
 	if errors.Is(err, domain.ErrEmailNotVerified) {
 		s.sendVerificationEmail(ctx, user)
 		return domain.SignInResult{}, fmt.Errorf("%w: check your inbox for the verification link", err)
@@ -201,7 +201,7 @@ func (s *AuthApplicationService) ResetPassword(ctx context.Context, command doma
 }
 
 func (s *AuthApplicationService) ChangePassword(ctx context.Context, command domain.ChangePasswordCommand) (string, string, error) {
-	user, err := s.auth.ConfirmPassword(ctx, command.Email, command.CurrentPassword)
+	user, err := s.auth.ConfirmPassword(ctx, command.Email, command.CurrentPassword, command.Ip)
 	if err != nil {
 		return "", "", err
 	}

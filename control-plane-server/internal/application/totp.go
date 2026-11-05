@@ -30,7 +30,7 @@ func (s *TotpApplicationService) StartTotpSetup(ctx context.Context, command dom
 		if command.Password == "" {
 			return domain.TotpSetup{}, fmt.Errorf("%w: password is required", domain.ErrInvalidInput)
 		}
-		if _, err := s.auth.ConfirmPassword(ctx, command.Email, command.Password); err != nil {
+		if _, err := s.auth.ConfirmPassword(ctx, command.Email, command.Password, command.Ip); err != nil {
 			return domain.TotpSetup{}, err
 		}
 	}
