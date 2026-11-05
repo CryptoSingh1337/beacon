@@ -52,7 +52,6 @@ func (s *AccountApplicationService) DeleteAccount(ctx context.Context, command d
 		if err != nil {
 			return err
 		}
-		left = nil
 		for _, membership := range memberships {
 			member, projectIds, err := s.members.Leave(ctx, domain.LeaveOrganizationCommand{UserId: command.UserId, OrganizationId: membership.OrganizationId})
 			if err != nil {

@@ -45,15 +45,19 @@ func (h *AccountHandler) GetDeletion(c *echo.Context) error {
 
 	response := AccountDeletionResponse{Organizations: make([]SoleOwnedOrganizationResponse, 0, len(organizations))}
 	for _, organization := range organizations {
-		response.Organizations = append(response.Organizations, SoleOwnedOrganizationResponse{
-			Id:           organization.Id,
-			Key:          organization.Key,
-			Name:         organization.Name,
-			MemberCount:  organization.MemberCount,
-			ProjectCount: organization.ProjectCount,
-		})
+		response.Organizations = append(response.Organizations, newSoleOwnedOrganizationResponse(organization))
 	}
 	return c.JSON(http.StatusOK, Response{Data: response})
+}
+
+func newSoleOwnedOrganizationResponse(organization domain.OrganizationWithCounts) SoleOwnedOrganizationResponse {
+	return SoleOwnedOrganizationResponse{
+		Id:           organization.Id,
+		Key:          organization.Key,
+		Name:         organization.Name,
+		MemberCount:  organization.MemberCount,
+		ProjectCount: organization.ProjectCount,
+	}
 }
 
 func (h *AccountHandler) Delete(c *echo.Context) error {
