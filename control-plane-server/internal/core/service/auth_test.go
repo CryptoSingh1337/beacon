@@ -421,22 +421,23 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 	tests := []struct {
 		name           string
 		attempts       []signInAttempt
+		wait           time.Duration
 		changePassword bool
-		last           signInAttempt
+		password       string
 		want           error
 	}{
-		{"wrong password up to the IP limit", ipLimit[1:], false, signInAttempt{0, testIp, "nope"}, domain.ErrInvalidCredentials},
-		{"right password past the IP limit", ipLimit, false, signInAttempt{0, testIp, "password1"}, domain.ErrTooManyAttempts},
-		{"before the IP lock expires", ipLimit, false, signInAttempt{signInLockDuration, testIp, "password1"}, domain.ErrTooManyAttempts},
-		{"after the IP lock expires", ipLimit, false, signInAttempt{afterLock, testIp, "password1"}, nil},
-		{"blocked attempts don't extend the IP lock", slices.Concat(ipLimit, wrongPasswords(10*time.Minute, testIp, 3)), false, signInAttempt{afterLock, testIp, "password1"}, nil},
-		{"another IP past its limit", wrongPasswords(0, "198.51.100.1", 50), false, signInAttempt{0, testIp, "password1"}, nil},
-		{"right password past the account limit", accountLimit, false, signInAttempt{0, testIp, "password1"}, domain.ErrTooManyAttempts},
-		{"before the account lock expires", accountLimit, false, signInAttempt{signInLockDuration, testIp, "password1"}, domain.ErrTooManyAttempts},
-		{"blocked attempts don't extend the account lock", slices.Concat(accountLimit, wrongPasswords(10*time.Minute, testIp, 3)), false, signInAttempt{afterLock, testIp, "password1"}, nil},
-		{"success clears earlier failures", slices.Concat(ipLimit[1:], []signInAttempt{{0, testIp, "password1"}}, ipLimit[1:]), false, signInAttempt{0, testIp, "nope"}, domain.ErrInvalidCredentials},
-		{"a password change lifts the IP lock", ipLimit, true, signInAttempt{time.Second, testIp, "password1"}, nil},
-		{"a password change lifts the account lock", accountLimit, true, signInAttempt{time.Second, testIp, "password1"}, nil},
+		{"wrong password up to the IP limit", ipLimit[1:], 0, false, "nope", domain.ErrInvalidCredentials},
+		{"right password past the IP limit", ipLimit, 0, false, "password1", domain.ErrTooManyAttempts},
+		{"before the IP lock expires", ipLimit, signInLockDuration, false, "password1", domain.ErrTooManyAttempts},
+		{"after the IP lock expires", ipLimit, afterLock, false, "password1", nil},
+		{"blocked attempts don't extend the IP lock", slices.Concat(ipLimit, wrongPasswords(10*time.Minute, testIp, 3)), afterLock, false, "password1", nil},
+		{"another IP past its limit", wrongPasswords(0, "198.51.100.1", 50), 0, false, "password1", nil},
+		{"right password past the account limit", accountLimit, 0, false, "password1", domain.ErrTooManyAttempts},
+		{"before the account lock expires", accountLimit, signInLockDuration, false, "password1", domain.ErrTooManyAttempts},
+		{"blocked attempts don't extend the account lock", slices.Concat(accountLimit, wrongPasswords(10*time.Minute, testIp, 3)), afterLock, false, "password1", nil},
+		{"success clears earlier failures", slices.Concat(ipLimit[1:], []signInAttempt{{0, testIp, "password1"}}, ipLimit[1:]), 0, false, "nope", domain.ErrInvalidCredentials},
+		{"a password change lifts the IP lock", ipLimit, time.Second, true, "password1", nil},
+		{"a password change lifts the account lock", accountLimit, time.Second, true, "password1", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -445,7 +446,7 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 				f.svc.now = func() time.Time { return now.Add(attempt.at) }
 				_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", attempt.password, attempt.ip)
 			}
-			f.svc.now = func() time.Time { return now.Add(tt.last.at) }
+			f.svc.now = func() time.Time { return now.Add(tt.wait) }
 			if tt.changePassword {
 				if _, err := f.svc.SetPassword(context.Background(), f.users.users[1], "password1"); err != nil {
 					t.Fatalf("SetPassword: %v", err)
@@ -453,7 +454,7 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 			}
 			compares := f.hasher.compares
 
-			_, err := f.svc.Authenticate(context.Background(), "alice@example.com", tt.last.password, tt.last.ip)
+			_, err := f.svc.Authenticate(context.Background(), "alice@example.com", tt.password, testIp)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

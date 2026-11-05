@@ -208,6 +208,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** One IPv6 host can reach the 20-failure account cap and keep the account's password sign-in blocked for
   everyone, the attack `ISS-050` closed for IPv4. It also slips past the 10-requests-a-minute auth limit.
 - **Fix:** Key IPv6 addresses by their /64 prefix in both places.
+- **Notes:** Each address also leaves a `failed_sign_in_attempts:<ip>` row in `user_metadata` per targeted account,
+  and nothing purges them.
 
 ## Resolved
 
