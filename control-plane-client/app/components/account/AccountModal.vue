@@ -20,12 +20,13 @@ const isOpen = computed({
 })
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { changePassword, signOutAll, updateProfile } = useAuth()
+const { changePassword, addPassword, signOutAll, updateProfile } = useAuth()
 const { user, clear, fetch: fetchSession } = useUserSession()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
 const confirmModal = overlay.create(LazyConfirmModal)
 const deletionModal = overlay.create(LazyAccountDeletionModal)
+const hasPassword = computed(() => user.value?.has_password ?? false)
 const passwordFormKey = ref(0)
 const submitted = ref(false)
 
@@ -77,6 +78,14 @@ const { mutate: change, isLoading: changingPassword } = useMutation({
     notifySuccess('Password changed', 'Your other devices were signed out.')
     passwordFormKey.value++
     submitted.value = false
+  },
+  onError: notifyFailure
+})
+
+const { mutate: sendPasswordLink, isLoading: sendingPasswordLink } = useMutation({
+  mutation: () => addPassword(),
+  onSuccess: () => {
+    notifySuccess('Password link sent', `Open the link we emailed to ${user.value?.email}. Adding a password signs you out everywhere.`)
   },
   onError: notifyFailure
 })
@@ -278,7 +287,33 @@ async function signOutEverywhere() {
             v-else
             class="flex flex-col gap-7"
           >
-            <section class="flex flex-col gap-4">
+            <section
+              v-if="!hasPassword"
+              class="flex flex-wrap items-center justify-between gap-4"
+            >
+              <div class="min-w-0 flex-1 basis-64">
+                <h3 class="text-sm font-semibold text-highlighted">
+                  Password
+                </h3>
+                <p class="text-sm text-muted">
+                  You sign in with Google. We'll email you a link to add a password, so you can also sign in with your email.
+                </p>
+              </div>
+
+              <UButton
+                label="Add a password"
+                icon="i-lucide-mail"
+                color="neutral"
+                variant="outline"
+                :loading="sendingPasswordLink"
+                @click="sendPasswordLink()"
+              />
+            </section>
+
+            <section
+              v-else
+              class="flex flex-col gap-4"
+            >
               <div>
                 <h3 class="text-sm font-semibold text-highlighted">
                   Password

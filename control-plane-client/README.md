@@ -111,6 +111,7 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 | `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password` | Beacon emails a reset link                                     |
 | `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end                           |
 | Account → Security → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end                   |
+| Account → Security → Add a password      | `/api/auth/add-password`    | `POST /forgot-password` | Beacon emails a link that adds a password                      |
 | Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`                        |
 | Account → Profile → Delete account       | `DELETE /api/me`            | `DELETE /me`            | Clears the session and goes to `/`                             |
 
@@ -249,7 +250,7 @@ signed-in page:
 |----------|-------------|--------------------------------------------------------------------------------------------------|
 | Profile  | `profile`   | The user, email verification, member-since date; the name and picture form; deleting the account |
 | API keys | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                                       |
-| Security | `security`  | Change password; two-factor authentication; sign out everywhere                                  |
+| Security | `security`  | Change or add a password; two-factor authentication; sign out everywhere                         |
 
 - **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`). It re-reads the session, so the top bar shows the
   change, and invalidates the lists that show names and pictures (`keysShowingUsers` in `app/utils/keys.ts`). The
@@ -261,6 +262,10 @@ signed-in page:
   the user to type their email, plus a code or recovery code while TOTP is on. Delete account sends `DELETE /api/me`,
   then clears the session and goes to `/`. What Beacon deletes is in its
   [Account deletion](../control-plane-server/README.md#account-deletion) section.
+- **Password:** a user with a password (`has_password` on the session user) gets the change-password form. A
+  Google-only user gets Add a password instead, which emails them the reset link through `/api/auth/add-password`.
+  That route takes the email from the session, so it needs no Turnstile check. Using the link ends every session,
+  this one included.
 - **Two-factor authentication** (`TotpSection.vue`) shows whether TOTP is on and how many recovery codes are left, from
   `GET /api/me/totp`. Turn on opens `TotpSetupModal.vue`: the current password (skipped when the user has none,
   `has_password` on the session user), then the server's QR code, the key to type in and a code to confirm, then the

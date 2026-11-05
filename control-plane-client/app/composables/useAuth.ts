@@ -31,6 +31,10 @@ export function useAuth() {
     return requestFetch('/api/auth/change-password', { method: 'POST', body, headers })
   }
 
+  function addPassword() {
+    return requestFetch('/api/auth/add-password', { method: 'POST', headers })
+  }
+
   function signOutAll() {
     return requestFetch('/api/auth/sign-out-all', { method: 'POST', headers })
   }
@@ -50,5 +54,5 @@ export function useAuth() {
     return requestFetch('/api/me', { method: 'DELETE', body, headers })
   }
 
-  return { signIn, signInWithCode, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, signOutAll, updateProfile, accountDeletionQuery, deleteAccount }
+  return { signIn, signInWithCode, signUp, forgotPassword, resetPassword, verifyEmail, changePassword, addPassword, signOutAll, updateProfile, accountDeletionQuery, deleteAccount }
 }

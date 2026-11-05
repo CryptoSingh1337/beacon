@@ -48,24 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-047 · Google-only accounts have no way to add a password
-
-**Type:** Gap · **Area:** server/auth · **Severity:** Low · **Status:** In progress · **Found:** 2026-11-04
-
-- **Problem:** An account created by Google sign-in has no password and can't get one, so it can never sign in with
-  email and password as well. `POST /forgot-password` sends it no link, and the Account modal's Security section shows
-  it a change-password form that always answers `400 current password is incorrect`.
-- **Where:** `FindPasswordAccount` in `internal/core/service/auth.go`, which `ForgotPassword` and `ChangePassword` use
-  and which skips accounts with no password, and the Security section of `app/components/account/AccountModal.vue`.
-- **Impact:** Google users who want a password too are stuck with Google sign-in, and meanwhile get a form that fails
-  with a misleading error.
-- **Fix:** Let `POST /forgot-password` send the reset link to accounts with no password, so the emailed link adds one;
-  and for accounts without one (`has_password: false` on `GET /me`), replace the form with an "Add a password" action
-  that sends the link.
-- **Notes:** An emailed link, not a form asking only for a new password, so a stolen session alone can't add a
-  password and keep access. `has_password` came with `FEAT-029`. The server half is done: `POST /forgot-password`
-  sends Google-only accounts an "Add a password" email whose link sets one. The client's Security section is left.
-
 ### ISS-048 · The auth rate limit counts the Nuxt server's IP, not the browser's
 
 **Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
@@ -259,6 +241,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-047 | Google-only accounts have no way to add a password                                         | Fixed                                          | 2026-11-05 |
 | ISS-046 | Times inside JSONB come back with whatever offset they were written with                   | Fixed                                          | 2026-11-03 |
 | ISS-045 | Saved rules with a reserved word in a path were never searched for                         | Fixed                                          | 2026-11-03 |
 | ISS-043 | Code inputs underline paths and JSON as misspelled                                         | Fixed                                          | 2026-11-03 |
