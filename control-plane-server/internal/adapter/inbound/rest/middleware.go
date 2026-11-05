@@ -16,6 +16,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/util"
 )
 
 const (
@@ -105,10 +106,15 @@ func BodyLimitMiddleware(limitBytes int64) echo.MiddlewareFunc {
 }
 
 func RateLimitMiddleware(requestsPerMinute int) echo.MiddlewareFunc {
-	return middleware.RateLimiter(middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
-		Rate:  float64(requestsPerMinute) / 60,
-		Burst: requestsPerMinute,
-	}))
+	return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+			Rate:  float64(requestsPerMinute) / 60,
+			Burst: requestsPerMinute,
+		}),
+		IdentifierExtractor: func(c *echo.Context) (string, error) {
+			return util.ClientNetwork(c.RealIP()), nil
+		},
+	})
 }
 
 func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.MiddlewareFunc {

@@ -197,24 +197,22 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Only an environment's name and description can be lost.
 - **Fix:** Take a `version`, as `ISS-030` did for roles.
 
-### ISS-065 · One IPv6 host counts as many IPs for sign-in limits
+### ISS-066 · Per-IP sign-in counters are never purged
 
-**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-06
+**Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
 
-- **Problem:** The per-IP sign-in count and the auth rate limit key on the exact address, so a host with an IPv6 /64,
-  which most providers hand out, gets a fresh limit from each address it uses.
-- **Where:** `signInIpKey` and `countSignInAttempt` in `internal/core/service/auth.go`, and `RateLimitMiddleware` in
-  `internal/adapter/inbound/rest/middleware.go`.
-- **Impact:** One IPv6 host can reach the 20-failure account cap and keep the account's password sign-in blocked for
-  everyone, the attack `ISS-050` closed for IPv4. It also slips past the 10-requests-a-minute auth limit.
-- **Fix:** Key IPv6 addresses by their /64 prefix in both places.
-- **Notes:** Each address also leaves a `failed_sign_in_attempts:<ip>` row in `user_metadata` per targeted account,
-  and nothing purges them.
+- **Problem:** Each IPv4 address or IPv6 /64 that signs in or fails a sign-in leaves a `failed_sign_in_attempts:<ip>`
+  row in `user_metadata` for that account. A right password sets it to `0`, and nothing deletes it.
+- **Where:** `countSignInAttempt` and `resetAttempts` in `internal/core/service/auth.go`.
+- **Impact:** Rows grow with the networks each account has seen. Normal users add a few; an attacker rotating
+  addresses adds one per address per targeted account.
+- **Fix:** Purge rows older than the 15-minute window on a schedule.
 
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-065 | One IPv6 host counts as many IPs for sign-in limits                                        | Fixed                                          | 2026-11-06 |
 | ISS-050 | Anyone who knows an email can keep its password sign-in blocked                            | Fixed                                          | 2026-11-06 |
 | ISS-064 | Parallel requests can each send a verification email                                       | Fixed                                          | 2026-11-06 |
 | ISS-049 | No per-account limit on password reset emails                                              | Fixed                                          | 2026-11-06 |

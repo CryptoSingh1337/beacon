@@ -15,6 +15,7 @@ import (
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/util"
 )
 
 const (
@@ -383,7 +384,7 @@ func (s *AuthDomainService) countSignInAttempt(ctx context.Context, user domain.
 }
 
 func signInIpKey(ip string) string {
-	return domain.FailedSignInAttempts + ":" + ip
+	return domain.FailedSignInAttempts + ":" + util.ClientNetwork(ip)
 }
 
 func attemptsReached(ctx context.Context, metadata port.UserMetadataRepository, userId uint64, key string, resetBefore time.Time, limit int) (bool, error) {

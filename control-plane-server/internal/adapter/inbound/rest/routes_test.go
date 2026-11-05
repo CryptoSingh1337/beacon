@@ -45,6 +45,32 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 	}
 }
 
+func TestRegisterRoutes_RateLimitsIpv6PerPrefix(t *testing.T) {
+	e := echo.New()
+	RegisterRoutes(e, port.Services{}, "X-API-Version")
+
+	for i := range authRequestsPerMinute {
+		if status := postFrom(e, "/sign-in", "[2001:db8:1:2::7]:1234"); status != http.StatusBadRequest {
+			t.Fatalf("request %d status = %d, want %d", i+1, status, http.StatusBadRequest)
+		}
+	}
+	tests := []struct {
+		name       string
+		remoteAddr string
+		want       int
+	}{
+		{"another address in the same /64", "[2001:db8:1:2::8]:1234", http.StatusTooManyRequests},
+		{"another /64", "[2001:db8:1:3::7]:1234", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if status := postFrom(e, "/sign-in", tt.remoteAddr); status != tt.want {
+				t.Fatalf("status = %d, want %d", status, tt.want)
+			}
+		})
+	}
+}
+
 func TestRegisterRoutes_RateLimitsEvaluatePerIP(t *testing.T) {
 	e := echo.New()
 	RegisterRoutes(e, port.Services{}, "X-API-Version")

@@ -407,6 +407,8 @@ also logged as `remote_ip`, comes from `ClientIpExtractor` in `internal/adapter/
 - Any other request counts as its `X-Forwarded-For` address, read only through loopback, link-local or private peers
   (Echo's `ExtractIPFromXFFHeader`), so a direct client can't spoof it. With `api.proxy.secret` empty, every request
   counts this way.
+- An IPv6 address counts as its /64 prefix (`util.ClientNetwork`), here and for `POST /evaluate`, since one host
+  usually holds a whole /64. `remote_ip` logs the full address.
 
 The limits are constants: `maxIpSignInAttempts`, `maxAccountSignInAttempts` and `signInLockDuration` in
 `internal/core/service/auth.go`, and `authRequestsPerMinute` in `internal/adapter/inbound/rest/routes.go`.

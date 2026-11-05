@@ -469,6 +469,28 @@ func TestAuthenticate_FailedAttempts(t *testing.T) {
 	}
 }
 
+func TestAuthenticate_CountsIpv6ByPrefix(t *testing.T) {
+	tests := []struct {
+		name string
+		ip   string
+		want error
+	}{
+		{"same /64", "2001:db8:1:2::8", domain.ErrTooManyAttempts},
+		{"another /64", "2001:db8:1:3::7", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+			for _, attempt := range wrongPasswords(0, "2001:db8:1:2::7", maxIpSignInAttempts) {
+				_, _ = f.svc.Authenticate(context.Background(), "alice@example.com", attempt.password, attempt.ip)
+			}
+			if _, err := f.svc.Authenticate(context.Background(), "alice@example.com", "password1", tt.ip); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestAuthenticate_BlockedAttemptsAreNotCounted(t *testing.T) {
 	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
 	for _, attempt := range wrongPasswordsUpToAccountLimit() {
