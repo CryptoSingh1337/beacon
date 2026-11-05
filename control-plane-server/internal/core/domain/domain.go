@@ -122,6 +122,7 @@ const (
 
 const (
 	EmailVerificationExpiresAt = "email_verification_expires_at"
+	PasswordResetEmailSentAt   = "password_reset_email_sent_at"
 	FailedSignInAttempts       = "failed_sign_in_attempts"
 	FailedTotpAttempts         = "failed_totp_attempts"
 )

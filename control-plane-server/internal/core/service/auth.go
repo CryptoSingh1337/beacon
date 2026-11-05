@@ -25,6 +25,8 @@ const (
 	maxImageLength     = 2048
 	maxSignInAttempts  = 5
 	signInLockDuration = 15 * time.Minute
+
+	passwordResetEmailInterval = 5 * time.Minute
 )
 
 type AuthDomainService struct {
@@ -252,6 +254,21 @@ func (s *AuthDomainService) RecordVerificationEmail(ctx context.Context, userId 
 		UpdatedAt: &now,
 	})
 	return err
+}
+
+func (s *AuthDomainService) ClaimPasswordResetEmail(ctx context.Context, userId uint64) (bool, error) {
+	now := s.now()
+	_, err := s.metadata.UpsertIfUpdatedBefore(ctx, domain.UserMetadata{
+		UserId:    userId,
+		Key:       domain.PasswordResetEmailSentAt,
+		Value:     now.UTC().Format(time.RFC3339),
+		CreatedAt: now,
+		UpdatedAt: &now,
+	}, now.Add(-passwordResetEmailInterval))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (domain.User, error) {

@@ -259,8 +259,12 @@ A password account can't sign in until its email is verified.
 #### Password reset, change and sign out everywhere
 
 - `POST /forgot-password` answers `200` either way, so it doesn't reveal which emails exist. If an account has the
-  email, every request sends a new link to `mail.reset_password_url?token=<jwt>`: `token_type: password_reset`, the
-  user id in `sub`, and their `version`.
+  email, it sends a link to `mail.reset_password_url?token=<jwt>`: `token_type: password_reset`, the user id in `sub`,
+  and their `version`.
+- An account gets at most one link every 5 minutes (`passwordResetEmailInterval` in `internal/core/service/auth.go`),
+  counted from the last email sent, in `user_metadata.password_reset_email_sent_at`. A request sooner sends nothing,
+  since the last link still works for `api.jwt.password_reset.exp` seconds. One SQL statement claims the send, so
+  parallel requests send one email.
 - A password account gets "Reset your Beacon password". A Google-only account gets "Add a password to your Beacon
   account" with the same link, which sets its first password, so it can also sign in with email and password.
 - `POST /reset-password` saves the password, sets `password_changed_at` and increments `version`, so the link works

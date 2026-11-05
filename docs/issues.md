@@ -48,16 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-049 · No per-account limit on password reset emails
-
-**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** Every `POST /forgot-password` for a password account sends a new reset email. Only the per-IP limit of 10
-  a minute applies; verification emails have a resend guard, reset emails don't.
-- **Where:** `ForgotPassword` in `internal/application/auth.go`.
-- **Impact:** Anyone can flood a user's inbox with reset emails from a few IPs and use up the SMTP quota.
-- **Fix:** Skip the send when one went out in the last few minutes, tracked in `user_metadata`.
-
 ### ISS-050 · Anyone who knows an email can keep its password sign-in blocked
 
 **Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
@@ -227,6 +217,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-049 | No per-account limit on password reset emails                                              | Fixed                                          | 2026-11-06 |
 | ISS-048 | The auth rate limit counts the Nuxt server's IP, not the browser's                         | Fixed                                          | 2026-11-06 |
 | ISS-047 | Google-only accounts have no way to add a password                                         | Fixed                                          | 2026-11-05 |
 | ISS-046 | Times inside JSONB come back with whatever offset they were written with                   | Fixed                                          | 2026-11-03 |

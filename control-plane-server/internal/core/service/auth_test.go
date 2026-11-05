@@ -151,6 +151,14 @@ func (f *fakeMetadata) Upsert(_ context.Context, metadata domain.UserMetadata) (
 	return metadata, nil
 }
 
+func (f *fakeMetadata) UpsertIfUpdatedBefore(_ context.Context, metadata domain.UserMetadata, before time.Time) (domain.UserMetadata, error) {
+	if row, ok := f.rows[metadataKey{metadata.UserId, metadata.Key}]; ok && !row.UpdatedAt.Before(before) {
+		return domain.UserMetadata{}, domain.ErrNotFound
+	}
+	f.rows[metadataKey{metadata.UserId, metadata.Key}] = metadata
+	return metadata, nil
+}
+
 func (f *fakeMetadata) Increment(_ context.Context, userId uint64, key string, at time.Time, resetBefore time.Time) (domain.UserMetadata, error) {
 	count := 1
 	if row, ok := f.rows[metadataKey{userId, key}]; ok && !row.UpdatedAt.Before(resetBefore) {
@@ -747,6 +755,27 @@ func TestResetPassword(t *testing.T) {
 				t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, tt.wantVerifiedAt)
 			}
 		})
+	}
+}
+
+func TestClaimPasswordResetEmail(t *testing.T) {
+	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"))
+
+	claims := []struct {
+		wait time.Duration
+		want bool
+	}{
+		{0, true},
+		{time.Minute, false},
+		{passwordResetEmailInterval, false},
+		{passwordResetEmailInterval + time.Second, true},
+	}
+	for _, tt := range claims {
+		f.svc.now = func() time.Time { return now.Add(tt.wait) }
+		due, err := f.svc.ClaimPasswordResetEmail(context.Background(), 1)
+		if err != nil || due != tt.want {
+			t.Fatalf("ClaimPasswordResetEmail after %v = %v, %v, want %v", tt.wait, due, err, tt.want)
+		}
 	}
 }
 

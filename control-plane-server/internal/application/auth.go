@@ -162,6 +162,14 @@ func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command dom
 	if err != nil {
 		return err
 	}
+	due, err := s.auth.ClaimPasswordResetEmail(ctx, user.Id)
+	if err != nil {
+		return err
+	}
+	if !due {
+		slog.InfoContext(ctx, "Password reset email not due", "user_id", user.Id)
+		return nil
+	}
 	token, err := s.tokens.IssuePasswordResetToken(user.Id, user.Version)
 	if err != nil {
 		return err

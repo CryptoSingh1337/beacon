@@ -39,6 +39,19 @@ func (r *UserMetadataRepository) Upsert(ctx context.Context, metadata domain.Use
 	)
 }
 
+func (r *UserMetadataRepository) UpsertIfUpdatedBefore(ctx context.Context, metadata domain.UserMetadata, before time.Time) (domain.UserMetadata, error) {
+	e := toUserMetadataEntity(metadata)
+	return queryOne(ctx, r.pool, toUserMetadataDomain, `
+		INSERT INTO user_metadata (user_id, key, value, is_deleted, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (user_id, key) WHERE NOT is_deleted
+		DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
+		WHERE user_metadata.updated_at < $7
+		RETURNING `+userMetadataColumns,
+		e.UserId, e.Key, e.Value, e.IsDeleted, e.CreatedAt, e.UpdatedAt, before,
+	)
+}
+
 func (r *UserMetadataRepository) Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time) (domain.UserMetadata, error) {
 	return queryOne(ctx, r.pool, toUserMetadataDomain, `
 		INSERT INTO user_metadata (user_id, key, value, is_deleted, created_at, updated_at)

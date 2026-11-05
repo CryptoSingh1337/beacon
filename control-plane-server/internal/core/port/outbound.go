@@ -63,6 +63,7 @@ type UserIdentityRepository interface {
 type UserMetadataRepository interface {
 	FindByKey(ctx context.Context, userId uint64, key string) (domain.UserMetadata, error)
 	Upsert(ctx context.Context, metadata domain.UserMetadata) (domain.UserMetadata, error)
+	UpsertIfUpdatedBefore(ctx context.Context, metadata domain.UserMetadata, before time.Time) (domain.UserMetadata, error)
 	Increment(ctx context.Context, userId uint64, key string, now time.Time, resetBefore time.Time) (domain.UserMetadata, error)
 }
 

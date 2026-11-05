@@ -276,6 +276,23 @@ func TestUserMetadataRepository(t *testing.T) {
 			t.Fatalf("Increment = %+v, %v, want value %q updated at %v", incremented, err, tt.want, at)
 		}
 	}
+
+	claims := []struct {
+		at     time.Time
+		before time.Time
+		want   error
+	}{
+		{now, now.Add(-time.Minute), nil},
+		{now.Add(time.Second), now.Add(-time.Minute), domain.ErrNotFound},
+		{now.Add(2 * time.Second), now.Add(time.Second), nil},
+	}
+	for _, tt := range claims {
+		row := domain.UserMetadata{UserId: user.Id, Key: domain.PasswordResetEmailSentAt, Value: tt.at.Format(time.RFC3339Nano), CreatedAt: tt.at, UpdatedAt: &tt.at}
+		claimed, err := metadata.UpsertIfUpdatedBefore(ctx, row, tt.before)
+		if !errors.Is(err, tt.want) || (tt.want == nil && claimed.Value != row.Value) {
+			t.Fatalf("UpsertIfUpdatedBefore at %v = %+v, %v, want %v", tt.at, claimed, err, tt.want)
+		}
+	}
 }
 
 func TestUserTotpRepository(t *testing.T) {
