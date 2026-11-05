@@ -288,30 +288,7 @@ async function signOutEverywhere() {
             class="flex flex-col gap-7"
           >
             <section
-              v-if="!hasPassword"
-              class="flex flex-wrap items-center justify-between gap-4"
-            >
-              <div class="min-w-0 flex-1 basis-64">
-                <h3 class="text-sm font-semibold text-highlighted">
-                  Password
-                </h3>
-                <p class="text-sm text-muted">
-                  You sign in with Google. We'll email you a link to add a password, so you can also sign in with your email.
-                </p>
-              </div>
-
-              <UButton
-                label="Add a password"
-                icon="i-lucide-mail"
-                color="neutral"
-                variant="outline"
-                :loading="sendingPasswordLink"
-                @click="sendPasswordLink()"
-              />
-            </section>
-
-            <section
-              v-else
+              v-if="hasPassword"
               class="flex flex-col gap-4"
             >
               <div>
@@ -331,6 +308,29 @@ async function signOutEverywhere() {
                 :loading="changingPassword"
                 @submit="onSubmit"
                 @error="submitted = true"
+              />
+            </section>
+
+            <section
+              v-else
+              class="flex flex-wrap items-center justify-between gap-4"
+            >
+              <div class="min-w-0 flex-1 basis-64">
+                <h3 class="text-sm font-semibold text-highlighted">
+                  Password
+                </h3>
+                <p class="text-sm text-muted">
+                  You sign in with Google. We'll email you a link to add a password, so you can also sign in with your email.
+                </p>
+              </div>
+
+              <UButton
+                label="Add a password"
+                icon="i-lucide-mail"
+                color="neutral"
+                variant="outline"
+                :loading="sendingPasswordLink"
+                @click="sendPasswordLink()"
               />
             </section>
 

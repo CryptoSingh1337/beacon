@@ -108,11 +108,11 @@ func (m *Mailer) SendVerificationEmail(_ context.Context, user domain.User, toke
 }
 
 func (m *Mailer) SendPasswordResetEmail(_ context.Context, user domain.User, token string) error {
-	return m.send(userAddress(user), passwordResetEmail, tokenLink(m.cfg.ResetPasswordUrl, token))
-}
-
-func (m *Mailer) SendAddPasswordEmail(_ context.Context, user domain.User, token string) error {
-	return m.send(userAddress(user), addPasswordEmail, tokenLink(m.cfg.ResetPasswordUrl, token))
+	e := passwordResetEmail
+	if user.Password == nil {
+		e = addPasswordEmail
+	}
+	return m.send(userAddress(user), e, tokenLink(m.cfg.ResetPasswordUrl, token))
 }
 
 func (m *Mailer) SendPasswordChangedEmail(_ context.Context, user domain.User) error {

@@ -166,15 +166,11 @@ func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command dom
 	if err != nil {
 		return err
 	}
-	send, name := s.mailer.SendPasswordResetEmail, "password reset"
-	if user.Password == nil {
-		send, name = s.mailer.SendAddPasswordEmail, "add password"
-	}
-	if err := send(ctx, user, token); err != nil {
-		slog.ErrorContext(ctx, "Failed to send "+name+" email", "user_id", user.Id, "error", err)
+	if err := s.mailer.SendPasswordResetEmail(ctx, user, token); err != nil {
+		slog.ErrorContext(ctx, "Failed to send password reset email", "user_id", user.Id, "error", err)
 		return nil
 	}
-	slog.InfoContext(ctx, "Sent "+name+" email", "user_id", user.Id)
+	slog.InfoContext(ctx, "Sent password reset email", "user_id", user.Id)
 	return nil
 }
 
