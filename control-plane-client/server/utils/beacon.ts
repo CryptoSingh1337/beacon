@@ -26,6 +26,7 @@ interface BeaconFetchOptions {
 
 export async function beaconFetch<T>(event: H3Event, path: string, { method = 'POST', body, query, accessToken }: BeaconFetchOptions = {}) {
   const { beacon } = useRuntimeConfig()
+  const clientIp = getRequestIP(event, { xForwardedFor: true })
 
   try {
     const response = await $fetch<{ data: T }>(path, {
@@ -36,6 +37,7 @@ export async function beaconFetch<T>(event: H3Event, path: string, { method = 'P
       headers: {
         'X-API-Version': beacon.apiVersion,
         'X-Forwarded-For': [getRequestHeader(event, 'x-forwarded-for'), getRequestIP(event)].filter(Boolean).join(', '),
+        ...(beacon.proxySecret && clientIp && { 'X-Beacon-Proxy-Secret': beacon.proxySecret, 'X-Beacon-Client-Ip': clientIp }),
         ...(accessToken && { Authorization: `Bearer ${accessToken}` })
       }
     })

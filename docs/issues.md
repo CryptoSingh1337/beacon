@@ -48,22 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-048 · The auth rate limit counts the Nuxt server's IP, not the browser's
-
-**Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** In progress · **Found:** 2026-11-05
-
-- **Problem:** The Nuxt server forwards the browser's IP in `X-Forwarded-For`, but Render appends the Vercel egress IP
-  after it, and Echo's `ExtractIPFromXFFHeader` takes the rightmost public address. Every user behind one Vercel IP then
-  shares the 10-a-minute auth limit.
-- **Where:** `e.IPExtractor` in `cmd/server.go`, and the `X-Forwarded-For` header in
-  `control-plane-client/server/utils/beacon.ts`.
-- **Impact:** One client sending 10 requests a minute could block sign-up, sign-in, the code step and forgot password
-  for everyone.
-- **Fix:** Trust the Nuxt hop, for example by a shared secret header, and take the browser's IP from what it forwards.
-- **Notes:** Confirmed in production: `remote_ip` on the Render request logs isn't the browser's. Related to `ISS-006`.
-  The server half is done: with `api.proxy.secret` set, `ClientIpExtractor` counts a request carrying that secret in
-  `X-Beacon-Proxy-Secret` as its `X-Beacon-Client-Ip`. The Nuxt server sending both is left.
-
 ### ISS-049 · No per-account limit on password reset emails
 
 **Type:** Security · **Area:** server/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-05
@@ -243,6 +227,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-048 | The auth rate limit counts the Nuxt server's IP, not the browser's                         | Fixed                                          | 2026-11-06 |
 | ISS-047 | Google-only accounts have no way to add a password                                         | Fixed                                          | 2026-11-05 |
 | ISS-046 | Times inside JSONB come back with whatever offset they were written with                   | Fixed                                          | 2026-11-03 |
 | ISS-045 | Saved rules with a reserved word in a path were never searched for                         | Fixed                                          | 2026-11-03 |

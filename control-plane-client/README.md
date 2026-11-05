@@ -30,6 +30,7 @@ Environment variables, which can go in `.env` (see `.env.example`):
 |-----------------------------------|-------------------------------------------------------------------------------|
 | `NUXT_SESSION_PASSWORD`           | At least 32 characters; encrypts the session cookie. `pnpm dev` generates one |
 | `NUXT_BEACON_API_URL`             | Beacon server URL. Defaults to `http://localhost:8080`                        |
+| `NUXT_BEACON_PROXY_SECRET`        | Beacon's `api.proxy.secret`, so Beacon counts each browser by its own IP      |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                    |
 | `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth client secret, for Google sign-in                                |
 | `NUXT_CSURF_ENCRYPT_SECRET`       | Exactly 32 characters; encrypts CSRF tokens. A build generates one if unset   |
@@ -72,8 +73,15 @@ printf "%s" "this.setAttribute('data-error', 1)" | openssl dgst -sha256 -binary 
 The browser only calls the Nuxt server (`server/api/`), and the Nuxt server calls Beacon through
 `server/utils/beacon.ts`:
 
-- `beaconFetch` adds `X-API-Version` and forwards the browser's IP in `X-Forwarded-For` (the incoming header, then the
-  socket address), which Beacon uses for its per-IP rate limits. An unreachable Beacon becomes a `502`.
+- `beaconFetch` adds `X-API-Version` and passes on the browser's IP for Beacon's per-IP rate limits. An unreachable
+  Beacon becomes a `502`.
+- With `NUXT_BEACON_PROXY_SECRET` set, it sends the secret in `X-Beacon-Proxy-Secret` and the browser's IP in
+  `X-Beacon-Client-Ip`: the first `X-Forwarded-For` entry, or the socket address. Beacon then counts that IP even
+  behind a hosted proxy ([Sign-in protection](../control-plane-server/README.md#sign-in-protection)). Set it only where
+  the host overwrites `X-Forwarded-For` with the browser's address, as Vercel does; elsewhere a browser could choose
+  its own IP.
+- It also forwards `X-Forwarded-For` (the incoming header, then the socket address), which Beacon trusts only through
+  a private network, as in local development.
 - `beaconSessionFetch` adds the session's access token. On a `401` it refreshes the token pair and retries once. If the
   refresh is rejected it clears the session and answers `401`; if Beacon is unreachable the session is kept.
 - Every `/api/**` response is sent with `Cache-Control: no-store` (`routeRules` in `nuxt.config.ts`), so API key

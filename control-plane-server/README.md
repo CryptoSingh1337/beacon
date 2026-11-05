@@ -384,8 +384,10 @@ Per IP, `POST /sign-up`, `/sign-in`, `/sign-in/mfa` and `/forgot-password` share
 `429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits separately. The IP,
 also logged as `remote_ip`, comes from `ClientIpExtractor` in `internal/adapter/inbound/rest/middleware.go`:
 
-- A request whose `X-Beacon-Proxy-Secret` matches `api.proxy.secret` counts as its `X-Beacon-Client-Ip`. This is for
-  the web app's server: behind a hosted proxy, Beacon would otherwise see one address for every browser.
+- A request whose `X-Beacon-Proxy-Secret` matches `api.proxy.secret` counts as its `X-Beacon-Client-Ip`. The web app's
+  server sends both when it has the same secret ([How the app talks to
+  Beacon](../control-plane-client/README.md#how-the-app-talks-to-beacon)): behind a hosted proxy, Beacon would
+  otherwise see one address for every browser.
 - Any other request counts as its `X-Forwarded-For` address, read only through loopback, link-local or private peers
   (Echo's `ExtractIPFromXFFHeader`), so a direct client can't spoof it. With `api.proxy.secret` empty, every request
   counts this way.

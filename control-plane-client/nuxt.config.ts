@@ -34,7 +34,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     beacon: {
       apiUrl: 'http://localhost:8080',
-      apiVersion: '1.0'
+      apiVersion: '1.0',
+      proxySecret: ''
     },
     session: {
       maxAge: 60 * 60 * 48
