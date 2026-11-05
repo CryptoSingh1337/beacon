@@ -291,6 +291,7 @@ type IdentityVerifier interface {
 type Mailer interface {
 	SendVerificationEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error
+	SendAddPasswordEmail(ctx context.Context, user domain.User, token string) error
 	SendPasswordChangedEmail(ctx context.Context, user domain.User) error
 	SendTotpEnabledEmail(ctx context.Context, user domain.User) error
 	SendTotpDisabledEmail(ctx context.Context, user domain.User) error

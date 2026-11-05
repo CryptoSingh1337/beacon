@@ -256,15 +256,18 @@ A password account can't sign in until its email is verified.
 
 #### Password reset, change and sign out everywhere
 
-- `POST /forgot-password` answers `200` either way, so it doesn't reveal which emails exist. If a password account has
-  the email, every request sends a new link to `mail.reset_password_url?token=<jwt>`: `token_type: password_reset`,
-  the user id in `sub`, and their `version`.
+- `POST /forgot-password` answers `200` either way, so it doesn't reveal which emails exist. If an account has the
+  email, every request sends a new link to `mail.reset_password_url?token=<jwt>`: `token_type: password_reset`, the
+  user id in `sub`, and their `version`.
+- A password account gets "Reset your Beacon password". A Google-only account gets "Add a password to your Beacon
+  account" with the same link, which sets its first password, so it can also sign in with email and password.
 - `POST /reset-password` saves the password, sets `password_changed_at` and increments `version`, so the link works
   once and dies after any other reset. It also sets `email_verified_at` if empty (the link proves the user owns the
   inbox) and lifts the [sign-in block](#sign-in-protection).
 - `POST /change-password` checks the current password like a sign-in, so wrong guesses count toward the lockout. A
-  wrong one answers `400 current password is incorrect`, as it always does for Google-only accounts. It returns a token
-  pair for the new `version`: the caller stays signed in and every other session ends.
+  wrong one answers `400 current password is incorrect`, as it always does for Google-only accounts, which add a
+  password through `POST /forgot-password`. It returns a token pair for the new `version`: the caller stays signed in
+  and every other session ends.
 - `POST /sign-out-all` increments `version`, ending every session, including the caller's.
 - After a reset or change, the user gets a "Your Beacon password was changed" email linking to
   `mail.forgot_password_url`, so an owner who didn't make the change can take the account back.

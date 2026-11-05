@@ -690,26 +690,32 @@ func TestGetActiveUser(t *testing.T) {
 	}
 }
 
-func TestFindPasswordAccount(t *testing.T) {
+func TestFindAccount(t *testing.T) {
 	googleOnly := domain.User{Id: 2, Name: "Bob", Email: "bob@example.com", EmailVerifiedAt: new(now), Version: 1, CreatedAt: now}
 	f := newAuthFixture(passwordUser(1, "alice@example.com", "password1"), googleOnly)
 
 	tests := []struct {
-		name   string
-		email  string
-		wantId uint64
-		want   error
+		name           string
+		email          string
+		wantId         uint64
+		want           error
+		wantPasswordId uint64
+		wantPassword   error
 	}{
-		{"password account", " Alice@Example.com ", 1, nil},
-		{"google only account", "bob@example.com", 0, domain.ErrNotFound},
-		{"unknown email", "carol@example.com", 0, domain.ErrNotFound},
-		{"invalid email", "not-an-email", 0, domain.ErrInvalidInput},
+		{"password account", " Alice@Example.com ", 1, nil, 1, nil},
+		{"google only account", "bob@example.com", 2, nil, 0, domain.ErrNotFound},
+		{"unknown email", "carol@example.com", 0, domain.ErrNotFound, 0, domain.ErrNotFound},
+		{"invalid email", "not-an-email", 0, domain.ErrInvalidInput, 0, domain.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			user, err := f.svc.FindPasswordAccount(context.Background(), tt.email)
+			user, err := f.svc.FindAccount(context.Background(), tt.email)
 			if !errors.Is(err, tt.want) || user.Id != tt.wantId {
-				t.Fatalf("FindPasswordAccount = user %d, %v, want user %d and %v", user.Id, err, tt.wantId, tt.want)
+				t.Fatalf("FindAccount = user %d, %v, want user %d and %v", user.Id, err, tt.wantId, tt.want)
+			}
+			user, err = f.svc.FindPasswordAccount(context.Background(), tt.email)
+			if !errors.Is(err, tt.wantPassword) || user.Id != tt.wantPasswordId {
+				t.Fatalf("FindPasswordAccount = user %d, %v, want user %d and %v", user.Id, err, tt.wantPasswordId, tt.wantPassword)
 			}
 		})
 	}
@@ -737,6 +743,19 @@ func TestResetPassword(t *testing.T) {
 				t.Fatalf("email verified at = %v, want %v", stored.EmailVerifiedAt, tt.wantVerifiedAt)
 			}
 		})
+	}
+}
+
+func TestResetPasswordAddsFirstPassword(t *testing.T) {
+	googleOnly := domain.User{Id: 2, Name: "Bob", Email: "bob@example.com", EmailVerifiedAt: new(now), Version: 1, CreatedAt: now}
+	f := newAuthFixture(googleOnly)
+
+	if _, err := f.svc.ResetPassword(context.Background(), googleOnly, "new-password"); err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
+	user, err := f.svc.Authenticate(context.Background(), "bob@example.com", "new-password")
+	if err != nil || user.Id != 2 {
+		t.Fatalf("Authenticate = user %d, %v, want user 2", user.Id, err)
 	}
 }
 

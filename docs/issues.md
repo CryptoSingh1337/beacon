@@ -50,7 +50,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 ### ISS-047 · Google-only accounts have no way to add a password
 
-**Type:** Gap · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-04
+**Type:** Gap · **Area:** server/auth · **Severity:** Low · **Status:** In progress · **Found:** 2026-11-04
 
 - **Problem:** An account created by Google sign-in has no password and can't get one, so it can never sign in with
   email and password as well. `POST /forgot-password` sends it no link, and the Account modal's Security section shows
@@ -63,7 +63,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   and for accounts without one (`has_password: false` on `GET /me`), replace the form with an "Add a password" action
   that sends the link.
 - **Notes:** An emailed link, not a form asking only for a new password, so a stolen session alone can't add a
-  password and keep access. `has_password` came with `FEAT-029`.
+  password and keep access. `has_password` came with `FEAT-029`. The server half is done: `POST /forgot-password`
+  sends Google-only accounts an "Add a password" email whose link sets one. The client's Security section is left.
 
 ### ISS-048 · The auth rate limit counts the Nuxt server's IP, not the browser's
 

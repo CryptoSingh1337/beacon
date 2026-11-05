@@ -41,6 +41,12 @@ var (
 		Action:  "Reset password",
 		Footer:  "If you didn't ask to reset your password, you can ignore this email.",
 	}
+	addPasswordEmail = email{
+		Subject: "Add a password to your Beacon account",
+		Intro:   "We received a request to add a password to your Beacon account, which signs in with Google. Choose one to also sign in with your email and password.",
+		Action:  "Add password",
+		Footer:  "If you didn't ask to add a password, you can ignore this email.",
+	}
 	passwordChangedEmail = email{
 		Subject: "Your Beacon password was changed",
 		Intro:   "The password of your Beacon account was just changed, and your other sessions were signed out. If you didn't do this, reset your password now.",
@@ -103,6 +109,10 @@ func (m *Mailer) SendVerificationEmail(_ context.Context, user domain.User, toke
 
 func (m *Mailer) SendPasswordResetEmail(_ context.Context, user domain.User, token string) error {
 	return m.send(userAddress(user), passwordResetEmail, tokenLink(m.cfg.ResetPasswordUrl, token))
+}
+
+func (m *Mailer) SendAddPasswordEmail(_ context.Context, user domain.User, token string) error {
+	return m.send(userAddress(user), addPasswordEmail, tokenLink(m.cfg.ResetPasswordUrl, token))
 }
 
 func (m *Mailer) SendPasswordChangedEmail(_ context.Context, user domain.User) error {

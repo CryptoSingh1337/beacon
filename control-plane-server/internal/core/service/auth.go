@@ -152,13 +152,21 @@ func (s *AuthDomainService) FindTokenUser(ctx context.Context, id uint64) (domai
 	return user, err
 }
 
-func (s *AuthDomainService) FindPasswordAccount(ctx context.Context, email string) (domain.User, error) {
+func (s *AuthDomainService) FindAccount(ctx context.Context, email string) (domain.User, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return domain.User{}, err
 	}
 	user, err := s.users.FindByEmail(ctx, email)
-	if err == nil && (user.IsDeleted || user.Password == nil) {
+	if err == nil && user.IsDeleted {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return user, err
+}
+
+func (s *AuthDomainService) FindPasswordAccount(ctx context.Context, email string) (domain.User, error) {
+	user, err := s.FindAccount(ctx, email)
+	if err == nil && user.Password == nil {
 		return domain.User{}, domain.ErrNotFound
 	}
 	return user, err
