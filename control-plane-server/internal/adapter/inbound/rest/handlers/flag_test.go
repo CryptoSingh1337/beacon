@@ -543,6 +543,7 @@ func TestFlags_Error(t *testing.T) {
 		{"create unknown rollout key", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rollout": {"type": "PERCENTAGE", "config": {"schema": "v1", "attribute": "Rider.id", "percentage": 5, "seed": "x"}}}`, nil, http.StatusBadRequest, `invalid rollout: json: unknown field "seed"`, false},
 		{"create rollout not an object", http.MethodPost, "/projects/checkout/environments/4/flags", `{"key": "dark", "name": "Dark", "type": "BOOLEAN", "rollout": 25}`, nil, http.StatusBadRequest, "invalid rollout: json: cannot unmarshal number into Go value of type handlers.FlagRolloutBody", false},
 		{"get non-numeric id", http.MethodGet, "/projects/checkout/environments/4/flags/dark", "", nil, http.StatusBadRequest, "invalid flagId", false},
+		{"get id above BIGINT", http.MethodGet, "/projects/checkout/environments/4/flags/9223372036854775808", "", nil, http.StatusBadRequest, "invalid flagId", false},
 		{"get missing", http.MethodGet, "/projects/checkout/environments/4/flags/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"test missing data", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{}`, nil, http.StatusBadRequest, "data is required", false},
 		{"test null data", http.MethodPost, "/projects/checkout/environments/4/flags/9/test", `{"data": null}`, nil, http.StatusBadRequest, "data is required", false},

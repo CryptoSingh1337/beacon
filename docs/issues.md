@@ -60,18 +60,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   SMTP server also holds these requests until the 60-second write timeout.
 - **Fix:** Send the email after answering, and give the SMTP connection a timeout.
 
-### ISS-052 · Ids and cursors above the BIGINT maximum answer 500
-
-**Type:** Bug · **Area:** server/api · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** Path ids and `cursor` are parsed as `uint64` and passed to pgx, which refuses values over the `BIGINT`
-  maximum, so the request answers `500` instead of `400 invalid <name>` or `400 invalid cursor or limit`.
-- **Repro:** `GET /projects/<key>/environments/18446744073709551615/flags` as a project member.
-- **Where:** `parseId` in `internal/adapter/inbound/rest/handlers/params.go`, and every `Cursor uint64` request field in
-  `handlers/`.
-- **Impact:** Bad input logs an error and shows "internal server error"; no data is at risk.
-- **Fix:** Reject values above `math.MaxInt64` where ids and cursors are parsed.
-
 ### ISS-053 · A lost race on the identity or TOTP unique index answers 500
 
 **Type:** Bug · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -208,10 +196,24 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
+### ISS-067 · Body ids above the BIGINT maximum answer 500
+
+**Type:** Bug · **Area:** server/api · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
+
+- **Problem:** Ids in JSON bodies (`role_id`, `role_ids`, `policy_ids`, `action_ids`, `flag_ids`,
+  `source_environment_id` on promote) bind as `uint64` and reach pgx unchecked, so a value over the `BIGINT` maximum
+  answers `500` instead of `400`. Path and query ids and cursors are checked (`ISS-052`).
+- **Repro:** `POST /projects/<key>/invitations` with `{"email": "a@example.com", "role_id": 9223372036854775808}`.
+- **Where:** The request types in `internal/adapter/inbound/rest/handlers/`, for example `InvitationRequest` in
+  `invitation.go`, whose `role_id` `InvitationDomainService.Invite` passes to `RoleRepository.FindByIdsForShare`.
+- **Impact:** Bad input logs an error and shows "internal server error"; no data is at risk.
+- **Fix:** Reject body ids above `math.MaxInt64` in the handlers, as `parseId` does for path ids.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-052 | Ids and cursors above the BIGINT maximum answer 500                                        | Fixed                                          | 2026-11-06 |
 | ISS-065 | One IPv6 host counts as many IPs for sign-in limits                                        | Fixed                                          | 2026-11-06 |
 | ISS-050 | Anyone who knows an email can keep its password sign-in blocked                            | Fixed                                          | 2026-11-06 |
 | ISS-064 | Parallel requests can each send a verification email                                       | Fixed                                          | 2026-11-06 |

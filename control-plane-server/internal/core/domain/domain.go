@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -231,6 +232,9 @@ type Page[T any] struct {
 func NewPageRequest(cursor uint64, limit int) (PageRequest, error) {
 	if limit < 1 || limit > MaxPageLimit {
 		return PageRequest{}, fmt.Errorf("%w: limit must be between 1 and %d", ErrInvalidInput, MaxPageLimit)
+	}
+	if cursor > math.MaxInt64 {
+		return PageRequest{}, fmt.Errorf("%w: cursor must be at most %d", ErrInvalidInput, uint64(math.MaxInt64))
 	}
 	return PageRequest{Cursor: cursor, Limit: limit}, nil
 }

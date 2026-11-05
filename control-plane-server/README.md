@@ -117,6 +117,8 @@ Conventions that hold for every route:
   response is dropped.
 - Every response has `X-Request-Id`, the `request_id` on that request's [log lines](#logging). A request that sends
   one keeps it.
+- An id in a path or query, such as `:flagId` or `source_environment_id`, is an integer from 1 to 9223372036854775807
+  (`BIGINT`'s maximum, checked in `parseId`); anything else answers `400 invalid <name>`.
 - Routes need `Authorization: Bearer <access token>` unless they are in `api.whitelisted_path`.
 - `401` means "your session is over" to clients. Other failures, such as a wrong current password or a bad invitation,
   answer `400`, `403` or `404` instead.
@@ -144,9 +146,9 @@ curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 | `cursor` | The previous page's `next_cursor`. Omitted, the list starts from the beginning                |
 | `limit`  | Items per page, 1 to 100 (`MaxPageLimit`). Omitted, 50 (`DefaultPageLimit`), both in `domain` |
 
-| Status | When                                                                                                                       |
-|--------|----------------------------------------------------------------------------------------------------------------------------|
-| `400`  | `cursor` isn't a non-negative integer or `limit` isn't an integer (`invalid cursor or limit`), or `limit` is outside 1–100 |
+| Status | When                                                                                                                                                               |
+|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | `cursor` isn't a non-negative integer or `limit` isn't an integer (`invalid cursor or limit`), `limit` is outside 1–100, or `cursor` is over 9223372036854775807 |
 
 - `next_cursor` is `null` on the last page. Pass it back as `cursor` as it is: some lists page by an id the response
   doesn't hold.

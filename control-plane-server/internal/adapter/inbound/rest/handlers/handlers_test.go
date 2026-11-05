@@ -182,10 +182,11 @@ func TestLists_Page(t *testing.T) {
 		}},
 	}
 	invalid := map[string]string{
-		"limit=0":   "invalid input: limit must be between 1 and 100",
-		"limit=101": "invalid input: limit must be between 1 and 100",
-		"limit=x":   "invalid cursor or limit",
-		"cursor=-1": "invalid cursor or limit",
+		"limit=0":                    "invalid input: limit must be between 1 and 100",
+		"limit=101":                  "invalid input: limit must be between 1 and 100",
+		"limit=x":                    "invalid cursor or limit",
+		"cursor=-1":                  "invalid cursor or limit",
+		"cursor=9223372036854775808": "invalid input: cursor must be at most 9223372036854775807",
 	}
 	for _, route := range routes {
 		t.Run(route.path, func(t *testing.T) {
