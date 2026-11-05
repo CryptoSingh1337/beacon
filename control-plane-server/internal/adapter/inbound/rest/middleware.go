@@ -25,9 +25,12 @@ const (
 
 func ClientIpExtractor(proxySecret string) echo.IPExtractor {
 	fromForwardedFor := echo.ExtractIPFromXFFHeader()
+	if proxySecret == "" {
+		return fromForwardedFor
+	}
+	secret := []byte(proxySecret)
 	return func(req *http.Request) string {
-		sent := req.Header.Get(proxySecretHeader)
-		if proxySecret != "" && subtle.ConstantTimeCompare([]byte(sent), []byte(proxySecret)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(req.Header.Get(proxySecretHeader)), secret) == 1 {
 			if ip := net.ParseIP(req.Header.Get(clientIpHeader)); ip != nil {
 				return ip.String()
 			}

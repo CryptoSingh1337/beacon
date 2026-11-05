@@ -98,25 +98,25 @@ func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 
 func TestClientIpExtractor(t *testing.T) {
 	tests := []struct {
-		name    string
-		secret  string
-		headers map[string]string
-		want    string
+		name   string
+		secret string
+		sent   string
+		ip     string
+		want   string
 	}{
-		{"client ip with the secret", "proxy-secret", map[string]string{proxySecretHeader: "proxy-secret", clientIpHeader: "203.0.113.7"}, "203.0.113.7"},
-		{"wrong secret", "proxy-secret", map[string]string{proxySecretHeader: "guess", clientIpHeader: "203.0.113.7"}, "198.51.100.1"},
-		{"no secret sent", "proxy-secret", map[string]string{clientIpHeader: "203.0.113.7"}, "198.51.100.1"},
-		{"no secret configured", "", map[string]string{proxySecretHeader: "", clientIpHeader: "203.0.113.7"}, "198.51.100.1"},
-		{"invalid client ip", "proxy-secret", map[string]string{proxySecretHeader: "proxy-secret", clientIpHeader: "not-an-ip"}, "198.51.100.1"},
+		{"client ip with the secret", "proxy-secret", "proxy-secret", "203.0.113.7", "203.0.113.7"},
+		{"wrong secret", "proxy-secret", "guess", "203.0.113.7", "198.51.100.1"},
+		{"no secret sent", "proxy-secret", "", "203.0.113.7", "198.51.100.1"},
+		{"no secret configured", "", "", "203.0.113.7", "198.51.100.1"},
+		{"invalid client ip", "proxy-secret", "proxy-secret", "not-an-ip", "198.51.100.1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/sign-in", nil)
 			req.RemoteAddr = "10.0.0.5:4321"
 			req.Header.Set("X-Forwarded-For", "203.0.113.9, 198.51.100.1")
-			for name, value := range tt.headers {
-				req.Header.Set(name, value)
-			}
+			req.Header.Set(proxySecretHeader, tt.sent)
+			req.Header.Set(clientIpHeader, tt.ip)
 			if got := ClientIpExtractor(tt.secret)(req); got != tt.want {
 				t.Fatalf("ClientIpExtractor = %q, want %q", got, tt.want)
 			}
