@@ -127,9 +127,6 @@ func (s *AuthDomainService) ResolveExternalIdentity(ctx context.Context, externa
 	if err != nil {
 		return domain.User{}, nil, err
 	}
-	if user.IsDeleted {
-		return domain.User{}, nil, fmt.Errorf("%w: account was deleted", domain.ErrNotFound)
-	}
 	if err := s.checkAccess(user); err != nil {
 		return domain.User{}, nil, err
 	}
@@ -196,6 +193,13 @@ func (s *AuthDomainService) SetPassword(ctx context.Context, user domain.User, p
 func (s *AuthDomainService) RevokeSessions(ctx context.Context, userId uint64) error {
 	_, err := s.users.IncrementVersion(ctx, userId)
 	return err
+}
+
+func (s *AuthDomainService) DeleteUser(ctx context.Context, userId uint64) (domain.User, error) {
+	if err := s.identities.DeleteByUser(ctx, userId); err != nil {
+		return domain.User{}, err
+	}
+	return s.users.Delete(ctx, userId)
 }
 
 func (s *AuthDomainService) UpdateProfile(ctx context.Context, command domain.UpdateProfileCommand) (domain.User, error) {

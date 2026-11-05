@@ -15,9 +15,11 @@
               <p style="margin: 0 0 24px; font-size: 20px; font-weight: bold;">Beacon</p>
               <p style="margin: 0 0 16px; font-size: 16px;">Hi{{with .Name}} {{.}}{{end}},</p>
               <p style="margin: 0 0 24px; font-size: 16px; line-height: 24px;">{{.Intro}}</p>
+              {{if .Link}}
               <a href="{{.Link}}" style="display: inline-block; padding: 12px 24px; background: #f59e0b; color: #0f172a; font-size: 16px; font-weight: bold; text-decoration: none;">{{.Action}}</a>
               <p style="margin: 24px 0 8px; font-size: 14px; color: #64748b;">Or open this link in your browser:</p>
               <p style="margin: 0 0 24px; font-size: 14px; word-break: break-all;"><a href="{{.Link}}" style="color: #b45309;">{{.Link}}</a></p>
+              {{end}}
               <p style="margin: 0; font-size: 14px; color: #64748b;">{{.Footer}}</p>
             </td>
           </tr>

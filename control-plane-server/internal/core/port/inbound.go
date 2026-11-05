@@ -10,6 +10,7 @@ type Services struct {
 	EvaluatorService              EvaluatorService
 	AuthService                   AuthService
 	TotpService                   TotpService
+	AccountService                AccountService
 	AuthorizationService          AuthorizationService
 	ProjectService                ProjectService
 	EnvironmentService            EnvironmentService
@@ -52,6 +53,11 @@ type TotpService interface {
 	StartTotpSetup(ctx context.Context, command domain.StartTotpSetupCommand) (domain.TotpSetup, error)
 	EnableTotp(ctx context.Context, command domain.EnableTotpCommand) ([]string, error)
 	DisableTotp(ctx context.Context, command domain.DisableTotpCommand) error
+}
+
+type AccountService interface {
+	GetAccountDeletion(ctx context.Context, query domain.GetAccountDeletionQuery) ([]domain.OrganizationWithCounts, error)
+	DeleteAccount(ctx context.Context, command domain.DeleteAccountCommand) error
 }
 
 type AuthorizationService interface {

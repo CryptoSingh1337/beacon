@@ -51,11 +51,13 @@ type UserRepository interface {
 	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
 	UpdateProfile(ctx context.Context, user domain.User) (domain.User, error)
 	IncrementVersion(ctx context.Context, id uint64) (domain.User, error)
+	Delete(ctx context.Context, id uint64) (domain.User, error)
 }
 
 type UserIdentityRepository interface {
 	FindByProviderSubject(ctx context.Context, provider domain.AuthProvider, subject string) (domain.UserIdentity, error)
 	Create(ctx context.Context, identity domain.UserIdentity) (domain.UserIdentity, error)
+	DeleteByUser(ctx context.Context, userId uint64) error
 }
 
 type UserMetadataRepository interface {
@@ -214,13 +216,16 @@ type OrganizationRepository interface {
 	FindById(ctx context.Context, id uint64) (domain.Organization, error)
 	FindByKey(ctx context.Context, key string) (domain.Organization, error)
 	FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationWithRole], error)
+	FindSoleOwnedByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithCounts, error)
 	Update(ctx context.Context, organization domain.Organization) (domain.Organization, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Organization, error)
 	CreateMember(ctx context.Context, member domain.OrganizationMember) error
 	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) (bool, error)
 	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
 	FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error)
+	FindMembershipsByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
 	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
+	LockOwnersByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
 	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error
@@ -249,6 +254,7 @@ type UserApiKeyRepository interface {
 	Create(ctx context.Context, apiKey domain.UserApiKey) (domain.UserApiKey, error)
 	FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.UserApiKey], error)
 	Delete(ctx context.Context, userId uint64, id uint64) (domain.UserApiKey, error)
+	DeleteByUser(ctx context.Context, userId uint64) error
 }
 
 type PasswordHasher interface {
@@ -288,6 +294,7 @@ type Mailer interface {
 	SendPasswordChangedEmail(ctx context.Context, user domain.User) error
 	SendTotpEnabledEmail(ctx context.Context, user domain.User) error
 	SendTotpDisabledEmail(ctx context.Context, user domain.User) error
+	SendAccountDeletedEmail(ctx context.Context, user domain.User) error
 	SendInvitationEmail(ctx context.Context, invitation domain.PendingInvitation, token string) error
 	SendOrganizationInvitationEmail(ctx context.Context, invitation domain.PendingOrganizationInvitation, token string) error
 }

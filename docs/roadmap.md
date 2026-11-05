@@ -13,7 +13,7 @@ A team runs real flags safely from the app: targeting, testing, rollouts, histor
 
 ### FEAT-028 · Account deletion
 
-**Area:** server, client · **Status:** Planned · **Added:** 2026-11-04
+**Area:** server, client · **Status:** In progress · **Added:** 2026-11-04
 
 - **Goal:** Users delete their account.
 - **Scope:** A route that signs the account out everywhere, revokes its personal API keys, ends its memberships and

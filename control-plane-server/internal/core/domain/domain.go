@@ -254,6 +254,7 @@ type UserIdentity struct {
 	UserId          uint64
 	Provider        AuthProvider
 	ProviderSubject string
+	IsDeleted       bool
 	CreatedAt       time.Time
 	UpdatedAt       *time.Time
 }
@@ -478,6 +479,14 @@ type OrganizationWithRole struct {
 	Role      OrganizationRole
 	CreatedAt time.Time
 	UpdatedAt *time.Time
+}
+
+type OrganizationWithCounts struct {
+	Id           uint64
+	Key          string
+	Name         string
+	MemberCount  int
+	ProjectCount int
 }
 
 type OrganizationMember struct {

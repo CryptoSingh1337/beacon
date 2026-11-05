@@ -181,3 +181,35 @@ func TestLeaveOrganization_LastOwner(t *testing.T) {
 		t.Fatalf("deleted = %v, want none", f.organizations.deletedMembers)
 	}
 }
+
+func TestLockSoleOwned(t *testing.T) {
+	f := newOrganizationMemberFixture()
+	f.organizations.addMember(1, 3, domain.OWNER)
+	f.organizations.addMember(1, 9, domain.ADMIN)
+	f.organizations.addMember(2, 3, domain.OWNER)
+	f.organizations.addMember(2, 9, domain.OWNER)
+	f.organizations.addMember(5, 9, domain.OWNER)
+	f.organizations.addMember(5, 3, domain.ADMIN)
+	f.organizations.addMember(6, 9, domain.OWNER)
+	f.organizations.addMember(6, 3, domain.MEMBER)
+	f.organizations.addMember(7, 3, domain.OWNER)
+
+	soleOwned, err := f.svc.LockSoleOwned(context.Background(), 3)
+	if err != nil {
+		t.Fatalf("LockSoleOwned: %v", err)
+	}
+	if !slices.Equal(soleOwned, []uint64{1, 7}) {
+		t.Fatalf("sole owned = %v, want [1 7]: not 2, which has another owner, nor 5 and 6, which user 3 doesn't own", soleOwned)
+	}
+	if !f.organizations.locked {
+		t.Fatal("owners weren't locked")
+	}
+}
+
+func TestLockSoleOwned_None(t *testing.T) {
+	f := newOrganizationMemberFixture(orgMember(9, domain.OWNER), orgMember(3, domain.MEMBER))
+	soleOwned, err := f.svc.LockSoleOwned(context.Background(), 3)
+	if err != nil || len(soleOwned) != 0 {
+		t.Fatalf("sole owned = %v, %v, want none", soleOwned, err)
+	}
+}

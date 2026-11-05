@@ -125,6 +125,37 @@ func (f *fakeOrganizations) LockOwners(_ context.Context, organizationId uint64)
 	return owners, nil
 }
 
+func (f *fakeOrganizations) LockOwnersByUser(_ context.Context, userId uint64) ([]domain.OrganizationMember, error) {
+	f.locked = true
+	owned := map[uint64]bool{}
+	for _, member := range f.members {
+		if !member.IsDeleted && member.UserId == userId && member.Role == domain.OWNER {
+			owned[member.OrganizationId] = true
+		}
+	}
+	var owners []domain.OrganizationMember
+	for _, member := range f.members {
+		if !member.IsDeleted && owned[member.OrganizationId] && member.Role == domain.OWNER {
+			owners = append(owners, member)
+		}
+	}
+	return owners, nil
+}
+
+func (f *fakeOrganizations) FindMembershipsByUser(_ context.Context, userId uint64) ([]domain.OrganizationMember, error) {
+	memberships := []domain.OrganizationMember{}
+	for _, member := range f.members {
+		if !member.IsDeleted && member.UserId == userId {
+			memberships = append(memberships, member)
+		}
+	}
+	return memberships, nil
+}
+
+func (f *fakeOrganizations) FindSoleOwnedByUser(context.Context, uint64) ([]domain.OrganizationWithCounts, error) {
+	return []domain.OrganizationWithCounts{}, nil
+}
+
 func (f *fakeOrganizations) SetMemberRole(_ context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error) {
 	for i, member := range f.members {
 		if !member.IsDeleted && member.OrganizationId == organizationId && member.UserId == userId {

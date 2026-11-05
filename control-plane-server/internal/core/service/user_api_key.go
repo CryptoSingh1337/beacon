@@ -57,3 +57,7 @@ func (s *UserApiKeyDomainService) Revoke(ctx context.Context, command domain.Rev
 	_, err := s.apiKeys.Delete(ctx, command.UserId, command.ApiKeyId)
 	return err
 }
+
+func (s *UserApiKeyDomainService) RevokeAll(ctx context.Context, userId uint64) error {
+	return s.apiKeys.DeleteByUser(ctx, userId)
+}

@@ -64,4 +64,14 @@ func TestUserApiKeyRepository(t *testing.T) {
 	if keys, err := items(apiKeys.FindByUser(ctx, bob.Id, firstPage)); err != nil || len(keys) != 1 || keys[0].Id != bobKey.Id {
 		t.Fatalf("Bob's keys = %+v, %v", keys, err)
 	}
+
+	if err := apiKeys.DeleteByUser(ctx, alice.Id); err != nil {
+		t.Fatalf("DeleteByUser: %v", err)
+	}
+	if keys, err := items(apiKeys.FindByUser(ctx, alice.Id, firstPage)); err != nil || len(keys) != 0 {
+		t.Fatalf("Alice's keys after DeleteByUser = %+v, %v, want none", keys, err)
+	}
+	if keys, err := items(apiKeys.FindByUser(ctx, bob.Id, firstPage)); err != nil || len(keys) != 1 {
+		t.Fatalf("Bob's keys after DeleteByUser = %+v, %v, want his key kept", keys, err)
+	}
 }

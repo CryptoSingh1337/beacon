@@ -46,3 +46,11 @@ func (r *UserApiKeyRepository) Delete(ctx context.Context, userId uint64, id uin
 		id, userId,
 	)
 }
+
+func (r *UserApiKeyRepository) DeleteByUser(ctx context.Context, userId uint64) error {
+	return exec(ctx, r.pool, `
+		UPDATE user_api_keys SET is_deleted = TRUE
+		WHERE user_id = $1 AND NOT is_deleted`,
+		userId,
+	)
+}

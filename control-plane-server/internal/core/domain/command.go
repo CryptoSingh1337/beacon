@@ -61,6 +61,11 @@ type DisableTotpCommand struct {
 	Code   string
 }
 
+type DeleteAccountCommand struct {
+	UserId uint64
+	Code   string
+}
+
 type UpdateProfileCommand struct {
 	UserId      uint64
 	CurrentName string

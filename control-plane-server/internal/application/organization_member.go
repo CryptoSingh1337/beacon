@@ -46,7 +46,7 @@ func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx cont
 		if err != nil {
 			return err
 		}
-		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberRemoved, domain.AuditMemberRemoved, member, projectIds, command.UserId)
+		return recordDeparture(ctx, s.audit, command.OrganizationId, domain.AuditOrganizationMemberRemoved, domain.AuditMemberRemoved, member, projectIds, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -61,7 +61,7 @@ func (s *OrganizationMemberApplicationService) LeaveOrganization(ctx context.Con
 		if err != nil {
 			return err
 		}
-		return s.recordDeparture(ctx, command.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, member, projectIds, command.UserId)
+		return recordDeparture(ctx, s.audit, command.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, member, projectIds, command.UserId)
 	})
 	if err != nil {
 		return err
@@ -70,12 +70,12 @@ func (s *OrganizationMemberApplicationService) LeaveOrganization(ctx context.Con
 	return nil
 }
 
-func (s *OrganizationMemberApplicationService) recordDeparture(ctx context.Context, organizationId uint64, organizationEvent domain.AuditEventType, projectEvent domain.AuditEventType, member domain.OrganizationMemberWithUser, projectIds []uint64, userId uint64) error {
-	if err := s.audit.RecordOrganizationEvent(ctx, organizationId, organizationEvent, member.UserId, member.Name, userId); err != nil {
+func recordDeparture(ctx context.Context, audit *service.AuditDomainService, organizationId uint64, organizationEvent domain.AuditEventType, projectEvent domain.AuditEventType, member domain.OrganizationMemberWithUser, projectIds []uint64, userId uint64) error {
+	if err := audit.RecordOrganizationEvent(ctx, organizationId, organizationEvent, member.UserId, member.Name, userId); err != nil {
 		return err
 	}
 	for _, projectId := range projectIds {
-		if err := s.audit.RecordProjectEvent(ctx, projectId, projectEvent, member.UserId, member.Name, userId); err != nil {
+		if err := audit.RecordProjectEvent(ctx, projectId, projectEvent, member.UserId, member.Name, userId); err != nil {
 			return err
 		}
 	}

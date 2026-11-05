@@ -79,3 +79,12 @@ func (r *UserRepository) IncrementVersion(ctx context.Context, id uint64) (domai
 		id,
 	)
 }
+
+func (r *UserRepository) Delete(ctx context.Context, id uint64) (domain.User, error) {
+	return queryOne(ctx, r.pool, toUserDomain, `
+		UPDATE users SET is_deleted = TRUE, version = version + 1
+		WHERE id = $1 AND NOT is_deleted
+		RETURNING `+userColumns,
+		id,
+	)
+}

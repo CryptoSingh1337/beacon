@@ -1,0 +1,97 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/service"
+)
+
+type AccountApplicationService struct {
+	auth          *service.AuthDomainService
+	totp          *service.TotpDomainService
+	userApiKeys   *service.UserApiKeyDomainService
+	organizations *service.OrganizationDomainService
+	members       *service.OrganizationMemberDomainService
+	projects      *service.ProjectDomainService
+	audit         *service.AuditDomainService
+	transactor    port.Transactor
+	mailer        port.Mailer
+}
+
+func NewAccountApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, userApiKeys *service.UserApiKeyDomainService, organizations *service.OrganizationDomainService, members *service.OrganizationMemberDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, transactor port.Transactor, mailer port.Mailer) *AccountApplicationService {
+	return &AccountApplicationService{auth: auth, totp: totp, userApiKeys: userApiKeys, organizations: organizations, members: members, projects: projects, audit: audit, transactor: transactor, mailer: mailer}
+}
+
+func (s *AccountApplicationService) GetAccountDeletion(ctx context.Context, query domain.GetAccountDeletionQuery) ([]domain.OrganizationWithCounts, error) {
+	return s.members.ListSoleOwned(ctx, query.UserId)
+}
+
+func (s *AccountApplicationService) DeleteAccount(ctx context.Context, command domain.DeleteAccountCommand) error {
+	if err := s.confirmCode(ctx, command); err != nil {
+		return err
+	}
+	var user domain.User
+	var deleted, left []uint64
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		deleted, err = s.members.LockSoleOwned(ctx, command.UserId)
+		if err != nil {
+			return err
+		}
+		for _, organizationId := range deleted {
+			deletion := domain.DeleteOrganizationCommand{UserId: command.UserId, OrganizationId: organizationId}
+			if err := deleteOrganization(ctx, s.organizations, s.projects, s.audit, deletion); err != nil {
+				return err
+			}
+		}
+		memberships, err := s.members.ListMemberships(ctx, command.UserId)
+		if err != nil {
+			return err
+		}
+		left = nil
+		for _, membership := range memberships {
+			member, projectIds, err := s.members.Leave(ctx, domain.LeaveOrganizationCommand{UserId: command.UserId, OrganizationId: membership.OrganizationId})
+			if err != nil {
+				return err
+			}
+			if err := recordDeparture(ctx, s.audit, membership.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, member, projectIds, command.UserId); err != nil {
+				return err
+			}
+			left = append(left, membership.OrganizationId)
+		}
+		if err := s.userApiKeys.RevokeAll(ctx, command.UserId); err != nil {
+			return err
+		}
+		if err := s.totp.Disable(ctx, command.UserId); err != nil {
+			return err
+		}
+		user, err = s.auth.DeleteUser(ctx, command.UserId)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Deleted account", "deleted_organization_ids", deleted, "left_organization_ids", left)
+	sendUserEmail(ctx, user, s.mailer.SendAccountDeletedEmail, "account deleted")
+	return nil
+}
+
+func (s *AccountApplicationService) confirmCode(ctx context.Context, command domain.DeleteAccountCommand) error {
+	enabled, err := s.totp.Enabled(ctx, command.UserId)
+	if err != nil || !enabled {
+		return err
+	}
+	if command.Code == "" {
+		return fmt.Errorf("%w: code is required", domain.ErrInvalidInput)
+	}
+	recovery, err := s.totp.VerifyCode(ctx, command.UserId, command.Code)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "Confirmed account deletion with a code", "method", codeMethod(recovery))
+	return nil
+}

@@ -117,6 +117,14 @@ type OrganizationWithRoleProjection struct {
 	UpdatedAt *time.Time              `db:"updated_at"`
 }
 
+type OrganizationWithCountsProjection struct {
+	Id           uint64 `db:"id"`
+	Key          string `db:"key"`
+	Name         string `db:"name"`
+	MemberCount  int    `db:"member_count"`
+	ProjectCount int    `db:"project_count"`
+}
+
 type OrganizationMemberWithUserProjection struct {
 	MemberId uint64                  `db:"member_id"`
 	UserId   uint64                  `db:"user_id"`

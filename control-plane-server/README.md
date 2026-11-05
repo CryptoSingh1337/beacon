@@ -204,15 +204,17 @@ curl -X POST localhost:8080/evaluate \
 | `POST /me/totp/setup`   | `{password}`                       | ✓    | `200` with `{secret, uri, qr_code}`                                      |
 | `POST /me/totp/enable`  | `{code}`                           | ✓    | `200` with `{recovery_codes}`                                            |
 | `POST /me/totp/disable` | `{code}`                           | ✓    | `200` with no data                                                       |
+| `GET /me/deletion`      |                                    | ✓    | `200` with `{organizations}`; see [Account deletion](#account-deletion)  |
+| `DELETE /me`            | `{code}`                           | ✓    | `200` with no data; see [Account deletion](#account-deletion)            |
 
-| Status | When                                                                                                                                                                                                                                                                                                                              |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, a wrong current password, an `image` that isn't an `https` URL or is over 2048 characters, `password` missing on TOTP setup for an account that has one, or a wrong code (`code is incorrect`) |
-| `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                           |
-| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                       |
-| `404`  | Google sign-in for a deleted account, or `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                   |
-| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), or `disable` while it's off (`TOTP is off`)                                                                                                                                                                                      |
-| `429`  | Too many sign-in attempts for the account, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                      |
+| Status | When                                                                                                                                                                                                                                                                                                                                                                                                            |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, a wrong current password, an `image` that isn't an `https` URL or is over 2048 characters, `password` missing on TOTP setup for an account that has one, `code` missing on `DELETE /me` while TOTP is on (`code is required`), or a wrong code (`code is incorrect`) |
+| `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                                                                                                         |
+| `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                                                                                                     |
+| `404`  | `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                                                                                                                                          |
+| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), or `disable` while it's off (`TOTP is off`)                                                                                                                                                                                                                                                                    |
+| `429`  | Too many sign-in attempts for the account, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                                     |
 
 `GET /me` and every route that returns the user include `has_password`, `false` for an account that signs in only with
 Google. Emails are stored lowercased and compared case-insensitively. Passwords are 8 to 20 characters and at most 72
@@ -287,6 +289,8 @@ A password account can't sign in until its email is verified.
 - The first Google sign-in creates a user with a [personal organization](#organizations), or links to the account with
   the same email. Linking to an unverified account removes its password, so whoever registered the email first can't
   keep access.
+- [Deleting an account](#account-deletion) frees its Google identity, so the next sign-in with that Google account
+  creates a new user.
 
 #### Two-factor authentication
 
@@ -317,8 +321,8 @@ curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H '
   so the client starts the sign-in again.
 - **Wrong codes** answer `400 code is incorrect`, never `401`. They are counted per account in
   `user_metadata.failed_totp_attempts`, apart from wrong passwords, in one SQL statement before the check. The 6th
-  within 15 minutes of the previous one answers `429` without checking, at the code step and on `disable` alike. A
-  right code resets the count; a right password or a password reset doesn't.
+  within 15 minutes of the previous one answers `429` without checking, at the code step, on `disable` and on
+  `DELETE /me` alike. A right code resets the count; a right password or a password reset doesn't.
 - `POST /me/totp/disable` takes a code and turns TOTP off, deleting the secret and the recovery codes.
 - Turning TOTP on or off leaves `version` alone, so open sessions stay signed in. A password reset leaves TOTP on.
 - Each change emails "Two-factor authentication is on (or off) for your Beacon account", linking to
@@ -329,6 +333,33 @@ curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H '
   limits are constants: `maxCodeAttempts`, `codeAttemptWindow` and `recoveryCodeCount` in
   `internal/core/service/totp.go`.
 - Losing both the app and the recovery codes locks the account out; there's no way to turn TOTP off without a code.
+
+#### Account deletion
+
+`GET /me/deletion` previews what deleting the account takes with it, and `DELETE /me` deletes it:
+
+```json
+{"data": {"organizations": [{"id": 4, "key": "7gY3erfBSi2cBEJdMN3BDw", "name": "Acme", "member_count": 3,
+  "project_count": 2}]}}
+```
+
+- The preview lists the organizations whose only `OWNER` is the user, in the order the user joined them, whether or not
+  anyone else is in them. `member_count` includes the user, and `project_count` leaves out deleted projects. It isn't paged.
+- The session confirms the deletion. While TOTP is on, `code` must hold a code from the app or a recovery code, checked
+  and counted as in [Two-factor authentication](#two-factor-authentication) before anything changes; without TOTP the
+  body can be left out.
+- `DELETE /me` first locks the owner rows of every organization the user owns
+  (`OrganizationRepository.LockOwnersByUser`), so a co-owner can't leave meanwhile, then decides again, so a stale
+  preview doesn't matter. In one transaction it:
+  - deletes each organization the user is the only `OWNER` of, as `DELETE /organizations/:orgKey` does;
+  - leaves every other organization and its projects, as `DELETE /organizations/:orgKey/members/me` does;
+  - revokes the personal API keys, turns TOTP off, soft-deletes the user's identities, and soft-deletes the user while
+    incrementing `version` (`UserRepository.Delete`), which ends every session.
+- The user row keeps its name, email and picture, so the audit log, project API keys and the invitations the user sent
+  still show them. Invitations sent in organizations that stay are kept.
+- The email and the Google account are free again: signing up with the email, or signing in with Google, creates a new
+  user with a new personal organization. Pending invitations to the email can then be accepted.
+- After the commit the user gets a "Your Beacon account was deleted" email, with no link.
 
 #### Sign-in protection
 
@@ -403,6 +434,8 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
   resends, and the invitee accepts while signed in with the invited email.
 - Deleting an organization deletes its projects as deleting a project does, then its members and pending invitations,
   in one transaction.
+- [Deleting an account](#account-deletion) deletes every organization whose only `OWNER` is that user, even when others
+  are in it, and leaves the rest.
 
 ### Projects and environments
 
@@ -1006,7 +1039,8 @@ permission. API key authentication is not implemented: these routes manage keys 
 - Personal keys have no stored scopes. The intended authentication model uses the owner's current roles and policies
   per request, not a snapshot of their access at creation.
 - Neither personal nor project keys authenticate requests; routes still require access tokens. `last_used_at` stays
-  `null`. Password changes and signing out everywhere end sessions without revoking stored personal keys.
+  `null`. Password changes and signing out everywhere end sessions without revoking stored personal keys;
+  [deleting the account](#account-deletion) revokes them.
 
 ### API keys
 
@@ -1114,6 +1148,8 @@ An organization's log holds organization events only; changes inside a project s
 - Removing a member from an organization, or a member leaving it, also writes `member.removed` or `member.left` in
   each of its projects the user was in.
 - Deleting an organization writes `project.deleted` for each of its projects, then `organization.deleted`.
+- [Deleting an account](#account-deletion) writes those events for each organization it deletes, and
+  `organization_member.left` and `member.left` for the organizations it leaves, with the user as the actor.
 - An event names its target, not what changed: a flag's [versions](#version-history) hold its fields, and the target's
   own routes show its current state.
 
@@ -1274,7 +1310,7 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
   with the attempt count, the sign-in block (`WARN`), Google accounts created or linked (linking an unverified account
   is a `WARN`, as it removes the password), sign-ins that need a code, wrong codes with the attempt count and the code
   block (`WARN`), TOTP setup, turning it on or off, password resets and changes, signing out everywhere, profile
-  updates, and every email sent, skipped or failed.
+  updates, account deletions with the organizations deleted and left, and every email sent, skipped or failed.
 - **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
   pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
   removal from an organization taking the user out of its projects. These run inside the transaction, so they read

@@ -14,6 +14,10 @@ type GetTotpStatusQuery struct {
 	UserId uint64
 }
 
+type GetAccountDeletionQuery struct {
+	UserId uint64
+}
+
 type RefreshTokenQuery struct {
 	RefreshToken string
 }

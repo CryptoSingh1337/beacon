@@ -131,6 +131,82 @@ func TestOrganizationRepository(t *testing.T) {
 	}
 }
 
+func TestOrganizationRepository_ByUser(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	bob := createUser(t, pool, "bob@example.com")
+	carol := createUser(t, pool, "carol@example.com")
+	organizations := NewOrganizationRepository(pool)
+	projects := NewProjectRepository(pool)
+
+	solo := newProject(t, pool, alice.Id, "solo")
+	newOrganizationMember(t, pool, solo.OrganizationId, alice.Id, domain.OWNER)
+	newOrganizationMember(t, pool, solo.OrganizationId, bob.Id, domain.ADMIN)
+	newOrganizationMember(t, pool, solo.OrganizationId, carol.Id, domain.MEMBER)
+	if _, err := projects.Create(ctx, domain.Project{Key: "solo-2", Name: "solo 2", OrganizationId: solo.OrganizationId, CreatedBy: alice.Id, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatalf("Create project: %v", err)
+	}
+	gone, err := projects.Create(ctx, domain.Project{Key: "solo-3", Name: "solo 3", OrganizationId: solo.OrganizationId, CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create project: %v", err)
+	}
+	if _, err := projects.Delete(ctx, gone.Id, alice.Id); err != nil {
+		t.Fatalf("Delete project: %v", err)
+	}
+	shared := newProject(t, pool, alice.Id, "shared")
+	newOrganizationMember(t, pool, shared.OrganizationId, alice.Id, domain.OWNER)
+	newOrganizationMember(t, pool, shared.OrganizationId, bob.Id, domain.OWNER)
+	joined := newProject(t, pool, bob.Id, "joined")
+	newOrganizationMember(t, pool, joined.OrganizationId, bob.Id, domain.OWNER)
+	newOrganizationMember(t, pool, joined.OrganizationId, alice.Id, domain.ADMIN)
+	empty, err := organizations.Create(ctx, domain.Organization{Key: "empty", Name: "Empty", CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create empty: %v", err)
+	}
+	newOrganizationMember(t, pool, empty.Id, alice.Id, domain.OWNER)
+
+	soleOwned, err := organizations.FindSoleOwnedByUser(ctx, alice.Id)
+	want := []domain.OrganizationWithCounts{
+		{Id: solo.OrganizationId, Key: "solo", Name: "solo", MemberCount: 3, ProjectCount: 2},
+		{Id: empty.Id, Key: "empty", Name: "Empty", MemberCount: 1, ProjectCount: 0},
+	}
+	if err != nil || !slices.Equal(soleOwned, want) {
+		t.Fatalf("FindSoleOwnedByUser = %+v, %v, want %+v", soleOwned, err, want)
+	}
+	if soleOwned, err := organizations.FindSoleOwnedByUser(ctx, carol.Id); err != nil || soleOwned == nil || len(soleOwned) != 0 {
+		t.Fatalf("FindSoleOwnedByUser for a member = %+v, %v, want an empty list", soleOwned, err)
+	}
+
+	memberships, err := organizations.FindMembershipsByUser(ctx, alice.Id)
+	var membershipOrganizations []uint64
+	for _, membership := range memberships {
+		membershipOrganizations = append(membershipOrganizations, membership.OrganizationId)
+	}
+	if err != nil || !slices.Equal(membershipOrganizations, []uint64{solo.OrganizationId, shared.OrganizationId, joined.OrganizationId, empty.Id}) {
+		t.Fatalf("FindMembershipsByUser = %+v, %v, want alice's four memberships in join order", memberships, err)
+	}
+
+	err = NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
+		owners, err := organizations.LockOwnersByUser(ctx, alice.Id)
+		if err != nil {
+			return err
+		}
+		var got [][2]uint64
+		for _, owner := range owners {
+			got = append(got, [2]uint64{owner.OrganizationId, owner.UserId})
+		}
+		want := [][2]uint64{{solo.OrganizationId, alice.Id}, {shared.OrganizationId, alice.Id}, {shared.OrganizationId, bob.Id}, {empty.Id, alice.Id}}
+		if !slices.Equal(got, want) {
+			t.Fatalf("LockOwnersByUser = %v, want the owners of the organizations alice owns: %v", got, want)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WithinTx: %v", err)
+	}
+}
+
 func TestOrganizationInvitationRepository(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)

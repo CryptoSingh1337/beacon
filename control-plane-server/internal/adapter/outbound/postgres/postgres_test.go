@@ -180,6 +180,51 @@ func TestUserIdentityRepository(t *testing.T) {
 	if _, err := identities.FindByProviderSubject(ctx, domain.GOOGLE, "subject-1"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("other provider err = %v, want %v", err, domain.ErrNotFound)
 	}
+
+	if err := identities.DeleteByUser(ctx, user.Id); err != nil {
+		t.Fatalf("DeleteByUser: %v", err)
+	}
+	if _, err := identities.FindByProviderSubject(ctx, domain.GITHUB, "subject-1"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("deleted identity err = %v, want %v", err, domain.ErrNotFound)
+	}
+	other, err := NewUserRepository(pool).Create(ctx, newUser("bob@example.com"))
+	if err != nil {
+		t.Fatalf("Create other user: %v", err)
+	}
+	relinked, err := identities.Create(ctx, domain.UserIdentity{UserId: other.Id, Provider: domain.GITHUB, ProviderSubject: "subject-1", CreatedAt: time.Now().UTC()})
+	if err != nil || relinked.IsDeleted {
+		t.Fatalf("Create after DeleteByUser = %+v, %v, want the freed subject linked again", relinked, err)
+	}
+	if found, err := identities.FindByProviderSubject(ctx, domain.GITHUB, "subject-1"); err != nil || found.UserId != other.Id {
+		t.Fatalf("FindByProviderSubject = %+v, %v, want the new link to user %d", found, err, other.Id)
+	}
+}
+
+func TestUserRepository_Delete(t *testing.T) {
+	ctx := context.Background()
+	users := NewUserRepository(newTestPool(t))
+	created, err := users.Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	deleted, err := users.Delete(ctx, created.Id)
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if !deleted.IsDeleted || deleted.Version != 2 || deleted.Name != "Alice" || deleted.Email != "alice@example.com" || deleted.UpdatedAt == nil {
+		t.Fatalf("deleted = %+v, want a soft-deleted user at version 2 that keeps its name and email", deleted)
+	}
+	if _, err := users.Delete(ctx, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := users.FindByEmail(ctx, "alice@example.com"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByEmail after Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	again, err := users.Create(ctx, newUser("Alice@example.com"))
+	if err != nil || again.Id == created.Id {
+		t.Fatalf("Create with the freed email = %+v, %v, want a new user", again, err)
+	}
 }
 
 func TestUserMetadataRepository(t *testing.T) {

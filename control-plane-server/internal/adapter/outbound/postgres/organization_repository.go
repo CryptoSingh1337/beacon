@@ -57,6 +57,24 @@ func (r *OrganizationRepository) FindByUser(ctx context.Context, userId uint64, 
 	)
 }
 
+func (r *OrganizationRepository) FindSoleOwnedByUser(ctx context.Context, userId uint64) ([]domain.OrganizationWithCounts, error) {
+	return queryAll(ctx, r.pool, toOrganizationWithCountsDomain, `
+		SELECT o.id, o.key, o.name,
+			(SELECT count(*) FROM organization_members m WHERE m.organization_id = o.id AND NOT m.is_deleted) AS member_count,
+			(SELECT count(*) FROM projects p WHERE p.organization_id = o.id AND NOT p.is_deleted) AS project_count
+		FROM organization_members om
+		JOIN organizations o ON o.id = om.organization_id AND NOT o.is_deleted
+		WHERE om.user_id = $1 AND om.role = $2 AND NOT om.is_deleted
+			AND NOT EXISTS (
+				SELECT 1 FROM organization_members other
+				WHERE other.organization_id = om.organization_id AND other.role = $2 AND other.user_id <> $1
+					AND NOT other.is_deleted
+			)
+		ORDER BY om.id`,
+		userId, domain.OWNER,
+	)
+}
+
 func (r *OrganizationRepository) Update(ctx context.Context, organization domain.Organization) (domain.Organization, error) {
 	e := toOrganizationEntity(organization)
 	return queryOne(ctx, r.pool, toOrganizationDomain, `
@@ -112,12 +130,35 @@ func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId
 	)
 }
 
+func (r *OrganizationRepository) FindMembershipsByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error) {
+	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
+		SELECT `+organizationMemberColumns+` FROM organization_members
+		WHERE user_id = $1 AND NOT is_deleted
+		ORDER BY id`,
+		userId,
+	)
+}
+
 func (r *OrganizationRepository) LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
 	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
 		SELECT `+organizationMemberColumns+` FROM organization_members
 		WHERE organization_id = $1 AND role = $2 AND NOT is_deleted
 		FOR UPDATE`,
 		organizationId, domain.OWNER,
+	)
+}
+
+func (r *OrganizationRepository) LockOwnersByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error) {
+	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
+		SELECT `+organizationMemberColumns+` FROM organization_members
+		WHERE role = $2 AND NOT is_deleted
+			AND organization_id IN (
+				SELECT organization_id FROM organization_members
+				WHERE user_id = $1 AND role = $2 AND NOT is_deleted
+			)
+		ORDER BY organization_id, id
+		FOR UPDATE`,
+		userId, domain.OWNER,
 	)
 }
 

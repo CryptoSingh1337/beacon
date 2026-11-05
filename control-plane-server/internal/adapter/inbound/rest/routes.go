@@ -46,6 +46,10 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/me/totp/enable", v1(totp.Enable))
 	e.POST("/me/totp/disable", v1(totp.Disable))
 
+	account := handlers.NewAccountHandler(services.AccountService)
+	e.GET("/me/deletion", v1(account.GetDeletion))
+	e.DELETE("/me", v1(account.Delete))
+
 	userApiKeys := handlers.NewUserApiKeyHandler(services.UserApiKeyService)
 	e.POST("/me/api-keys", v1(userApiKeys.Create))
 	e.GET("/me/api-keys", v1(userApiKeys.List))

@@ -64,24 +64,28 @@ func (s *OrganizationApplicationService) UpdateOrganization(ctx context.Context,
 
 func (s *OrganizationApplicationService) DeleteOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		projects, err := s.projects.DeleteByOrganization(ctx, command)
-		if err != nil {
-			return err
-		}
-		for _, project := range projects {
-			if err := s.audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, project, command.UserId); err != nil {
-				return err
-			}
-		}
-		organization, err := s.organizations.Delete(ctx, command)
-		if err != nil {
-			return err
-		}
-		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationDeleted, organization.Id, organization.Name, command.UserId)
+		return deleteOrganization(ctx, s.organizations, s.projects, s.audit, command)
 	})
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "Deleted organization", "organization_id", command.OrganizationId)
 	return nil
+}
+
+func deleteOrganization(ctx context.Context, organizations *service.OrganizationDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, command domain.DeleteOrganizationCommand) error {
+	deleted, err := projects.DeleteByOrganization(ctx, command)
+	if err != nil {
+		return err
+	}
+	for _, project := range deleted {
+		if err := audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, project, command.UserId); err != nil {
+			return err
+		}
+	}
+	organization, err := organizations.Delete(ctx, command)
+	if err != nil {
+		return err
+	}
+	return audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationDeleted, organization.Id, organization.Name, command.UserId)
 }

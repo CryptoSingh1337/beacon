@@ -59,6 +59,11 @@ var (
 		Action:  "Reset password",
 		Footer:  "If you turned it off yourself, you can ignore this email.",
 	}
+	accountDeletedEmail = email{
+		Subject: "Your Beacon account was deleted",
+		Intro:   "Your Beacon account was deleted, along with the organizations you were the only owner of. Every session was signed out and your personal API keys were revoked.",
+		Footer:  "You can sign up again with this email at any time. If you didn't delete your account, someone else had access to it.",
+	}
 )
 
 type Config struct {
@@ -110,6 +115,10 @@ func (m *Mailer) SendTotpEnabledEmail(_ context.Context, user domain.User) error
 
 func (m *Mailer) SendTotpDisabledEmail(_ context.Context, user domain.User) error {
 	return m.send(userAddress(user), totpDisabledEmail, m.cfg.ForgotPasswordUrl)
+}
+
+func (m *Mailer) SendAccountDeletedEmail(_ context.Context, user domain.User) error {
+	return m.send(userAddress(user), accountDeletedEmail, "")
 }
 
 func (m *Mailer) SendInvitationEmail(_ context.Context, invitation domain.PendingInvitation, token string) error {

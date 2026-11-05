@@ -76,6 +76,34 @@ func (s *OrganizationMemberDomainService) Leave(ctx context.Context, command dom
 	return s.Remove(ctx, domain.RemoveOrganizationMemberCommand{UserId: command.UserId, OrganizationId: command.OrganizationId, MemberId: command.UserId})
 }
 
+func (s *OrganizationMemberDomainService) ListSoleOwned(ctx context.Context, userId uint64) ([]domain.OrganizationWithCounts, error) {
+	return s.organizations.FindSoleOwnedByUser(ctx, userId)
+}
+
+func (s *OrganizationMemberDomainService) LockSoleOwned(ctx context.Context, userId uint64) ([]uint64, error) {
+	owners, err := s.organizations.LockOwnersByUser(ctx, userId)
+	if err != nil {
+		return nil, err
+	}
+	others := make(map[uint64]bool)
+	for _, owner := range owners {
+		if owner.UserId != userId {
+			others[owner.OrganizationId] = true
+		}
+	}
+	var soleOwned []uint64
+	for _, owner := range owners {
+		if owner.UserId == userId && !others[owner.OrganizationId] {
+			soleOwned = append(soleOwned, owner.OrganizationId)
+		}
+	}
+	return soleOwned, nil
+}
+
+func (s *OrganizationMemberDomainService) ListMemberships(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error) {
+	return s.organizations.FindMembershipsByUser(ctx, userId)
+}
+
 func (s *OrganizationMemberDomainService) checkNotLastOwner(ctx context.Context, organizationId uint64, memberId uint64) error {
 	owners, err := s.organizations.LockOwners(ctx, organizationId)
 	if err != nil {

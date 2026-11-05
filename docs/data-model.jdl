@@ -1,3 +1,8 @@
+/**
+ * Deleting an account soft-deletes the user, keeping its name, email and image for history, and bumps version so every session ends.
+ * It also soft-deletes its identities, personal API keys, TOTP and recovery codes, ends its memberships and deletes the organizations it was the only OWNER of.
+ * The email and identities are then free for a new account.
+ */
 entity User {
     id Long
     name String required
@@ -15,12 +20,13 @@ entity User {
     updatedAt Instant
 }
 
-/** Unique (provider, providerSubject). */
+/** Unique (provider, providerSubject) among non-deleted rows, so a deleted account's identity can sign up again. */
 entity UserIdentity {
     id Long
     userId Long required
     provider AuthProvider required
     providerSubject String required
+    isDeleted Boolean required
     createdAt Instant required
     updatedAt Instant
 }

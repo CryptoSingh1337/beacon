@@ -27,6 +27,7 @@ type UserIdentityEntity struct {
 	UserId          uint64              `db:"user_id"`
 	Provider        domain.AuthProvider `db:"provider"`
 	ProviderSubject string              `db:"provider_subject"`
+	IsDeleted       bool                `db:"is_deleted"`
 	CreatedAt       time.Time           `db:"created_at"`
 	UpdatedAt       *time.Time          `db:"updated_at"`
 }

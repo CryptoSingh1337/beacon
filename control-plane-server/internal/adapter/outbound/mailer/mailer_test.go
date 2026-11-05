@@ -83,6 +83,38 @@ func TestMessage(t *testing.T) {
 	}
 }
 
+func TestMessage_WithoutLink(t *testing.T) {
+	m, err := New(Config{From: "Beacon <no-reply@beacon.dev>"})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	raw, err := m.message(userAddress(domain.User{Name: "Alice", Email: "alice@example.com"}), accountDeletedEmail, "")
+	if err != nil {
+		t.Fatalf("message: %v", err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("ReadMessage: %v", err)
+	}
+	if got := msg.Header.Get("Subject"); got != "Your Beacon account was deleted" {
+		t.Fatalf("Subject = %q", got)
+	}
+	body, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	if err != nil {
+		t.Fatalf("decoding body: %v", err)
+	}
+	for _, want := range []string{"Hi Alice,", html.EscapeString(accountDeletedEmail.Intro), html.EscapeString(accountDeletedEmail.Footer)} {
+		if !strings.Contains(string(body), want) {
+			t.Fatalf("body does not contain %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{"<a href", "Or open this link"} {
+		if strings.Contains(string(body), unwanted) {
+			t.Fatalf("body contains %q, want no button or link:\n%s", unwanted, body)
+		}
+	}
+}
+
 func TestNew_InvalidFrom(t *testing.T) {
 	if _, err := New(Config{From: "not an address"}); err == nil {
 		t.Fatal("New accepted an invalid from address")

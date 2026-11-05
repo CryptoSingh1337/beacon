@@ -16,6 +16,7 @@ type fakeUserApiKeys struct {
 	err          error
 	listedUserId uint64
 	revoked      [2]uint64
+	revokedAll   uint64
 }
 
 func (f *fakeUserApiKeys) Create(_ context.Context, apiKey domain.UserApiKey) (domain.UserApiKey, error) {
@@ -35,6 +36,11 @@ func (f *fakeUserApiKeys) FindByUser(_ context.Context, userId uint64, _ domain.
 func (f *fakeUserApiKeys) Delete(_ context.Context, userId uint64, id uint64) (domain.UserApiKey, error) {
 	f.revoked = [2]uint64{userId, id}
 	return domain.UserApiKey{}, f.err
+}
+
+func (f *fakeUserApiKeys) DeleteByUser(_ context.Context, userId uint64) error {
+	f.revokedAll = userId
+	return f.err
 }
 
 func TestCreateUserApiKey(t *testing.T) {
@@ -102,5 +108,13 @@ func TestUserApiKeyRepositoryErrors(t *testing.T) {
 	}
 	if err := svc.Revoke(context.Background(), domain.RevokeUserApiKeyCommand{UserId: 3, ApiKeyId: 7}); !errors.Is(err, boom) || repo.revoked != [2]uint64{3, 7} {
 		t.Fatalf("Revoke err = %v, args = %v", err, repo.revoked)
+	}
+}
+
+func TestRevokeAllUserApiKeys(t *testing.T) {
+	repo := &fakeUserApiKeys{}
+	svc := NewUserApiKeyDomainService(repo)
+	if err := svc.RevokeAll(context.Background(), 3); err != nil || repo.revokedAll != 3 {
+		t.Fatalf("RevokeAll err = %v, user = %d, want user 3's keys revoked", err, repo.revokedAll)
 	}
 }

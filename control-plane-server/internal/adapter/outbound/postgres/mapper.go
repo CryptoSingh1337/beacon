@@ -47,6 +47,7 @@ func toUserIdentityDomain(e UserIdentityEntity) domain.UserIdentity {
 		UserId:          e.UserId,
 		Provider:        e.Provider,
 		ProviderSubject: e.ProviderSubject,
+		IsDeleted:       e.IsDeleted,
 		CreatedAt:       e.CreatedAt,
 		UpdatedAt:       e.UpdatedAt,
 	}
@@ -58,6 +59,7 @@ func toUserIdentityEntity(d domain.UserIdentity) UserIdentityEntity {
 		UserId:          d.UserId,
 		Provider:        d.Provider,
 		ProviderSubject: d.ProviderSubject,
+		IsDeleted:       d.IsDeleted,
 		CreatedAt:       d.CreatedAt,
 		UpdatedAt:       d.UpdatedAt,
 	}
@@ -926,6 +928,16 @@ func toOrganizationWithRoleDomain(p OrganizationWithRoleProjection) domain.Organ
 		Role:      p.Role,
 		CreatedAt: p.CreatedAt,
 		UpdatedAt: p.UpdatedAt,
+	}
+}
+
+func toOrganizationWithCountsDomain(p OrganizationWithCountsProjection) domain.OrganizationWithCounts {
+	return domain.OrganizationWithCounts{
+		Id:           p.Id,
+		Key:          p.Key,
+		Name:         p.Name,
+		MemberCount:  p.MemberCount,
+		ProjectCount: p.ProjectCount,
 	}
 }
 

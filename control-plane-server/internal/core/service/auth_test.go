@@ -90,13 +90,24 @@ func (f *fakeUsers) IncrementVersion(_ context.Context, id uint64) (domain.User,
 	return stored, nil
 }
 
+func (f *fakeUsers) Delete(_ context.Context, id uint64) (domain.User, error) {
+	stored, ok := f.users[id]
+	if !ok || stored.IsDeleted {
+		return domain.User{}, domain.ErrNotFound
+	}
+	stored.IsDeleted = true
+	stored.Version++
+	f.users[id] = stored
+	return stored, nil
+}
+
 type fakeIdentities struct {
 	identities []domain.UserIdentity
 }
 
 func (f *fakeIdentities) FindByProviderSubject(_ context.Context, provider domain.AuthProvider, subject string) (domain.UserIdentity, error) {
 	for _, identity := range f.identities {
-		if identity.Provider == provider && identity.ProviderSubject == subject {
+		if !identity.IsDeleted && identity.Provider == provider && identity.ProviderSubject == subject {
 			return identity, nil
 		}
 	}
@@ -107,6 +118,15 @@ func (f *fakeIdentities) Create(_ context.Context, identity domain.UserIdentity)
 	identity.Id = uint64(len(f.identities) + 1)
 	f.identities = append(f.identities, identity)
 	return identity, nil
+}
+
+func (f *fakeIdentities) DeleteByUser(_ context.Context, userId uint64) error {
+	for i := range f.identities {
+		if f.identities[i].UserId == userId {
+			f.identities[i].IsDeleted = true
+		}
+	}
+	return nil
 }
 
 type metadataKey struct {
@@ -768,6 +788,51 @@ func TestRevokeSessions(t *testing.T) {
 	}
 	if err := f.svc.RevokeSessions(context.Background(), 2); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("unknown user err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestDeleteUser(t *testing.T) {
+	alice := domain.User{Id: 7, Name: "Alice", Email: "alice@example.com", Image: "https://example.com/alice.png", EmailVerifiedAt: new(now), Version: 3, CreatedAt: now}
+	f := newAuthFixture(alice)
+	f.identities.identities = []domain.UserIdentity{{Id: 1, UserId: 7, Provider: domain.GOOGLE, ProviderSubject: "google-123"}}
+
+	deleted, err := f.svc.DeleteUser(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if !deleted.IsDeleted || deleted.Version != 4 || deleted.Name != "Alice" || deleted.Email != "alice@example.com" || deleted.Image != alice.Image {
+		t.Fatalf("deleted = %+v, want a soft-deleted user at version 4 that keeps its name, email and image", deleted)
+	}
+	if !f.identities.identities[0].IsDeleted {
+		t.Fatal("identity kept, want it deleted")
+	}
+	if _, err := f.svc.GetActiveUser(context.Background(), 7); !errors.Is(err, domain.ErrInvalidToken) {
+		t.Fatalf("GetActiveUser err = %v, want %v", err, domain.ErrInvalidToken)
+	}
+	if _, err := f.svc.DeleteUser(context.Background(), 7); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("second delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestDeleteUser_GoogleSignInCreatesNewAccount(t *testing.T) {
+	f := newAuthFixture(domain.User{Id: 7, Name: "Alice", Email: "alice@example.com", EmailVerifiedAt: new(now), CreatedAt: now})
+	f.identities.identities = []domain.UserIdentity{{Id: 1, UserId: 7, Provider: domain.GOOGLE, ProviderSubject: "google-123"}}
+	if _, err := f.svc.DeleteUser(context.Background(), 7); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+
+	user, organization, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+	if err != nil {
+		t.Fatalf("ResolveExternalIdentity: %v", err)
+	}
+	if user.Id == 7 || user.IsDeleted || user.Email != "alice@example.com" {
+		t.Fatalf("user = %+v, want a new account with the same email", user)
+	}
+	if organization == nil {
+		t.Fatal("organization = nil, want a new personal organization")
+	}
+	if len(f.identities.identities) != 2 || f.identities.identities[1].UserId != user.Id || f.identities.identities[1].IsDeleted {
+		t.Fatalf("identities = %+v, want a new one linked to user %d", f.identities.identities, user.Id)
 	}
 }
 
