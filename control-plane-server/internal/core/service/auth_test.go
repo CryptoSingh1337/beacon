@@ -16,8 +16,10 @@ import (
 var now = time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 
 type fakeUsers struct {
-	users  map[uint64]domain.User
-	nextId uint64
+	users             map[uint64]domain.User
+	nextId            uint64
+	createErr         error
+	updatePasswordErr error
 }
 
 func (f *fakeUsers) FindById(_ context.Context, id uint64) (domain.User, error) {
@@ -38,6 +40,9 @@ func (f *fakeUsers) FindByEmail(_ context.Context, email string) (domain.User, e
 }
 
 func (f *fakeUsers) Create(ctx context.Context, user domain.User) (domain.User, error) {
+	if f.createErr != nil {
+		return domain.User{}, f.createErr
+	}
 	if _, err := f.FindByEmail(ctx, user.Email); err == nil {
 		return domain.User{}, domain.ErrEmailTaken
 	}
@@ -58,6 +63,9 @@ func (f *fakeUsers) Update(_ context.Context, user domain.User) (domain.User, er
 }
 
 func (f *fakeUsers) UpdatePassword(_ context.Context, user domain.User) (domain.User, error) {
+	if f.updatePasswordErr != nil {
+		return domain.User{}, f.updatePasswordErr
+	}
 	stored, ok := f.users[user.Id]
 	if !ok || stored.Version != user.Version {
 		return domain.User{}, domain.ErrNotFound
@@ -104,6 +112,7 @@ func (f *fakeUsers) Delete(_ context.Context, id uint64) (domain.User, error) {
 
 type fakeIdentities struct {
 	identities []domain.UserIdentity
+	createErr  error
 }
 
 func (f *fakeIdentities) FindByProviderSubject(_ context.Context, provider domain.AuthProvider, subject string) (domain.UserIdentity, error) {
@@ -116,6 +125,9 @@ func (f *fakeIdentities) FindByProviderSubject(_ context.Context, provider domai
 }
 
 func (f *fakeIdentities) Create(_ context.Context, identity domain.UserIdentity) (domain.UserIdentity, error) {
+	if f.createErr != nil {
+		return domain.UserIdentity{}, f.createErr
+	}
 	identity.Id = uint64(len(f.identities) + 1)
 	f.identities = append(f.identities, identity)
 	return identity, nil
@@ -724,6 +736,32 @@ func TestResolveExternalIdentity_Error(t *testing.T) {
 			_, _, err := f.svc.ResolveExternalIdentity(context.Background(), tt.identity)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveExternalIdentity_LostRace(t *testing.T) {
+	verified := passwordUser(3, "alice@example.com", "password1")
+	unverified := passwordUser(3, "alice@example.com", "password1")
+	unverified.EmailVerifiedAt = nil
+
+	tests := []struct {
+		name  string
+		users []domain.User
+		race  func(f authFixture)
+	}{
+		{"new email registered meanwhile", nil, func(f authFixture) { f.users.createErr = domain.ErrEmailTaken }},
+		{"unverified account changed meanwhile", []domain.User{unverified}, func(f authFixture) { f.users.updatePasswordErr = domain.ErrNotFound }},
+		{"identity linked meanwhile", []domain.User{verified}, func(f authFixture) { f.identities.createErr = domain.ErrAccountChanged }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAuthFixture(tt.users...)
+			tt.race(f)
+			_, _, err := f.svc.ResolveExternalIdentity(context.Background(), googleIdentity())
+			if !errors.Is(err, domain.ErrAccountChanged) {
+				t.Fatalf("err = %v, want %v so the sign-in is retried", err, domain.ErrAccountChanged)
 			}
 		})
 	}

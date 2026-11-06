@@ -310,6 +310,9 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 			EmailVerifiedAt: &now,
 			CreatedAt:       now,
 		})
+		if errors.Is(err, domain.ErrEmailTaken) {
+			err = domain.ErrAccountChanged
+		}
 		if err == nil {
 			organization = &created
 			slog.InfoContext(ctx, "Creating user from Google identity", "user_id", user.Id)
@@ -318,6 +321,9 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		user.Password = nil
 		user.EmailVerifiedAt = &now
 		user, err = s.users.UpdatePassword(ctx, user)
+		if errors.Is(err, domain.ErrNotFound) {
+			err = domain.ErrAccountChanged
+		}
 		if err == nil {
 			slog.WarnContext(ctx, "Linking Google identity to an unverified account and removing its password", "user_id", user.Id)
 		}

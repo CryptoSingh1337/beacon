@@ -220,7 +220,7 @@ curl -X POST localhost:8080/evaluate \
 | `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                                                                                                         |
 | `403`  | The account is locked, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                                                                                                     |
 | `404`  | `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                                                                                                                                          |
-| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), or `disable` while it's off (`TOTP is off`)                                                                                                                                                                                                                                                                    |
+| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), `disable` while it's off (`TOTP is off`), or a Google sign-in that lost a [race](#google-sign-in) twice                                                                                                                                                                                                        |
 | `429`  | Too many failed sign-ins on the account from the IP or in all, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                 |
 
 `GET /me` and every route that returns the user include `has_password`, `false` for an account that signs in only with
@@ -309,6 +309,10 @@ A password account can't sign in until its email is verified.
   keep access.
 - [Deleting an account](#account-deletion) frees its Google identity, so the next sign-in with that Google account
   creates a new user.
+- Two first sign-ins at once, such as from two tabs, race to create or link the account. The loser hits
+  `user_identities_provider_subject_key` or `users_email_key`, or finds the account's `version` changed
+  (`ErrAccountChanged`), and `SignInWithGoogle` runs its transaction once more, which finds the winner's link and
+  signs in. Losing twice answers `409 account was changed during sign-in, try again`.
 
 #### Two-factor authentication
 
@@ -1346,10 +1350,10 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
 - **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
   by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins
   with the IP's and the account's attempt counts, the sign-in block and the limit it hit (`WARN`), Google accounts
-  created or linked (linking an unverified account is a `WARN`, as it removes the password), sign-ins that need a code,
-  wrong codes with the attempt count and the code block (`WARN`), TOTP setup, turning it on or off, password resets and
-  changes, signing out everywhere, profile updates, account deletions with the organizations deleted and left, and
-  every email sent, skipped or failed.
+  created or linked (linking an unverified account is a `WARN`, as it removes the password), Google sign-ins retried
+  after a race, sign-ins that need a code, wrong codes with the attempt count and the code block (`WARN`), TOTP setup,
+  turning it on or off, password resets and changes, signing out everywhere, profile updates, account deletions with
+  the organizations deleted and left, and every email sent, skipped or failed.
 - **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
   pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
   removal from an organization taking the user out of its projects. These run inside the transaction, so they read

@@ -64,19 +64,29 @@ func (s *AuthApplicationService) SignInWithGoogle(ctx context.Context, command d
 	if err != nil {
 		return domain.SignInResult{}, err
 	}
+	user, err := s.resolveExternalIdentity(ctx, external)
+	if errors.Is(err, domain.ErrAccountChanged) {
+		slog.InfoContext(ctx, "Retrying Google sign-in after a concurrent change to the account")
+		user, err = s.resolveExternalIdentity(ctx, external)
+	}
+	if err != nil {
+		return domain.SignInResult{}, err
+	}
+	return s.startSession(ctx, user, "google")
+}
+
+func (s *AuthApplicationService) resolveExternalIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, error) {
 	var user domain.User
-	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var organization *domain.Organization
+		var err error
 		user, organization, err = s.auth.ResolveExternalIdentity(ctx, external)
 		if err != nil || organization == nil {
 			return err
 		}
 		return s.audit.RecordOrganizationEvent(ctx, organization.Id, domain.AuditOrganizationCreated, organization.Id, organization.Name, user.Id)
 	})
-	if err != nil {
-		return domain.SignInResult{}, err
-	}
-	return s.startSession(ctx, user, "google")
+	return user, err
 }
 
 func (s *AuthApplicationService) SignInWithCode(ctx context.Context, command domain.SignInWithCodeCommand) (string, string, error) {

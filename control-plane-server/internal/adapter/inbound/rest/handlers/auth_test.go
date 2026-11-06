@@ -309,6 +309,7 @@ func TestAuth_Error(t *testing.T) {
 		{"google missing token", "/sign-in/google", `{}`, nil, http.StatusBadRequest, "id_token is required", false},
 		{"google invalid token", "/sign-in/google", `{"id_token": "x"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},
 		{"google unverified email", "/sign-in/google", `{"id_token": "x"}`, domain.ErrEmailNotVerified, http.StatusForbidden, domain.ErrEmailNotVerified.Error(), true},
+		{"google account changed", "/sign-in/google", `{"id_token": "x"}`, domain.ErrAccountChanged, http.StatusConflict, domain.ErrAccountChanged.Error(), true},
 		{"code missing code", "/sign-in/mfa", `{"mfa_token": "mfa"}`, nil, http.StatusBadRequest, "mfa_token and code are required", false},
 		{"code wrong code", "/sign-in/mfa", `{"mfa_token": "mfa", "code": "000000"}`, fmt.Errorf("%w: code is incorrect", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: code is incorrect", true},
 		{"code expired token", "/sign-in/mfa", `{"mfa_token": "x", "code": "000000"}`, domain.ErrInvalidToken, http.StatusUnauthorized, domain.ErrInvalidToken.Error(), true},

@@ -37,7 +37,8 @@ func statusFor(err error) int {
 		errors.Is(err, domain.ErrAttributePathTaken), errors.Is(err, domain.ErrAttributePathConflict),
 		errors.Is(err, domain.ErrAttributeChanged), errors.Is(err, domain.ErrTooManyAttributes),
 		errors.Is(err, domain.ErrRolloutStrategyNameTaken), errors.Is(err, domain.ErrRolloutStrategyChanged),
-		errors.Is(err, domain.ErrTotpEnabled), errors.Is(err, domain.ErrTotpDisabled):
+		errors.Is(err, domain.ErrTotpEnabled), errors.Is(err, domain.ErrTotpDisabled),
+		errors.Is(err, domain.ErrAccountChanged):
 		return http.StatusConflict
 	case errors.Is(err, domain.ErrTooManyAttempts), errors.Is(err, domain.ErrTooManyCodeAttempts):
 		return http.StatusTooManyRequests

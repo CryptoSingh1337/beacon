@@ -48,17 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-053 · A lost race on the identity or TOTP unique index answers 500
-
-**Type:** Bug · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** `uniqueErrors` has no entry for `user_identities_provider_subject_key` or `user_totp_user_id_key`, so a
-  unique violation on either answers `500` instead of a conflict.
-- **Repro:** Sign in with Google for the first time on an existing email account from two tabs at once.
-- **Where:** `uniqueErrors` in `internal/adapter/outbound/postgres/postgres.go`.
-- **Impact:** Rare: the losing request shows "internal server error", and a retry works.
-- **Fix:** Map both indexes to domain errors, or look the identity up again after the conflict.
-
 ### ISS-054 · Archiving an archived flag records another audit event
 
 **Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -201,6 +190,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-053 | A lost race on the identity or TOTP unique index answers 500                               | Fixed                                          | 2026-11-06 |
 | ISS-051 | `POST /forgot-password` answers slower for emails that have an account                     | Fixed                                          | 2026-11-06 |
 | ISS-052 | Ids and cursors above the BIGINT maximum answer 500                                        | Fixed                                          | 2026-11-06 |
 | ISS-065 | One IPv6 host counts as many IPs for sign-in limits                                        | Fixed                                          | 2026-11-06 |

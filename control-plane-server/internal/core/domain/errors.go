@@ -40,4 +40,5 @@ var (
 	ErrTotpEnabled               = errors.New("TOTP is already on")
 	ErrTotpDisabled              = errors.New("TOTP is off")
 	ErrTooManyCodeAttempts       = errors.New("too many wrong codes, try again later")
+	ErrAccountChanged            = errors.New("account was changed during sign-in, try again")
 )
