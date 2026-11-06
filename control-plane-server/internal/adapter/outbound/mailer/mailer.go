@@ -93,6 +93,7 @@ type Mailer struct {
 	cfg      Config
 	from     *mail.Address
 	template *template.Template
+	timeout  time.Duration
 }
 
 func New(cfg Config) (*Mailer, error) {
@@ -104,7 +105,7 @@ func New(cfg Config) (*Mailer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Mailer{cfg: cfg, from: from, template: parsed}, nil
+	return &Mailer{cfg: cfg, from: from, template: parsed, timeout: sendTimeout}, nil
 }
 
 func (m *Mailer) SendVerificationEmail(ctx context.Context, user domain.User, token string) error {
@@ -174,7 +175,7 @@ func (m *Mailer) send(ctx context.Context, to *mail.Address, e email, link strin
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.timeout)
 	defer cancel()
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(m.cfg.Host, m.cfg.Port))

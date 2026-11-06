@@ -158,20 +158,35 @@ func TestSend(t *testing.T) {
 	}
 }
 
-func TestSend_GivesUpWhenContextEnds(t *testing.T) {
-	m := newSmtpMailer(t, listen(t).Addr().String())
+func TestSend_FinishesAfterCallerCancels(t *testing.T) {
+	listener := listen(t)
+	session := serveSmtp(listener)
+	m := newSmtpMailer(t, listener.Addr().String())
 
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := m.send(ctx, &mail.Address{Address: "alice@example.com"}, passwordResetEmail, ""); err != nil {
+		t.Fatalf("send with a canceled ctx: %v", err)
+	}
+	lines := <-session
+	if len(lines) == 0 || lines[len(lines)-1] != "QUIT" {
+		t.Fatalf("session = %q, want it to end with QUIT", lines)
+	}
+}
+
+func TestSend_GivesUpAfterTimeout(t *testing.T) {
+	m := newSmtpMailer(t, listen(t).Addr().String())
+	m.timeout = 100 * time.Millisecond
+
 	start := time.Now()
-	err := m.send(ctx, &mail.Address{Address: "alice@example.com"}, passwordResetEmail, "")
+	err := m.send(context.Background(), &mail.Address{Address: "alice@example.com"}, passwordResetEmail, "")
 	elapsed := time.Since(start)
 
 	if !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("send error = %v, want a deadline exceeded error", err)
 	}
 	if elapsed > time.Second {
-		t.Fatalf("send took %v against a silent server, want it to stop when its ctx ends", elapsed)
+		t.Fatalf("send took %v against a silent server, want it to stop after its timeout", elapsed)
 	}
 }
 

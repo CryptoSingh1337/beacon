@@ -126,7 +126,8 @@ Conventions that hold for every route:
   `unknown signing key` or `token was revoked`.
 - Emails are sent after the database work commits, and the request waits for them, except
   [forgot password](#password-reset-change-and-sign-out-everywhere)'s. A failed send is logged and the request still
-  succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`).
+  succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`), and
+  only then: a client that disconnects first doesn't stop it.
 - Every response has `Cache-Control: no-store`, so nothing, including a one-time API key secret, is cached.
 
 ### Lists
