@@ -117,7 +117,7 @@ func (app *App) Run(ctx context.Context) error {
 		Address:         addr,
 		HideBanner:      true,
 		HidePort:        true,
-		GracefulTimeout: 3 * time.Second,
+		GracefulTimeout: 60 * time.Second,
 		BeforeServeFunc: func(server *http.Server) error {
 			server.WriteTimeout = 60 * time.Second
 			return nil

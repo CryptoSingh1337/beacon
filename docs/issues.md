@@ -48,17 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-060 · Shutdown waits 3 seconds for requests that may take 60
-
-**Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** `GracefulTimeout` is 3 seconds while a response may take up to 60, so a stop or deploy cuts off slower
-  requests.
-- **Where:** `App.Run` in `cmd/init.go`.
-- **Impact:** A request that committed but hadn't answered loses its response and its email; one still in its
-  transaction rolls back, and the client sees a reset connection.
-- **Fix:** Raise the timeout to fit the host's shutdown grace period.
-
 ### ISS-061 · JWT secrets of any length pass config validation
 
 **Type:** Security · **Area:** server/config · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -134,6 +123,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-060 | Shutdown waits 3 seconds for requests that may take 60                                     | Fixed                                          | 2026-11-06 |
 | ISS-058 | Project API keys outlive their creator's access                                            | Won't fix: owners maintain project API keys    | 2026-11-06 |
 | ISS-059 | The engine's compiled-rule cache never shrinks                                             | Fixed                                          | 2026-11-06 |
 | ISS-056 | Deleting a policy gives no warning when roles use it                                       | Fixed                                          | 2026-11-06 |
