@@ -15,7 +15,7 @@ import (
 type fakeEnvironments struct {
 	environments map[uint64]domain.Environment
 	nextId       uint64
-	beforeUpdate func()
+	updateErr    error
 }
 
 func (f *fakeEnvironments) Create(_ context.Context, environment domain.Environment) (domain.Environment, error) {
@@ -54,8 +54,8 @@ func (f *fakeEnvironments) FindById(_ context.Context, projectId uint64, id uint
 }
 
 func (f *fakeEnvironments) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
-	if f.beforeUpdate != nil {
-		f.beforeUpdate()
+	if f.updateErr != nil {
+		return domain.Environment{}, f.updateErr
 	}
 	stored, err := f.FindById(ctx, environment.ProjectId, environment.Id)
 	if err != nil || stored.Version != environment.Version {
@@ -182,20 +182,11 @@ func TestUpdateEnvironment(t *testing.T) {
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-}
 
-func TestUpdateEnvironment_ChangedAfterTheRead(t *testing.T) {
-	f := newEnvironmentFixture()
-	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
-	f.environments.beforeUpdate = func() {
-		stored := f.environments.environments[created.Id]
-		stored.Version++
-		f.environments.environments[created.Id] = stored
-	}
-
-	_, err := f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 2, EnvironmentId: created.Id, Version: 1, Name: "Live"})
+	f.environments.updateErr = domain.ErrNotFound
+	_, err = f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 2, EnvironmentId: created.Id, Version: 2, Name: "Concurrent"})
 	if !errors.Is(err, domain.ErrEnvironmentChanged) {
-		t.Fatalf("Update err = %v, want %v", err, domain.ErrEnvironmentChanged)
+		t.Fatalf("concurrent Update err = %v, want %v", err, domain.ErrEnvironmentChanged)
 	}
 }
 
