@@ -137,15 +137,22 @@ attributes they use.
 
 ### FEAT-003 · Distribution plane for SSE flag updates
 
-**Area:** distribution · **Status:** Planned · **Added:** 2026-10-27
+**Area:** distribution, server, infra · **Status:** Planned · **Added:** 2026-10-27
 
-- **Goal:** A service separate from the control plane holds every SDK connection and pushes each flag change to the
-  services in its environment over Server-Sent Events. The control plane only manages flags.
-- **Scope:** A new component that authenticates connections with an API key, sends an environment's current flags on
-  connect and each change after it, and owns broadcasting, heartbeats and reconnection with catch-up.
+- **Goal:** [Centrifugo](https://github.com/centrifugal/centrifugo), run apart from the control plane, holds every SDK
+  connection and pushes each flag change to the services in its environment over Server-Sent Events. The control plane
+  only manages flags.
+- **Scope:** Open-source Centrifugo as the distribution plane, with a channel per environment that the control plane
+  publishes each flag change to, connections authenticated with an API key, the environment's current flags sent on
+  connect, Redis when it runs on several nodes, and Centrifugo in the self-hosted docker-compose. Centrifugo owns
+  broadcasting, heartbeats and reconnection.
+- **Out of scope:** Centrifugo PRO features, and a connection server of Beacon's own.
 - **Depends on:** `FEAT-002`.
-- **Open questions:** How a change reaches it from the control plane, how it verifies API keys, the event payload (the
-  whole flag or the change), and fan-out across several instances.
+- **Open questions:** Whether services connect over unidirectional SSE, which recovers only a channel's latest
+  publication after a reconnect, or over WebSocket with `centrifuge-go`, which replays the changes missed; whether
+  changes reach Centrifugo through its PostgreSQL outbox, written in the flag's transaction, or its HTTP API after the
+  commit; whether API keys are checked by a connect proxy on the control plane or by tokens it issues; and the event
+  payload (the whole flag or the change).
 
 ### FEAT-004 · Go service SDK
 

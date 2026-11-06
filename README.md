@@ -23,8 +23,9 @@ Rider.city == "BANGALORE" and Rider.age > 20
 
 1. **Manage flags.** In the control plane, a user creates a flag and the rules that turn it on, such as "only for
    riders in one city".
-2. **Distribute changes.** The control plane hands every flag or rule change to the distribution plane. It holds each
-   connected service's SSE connection, broadcasts the change, and brings a reconnecting service up to date.
+2. **Distribute changes.** The control plane hands every flag or rule change to the distribution plane, run on
+   [Centrifugo](https://github.com/centrifugal/centrifugo). It holds each connected service's SSE connection,
+   broadcasts the change, and brings a reconnecting service up to date.
 3. **Evaluate in the service.** The SDK keeps the latest flags and compiled rules in memory and evaluates them locally.
    Checking a flag needs no network call, and a service keeps its last known flags if it loses the connection.
 
@@ -57,7 +58,7 @@ and combine conditions with `and`, `or` and `not(...)`. See the
 | Flag and rule management API       | Ordered targeting rules with their own values, schedules, testing, version history with restore, search, tags, archive, percentage and gradual rollouts from project strategies, and promotion between environments |
 | Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                                                                                                  |
 | Audit log                          | Done: who changed what in each project and organization, written with the change and kept forever                                                                                                                   |
-| Distribution plane                 | Planned: SSE connections, broadcasting and reconnection, apart from the control plane                                                                                                                               |
+| Distribution plane                 | Planned on Centrifugo: SSE connections, broadcasting and reconnection, apart from the control plane                                                                                                                 |
 | Service SDK                        | Planned                                                                                                                                                                                                             |
 
 ## Repository layout
