@@ -82,6 +82,10 @@ func (r *Expression) Evaluate(data map[string]any) (bool, error) {
 	return value, nil
 }
 
+func (compiledRule *CompiledRule) Id() string {
+	return compiledRule.id
+}
+
 func (compiledRule *CompiledRule) Version() uint64 {
 	return compiledRule.version
 }

@@ -23,7 +23,7 @@ import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 `Evaluate` takes a list of `Rule`s and the data, and returns an `Evaluation`:
 
 ```go
-engine := evalengine.NewEngine()
+engine := evalengine.NewEngine(1000)
 
 evaluation := engine.Evaluate([]evalengine.Rule{
 	{Id: "seniors", Expression: `Rider.age > 60`, Version: 3},
@@ -54,8 +54,11 @@ calls:
   does, such as by passing the flag's version.
 - A rule without an `Id` is compiled on every call and never kept, for one-off expressions such as `POST /evaluate`'s.
 - A rule that fails to compile isn't kept, so it is compiled again on the next call.
-- The engine keeps one compiled rule per `Id`, the latest version it saw, for as long as it lives, so an `Id` must be
-  unique across every rule one engine sees, not only within one call.
+- The engine keeps one compiled rule per `Id`, the latest version it saw, so an `Id` must be unique across every rule
+  one engine sees, not only within one call.
+- `NewEngine(maxCompiledRules)` sets how many compiled rules the engine keeps. Past it, the rule used least recently is
+  dropped and compiled again the next time it's evaluated; `0` keeps none. A compiled rule takes roughly 3 KB
+  (`Rider.age > 20`) to 12 KB (a long rule with lists), so 1,000 take 3 to 12 MB.
 - One engine is safe to use from many goroutines at once.
 
 `Validate` only compiles one expression, to check a rule's syntax without data, such as when a rule is saved:

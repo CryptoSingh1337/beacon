@@ -61,16 +61,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Decide before API key authentication ships: revoke a member's keys on removal, or leave them to owners like
   invitations (`ISS-033`).
 
-### ISS-059 · The engine's compiled-rule cache never shrinks
-
-**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** Compiled rules are cached by rule id and replaced on a new version, but never removed, so rules that were
-  deleted or belong to deleted flags stay in memory.
-- **Where:** `EvaluationEngine.compile` in `evaluation-engine/engine.go`.
-- **Impact:** Memory grows with every rule evaluated since the last restart; small at today's volume.
-- **Fix:** Bound the cache, for example as an LRU.
-
 ### ISS-060 · Shutdown waits 3 seconds for requests that may take 60
 
 **Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -143,6 +133,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-059 | The engine's compiled-rule cache never shrinks                                             | Fixed                                          | 2026-11-06 |
 | ISS-056 | Deleting a policy gives no warning when roles use it                                       | Fixed                                          | 2026-11-06 |
 | ISS-068 | A non-owner can remove a new project owner in a race with the promotion                    | Fixed                                          | 2026-11-06 |
 | ISS-057 | An admin can change a new owner's role in a race with the promotion                        | Fixed                                          | 2026-11-06 |

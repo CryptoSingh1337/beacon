@@ -36,7 +36,7 @@ func TestEvaluate(t *testing.T) {
 			true,
 		},
 	}
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := e.Evaluate(context.Background(), tt.rule, tt.data)
@@ -62,7 +62,7 @@ func TestEvaluate_Error(t *testing.T) {
 		{"missing data", `Rider.age > 1`, nil, domain.ErrInvalidData},
 		{"type mismatch", `Rider.age > 1`, map[string]any{"Rider": map[string]any{"age": "forty"}}, domain.ErrInvalidData},
 	}
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := e.Evaluate(context.Background(), tt.rule, tt.data)
@@ -77,7 +77,7 @@ func TestEvaluate_Error(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	if err := e.Validate(context.Background(), `Rider.city == "Bangalore" and Rider.age > 20`); err != nil {
 		t.Fatalf("valid rule: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestEvaluateRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := New(evalengine.NewEngine()).EvaluateRules(context.Background(), 7, tt.rules, 1, data)
+			got := New(evalengine.NewEngine(100)).EvaluateRules(context.Background(), 7, tt.rules, 1, data)
 			if got.RuleId != tt.want || len(got.Rules) != len(tt.results) {
 				t.Fatalf("evaluation = %+v, want rule %q after %d results", got, tt.want, len(tt.results))
 			}
@@ -115,7 +115,7 @@ func TestEvaluateRules(t *testing.T) {
 }
 
 func TestEvaluateRules_CachesByVersion(t *testing.T) {
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	data := map[string]any{"Rider": map[string]any{"age": 40}}
 	steps := []struct {
 		expression string
@@ -135,7 +135,7 @@ func TestEvaluateRules_CachesByVersion(t *testing.T) {
 }
 
 func TestEvaluateRules_SharedRuleIdsPerFlag(t *testing.T) {
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	data := map[string]any{"Rider": map[string]any{"age": 40}}
 	staging := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}}, 3, data)
 	production := e.EvaluateRules(context.Background(), 12, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 20`)}}, 3, data)
@@ -145,7 +145,7 @@ func TestEvaluateRules_SharedRuleIdsPerFlag(t *testing.T) {
 }
 
 func TestAttributes(t *testing.T) {
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	got, err := e.Attributes(context.Background(), `Rider.age > 20 and Rider.tags in all of ["vip"] and Rider.active == true`)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -164,7 +164,7 @@ func TestAttributes(t *testing.T) {
 }
 
 func TestRollout(t *testing.T) {
-	e := New(evalengine.NewEngine())
+	e := New(evalengine.NewEngine(100))
 	data := map[string]any{"Rider": map[string]any{"id": "r_81ac"}}
 	got := e.Rollout(context.Background(), "new-checkout", "Rider.id", 25, data)
 	if got.Err != nil || got.Bucket != 5.75 || !got.Included {

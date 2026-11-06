@@ -33,7 +33,7 @@ func TestEvaluationEngine_Evaluate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := NewEngine().Evaluate(tt.rules, data)
+			got := NewEngine(100).Evaluate(tt.rules, data)
 			if got.RuleId != tt.want || got.Matched != (tt.want != "") {
 				t.Fatalf("matched = %v, rule = %q, want %q", got.Matched, got.RuleId, tt.want)
 			}
@@ -51,7 +51,7 @@ func TestEvaluationEngine_Evaluate(t *testing.T) {
 }
 
 func TestEvaluationEngine_EvaluateCachesRulesByIdAndVersion(t *testing.T) {
-	engine := NewEngine()
+	engine := NewEngine(100)
 	data := map[string]any{"Rider": map[string]any{"age": 40}}
 	steps := []struct {
 		name string
@@ -71,8 +71,41 @@ func TestEvaluationEngine_EvaluateCachesRulesByIdAndVersion(t *testing.T) {
 	}
 }
 
+func TestEvaluationEngine_EvaluateDropsLeastRecentlyUsedRules(t *testing.T) {
+	engine := NewEngine(2)
+	data := map[string]any{"Rider": map[string]any{"age": 40}}
+	steps := []struct {
+		name string
+		rule Rule
+		want bool
+	}{
+		{"a is compiled", Rule{Id: "a", Expression: `Rider.age > 50`, Version: 1}, false},
+		{"b is compiled", Rule{Id: "b", Expression: `Rider.age > 50`, Version: 1}, false},
+		{"a is cached and now the most recent", Rule{Id: "a", Expression: `Rider.age > 20`, Version: 1}, false},
+		{"c is compiled and drops b", Rule{Id: "c", Expression: `Rider.age > 50`, Version: 1}, false},
+		{"a is still cached", Rule{Id: "a", Expression: `Rider.age > 20`, Version: 1}, false},
+		{"b is compiled again", Rule{Id: "b", Expression: `Rider.age > 20`, Version: 1}, true},
+	}
+	for _, step := range steps {
+		if got := engine.Evaluate([]Rule{step.rule}, data).Matched; got != step.want {
+			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
+		}
+	}
+	if engine.recent.Len() != 2 || len(engine.cache) != 2 {
+		t.Fatalf("kept %d rules, %d by id, want 2", engine.recent.Len(), len(engine.cache))
+	}
+
+	for _, maxCompiledRules := range []int{0, -1} {
+		none := NewEngine(maxCompiledRules)
+		none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 50`, Version: 1}}, data)
+		if !none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 20`, Version: 1}}, data).Matched || none.recent.Len() != 0 {
+			t.Fatalf("NewEngine(%d) kept a compiled rule", maxCompiledRules)
+		}
+	}
+}
+
 func TestEvaluationEngine_EvaluateConcurrently(t *testing.T) {
-	engine := NewEngine()
+	engine := NewEngine(3)
 	data := map[string]any{"Rider": map[string]any{"age": 40}}
 	var wg sync.WaitGroup
 	for i := range 8 {
@@ -90,7 +123,7 @@ func TestEvaluationEngine_EvaluateConcurrently(t *testing.T) {
 }
 
 func TestEvaluationEngine_Validate(t *testing.T) {
-	engine := NewEngine()
+	engine := NewEngine(100)
 	if err := engine.Validate(`Rider.city == "Bangalore" and Rider.age > 20`); err != nil {
 		t.Fatalf("valid rule: %v", err)
 	}
@@ -100,7 +133,7 @@ func TestEvaluationEngine_Validate(t *testing.T) {
 }
 
 func TestEvaluationEngine_Attributes(t *testing.T) {
-	engine := NewEngine()
+	engine := NewEngine(100)
 	got, err := engine.Attributes(`Rider.city == "Bangalore" and Rider.tags in all of ["vip"] and Rider.active == false`)
 	if err != nil {
 		t.Fatalf("valid rule: %v", err)
@@ -121,7 +154,7 @@ func TestEvaluationEngine_Attributes(t *testing.T) {
 }
 
 func BenchmarkEvaluationEngine_Evaluate(b *testing.B) {
-	engine := NewEngine()
+	engine := NewEngine(100)
 	data := map[string]any{
 		"Rider": map[string]any{
 			"age":    40,
@@ -138,7 +171,7 @@ func BenchmarkEvaluationEngine_Evaluate(b *testing.B) {
 }
 
 func TestEvaluationEngine_Rollout(t *testing.T) {
-	engine := NewEngine()
+	engine := NewEngine(100)
 	data := map[string]any{"Rider": map[string]any{"id": "r_81ac"}}
 	got := engine.Rollout(Rollout{Seed: "new-checkout", Attribute: "Rider.id", Percentage: 25}, data)
 	if got.Err != nil || got.Bucket != 575 {
@@ -155,7 +188,7 @@ func TestEvaluationEngine_Rollout(t *testing.T) {
 
 func TestEvaluationEngine_RejectsRulesTooDeepToParse(t *testing.T) {
 	rule := strings.Repeat("(", 1000) + `Rider.age > 20` + strings.Repeat(")", 1000)
-	if err := NewEngine().Evaluate([]Rule{{Id: "a", Expression: rule}}, map[string]any{}).Rules[0].Err; !errors.Is(err, ErrSyntax) {
+	if err := NewEngine(100).Evaluate([]Rule{{Id: "a", Expression: rule}}, map[string]any{}).Rules[0].Err; !errors.Is(err, ErrSyntax) {
 		t.Fatalf("err = %v, want %v", err, ErrSyntax)
 	}
 }

@@ -1,19 +1,24 @@
 package evaluation_engine
 
 import (
+	"container/list"
 	"sync"
 
 	"github.com/CryptoSingh1337/beacon/evaluation-engine/internal/rules"
 )
 
 type EvaluationEngine struct {
-	mu    sync.RWMutex
-	cache map[string]*rules.CompiledRule
+	mu               sync.Mutex
+	maxCompiledRules int
+	cache            map[string]*list.Element
+	recent           *list.List
 }
 
-func NewEngine() *EvaluationEngine {
+func NewEngine(maxCompiledRules int) *EvaluationEngine {
 	return &EvaluationEngine{
-		cache: make(map[string]*rules.CompiledRule),
+		maxCompiledRules: max(maxCompiledRules, 0),
+		cache:            make(map[string]*list.Element),
+		recent:           list.New(),
 	}
 }
 
@@ -55,18 +60,43 @@ func (engine *EvaluationEngine) compile(rule Rule) (*rules.CompiledRule, error) 
 	if rule.Id == "" {
 		return rules.CompileRule(rule)
 	}
-	engine.mu.RLock()
-	cached, ok := engine.cache[rule.Id]
-	engine.mu.RUnlock()
-	if ok && cached.Version() == rule.Version {
+	if cached := engine.cached(rule); cached != nil {
 		return cached, nil
 	}
 	compiledRule, err := rules.CompileRule(rule)
 	if err != nil {
 		return nil, err
 	}
-	engine.mu.Lock()
-	engine.cache[rule.Id] = compiledRule
-	engine.mu.Unlock()
+	engine.keep(compiledRule)
 	return compiledRule, nil
+}
+
+func (engine *EvaluationEngine) cached(rule Rule) *rules.CompiledRule {
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	element, ok := engine.cache[rule.Id]
+	if !ok {
+		return nil
+	}
+	compiledRule := element.Value.(*rules.CompiledRule)
+	if compiledRule.Version() != rule.Version {
+		return nil
+	}
+	engine.recent.MoveToFront(element)
+	return compiledRule
+}
+
+func (engine *EvaluationEngine) keep(compiledRule *rules.CompiledRule) {
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if element, ok := engine.cache[compiledRule.Id()]; ok {
+		element.Value = compiledRule
+		engine.recent.MoveToFront(element)
+	} else {
+		engine.cache[compiledRule.Id()] = engine.recent.PushFront(compiledRule)
+	}
+	for engine.recent.Len() > engine.maxCompiledRules {
+		oldest := engine.recent.Remove(engine.recent.Back()).(*rules.CompiledRule)
+		delete(engine.cache, oldest.Id())
+	}
 }

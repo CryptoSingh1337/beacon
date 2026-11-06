@@ -82,6 +82,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `database.max_conn_lifetime`              | Seconds before a connection is replaced                           |
 | `database.max_conn_idle_time`             | Seconds before an idle connection is closed                       |
 | `database.health_check_period`            | Seconds between health checks of idle connections                 |
+| `engine.max_compiled_rules`               | Compiled rules the evaluation engine keeps in memory              |
 | `mail.host`, `mail.port`                  | SMTP server                                                       |
 | `mail.username`, `mail.password`          | SMTP credentials, if the server needs them                        |
 | `mail.from`                               | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
@@ -94,6 +95,10 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 `<type>` is `access_token`, `refresh_token`, `email_verification`, `password_reset` or `mfa`. A pool setting that is
 missing or `0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins,
 with commas and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
+
+`engine.max_compiled_rules` is `1000` in both files, and the server refuses to start below 1. Past it, the engine drops
+the rule evaluated least recently and compiles it again when it's next needed; see
+[Compiled rules](../evaluation-engine/README.md#compiled-rules) for what one takes in memory.
 
 `api.cors.allowed_origins` lists the exact origins, such as `https://app.example.com`, that get CORS headers: a scheme,
 host and optional port, with no path or trailing slash. The server refuses to start on anything else, `*` included.

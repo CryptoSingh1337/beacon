@@ -70,6 +70,9 @@ type Config struct {
 		MaxConnIdleTime   int64  `mapstructure:"max_conn_idle_time"`
 		HealthCheckPeriod int64  `mapstructure:"health_check_period"`
 	} `mapstructure:"database"`
+	Engine struct {
+		MaxCompiledRules int `mapstructure:"max_compiled_rules"`
+	} `mapstructure:"engine"`
 	Mail struct {
 		Host                            string `mapstructure:"host"`
 		Port                            string `mapstructure:"port"`
@@ -137,6 +140,10 @@ func validate(cfg *Config) error {
 	}
 	if len(missing) > 0 {
 		return errors.New("invalid configuration: missing or empty " + strings.Join(missing, ", "))
+	}
+	if cfg.Engine.MaxCompiledRules < 1 {
+		return fmt.Errorf("invalid configuration: engine.max_compiled_rules (ENGINE_MAX_COMPILED_RULES) is %d, "+
+			"but must be at least 1", cfg.Engine.MaxCompiledRules)
 	}
 	for _, origin := range cfg.Api.Cors.AllowedOrigins {
 		u, err := url.Parse(origin)

@@ -53,6 +53,21 @@ func TestValidate_RequiresTotpKeys(t *testing.T) {
 	}
 }
 
+func TestValidate_MaxCompiledRules(t *testing.T) {
+	for _, maxCompiledRules := range []int{0, -1} {
+		cfg := validConfig()
+		cfg.Engine.MaxCompiledRules = maxCompiledRules
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "engine.max_compiled_rules (ENGINE_MAX_COMPILED_RULES)") {
+			t.Fatalf("max_compiled_rules %d: error = %v, want one naming engine.max_compiled_rules", maxCompiledRules, err)
+		}
+	}
+	cfg := validConfig()
+	cfg.Engine.MaxCompiledRules = 1
+	if err := validate(cfg); err != nil {
+		t.Fatalf("max_compiled_rules 1: %v", err)
+	}
+}
+
 func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	cfg := &Config{}
 	cfg.Api.Jwt.AccessToken.Secrets = []string{"access-secret-new", "access-secret-old"}
@@ -110,6 +125,7 @@ func validConfig() *Config {
 	cfg.Api.Server.Addr = "localhost"
 	cfg.Api.Server.Port = "8080"
 	cfg.Database.Url = "postgres://localhost/beacon"
+	cfg.Engine.MaxCompiledRules = 1000
 	cfg.Api.Jwt.Audience = "localhost"
 	cfg.Api.Jwt.AccessToken.Secrets = []string{"access"}
 	cfg.Api.Jwt.RefreshToken.Secrets = []string{"refresh"}
