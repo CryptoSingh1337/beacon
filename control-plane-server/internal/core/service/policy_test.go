@@ -46,15 +46,6 @@ func (f *fakePolicies) FindByProject(_ context.Context, projectId uint64, _ doma
 	return domain.Page[domain.Policy]{Items: policies}, nil
 }
 
-func (f *fakePolicies) FindById(_ context.Context, projectId uint64, id uint64) (domain.Policy, error) {
-	for _, policy := range f.policies {
-		if policy.Id == id && f.visible(policy, projectId) {
-			return policy, nil
-		}
-	}
-	return domain.Policy{}, domain.ErrNotFound
-}
-
 func (f *fakePolicies) FindByName(_ context.Context, projectId uint64, name string) (domain.Policy, error) {
 	for _, policy := range f.policies {
 		if strings.EqualFold(policy.Name, name) && f.visible(policy, projectId) {
@@ -78,12 +69,14 @@ func (f *fakePolicies) FindByIdsForShare(_ context.Context, projectId uint64, id
 	return policies, nil
 }
 
-func (f *fakePolicies) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error) {
-	policy, err := f.FindById(ctx, projectId, id)
-	if err == nil {
-		f.locked = append(f.locked, id)
+func (f *fakePolicies) LockById(_ context.Context, projectId uint64, id uint64) (domain.Policy, error) {
+	for _, policy := range f.policies {
+		if policy.Id == id && f.visible(policy, projectId) {
+			f.locked = append(f.locked, id)
+			return policy, nil
+		}
 	}
-	return policy, err
+	return domain.Policy{}, domain.ErrNotFound
 }
 
 func (f *fakePolicies) IsInUse(_ context.Context, id uint64) (bool, error) {

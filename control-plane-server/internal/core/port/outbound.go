@@ -159,7 +159,6 @@ type ActionRepository interface {
 
 type PolicyRepository interface {
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Policy], error)
-	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error)
 	FindByName(ctx context.Context, projectId uint64, name string) (domain.Policy, error)
 	FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
 	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)

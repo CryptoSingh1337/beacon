@@ -29,10 +29,6 @@ func (r *PolicyRepository) FindByProject(ctx context.Context, projectId uint64, 
 	)
 }
 
-func (r *PolicyRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error) {
-	return queryOne(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND id = $2`, projectId, id)
-}
-
 func (r *PolicyRepository) FindByName(ctx context.Context, projectId uint64, name string) (domain.Policy, error) {
 	return queryOne(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND lower(name) = lower($2) LIMIT 1`, projectId, name)
 }
