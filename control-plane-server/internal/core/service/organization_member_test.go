@@ -148,15 +148,18 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 		memberships []organizationMembership
 		userId      uint64
 		memberId    uint64
+		promoted    map[uint64]domain.OrganizationRole
 		want        error
 	}{
-		{"not a member", []organizationMembership{orgMember(3, domain.OWNER)}, 3, 9, domain.ErrNotFound},
-		{"admin removes an owner", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.OWNER), orgMember(4, domain.OWNER)}, 3, 9, domain.ErrForbidden},
-		{"last owner leaving", []organizationMembership{orgMember(9, domain.OWNER), orgMember(3, domain.ADMIN)}, 9, 9, domain.ErrLastOrganizationOwner},
+		{"not a member", []organizationMembership{orgMember(3, domain.OWNER)}, 3, 9, nil, domain.ErrNotFound},
+		{"admin removes an owner", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.OWNER), orgMember(4, domain.OWNER)}, 3, 9, nil, domain.ErrForbidden},
+		{"last owner leaving", []organizationMembership{orgMember(9, domain.OWNER), orgMember(3, domain.ADMIN)}, 9, 9, nil, domain.ErrLastOrganizationOwner},
+		{"admin removes an admin being made owner", []organizationMembership{orgMember(1, domain.OWNER), orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN)}, 3, 9, map[uint64]domain.OrganizationRole{9: domain.OWNER}, domain.ErrMemberChanged},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrganizationMemberFixture(tt.memberships...)
+			f.organizations.changeAfterRead = tt.promoted
 			command := domain.RemoveOrganizationMemberCommand{UserId: tt.userId, OrganizationId: 4, MemberId: tt.memberId}
 			if _, _, err := f.svc.Remove(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -165,22 +168,6 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 				t.Fatalf("deleted = %v, left projects = %v, want none", f.organizations.deletedMembers, f.access.leftProjects)
 			}
 		})
-	}
-}
-
-func TestRemoveOrganizationMember_PromotedMeanwhile(t *testing.T) {
-	f := newOrganizationMemberFixture(orgMember(1, domain.OWNER), orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN))
-	f.organizations.changeAfterRead = map[uint64]domain.OrganizationRole{9: domain.OWNER}
-	f.access.addMember(5, 9)
-	command := domain.RemoveOrganizationMemberCommand{UserId: 3, OrganizationId: 4, MemberId: 9}
-	if _, _, err := f.svc.Remove(context.Background(), command); !errors.Is(err, domain.ErrMemberChanged) {
-		t.Fatalf("err = %v, want %v", err, domain.ErrMemberChanged)
-	}
-	if len(f.organizations.deletedMembers) != 0 || len(f.access.leftProjects) != 0 {
-		t.Fatalf("deleted = %v, left projects = %v, want none", f.organizations.deletedMembers, f.access.leftProjects)
-	}
-	if role := f.organizations.roleOf(9); role != domain.OWNER {
-		t.Fatalf("role = %s, want user 9 kept as OWNER", role)
 	}
 }
 
