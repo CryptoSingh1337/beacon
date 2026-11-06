@@ -753,7 +753,7 @@ func TestResolveExternalIdentity_LostRace(t *testing.T) {
 	}{
 		{"new email registered meanwhile", nil, func(f authFixture) { f.users.createErr = domain.ErrEmailTaken }},
 		{"unverified account changed meanwhile", []domain.User{unverified}, func(f authFixture) { f.users.updatePasswordErr = domain.ErrNotFound }},
-		{"identity linked meanwhile", []domain.User{verified}, func(f authFixture) { f.identities.createErr = domain.ErrAccountChanged }},
+		{"identity linked meanwhile", []domain.User{verified}, func(f authFixture) { f.identities.createErr = domain.ErrIdentityLinked }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

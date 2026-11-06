@@ -17,7 +17,7 @@ const uniqueViolation = "23505"
 
 var uniqueErrors = map[string]error{
 	"users_email_key":                                    domain.ErrEmailTaken,
-	"user_identities_provider_subject_key":               domain.ErrAccountChanged,
+	"user_identities_provider_subject_key":               domain.ErrIdentityLinked,
 	"environments_project_id_key_key":                    domain.ErrEnvironmentKeyTaken,
 	"flags_environment_id_key_key":                       domain.ErrFlagKeyTaken,
 	"invitations_project_id_email_key":                   domain.ErrInvitationPending,

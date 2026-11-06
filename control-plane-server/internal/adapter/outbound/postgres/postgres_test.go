@@ -199,8 +199,8 @@ func TestUserIdentityRepository(t *testing.T) {
 		t.Fatalf("FindByProviderSubject = %+v, %v, want the new link to user %d", found, err, other.Id)
 	}
 	duplicate := domain.UserIdentity{UserId: user.Id, Provider: domain.GITHUB, ProviderSubject: "subject-1", CreatedAt: time.Now().UTC()}
-	if _, err := identities.Create(ctx, duplicate); !errors.Is(err, domain.ErrAccountChanged) {
-		t.Fatalf("Create of a linked subject err = %v, want %v", err, domain.ErrAccountChanged)
+	if _, err := identities.Create(ctx, duplicate); !errors.Is(err, domain.ErrIdentityLinked) {
+		t.Fatalf("Create of a linked subject err = %v, want %v", err, domain.ErrIdentityLinked)
 	}
 }
 

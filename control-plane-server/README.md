@@ -309,10 +309,9 @@ A password account can't sign in until its email is verified.
   keep access.
 - [Deleting an account](#account-deletion) frees its Google identity, so the next sign-in with that Google account
   creates a new user.
-- Two first sign-ins at once, such as from two tabs, race to create or link the account. The loser hits
-  `user_identities_provider_subject_key` or `users_email_key`, or finds the account's `version` changed
-  (`ErrAccountChanged`), and `SignInWithGoogle` runs its transaction once more, which finds the winner's link and
-  signs in. Losing twice answers `409 account was changed during sign-in, try again`.
+- Two first sign-ins at once, such as from two tabs, race to create or link the account. The loser's transaction
+  (`SignInWithGoogle`) runs once more and finds the winner's link; losing twice answers
+  `409 account was changed during sign-in, try again`.
 
 #### Two-factor authentication
 

@@ -337,6 +337,9 @@ func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external
 		ProviderSubject: external.Subject,
 		CreatedAt:       now,
 	})
+	if errors.Is(err, domain.ErrIdentityLinked) {
+		err = domain.ErrAccountChanged
+	}
 	if err != nil {
 		return domain.User{}, nil, err
 	}
