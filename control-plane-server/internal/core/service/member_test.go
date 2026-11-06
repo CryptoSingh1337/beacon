@@ -252,16 +252,19 @@ func TestRemoveMember_Rejected(t *testing.T) {
 		memberships []membership
 		userId      uint64
 		memberId    uint64
+		promoted    map[uint64][]uint64
 		want        error
 	}{
-		{"not a member", []membership{member(3, ownerRoleId)}, 3, 9, domain.ErrNotFound},
-		{"editor removes an owner", []membership{member(3, ownerRoleId), member(9, ownerRoleId), member(4, editorRoleId)}, 4, 9, domain.ErrForbidden},
-		{"last owner leaving", []membership{member(3, ownerRoleId), member(9, editorRoleId)}, 3, 3, domain.ErrLastOwner},
-		{"last owner removed by another member", []membership{member(3, editorRoleId), member(9, ownerRoleId)}, 3, 9, domain.ErrForbidden},
+		{"not a member", []membership{member(3, ownerRoleId)}, 3, 9, nil, domain.ErrNotFound},
+		{"editor removes an owner", []membership{member(3, ownerRoleId), member(9, ownerRoleId), member(4, editorRoleId)}, 4, 9, nil, domain.ErrForbidden},
+		{"last owner leaving", []membership{member(3, ownerRoleId), member(9, editorRoleId)}, 3, 3, nil, domain.ErrLastOwner},
+		{"last owner removed by another member", []membership{member(3, editorRoleId), member(9, ownerRoleId)}, 3, 9, nil, domain.ErrForbidden},
+		{"editor removes a viewer being made owner", []membership{member(3, ownerRoleId), member(4, editorRoleId), member(9, viewerRoleId)}, 4, 9, map[uint64][]uint64{9: {ownerRoleId}}, domain.ErrMemberChanged},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.memberships...)
+			f.access.rolesAfterLock = tt.promoted
 			_, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: tt.userId, ProjectId: 5, MemberId: tt.memberId})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)

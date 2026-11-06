@@ -198,7 +198,7 @@ type AccessRepository interface {
 	SetMemberPolicy(ctx context.Context, projectId uint64, userId uint64, version uint64, policy domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error)
 	RemoveMemberPolicy(ctx context.Context, projectId uint64, userId uint64, updatedBy uint64) (domain.ProjectMember, error)
 	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
-	DeleteMember(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error
+	DeleteMember(ctx context.Context, projectId uint64, userId uint64, version uint64, deletedBy uint64) error
 	DeleteProjectMembers(ctx context.Context, projectId uint64, deletedBy uint64) error
 	DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error)
 }

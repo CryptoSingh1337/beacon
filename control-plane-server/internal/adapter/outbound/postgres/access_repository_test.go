@@ -247,7 +247,7 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 		t.Fatalf("FindProjectAccess after deleting the custom role and policy = %+v, %v, want %+v", afterDeletes, err, want)
 	}
 
-	if err := access.DeleteMember(ctx, search.Id, alice.Id, alice.Id); err != nil {
+	if err := access.DeleteMember(ctx, search.Id, alice.Id, 2, alice.Id); err != nil {
 		t.Fatalf("DeleteMember: %v", err)
 	}
 	if removed, err := access.FindProjectAccess(ctx, alice.Id, search.Id); !errors.Is(err, domain.ErrNotFound) {
@@ -423,7 +423,7 @@ func TestAccessRepository_CreateMember(t *testing.T) {
 		t.Fatalf("FindProjectMember of a non-member err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	if err := access.DeleteMember(ctx, checkout.Id, alice.Id, alice.Id); err != nil {
+	if err := access.DeleteMember(ctx, checkout.Id, alice.Id, 1, alice.Id); err != nil {
 		t.Fatalf("DeleteMember: %v", err)
 	}
 	if _, err := access.FindProjectMember(ctx, checkout.Id, alice.Id); !errors.Is(err, domain.ErrNotFound) {
@@ -611,7 +611,13 @@ func TestAccessRepository_DeleteMembers(t *testing.T) {
 	bobSearch := addMember(t, pool, search.Id, bob.Id, owner.Id)
 	access := NewAccessRepository(pool)
 
-	if err := access.DeleteMember(ctx, checkout.Id, bob.Id, alice.Id); err != nil {
+	if err := access.DeleteMember(ctx, checkout.Id, bob.Id, 2, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("DeleteMember at a stale version err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if rows := memberRoles(t, pool, bobCheckout.Id); len(rows) != 1 || rows[0].IsDeleted {
+		t.Fatalf("member_roles after a stale DeleteMember = %+v, want them kept", rows)
+	}
+	if err := access.DeleteMember(ctx, checkout.Id, bob.Id, 1, alice.Id); err != nil {
 		t.Fatalf("DeleteMember: %v", err)
 	}
 	if _, err := access.FindMember(ctx, checkout.Id, bob.Id); !errors.Is(err, domain.ErrNotFound) {

@@ -151,23 +151,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Bad input logs an error and shows "internal server error"; no data is at risk.
 - **Fix:** Reject body ids above `math.MaxInt64` in the handlers, as `parseId` does for path ids.
 
-### ISS-068 · A non-owner can remove a new project owner in a race with the promotion
-
-**Type:** Security · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
-
-- **Problem:** `Remove` decides whether the target is an owner from `LockProjectOwners`, which can't see an `OWNER` role
-  that a concurrent `PUT .../roles` hasn't committed yet. `DeleteMember` then waits for that promotion and applies
-  anyway, since it checks neither `version` nor roles.
-- **Where:** `MemberDomainService.Remove` in `internal/core/service/member.go`, and `AccessRepository.DeleteMember`.
-- **Impact:** Needs a precise race: a member granted `member:remove` but not `OWNER` could remove someone an owner was
-  making `OWNER`. The last-owner check still holds.
-- **Fix:** Have `DeleteMember` match the `version` that `Remove` read and answer `ErrMemberChanged` otherwise, as the
-  organization side does with the role (`ISS-057`).
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-068 | A non-owner can remove a new project owner in a race with the promotion                    | Fixed                                          | 2026-11-06 |
 | ISS-057 | An admin can change a new owner's role in a race with the promotion                        | Fixed                                          | 2026-11-06 |
 | ISS-055 | Google sign-in relies on the identity row alone to refuse deleted accounts                 | Fixed                                          | 2026-11-06 |
 | ISS-054 | Archiving an archived flag records another audit event                                     | Fixed                                          | 2026-11-06 |

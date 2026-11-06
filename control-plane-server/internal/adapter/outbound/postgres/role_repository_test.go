@@ -244,7 +244,7 @@ func TestRoleRepository_IsInUse(t *testing.T) {
 
 	addMember(t, pool, checkout.Id, bob.Id, manager.Id)
 	inUse(true, "with a member")
-	if err := access.DeleteMember(ctx, checkout.Id, bob.Id, alice.Id); err != nil {
+	if err := access.DeleteMember(ctx, checkout.Id, bob.Id, 1, alice.Id); err != nil {
 		t.Fatalf("DeleteMember: %v", err)
 	}
 	inUse(false, "after the member left")

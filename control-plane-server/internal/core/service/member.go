@@ -127,7 +127,11 @@ func (s *MemberDomainService) Remove(ctx context.Context, command domain.RemoveM
 	if isLastOwner(owners, command.MemberId) {
 		return domain.Member{}, domain.ErrLastOwner
 	}
-	if err := s.access.DeleteMember(ctx, command.ProjectId, command.MemberId, command.UserId); err != nil {
+	err = s.access.DeleteMember(ctx, command.ProjectId, command.MemberId, member.Version, command.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Member{}, domain.ErrMemberChanged
+	}
+	if err != nil {
 		return domain.Member{}, err
 	}
 	return member, nil

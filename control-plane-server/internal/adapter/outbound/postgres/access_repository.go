@@ -179,17 +179,20 @@ func (r *AccessRepository) LockProjectOwners(ctx context.Context, projectId uint
 	)
 }
 
-func (r *AccessRepository) DeleteMember(ctx context.Context, projectId uint64, userId uint64, deletedBy uint64) error {
-	return exec(ctx, r.pool, `
+func (r *AccessRepository) DeleteMember(ctx context.Context, projectId uint64, userId uint64, version uint64, deletedBy uint64) error {
+	_, err := queryOne(ctx, r.pool, func(p IdProjection) uint64 { return p.Id }, `
 		WITH deleted AS (
-			UPDATE project_members SET is_deleted = TRUE, updated_by = $3
-			WHERE project_id = $1 AND user_id = $2 AND NOT is_deleted
+			UPDATE project_members SET is_deleted = TRUE, updated_by = $4
+			WHERE project_id = $1 AND user_id = $2 AND version = $3 AND NOT is_deleted
 			RETURNING id
+		), roles AS (
+			UPDATE member_roles SET is_deleted = TRUE, updated_by = $4
+			WHERE member_id IN (SELECT id FROM deleted) AND NOT is_deleted
 		)
-		UPDATE member_roles SET is_deleted = TRUE, updated_by = $3
-		WHERE member_id IN (SELECT id FROM deleted) AND NOT is_deleted`,
-		projectId, userId, deletedBy,
+		SELECT id FROM deleted`,
+		projectId, userId, version, deletedBy,
 	)
+	return err
 }
 
 func (r *AccessRepository) DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error) {

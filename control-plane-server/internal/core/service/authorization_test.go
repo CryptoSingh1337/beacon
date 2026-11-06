@@ -31,6 +31,7 @@ type fakeAccess struct {
 	deletedMembers  [][3]uint64
 	deletedProjects []uint64
 	leftProjects    [][3]uint64
+	rolesAfterLock  map[uint64][]uint64
 }
 
 func (f *fakeAccess) addMember(projectId uint64, userId uint64, roleIds ...uint64) domain.ProjectMember {
@@ -173,17 +174,25 @@ func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]d
 			owners = append(owners, member)
 		}
 	}
+	for i, member := range f.members {
+		if roleIds, ok := f.rolesAfterLock[member.UserId]; ok && !member.IsDeleted && member.ProjectId == projectId {
+			f.members[i].Version++
+			f.memberRoles[member.Id] = roleIds
+			delete(f.rolesAfterLock, member.UserId)
+		}
+	}
 	return owners, nil
 }
 
-func (f *fakeAccess) DeleteMember(_ context.Context, projectId uint64, userId uint64, deletedBy uint64) error {
-	f.deletedMembers = append(f.deletedMembers, [3]uint64{projectId, userId, deletedBy})
+func (f *fakeAccess) DeleteMember(_ context.Context, projectId uint64, userId uint64, version uint64, deletedBy uint64) error {
 	for i, member := range f.members {
-		if member.ProjectId == projectId && member.UserId == userId {
+		if !member.IsDeleted && member.ProjectId == projectId && member.UserId == userId && member.Version == version {
 			f.members[i].IsDeleted = true
+			f.deletedMembers = append(f.deletedMembers, [3]uint64{projectId, userId, deletedBy})
+			return nil
 		}
 	}
-	return nil
+	return domain.ErrNotFound
 }
 
 func (f *fakeAccess) DeleteMembershipsInOrganization(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error) {

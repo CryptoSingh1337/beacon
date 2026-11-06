@@ -979,7 +979,7 @@ curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 | `400`  | Invalid JSON, `version`, `role_ids` or `document` missing, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
 | `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                                  |
 | `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                              |
-| `409`  | The change would leave the project without an `OWNER`, or `version` isn't the member's current one (`member was changed since you read it`)                                                                                 |
+| `409`  | The change would leave the project without an `OWNER`, `version` isn't the member's current one, or the member changed while being removed (`member was changed since you read it`)                                         |
 
 - A member is `{user_id, name, email, image, roles, policy, version, joined_at}`; `:userId` is its `user_id`. `roles`
   is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
@@ -996,6 +996,8 @@ curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   `DELETE .../policy` clears it.
 - Removing a member soft-deletes their membership and roles. Removing an owner needs an owner, except that a member can
   remove themselves, unless they are the last owner.
+- Removal deletes the member only at the `version` it read (`AccessRepository.DeleteMember`) and answers `409`
+  otherwise, so a member whose roles changed meanwhile, such as one an owner just made `OWNER`, stays.
 - `DELETE .../members/me` removes the signed-in user under the same rules.
 
 ### Roles
