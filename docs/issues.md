@@ -48,18 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-056 · Deleting a policy gives no warning when roles use it
-
-**Type:** Gap · **Area:** server/policies · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** Deleting a policy detaches it from every role with no check, while a role in use can't be deleted
-  (`ErrRoleInUse`).
-- **Where:** `PolicyDomainService.Delete` in `internal/core/service/policy.go`, and `PolicyRepository.Delete`.
-- **Impact:** Deleting a policy that holds a `DENY` widens the access of everyone with its roles, with no prompt. Only
-  owners can do it.
-- **Fix:** Refuse to delete a policy attached to roles, as for roles, or have the client warn with the role count.
-- **Notes:** The README documents the detaching ("Deleting a policy also detaches it from every role").
-
 ### ISS-058 · Project API keys outlive their creator's access
 
 **Type:** Gap · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -155,6 +143,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-056 | Deleting a policy gives no warning when roles use it                                       | Fixed                                          | 2026-11-06 |
 | ISS-068 | A non-owner can remove a new project owner in a race with the promotion                    | Fixed                                          | 2026-11-06 |
 | ISS-057 | An admin can change a new owner's role in a race with the promotion                        | Fixed                                          | 2026-11-06 |
 | ISS-055 | Google sign-in relies on the identity row alone to refuse deleted accounts                 | Fixed                                          | 2026-11-06 |

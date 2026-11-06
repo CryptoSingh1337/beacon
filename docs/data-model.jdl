@@ -250,7 +250,7 @@ entity Policy {
     updatedAt Instant
 }
 
-/** Unique (roleId, policyId) among non-deleted rows. Deleting a policy detaches it from every role. */
+/** Unique (roleId, policyId) among non-deleted rows. A policy a role holds can't be deleted. */
 entity RolePolicy {
     id Long
     roleId Long required

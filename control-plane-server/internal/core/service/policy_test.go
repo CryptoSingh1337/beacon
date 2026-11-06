@@ -18,6 +18,8 @@ import (
 type fakePolicies struct {
 	policies         []domain.Policy
 	concurrentUpdate bool
+	locked           []uint64
+	inUse            map[uint64]bool
 	deleted          [][3]uint64
 	deletedProjects  []uint64
 }
@@ -74,6 +76,18 @@ func (f *fakePolicies) FindByIdsForShare(_ context.Context, projectId uint64, id
 		}
 	}
 	return policies, nil
+}
+
+func (f *fakePolicies) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error) {
+	policy, err := f.FindById(ctx, projectId, id)
+	if err == nil {
+		f.locked = append(f.locked, id)
+	}
+	return policy, err
+}
+
+func (f *fakePolicies) IsInUse(_ context.Context, id uint64) (bool, error) {
+	return f.inUse[id], nil
 }
 
 func (f *fakePolicies) Create(_ context.Context, policy domain.Policy) (domain.Policy, error) {
@@ -502,15 +516,21 @@ func TestDeletePolicy(t *testing.T) {
 	if want := [][3]uint64{{5, 10, 3}}; !slices.Equal(f.policies.deleted, want) {
 		t.Fatalf("deleted = %v, want %v", f.policies.deleted, want)
 	}
+	if !slices.Equal(f.policies.locked, []uint64{10}) {
+		t.Fatalf("locked = %v, want [10]", f.policies.locked)
+	}
 
 	tests := []struct {
 		policyId uint64
+		inUse    bool
 		want     error
 	}{
-		{1, domain.ErrForbidden},
-		{11, domain.ErrNotFound},
+		{10, true, domain.ErrPolicyInUse},
+		{1, false, domain.ErrForbidden},
+		{11, false, domain.ErrNotFound},
 	}
 	for _, tt := range tests {
+		f.policies.inUse = map[uint64]bool{tt.policyId: tt.inUse}
 		_, err := f.svc.Delete(context.Background(), domain.DeletePolicyCommand{UserId: 3, ProjectId: 5, PolicyId: tt.policyId})
 		if !errors.Is(err, tt.want) {
 			t.Fatalf("Delete policy %d err = %v, want %v", tt.policyId, err, tt.want)

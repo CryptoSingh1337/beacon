@@ -163,6 +163,8 @@ type PolicyRepository interface {
 	FindByName(ctx context.Context, projectId uint64, name string) (domain.Policy, error)
 	FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
 	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
+	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error)
+	IsInUse(ctx context.Context, id uint64) (bool, error)
 	Create(ctx context.Context, policy domain.Policy) (domain.Policy, error)
 	Update(ctx context.Context, policy domain.Policy) (domain.Policy, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error

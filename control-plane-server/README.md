@@ -1047,18 +1047,18 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
          "resources": ["project/*/environment/production"]}]}}'
 ```
 
-| Status | When                                                                                                                                                                 |
-|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name`, `document` or `version` missing, `name` over 255 characters, an invalid document, or a non-numeric policy id                                   |
-| `403`  | The user isn't an owner, or the policy is built-in                                                                                                                   |
-| `404`  | The user isn't a member of the project, or the policy doesn't exist or belongs to another project                                                                    |
-| `409`  | Another policy in the project or a built-in policy has the name, ignoring case, or `version` isn't the policy's current one (`policy was changed since you read it`) |
+| Status | When                                                                                                                                                                                                      |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name`, `document` or `version` missing, `name` over 255 characters, an invalid document, or a non-numeric policy id                                                                        |
+| `403`  | The user isn't an owner, or the policy is built-in                                                                                                                                                        |
+| `404`  | The user isn't a member of the project, or the policy doesn't exist or belongs to another project                                                                                                         |
+| `409`  | Another policy in the project or a built-in policy has the name, ignoring case, `version` isn't the policy's current one (`policy was changed since you read it`), or, on delete, a role holds the policy |
 
 - A policy is `{id, project_id, name, description, document, version, created_at, updated_at}`. `project_id` is `null`
   for a built-in policy.
 - PUT replaces the name, description and document, and must send the `version` it read. Each update adds 1 in the same
   conditional `UPDATE` (`PolicyRepository.Update`), like flags.
-- Deleting a policy also detaches it from every role.
+- A policy a role holds can't be deleted: take it off those roles first.
 
 ### Personal API keys
 
@@ -1170,7 +1170,7 @@ A project's log holds these events:
 | `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`; leaving or removal from the organization                     |
 | `invitation.created`, `invitation.revoked`                                         | The [invitation](#invitations) routes; inviting an email again is another `invitation.created`                      |
 | `role.created`, `role.updated`, `role.deleted`                                     | The [role](#roles) routes                                                                                           |
-| `policy.created`, `policy.updated`, `policy.deleted`                               | The [policy](#policies) routes; the roles a deleted policy leaves get no event                                      |
+| `policy.created`, `policy.updated`, `policy.deleted`                               | The [policy](#policies) routes                                                                                      |
 | `api_key.created`, `api_key.revoked`                                               | The [API key](#api-keys) routes                                                                                     |
 | `attribute.created`, `attribute.updated`, `attribute.deleted`                      | The [context attribute](#context-attributes) routes; an import writes one `attribute.created` per attribute it adds |
 | `rollout_strategy.created`, `rollout_strategy.updated`, `rollout_strategy.deleted` | The [rollout strategy](#rollout-strategies) routes                                                                  |

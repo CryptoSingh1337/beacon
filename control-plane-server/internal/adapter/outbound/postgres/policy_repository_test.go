@@ -176,3 +176,39 @@ func TestPolicyRepository_Delete(t *testing.T) {
 		t.Fatalf("built-in after DeleteByProject = %+v, %v, want it kept", builtIn, err)
 	}
 }
+
+func TestPolicyRepository_IsInUse(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	policies, roles := NewPolicyRepository(pool), NewRoleRepository(pool)
+	release := newPolicy(t, pool, checkout.Id, alice.Id, "Release", editorAccess)
+	inUse := func(want bool, when string) {
+		t.Helper()
+		if got, err := policies.IsInUse(ctx, release.Id); err != nil || got != want {
+			t.Fatalf("IsInUse %s = %v, %v, want %v", when, got, err, want)
+		}
+	}
+
+	if locked, err := policies.LockById(ctx, checkout.Id, release.Id); err != nil || locked.Id != release.Id {
+		t.Fatalf("LockById = %+v, %v, want policy %d", locked, err, release.Id)
+	}
+	if _, err := policies.LockById(ctx, search.Id, release.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("LockById through another project err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	inUse(false, "unused")
+	manager := newRole(t, pool, checkout.Id, alice.Id, "Release manager", release.Id)
+	inUse(true, "held by a role")
+	if err := roles.SetPolicies(ctx, manager.Id, nil, alice.Id, time.Now().UTC()); err != nil {
+		t.Fatalf("SetPolicies: %v", err)
+	}
+	inUse(false, "after the role dropped it")
+	auditor := newRole(t, pool, checkout.Id, alice.Id, "Auditor", release.Id)
+	if err := roles.Delete(ctx, auditor.Id, alice.Id); err != nil {
+		t.Fatalf("Delete role: %v", err)
+	}
+	inUse(false, "after the role holding it was deleted")
+}

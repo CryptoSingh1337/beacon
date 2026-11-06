@@ -61,7 +61,7 @@ func (s *PolicyDomainService) Create(ctx context.Context, command domain.CreateP
 }
 
 func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error) {
-	stored, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId)
+	stored, err := s.lockCustomPolicy(ctx, command.ProjectId, command.PolicyId)
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -94,9 +94,16 @@ func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdateP
 }
 
 func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeletePolicyCommand) (domain.Policy, error) {
-	policy, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId)
+	policy, err := s.lockCustomPolicy(ctx, command.ProjectId, command.PolicyId)
 	if err != nil {
 		return domain.Policy{}, err
+	}
+	inUse, err := s.policies.IsInUse(ctx, command.PolicyId)
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	if inUse {
+		return domain.Policy{}, domain.ErrPolicyInUse
 	}
 	if err := s.policies.Delete(ctx, command.ProjectId, command.PolicyId, command.UserId); err != nil {
 		return domain.Policy{}, err
@@ -104,8 +111,8 @@ func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeleteP
 	return policy, nil
 }
 
-func (s *PolicyDomainService) findCustomPolicy(ctx context.Context, projectId uint64, policyId uint64) (domain.Policy, error) {
-	policy, err := s.policies.FindById(ctx, projectId, policyId)
+func (s *PolicyDomainService) lockCustomPolicy(ctx context.Context, projectId uint64, policyId uint64) (domain.Policy, error) {
+	policy, err := s.policies.LockById(ctx, projectId, policyId)
 	if err != nil {
 		return domain.Policy{}, err
 	}

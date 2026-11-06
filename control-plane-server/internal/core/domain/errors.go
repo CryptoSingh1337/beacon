@@ -29,6 +29,7 @@ var (
 	ErrRoleChanged               = errors.New("role was changed since you read it")
 	ErrMemberChanged             = errors.New("member was changed since you read it")
 	ErrRoleInUse                 = errors.New("role is held by a member or offered by a pending invitation")
+	ErrPolicyInUse               = errors.New("policy is held by a role")
 	ErrAlreadyOrganizationMember = errors.New("user is already a member of the organization")
 	ErrLastOrganizationOwner     = errors.New("an organization must keep at least one owner")
 	ErrAttributePathTaken        = errors.New("an attribute with this path already exists in the project")

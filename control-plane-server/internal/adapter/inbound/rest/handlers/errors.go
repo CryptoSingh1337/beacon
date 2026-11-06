@@ -32,7 +32,7 @@ func statusFor(err error) int {
 		errors.Is(err, domain.ErrFlagArchived), errors.Is(err, domain.ErrFlagEnabled), errors.Is(err, domain.ErrFlagTypeDiffers),
 		errors.Is(err, domain.ErrRoleNameTaken), errors.Is(err, domain.ErrPolicyNameTaken),
 		errors.Is(err, domain.ErrPolicyChanged), errors.Is(err, domain.ErrRoleChanged),
-		errors.Is(err, domain.ErrMemberChanged), errors.Is(err, domain.ErrRoleInUse),
+		errors.Is(err, domain.ErrMemberChanged), errors.Is(err, domain.ErrRoleInUse), errors.Is(err, domain.ErrPolicyInUse),
 		errors.Is(err, domain.ErrAlreadyOrganizationMember), errors.Is(err, domain.ErrLastOrganizationOwner),
 		errors.Is(err, domain.ErrAttributePathTaken), errors.Is(err, domain.ErrAttributePathConflict),
 		errors.Is(err, domain.ErrAttributeChanged), errors.Is(err, domain.ErrTooManyAttributes),
