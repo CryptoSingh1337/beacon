@@ -178,7 +178,6 @@ func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]d
 		if roleIds, ok := f.rolesAfterLock[member.UserId]; ok && !member.IsDeleted && member.ProjectId == projectId {
 			f.members[i].Version++
 			f.memberRoles[member.Id] = roleIds
-			delete(f.rolesAfterLock, member.UserId)
 		}
 	}
 	return owners, nil
