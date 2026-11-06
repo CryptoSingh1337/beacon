@@ -228,8 +228,8 @@ type OrganizationRepository interface {
 	FindMembershipsByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
 	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
 	LockOwnersByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
-	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
-	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) (domain.OrganizationMemberWithUser, error)
+	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, current domain.OrganizationRole, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
+	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, deletedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error
 }
 

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -40,7 +41,11 @@ func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command d
 			return domain.OrganizationMemberWithUser{}, err
 		}
 	}
-	return s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, command.Role, command.UserId)
+	updated, err := s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, member.Role, command.Role, command.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.OrganizationMemberWithUser{}, domain.ErrMemberChanged
+	}
+	return updated, err
 }
 
 func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command domain.RemoveOrganizationMemberCommand) (domain.OrganizationMemberWithUser, []uint64, error) {
@@ -58,7 +63,10 @@ func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command do
 			return domain.OrganizationMemberWithUser{}, nil, err
 		}
 	}
-	removed, err := s.organizations.DeleteMember(ctx, command.OrganizationId, command.MemberId, command.UserId)
+	removed, err := s.organizations.DeleteMember(ctx, command.OrganizationId, command.MemberId, member.Role, command.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.OrganizationMemberWithUser{}, nil, domain.ErrMemberChanged
+	}
 	if err != nil {
 		return domain.OrganizationMemberWithUser{}, nil, err
 	}

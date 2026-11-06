@@ -85,11 +85,20 @@ func TestOrganizationRepository(t *testing.T) {
 		t.Fatalf("FindMembers = %+v, %v, want alice the owner then bob", members, err)
 	}
 
-	if member, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.OWNER, alice.Id); err != nil || member.Role != domain.OWNER || member.Email != "bob@example.com" {
+	if member, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.MEMBER, domain.OWNER, alice.Id); err != nil || member.Role != domain.OWNER || member.Email != "bob@example.com" {
 		t.Fatalf("SetMemberRole = %+v, %v, want bob as OWNER", member, err)
 	}
-	if _, err := organizations.SetMemberRole(ctx, created.Id, 999, domain.OWNER, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := organizations.SetMemberRole(ctx, created.Id, 999, domain.MEMBER, domain.OWNER, alice.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("SetMemberRole for a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.ADMIN, domain.MEMBER, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("SetMemberRole from a role bob no longer has err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := organizations.DeleteMember(ctx, created.Id, bob.Id, domain.ADMIN, alice.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("DeleteMember with a role bob no longer has err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if member, err := organizations.FindMember(ctx, created.Id, bob.Id); err != nil || member.Role != domain.OWNER {
+		t.Fatalf("FindMember = %+v, %v, want bob kept as OWNER", member, err)
 	}
 	err = NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
 		owners, err := organizations.LockOwners(ctx, created.Id)
@@ -102,7 +111,7 @@ func TestOrganizationRepository(t *testing.T) {
 		t.Fatalf("WithinTx: %v", err)
 	}
 
-	removed, err := organizations.DeleteMember(ctx, created.Id, bob.Id, alice.Id)
+	removed, err := organizations.DeleteMember(ctx, created.Id, bob.Id, domain.OWNER, alice.Id)
 	if err != nil {
 		t.Fatalf("DeleteMember: %v", err)
 	}

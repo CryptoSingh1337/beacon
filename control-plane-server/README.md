@@ -220,7 +220,7 @@ curl -X POST localhost:8080/evaluate \
 | `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                                                                                                         |
 | `403`  | The account is locked or deleted, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                                                                                          |
 | `404`  | `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                                                                                                                                          |
-| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), `disable` while it's off (`TOTP is off`), or a Google sign-in that lost a [race](#google-sign-in) twice                                                                                                                                                                                                        |
+| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), `disable` while it's off (`TOTP is off`), a Google sign-in that lost a [race](#google-sign-in) twice, or the user's role in an organization `DELETE /me` leaves changed meanwhile                                                                                                                              |
 | `429`  | Too many failed sign-ins on the account from the IP or in all, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                 |
 
 `GET /me` and every route that returns the user include `has_password`, `false` for an account that signs in only with
@@ -446,12 +446,12 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 | `DELETE /organizations/:orgKey/invitations/:invitationId` |                       | `organization_member:manage` | `200` with no data                                                             |
 | `POST /accept-organization-invitation`                    | `{token}`             |                              | `200` with the organization                                                    |
 
-| Status | When                                                                                                                                                                 |
-|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` missing or over 255 characters, `role` missing or not `OWNER`, `ADMIN` or `MEMBER`, an invalid email, `token` missing, or a non-numeric id      |
-| `403`  | The user's role doesn't allow the action, an admin grants, changes or removes `OWNER` or invites as `OWNER`, or the user accepts an invitation sent to another email |
-| `404`  | The user isn't a member of the organization, or the organization, member or invitation doesn't exist, or the invitation was revoked or accepted, or has expired      |
-| `409`  | The email belongs to a member, another invitation to it was created at the same moment, the user accepting is already a member, or the change would leave no `OWNER` |
+| Status | When                                                                                                                                                                                                                                               |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, `role` missing or not `OWNER`, `ADMIN` or `MEMBER`, an invalid email, `token` missing, or a non-numeric id                                                                                    |
+| `403`  | The user's role doesn't allow the action, an admin grants, changes or removes `OWNER` or invites as `OWNER`, or the user accepts an invitation sent to another email                                                                               |
+| `404`  | The user isn't a member of the organization, or the organization, member or invitation doesn't exist, or the invitation was revoked or accepted, or has expired                                                                                    |
+| `409`  | The email belongs to a member, another invitation to it was created at the same moment, the user accepting is already a member, the change would leave no `OWNER`, or the member's role changed meanwhile (`member was changed since you read it`) |
 
 - An organization is `{id, key, name, created_at, updated_at}`.
 - A member is `{user_id, name, email, image, role, joined_at}`; `:userId` is its `user_id`.
@@ -468,6 +468,9 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
   [Organization roles](#organization-roles).
 - An organization always keeps an `OWNER`. Leaving, removal or a role change that would drop the last one answers
   `409`; it first locks the owner rows (`OrganizationRepository.LockOwners`), so two owners can't both leave.
+- A role change, removal or leave applies only while the member still has the role it was checked against
+  (`OrganizationRepository.SetMemberRole` and `DeleteMember` match `role` in the `UPDATE`), and answers `409`
+  otherwise, so an admin's change can't land on a member an owner made `OWNER` meanwhile.
 - Leaving or being removed also removes the user from every project in the organization
   (`AccessRepository.DeleteMembershipsInOrganization`), even as a project's last `OWNER`.
 - Invitations work like [project invitations](#invitations): the email links to

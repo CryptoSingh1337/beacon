@@ -96,6 +96,18 @@ func TestSetOrganizationMemberRole_Rejected(t *testing.T) {
 	}
 }
 
+func TestSetOrganizationMemberRole_PromotedMeanwhile(t *testing.T) {
+	f := newOrganizationMemberFixture(orgMember(1, domain.OWNER), orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN))
+	f.organizations.changeAfterRead = map[uint64]domain.OrganizationRole{9: domain.OWNER}
+	command := domain.SetOrganizationMemberRoleCommand{UserId: 3, OrganizationId: 4, MemberId: 9, Role: domain.MEMBER}
+	if _, err := f.svc.SetRole(context.Background(), command); !errors.Is(err, domain.ErrMemberChanged) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrMemberChanged)
+	}
+	if role := f.organizations.roleOf(9); role != domain.OWNER {
+		t.Fatalf("role = %s, want the promotion to OWNER kept", role)
+	}
+}
+
 func TestRemoveOrganizationMember(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -153,6 +165,22 @@ func TestRemoveOrganizationMember_Rejected(t *testing.T) {
 				t.Fatalf("deleted = %v, left projects = %v, want none", f.organizations.deletedMembers, f.access.leftProjects)
 			}
 		})
+	}
+}
+
+func TestRemoveOrganizationMember_PromotedMeanwhile(t *testing.T) {
+	f := newOrganizationMemberFixture(orgMember(1, domain.OWNER), orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN))
+	f.organizations.changeAfterRead = map[uint64]domain.OrganizationRole{9: domain.OWNER}
+	f.access.addMember(5, 9)
+	command := domain.RemoveOrganizationMemberCommand{UserId: 3, OrganizationId: 4, MemberId: 9}
+	if _, _, err := f.svc.Remove(context.Background(), command); !errors.Is(err, domain.ErrMemberChanged) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrMemberChanged)
+	}
+	if len(f.organizations.deletedMembers) != 0 || len(f.access.leftProjects) != 0 {
+		t.Fatalf("deleted = %v, left projects = %v, want none", f.organizations.deletedMembers, f.access.leftProjects)
+	}
+	if role := f.organizations.roleOf(9); role != domain.OWNER {
+		t.Fatalf("role = %s, want user 9 kept as OWNER", role)
 	}
 }
 

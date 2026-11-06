@@ -20,6 +20,7 @@ type fakeOrganizations struct {
 	locked               bool
 	deletedMembers       [][3]uint64
 	deletedOrganizations []uint64
+	changeAfterRead      map[uint64]domain.OrganizationRole
 }
 
 func newFakeOrganizations() *fakeOrganizations {
@@ -102,8 +103,12 @@ func (f *fakeOrganizations) CreateMemberIfAbsent(ctx context.Context, member dom
 }
 
 func (f *fakeOrganizations) FindMember(_ context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error) {
-	for _, member := range f.members {
+	for i, member := range f.members {
 		if !member.IsDeleted && member.OrganizationId == organizationId && member.UserId == userId {
+			if role, ok := f.changeAfterRead[userId]; ok {
+				f.members[i].Role = role
+				delete(f.changeAfterRead, userId)
+			}
 			return member, nil
 		}
 	}
@@ -156,9 +161,9 @@ func (f *fakeOrganizations) FindSoleOwnedByUser(context.Context, uint64) ([]doma
 	return []domain.OrganizationWithCounts{}, nil
 }
 
-func (f *fakeOrganizations) SetMemberRole(_ context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error) {
+func (f *fakeOrganizations) SetMemberRole(_ context.Context, organizationId uint64, userId uint64, current domain.OrganizationRole, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error) {
 	for i, member := range f.members {
-		if !member.IsDeleted && member.OrganizationId == organizationId && member.UserId == userId {
+		if !member.IsDeleted && member.OrganizationId == organizationId && member.UserId == userId && member.Role == current {
 			f.members[i].Role, f.members[i].UpdatedBy = role, &updatedBy
 			return domain.OrganizationMemberWithUser{UserId: userId, Role: role}, nil
 		}
@@ -166,11 +171,11 @@ func (f *fakeOrganizations) SetMemberRole(_ context.Context, organizationId uint
 	return domain.OrganizationMemberWithUser{}, domain.ErrNotFound
 }
 
-func (f *fakeOrganizations) DeleteMember(_ context.Context, organizationId uint64, userId uint64, deletedBy uint64) (domain.OrganizationMemberWithUser, error) {
-	f.deletedMembers = append(f.deletedMembers, [3]uint64{organizationId, userId, deletedBy})
+func (f *fakeOrganizations) DeleteMember(_ context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, deletedBy uint64) (domain.OrganizationMemberWithUser, error) {
 	for i, member := range f.members {
-		if member.OrganizationId == organizationId && member.UserId == userId {
+		if !member.IsDeleted && member.OrganizationId == organizationId && member.UserId == userId && member.Role == role {
 			f.members[i].IsDeleted = true
+			f.deletedMembers = append(f.deletedMembers, [3]uint64{organizationId, userId, deletedBy})
 			return domain.OrganizationMemberWithUser{UserId: userId, Role: member.Role}, nil
 		}
 	}
