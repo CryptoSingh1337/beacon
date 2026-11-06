@@ -220,6 +220,7 @@ func TestMembers_Error(t *testing.T) {
 		{"roles missing", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3}`, nil, http.StatusBadRequest, "version and role_ids are required", false},
 		{"roles empty", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": []}`, nil, http.StatusBadRequest, "version and role_ids are required", false},
 		{"roles missing version", http.MethodPut, "/projects/checkout/members/9/roles", `{"role_ids": [2]}`, nil, http.StatusBadRequest, "version and role_ids are required", false},
+		{"roles id over BIGINT", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2, 9223372036854775808]}`, nil, http.StatusBadRequest, "invalid role_ids", false},
 		{"roles unknown role", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [99]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"roles last owner", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2]}`, domain.ErrLastOwner, http.StatusConflict, domain.ErrLastOwner.Error(), true},
 		{"roles not a member", http.MethodPut, "/projects/checkout/members/9/roles", `{"version": 3, "role_ids": [2]}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},

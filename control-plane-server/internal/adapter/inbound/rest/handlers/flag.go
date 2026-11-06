@@ -500,6 +500,9 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 	if len(req.FlagIds) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "flag_ids is required")
 	}
+	if err := checkBodyIds("flag_ids", req.FlagIds...); err != nil {
+		return err
+	}
 
 	command := domain.ArchiveFlagsCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
 	if err := h.flags.ArchiveFlags(c.Request().Context(), command); err != nil {
@@ -528,6 +531,9 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 	}
 	if len(req.FlagIds) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "flag_ids is required")
+	}
+	if err := checkBodyIds("flag_ids", req.FlagIds...); err != nil {
+		return err
 	}
 
 	command := domain.UnarchiveFlagsCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
@@ -615,6 +621,9 @@ func (h *FlagHandler) Promote(c *echo.Context) error {
 	}
 	if req.SourceEnvironmentId == 0 || len(req.Flags) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "source_environment_id and flags are required")
+	}
+	if err := checkBodyIds("source_environment_id", req.SourceEnvironmentId); err != nil {
+		return err
 	}
 	promotions := make([]domain.FlagPromotion, 0, len(req.Flags))
 	for _, body := range req.Flags {

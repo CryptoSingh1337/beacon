@@ -148,6 +148,7 @@ func TestApiKeys_Error(t *testing.T) {
 		{"create malformed expiry", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [1], "expires_at": "tomorrow"}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"create missing name", http.MethodPost, "/projects/checkout/api-keys", `{"action_ids": [1]}`, nil, http.StatusBadRequest, "name and action_ids are required", false},
 		{"create missing actions", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": []}`, nil, http.StatusBadRequest, "name and action_ids are required", false},
+		{"create action id over BIGINT", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [1, 9223372036854775808]}`, nil, http.StatusBadRequest, "invalid action_ids", false},
 		{"create unknown action", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [99]}`, fmt.Errorf("%w: unknown action 99", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown action 99", true},
 		{"create beyond the creator's permissions", http.MethodPost, "/projects/checkout/api-keys", `{"name": "ci", "action_ids": [16]}`, fmt.Errorf("%w: %s", domain.ErrForbidden, domain.FlagDelete), http.StatusForbidden, "permission denied: flag:delete", true},
 		{"list unexpected error", http.MethodGet, "/projects/checkout/api-keys", "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},

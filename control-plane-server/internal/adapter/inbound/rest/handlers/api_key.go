@@ -67,6 +67,9 @@ func (h *ApiKeyHandler) Create(c *echo.Context) error {
 	if req.Name == "" || len(req.ActionIds) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "name and action_ids are required")
 	}
+	if err := checkBodyIds("action_ids", req.ActionIds...); err != nil {
+		return err
+	}
 
 	command := domain.CreateApiKeyCommand{UserId: user.Id, ProjectId: project.Id, ProjectKey: project.Key, Name: req.Name, ActionIds: req.ActionIds, ExpiresAt: req.ExpiresAt}
 	apiKey, key, err := h.apiKeys.CreateApiKey(c.Request().Context(), command)

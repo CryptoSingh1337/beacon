@@ -125,7 +125,8 @@ Conventions that hold for every route:
 - Every response has `X-Request-Id`, the `request_id` on that request's [log lines](#logging). A request that sends
   one keeps it.
 - An id in a path or query, such as `:flagId` or `source_environment_id`, is an integer from 1 to 9223372036854775807
-  (`BIGINT`'s maximum, checked in `parseId`); anything else answers `400 invalid <name>`.
+  (`BIGINT`'s maximum, checked in `parseId`); anything else answers `400 invalid <name>`. An id in a body, such as
+  `role_id` or `flag_ids`, above that maximum answers the same (`checkBodyIds`).
 - Routes need `Authorization: Bearer <access token>` unless they are in `api.whitelisted_path`.
 - `401` means "your session is over" to clients. Other failures, such as a wrong current password or a bad invitation,
   answer `400`, `403` or `404` instead.

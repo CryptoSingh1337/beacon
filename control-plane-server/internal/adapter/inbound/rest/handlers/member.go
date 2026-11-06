@@ -97,6 +97,9 @@ func (h *MemberHandler) SetRoles(c *echo.Context) error {
 	if req.Version == 0 || len(req.RoleIds) == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "version and role_ids are required")
 	}
+	if err := checkBodyIds("role_ids", req.RoleIds...); err != nil {
+		return err
+	}
 
 	command := domain.SetMemberRolesCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, Version: req.Version, RoleIds: req.RoleIds}
 	member, err := h.members.SetMemberRoles(c.Request().Context(), command)

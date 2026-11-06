@@ -204,6 +204,7 @@ func TestInvitations_Error(t *testing.T) {
 		{"create malformed json", http.MethodPost, "/projects/checkout/invitations", `{"email": `, nil, http.StatusBadRequest, "invalid request body", false},
 		{"create missing role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com"}`, nil, http.StatusBadRequest, "email and role_id are required", false},
 		{"create missing email", http.MethodPost, "/projects/checkout/invitations", `{"role_id": 2}`, nil, http.StatusBadRequest, "email and role_id are required", false},
+		{"create role id over BIGINT", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 9223372036854775808}`, nil, http.StatusBadRequest, "invalid role_id", false},
 		{"create unknown role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 99}`, fmt.Errorf("%w: unknown role 99", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: unknown role 99", true},
 		{"create non-numeric role", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": "EDITOR"}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"create owner as a non-owner", http.MethodPost, "/projects/checkout/invitations", `{"email": "bob@example.com", "role_id": 1}`, fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden), http.StatusForbidden, "permission denied: only owners can invite an owner", true},

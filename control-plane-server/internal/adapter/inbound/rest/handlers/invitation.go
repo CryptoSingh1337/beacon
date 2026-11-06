@@ -69,6 +69,9 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 	if req.Email == "" || req.RoleId == 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "email and role_id are required")
 	}
+	if err := checkBodyIds("role_id", req.RoleId); err != nil {
+		return err
+	}
 
 	command := domain.InviteMemberCommand{UserId: user.Id, ProjectId: project.Id, Email: req.Email, RoleId: req.RoleId}
 	invitation, emailSent, err := h.invitations.InviteMember(c.Request().Context(), command)

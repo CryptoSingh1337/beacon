@@ -59,19 +59,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
-### ISS-067 · Body ids above the BIGINT maximum answer 500
-
-**Type:** Bug · **Area:** server/api · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
-
-- **Problem:** Ids in JSON bodies (`role_id`, `role_ids`, `policy_ids`, `action_ids`, `flag_ids`,
-  `source_environment_id` on promote) bind as `uint64` and reach pgx unchecked, so a value over the `BIGINT` maximum
-  answers `500` instead of `400`. Path and query ids and cursors are checked (`ISS-052`).
-- **Repro:** `POST /projects/<key>/invitations` with `{"email": "a@example.com", "role_id": 9223372036854775808}`.
-- **Where:** The request types in `internal/adapter/inbound/rest/handlers/`, for example `InvitationRequest` in
-  `invitation.go`, whose `role_id` `InvitationDomainService.Invite` passes to `RoleRepository.FindByIdsForShare`.
-- **Impact:** Bad input logs an error and shows "internal server error"; no data is at risk.
-- **Fix:** Reject body ids above `math.MaxInt64` in the handlers, as `parseId` does for path ids.
-
 ### ISS-069 · Compiled rules keep the whole ANTLR parse tree
 
 **Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
@@ -90,6 +77,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-067 | Body ids above the BIGINT maximum answer 500                                               | Fixed                                          | 2026-11-06 |
 | ISS-070 | Client environment edits send no `version`                                                 | Fixed                                          | 2026-11-06 |
 | ISS-063 | Environments are saved without a version check                                             | Fixed                                          | 2026-11-06 |
 | ISS-062 | The Docker build context includes `.env.secret`                                            | Fixed                                          | 2026-11-06 |

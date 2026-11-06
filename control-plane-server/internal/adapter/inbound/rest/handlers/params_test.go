@@ -23,3 +23,20 @@ func TestParseId(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckBodyIds(t *testing.T) {
+	tests := []struct {
+		ids []uint64
+		ok  bool
+	}{
+		{nil, true},
+		{[]uint64{1, 9223372036854775807}, true},
+		{[]uint64{1, 9223372036854775808}, false},
+		{[]uint64{18446744073709551615}, false},
+	}
+	for _, tt := range tests {
+		if err := checkBodyIds("role_ids", tt.ids...); (err == nil) != tt.ok {
+			t.Fatalf("checkBodyIds(%v) = %v, want ok %v", tt.ids, err, tt.ok)
+		}
+	}
+}

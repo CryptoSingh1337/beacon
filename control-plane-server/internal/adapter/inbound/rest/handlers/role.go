@@ -95,6 +95,9 @@ func (h *RoleHandler) Create(c *echo.Context) error {
 	if req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
 	}
+	if err := checkBodyIds("policy_ids", req.PolicyIds...); err != nil {
+		return err
+	}
 
 	command := domain.CreateRoleCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
 	role, err := h.roles.CreateRole(c.Request().Context(), command)
@@ -124,6 +127,9 @@ func (h *RoleHandler) Update(c *echo.Context) error {
 	}
 	if req.Version == 0 || req.Name == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "version and name are required")
+	}
+	if err := checkBodyIds("policy_ids", req.PolicyIds...); err != nil {
+		return err
 	}
 
 	command := domain.UpdateRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId, Version: req.Version, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}

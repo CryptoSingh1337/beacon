@@ -19,3 +19,12 @@ func parseId(value string, name string) (uint64, error) {
 	}
 	return id, nil
 }
+
+func checkBodyIds(name string, ids ...uint64) error {
+	for _, id := range ids {
+		if id > math.MaxInt64 {
+			return echo.NewHTTPError(http.StatusBadRequest, "invalid "+name)
+		}
+	}
+	return nil
+}
