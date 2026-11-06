@@ -8,19 +8,19 @@ api:
     issuer: beacon
     access_token:
       exp: 10800
-      secrets: [dev-access-token-secret]
+      secrets: [dev-access-token-secret-not-for-production]
     refresh_token:
       exp: 172800
-      secrets: [dev-refresh-token-secret]
+      secrets: [dev-refresh-token-secret-not-for-production]
     email_verification:
       exp: 1800
-      secrets: [dev-email-verification-secret]
+      secrets: [dev-email-verification-secret-not-for-production]
     password_reset:
       exp: 1800
-      secrets: [dev-password-reset-secret]
+      secrets: [dev-password-reset-secret-not-for-production]
     mfa:
       exp: 300
-      secrets: [dev-mfa-secret]
+      secrets: [dev-mfa-secret-not-for-production]
   totp:
     encryption_key: ZGV2LXRvdHAtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=
   oauth:

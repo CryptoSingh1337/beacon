@@ -58,6 +58,8 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 - The server refuses to start if a required key is empty: the server address and port, `database.url`,
   `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`, and every `mail.*` key except the
   credentials. `config-prod.yaml` leaves these empty, so they come from the environment in production.
+- It also refuses a JWT secret shorter than 32 bytes, the minimum HS256 needs, old secrets kept for
+  [rotation](#key-rotation) included. `openssl rand -base64 32` makes one.
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
   `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.password`, and any password in
   `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the line shows which are

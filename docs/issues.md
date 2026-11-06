@@ -48,17 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-061 · JWT secrets of any length pass config validation
-
-**Type:** Security · **Area:** server/config · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** `validSecrets` only requires a non-empty list with no empty items, so a one-character JWT secret starts
-  the server.
-- **Where:** `validSecrets` in `internal/config/config.go`.
-- **Impact:** A careless production config makes HS256 tokens guessable offline, and anyone who guesses the access
-  secret can act as any user.
-- **Fix:** Require at least 32 bytes per secret.
-
 ### ISS-062 · The Docker build context includes `.env.secret`
 
 **Type:** Debt · **Area:** infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -123,6 +112,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-061 | JWT secrets of any length pass config validation                                           | Fixed                                          | 2026-11-06 |
 | ISS-060 | Shutdown waits 3 seconds for requests that may take 60                                     | Fixed                                          | 2026-11-06 |
 | ISS-058 | Project API keys outlive their creator's access                                            | Won't fix: owners maintain project API keys    | 2026-11-06 |
 | ISS-059 | The engine's compiled-rule cache never shrinks                                             | Fixed                                          | 2026-11-06 |

@@ -53,6 +53,39 @@ func TestValidate_RequiresTotpKeys(t *testing.T) {
 	}
 }
 
+func TestValidate_JwtSecretLength(t *testing.T) {
+	short := strings.Repeat("s", 31)
+	tests := []struct {
+		name    string
+		secrets []string
+		wantErr string
+	}{
+		{"32 bytes", []string{strings.Repeat("s", 32)}, ""},
+		{"31 bytes", []string{short}, "api.jwt.refresh_token.secrets (API_JWT_REFRESH_TOKEN_SECRETS) item 1 is 31 bytes"},
+		{"short old secret after a good one", []string{strings.Repeat("n", 40), short}, "item 2 is 31 bytes"},
+		{"multibyte characters count as bytes", []string{strings.Repeat("é", 16)}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Api.Jwt.RefreshToken.Secrets = tt.secrets
+			err := validate(cfg)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want one holding %q", err, tt.wantErr)
+			}
+			if strings.Contains(err.Error(), short) {
+				t.Fatalf("error holds the secret: %v", err)
+			}
+		})
+	}
+}
+
 func TestValidate_MaxCompiledRules(t *testing.T) {
 	for _, maxCompiledRules := range []int{0, -1} {
 		cfg := validConfig()
@@ -127,11 +160,11 @@ func validConfig() *Config {
 	cfg.Database.Url = "postgres://localhost/beacon"
 	cfg.Engine.MaxCompiledRules = 1000
 	cfg.Api.Jwt.Audience = "localhost"
-	cfg.Api.Jwt.AccessToken.Secrets = []string{"access"}
-	cfg.Api.Jwt.RefreshToken.Secrets = []string{"refresh"}
-	cfg.Api.Jwt.EmailVerification.Secrets = []string{"verification"}
-	cfg.Api.Jwt.PasswordReset.Secrets = []string{"reset"}
-	cfg.Api.Jwt.Mfa.Secrets = []string{"mfa"}
+	cfg.Api.Jwt.AccessToken.Secrets = []string{strings.Repeat("a", 32)}
+	cfg.Api.Jwt.RefreshToken.Secrets = []string{strings.Repeat("r", 32)}
+	cfg.Api.Jwt.EmailVerification.Secrets = []string{strings.Repeat("v", 32)}
+	cfg.Api.Jwt.PasswordReset.Secrets = []string{strings.Repeat("p", 32)}
+	cfg.Api.Jwt.Mfa.Secrets = []string{strings.Repeat("m", 32)}
 	cfg.Api.Totp.EncryptionKey = "a2V5"
 	cfg.Mail.Host = "localhost"
 	cfg.Mail.Port = "587"

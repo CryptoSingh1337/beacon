@@ -135,11 +135,29 @@ func validate(cfg *Config) error {
 	var missing []string
 	for _, r := range required {
 		if !r.valid {
-			missing = append(missing, r.key+" ("+strings.ToUpper(strings.ReplaceAll(r.key, ".", "_"))+")")
+			missing = append(missing, r.key+" ("+envKey(r.key)+")")
 		}
 	}
 	if len(missing) > 0 {
 		return errors.New("invalid configuration: missing or empty " + strings.Join(missing, ", "))
+	}
+	secrets := []struct {
+		key    string
+		values []string
+	}{
+		{"api.jwt.access_token.secrets", jwt.AccessToken.Secrets},
+		{"api.jwt.refresh_token.secrets", jwt.RefreshToken.Secrets},
+		{"api.jwt.email_verification.secrets", jwt.EmailVerification.Secrets},
+		{"api.jwt.password_reset.secrets", jwt.PasswordReset.Secrets},
+		{"api.jwt.mfa.secrets", jwt.Mfa.Secrets},
+	}
+	for _, s := range secrets {
+		for i, secret := range s.values {
+			if len(secret) < minJwtSecretBytes {
+				return fmt.Errorf("invalid configuration: %s (%s) item %d is %d bytes, but every secret must be at least %d",
+					s.key, envKey(s.key), i+1, len(secret), minJwtSecretBytes)
+			}
+		}
 	}
 	if cfg.Engine.MaxCompiledRules < 1 {
 		return fmt.Errorf("invalid configuration: engine.max_compiled_rules (ENGINE_MAX_COMPILED_RULES) is %d, "+
@@ -153,6 +171,12 @@ func validate(cfg *Config) error {
 		}
 	}
 	return nil
+}
+
+const minJwtSecretBytes = 32
+
+func envKey(key string) string {
+	return strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
 
 const redactedSecret = "xxxxx"
