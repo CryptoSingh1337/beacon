@@ -11,7 +11,7 @@ export function useEnvironments() {
     return requestFetch(`/api/projects/${projectKey}/environments`, { method: 'POST', body, headers })
   }
 
-  function updateEnvironment(projectKey: string, environmentId: number, body: EnvironmentInput) {
+  function updateEnvironment(projectKey: string, environmentId: number, body: EnvironmentUpdateInput) {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}`, { method: 'PUT', body, headers })
   }
 

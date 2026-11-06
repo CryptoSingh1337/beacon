@@ -86,23 +86,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   freed.
 - **Notes:** Parsing list literals once at the same time would also fix `ISS-040`.
 
-### ISS-070 · Client environment edits send no `version`
-
-**Type:** Bug · **Area:** client/environments · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-06
-
-- **Problem:** `PUT /projects/:projectKey/environments/:environmentId` now requires `version` (`ISS-063`), but the
-  client sends only `name` and `description`, so every environment edit answers `400`.
-- **Repro:** Open a project's Environments page, edit an environment's name and save.
-- **Where:** `app/components/environment/EnvironmentModal.vue`, `updateEnvironment` in
-  `app/composables/useEnvironments.ts`, `server/api/projects/[projectKey]/environments/[environmentId].put.ts` and
-  `environmentSchema` in `shared/utils/projects.ts`.
-- **Impact:** Nobody can rename an environment or change its description from the app.
-- **Fix:** Send the environment's `version` and handle the `409`, as `ISS-034` did for roles.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-070 | Client environment edits send no `version`                                                 | Fixed                                          | 2026-11-06 |
 | ISS-063 | Environments are saved without a version check                                             | Fixed                                          | 2026-11-06 |
 | ISS-062 | The Docker build context includes `.env.secret`                                            | Fixed                                          | 2026-11-06 |
 | ISS-061 | JWT secrets of any length pass config validation                                           | Fixed                                          | 2026-11-06 |

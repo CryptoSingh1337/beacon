@@ -27,6 +27,10 @@ export const environmentSchema = z.object({
   description
 })
 
+export const environmentUpdateSchema = environmentSchema.extend({
+  version: id
+})
+
 const builtInRoleLabels: Record<string, string> = {
   OWNER: 'Owner',
   EDITOR: 'Editor',
@@ -375,6 +379,7 @@ export function flagFormSchema(type: FlagType) {
 
 export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
+export type EnvironmentUpdateInput = z.output<typeof environmentUpdateSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
 export type MemberRolesInput = z.output<typeof memberRolesSchema>
 export type MemberRolesUpdateInput = z.output<typeof memberRolesUpdateSchema>
@@ -438,6 +443,7 @@ export interface Environment {
   key: string
   name: string
   description: string | null
+  version: number
   created_at: string
   updated_at: string | null
 }

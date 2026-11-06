@@ -10,7 +10,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createEnvironment, updateEnvironment } = useEnvironments()
 const queryCache = useQueryCache()
 
@@ -23,14 +23,24 @@ const submitted = ref(false)
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: EnvironmentInput) => {
     const { projectKey, environment } = props
-    return environment ? updateEnvironment(projectKey, environment.id, body) : createEnvironment(projectKey, body)
+    return environment
+      ? updateEnvironment(projectKey, environment.id, { ...body, version: environment.version })
+      : createEnvironment(projectKey, body)
   },
   onSuccess: async () => {
     notifySuccess(props.environment ? 'Environment updated' : 'Environment created')
     await queryCache.invalidateQueries({ key: environmentsKey(props.projectKey) })
     emit('close')
   },
-  onError: notifyFailure
+  onError: async (error) => {
+    if (isVersionConflict(error)) {
+      notifyError('This environment changed since you opened it. Open it again to edit the latest version.')
+      await queryCache.invalidateQueries({ key: environmentsKey(props.projectKey) })
+      emit('close')
+    } else {
+      notifyFailure(error)
+    }
+  }
 })
 
 function onSubmit(event: FormSubmitEvent<EnvironmentInput>) {
