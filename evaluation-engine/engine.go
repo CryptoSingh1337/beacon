@@ -16,7 +16,7 @@ type EvaluationEngine struct {
 
 func NewEngine(maxCompiledRules int) *EvaluationEngine {
 	return &EvaluationEngine{
-		maxCompiledRules: max(maxCompiledRules, 0),
+		maxCompiledRules: maxCompiledRules,
 		cache:            make(map[string]*list.Element),
 		recent:           list.New(),
 	}
@@ -95,7 +95,7 @@ func (engine *EvaluationEngine) keep(compiledRule *rules.CompiledRule) {
 	} else {
 		engine.cache[compiledRule.Id()] = engine.recent.PushFront(compiledRule)
 	}
-	for engine.recent.Len() > engine.maxCompiledRules {
+	if engine.recent.Len() > engine.maxCompiledRules {
 		oldest := engine.recent.Remove(engine.recent.Back()).(*rules.CompiledRule)
 		delete(engine.cache, oldest.Id())
 	}

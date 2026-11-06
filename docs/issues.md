@@ -129,6 +129,20 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Bad input logs an error and shows "internal server error"; no data is at risk.
 - **Fix:** Reject body ids above `math.MaxInt64` in the handlers, as `parseId` does for path ids.
 
+### ISS-069 · Compiled rules keep the whole ANTLR parse tree
+
+**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
+
+- **Problem:** `Compile` keeps the generated parser's `IRootContext` in `Expression`, and every context references the
+  parser and its token stream, so a compiled `Rider.age > 20` takes about 3 KB and a long rule with lists about 12 KB.
+- **Where:** `Expression` in `evaluation-engine/internal/rules/rule.go`, `Compile` in `compiler.go`, and the evaluator
+  and attribute lister that walk the tree.
+- **Impact:** The engine's 1,000 cached rules take 3 to 12 MB, which limits how many a server or, later, an SDK can
+  keep.
+- **Fix:** Turn the parse tree into a small tree of the engine's own after parsing, so the parser and tokens can be
+  freed.
+- **Notes:** Parsing list literals once at the same time would also fix `ISS-040`.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
