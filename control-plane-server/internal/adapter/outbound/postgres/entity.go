@@ -207,6 +207,7 @@ type EnvironmentEntity struct {
 	Key         string     `db:"key"`
 	Name        string     `db:"name"`
 	Description *string    `db:"description"`
+	Version     uint64     `db:"version"`
 	IsDeleted   bool       `db:"is_deleted"`
 	CreatedBy   uint64     `db:"created_by"`
 	UpdatedBy   *uint64    `db:"updated_by"`

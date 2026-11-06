@@ -493,25 +493,25 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 A project is created in an organization with `POST /organizations/:orgKey/projects`
 (see [Organizations](#organizations)).
 
-| Route                                                      | Body                  | Action               | Success                                             |
-|------------------------------------------------------------|-----------------------|----------------------|-----------------------------------------------------|
-| `GET /projects`                                            |                       |                      | `200` with a page of the projects the user may read |
-| `GET /projects/:projectKey`                                |                       | `project:read`       | `200` with the project                              |
-| `PUT /projects/:projectKey`                                | `{name, description}` | `project:update`     | `200` with the project                              |
-| `DELETE /projects/:projectKey`                             |                       | `project:delete`     | `200` with no data                                  |
-| `GET /projects/access`                                     |                       |                      | `200` with the user's access on each project        |
-| `GET /projects/:projectKey/access`                         |                       | `project:read`       | `200` with the user's access on the project         |
-| `POST /projects/:projectKey/environments`                  | `{name, description}` | `environment:create` | `201` with the environment                          |
-| `GET /projects/:projectKey/environments`                   |                       | `project:read`       | `200` with a page of the project's environments     |
-| `PUT /projects/:projectKey/environments/:environmentId`    | `{name, description}` | `environment:update` | `200` with the environment                          |
-| `DELETE /projects/:projectKey/environments/:environmentId` |                       | `environment:delete` | `200` with no data                                  |
+| Route                                                      | Body                           | Action               | Success                                             |
+|------------------------------------------------------------|--------------------------------|----------------------|-----------------------------------------------------|
+| `GET /projects`                                            |                                |                      | `200` with a page of the projects the user may read |
+| `GET /projects/:projectKey`                                |                                | `project:read`       | `200` with the project                              |
+| `PUT /projects/:projectKey`                                | `{name, description}`          | `project:update`     | `200` with the project                              |
+| `DELETE /projects/:projectKey`                             |                                | `project:delete`     | `200` with no data                                  |
+| `GET /projects/access`                                     |                                |                      | `200` with the user's access on each project        |
+| `GET /projects/:projectKey/access`                         |                                | `project:read`       | `200` with the user's access on the project         |
+| `POST /projects/:projectKey/environments`                  | `{name, description}`          | `environment:create` | `201` with the environment                          |
+| `GET /projects/:projectKey/environments`                   |                                | `project:read`       | `200` with a page of the project's environments     |
+| `PUT /projects/:projectKey/environments/:environmentId`    | `{version, name, description}` | `environment:update` | `200` with the environment                          |
+| `DELETE /projects/:projectKey/environments/:environmentId` |                                | `environment:delete` | `200` with no data                                  |
 
-| Status | When                                                                                 |
-|--------|--------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` missing or over 255 characters, or a non-numeric environment id |
-| `403`  | The user is a member but isn't allowed the action                                    |
-| `404`  | The user isn't a member of the project, or the project or environment doesn't exist  |
-| `409`  | The project already has an environment with that key                                 |
+| Status | When                                                                                                                                                 |
+|--------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, `version` missing on update, or a non-numeric environment id                                    |
+| `403`  | The user is a member but isn't allowed the action                                                                                                    |
+| `404`  | The user isn't a member of the project, or the project or environment doesn't exist                                                                  |
+| `409`  | The project already has an environment with that key, or `version` isn't the environment's current one (`environment was changed since you read it`) |
 
 - A project is `{id, key, name, description, organization_id, created_at, updated_at}`. `description` is optional.
   `GET /projects` lists projects across every organization the user belongs to.
@@ -520,6 +520,8 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 - A project `key` is a random UUID v4 encoded as unpadded base64url: 22 characters of `A-Z a-z 0-9 - _`. It is unique
   across all projects, deleted ones included, and never changes. Routes take the key so URLs never show the numeric
   `id`; responses keep `id` and `project_id` for clients to use internally.
+- An environment is `{id, project_id, key, name, description, version, created_at, updated_at}`. `version` starts at
+  1 and goes up by 1 on every update, and a PUT names the version it read, so of two concurrent edits the later fails.
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
 - An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any authorization.

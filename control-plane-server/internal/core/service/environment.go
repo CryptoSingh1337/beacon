@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -44,17 +45,29 @@ func (s *EnvironmentDomainService) List(ctx context.Context, query domain.ListEn
 }
 
 func (s *EnvironmentDomainService) Update(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
+	stored, err := s.environments.FindById(ctx, command.ProjectId, command.EnvironmentId)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	if stored.Version != command.Version {
+		return domain.Environment{}, domain.ErrEnvironmentChanged
+	}
 	name, err := validateName(command.Name)
 	if err != nil {
 		return domain.Environment{}, err
 	}
-	return s.environments.Update(ctx, domain.Environment{
+	updated, err := s.environments.Update(ctx, domain.Environment{
 		Id:          command.EnvironmentId,
 		ProjectId:   command.ProjectId,
 		Name:        name,
 		Description: command.Description,
+		Version:     command.Version,
 		UpdatedBy:   &command.UserId,
 	})
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.Environment{}, domain.ErrEnvironmentChanged
+	}
+	return updated, err
 }
 
 func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.DeleteEnvironmentCommand) (domain.Environment, error) {

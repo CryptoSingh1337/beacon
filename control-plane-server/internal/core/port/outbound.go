@@ -98,6 +98,7 @@ type EnvironmentRepository interface {
 	Create(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error)
+	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error

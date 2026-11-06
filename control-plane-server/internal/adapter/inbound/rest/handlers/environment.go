@@ -10,7 +10,13 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-type EnvironmentRequest struct {
+type CreateEnvironmentRequest struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+type UpdateEnvironmentRequest struct {
+	Version     uint64  `json:"version"`
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
 }
@@ -21,6 +27,7 @@ type EnvironmentResponse struct {
 	Key         string     `json:"key"`
 	Name        string     `json:"name"`
 	Description *string    `json:"description"`
+	Version     uint64     `json:"version"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   *time.Time `json:"updated_at"`
 }
@@ -47,7 +54,7 @@ func (h *EnvironmentHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var req EnvironmentRequest
+	var req CreateEnvironmentRequest
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
@@ -104,18 +111,19 @@ func (h *EnvironmentHandler) Update(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	var req EnvironmentRequest
+	var req UpdateEnvironmentRequest
 	if err := c.Bind(&req); err != nil {
 		return errInvalidBody.Wrap(err)
 	}
-	if req.Name == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
+	if req.Version == 0 || req.Name == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "version and name are required")
 	}
 
 	command := domain.UpdateEnvironmentCommand{
 		UserId:        user.Id,
 		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
+		Version:       req.Version,
 		Name:          req.Name,
 		Description:   req.Description,
 	}
@@ -164,6 +172,7 @@ func newEnvironmentResponse(environment domain.Environment) EnvironmentResponse 
 		Key:         environment.Key,
 		Name:        environment.Name,
 		Description: environment.Description,
+		Version:     environment.Version,
 		CreatedAt:   environment.CreatedAt,
 		UpdatedAt:   environment.UpdatedAt,
 	}

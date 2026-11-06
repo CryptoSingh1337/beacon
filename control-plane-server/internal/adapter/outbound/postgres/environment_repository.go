@@ -8,7 +8,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-const environmentColumns = `id, project_id, key, name, description, is_deleted, created_by, updated_by, created_at, updated_at`
+const environmentColumns = `id, project_id, key, name, description, version, is_deleted, created_by, updated_by, created_at, updated_at`
 
 const projectEnvironments = `SELECT ` + environmentColumns + ` FROM environments
 	WHERE project_id = $1 AND NOT is_deleted`
@@ -42,13 +42,17 @@ func (r *EnvironmentRepository) FindPageByProject(ctx context.Context, projectId
 	)
 }
 
+func (r *EnvironmentRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error) {
+	return queryOne(ctx, r.pool, toEnvironmentDomain, projectEnvironments+` AND id = $2`, projectId, id)
+}
+
 func (r *EnvironmentRepository) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
 	e := toEnvironmentEntity(environment)
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `
-		UPDATE environments SET name = $3, description = $4, updated_by = $5
-		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		UPDATE environments SET name = $4, description = $5, updated_by = $6, version = version + 1
+		WHERE id = $1 AND project_id = $2 AND version = $3 AND NOT is_deleted
 		RETURNING `+environmentColumns,
-		e.Id, e.ProjectId, e.Name, e.Description, e.UpdatedBy,
+		e.Id, e.ProjectId, e.Version, e.Name, e.Description, e.UpdatedBy,
 	)
 }
 

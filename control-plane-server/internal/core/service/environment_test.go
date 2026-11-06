@@ -15,6 +15,7 @@ import (
 type fakeEnvironments struct {
 	environments map[uint64]domain.Environment
 	nextId       uint64
+	beforeUpdate func()
 }
 
 func (f *fakeEnvironments) Create(_ context.Context, environment domain.Environment) (domain.Environment, error) {
@@ -24,7 +25,7 @@ func (f *fakeEnvironments) Create(_ context.Context, environment domain.Environm
 		}
 	}
 	f.nextId++
-	environment.Id = f.nextId
+	environment.Id, environment.Version = f.nextId, 1
 	f.environments[environment.Id] = environment
 	return environment, nil
 }
@@ -53,11 +54,15 @@ func (f *fakeEnvironments) FindById(_ context.Context, projectId uint64, id uint
 }
 
 func (f *fakeEnvironments) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
+	if f.beforeUpdate != nil {
+		f.beforeUpdate()
+	}
 	stored, err := f.FindById(ctx, environment.ProjectId, environment.Id)
-	if err != nil {
-		return domain.Environment{}, err
+	if err != nil || stored.Version != environment.Version {
+		return domain.Environment{}, domain.ErrNotFound
 	}
 	stored.Name, stored.Description, stored.UpdatedBy = environment.Name, environment.Description, environment.UpdatedBy
+	stored.Version++
 	f.environments[stored.Id] = stored
 	return stored, nil
 }
@@ -160,17 +165,37 @@ func TestUpdateEnvironment(t *testing.T) {
 	f := newEnvironmentFixture()
 	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
 
-	updated, err := f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 2, EnvironmentId: created.Id, Name: "Live"})
+	updated, err := f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 2, EnvironmentId: created.Id, Version: 1, Name: "Live"})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Live" || updated.Key != "production" || *updated.UpdatedBy != 4 {
-		t.Fatalf("updated = %+v, want the new name and the original key", updated)
+	if updated.Name != "Live" || updated.Key != "production" || updated.Version != 2 || *updated.UpdatedBy != 4 {
+		t.Fatalf("updated = %+v, want the new name and the original key at version 2", updated)
 	}
 
-	_, err = f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 9, EnvironmentId: created.Id, Name: "Live"})
+	_, err = f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 2, EnvironmentId: created.Id, Version: 1, Name: "Stale"})
+	if !errors.Is(err, domain.ErrEnvironmentChanged) || f.environments.environments[created.Id].Name != "Live" {
+		t.Fatalf("Update at a stale version err = %v, want %v and the name kept", err, domain.ErrEnvironmentChanged)
+	}
+
+	_, err = f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 9, EnvironmentId: created.Id, Version: 2, Name: "Live"})
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update in another project err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestUpdateEnvironment_ChangedAfterTheRead(t *testing.T) {
+	f := newEnvironmentFixture()
+	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
+	f.environments.beforeUpdate = func() {
+		stored := f.environments.environments[created.Id]
+		stored.Version++
+		f.environments.environments[created.Id] = stored
+	}
+
+	_, err := f.svc.Update(context.Background(), domain.UpdateEnvironmentCommand{UserId: 4, ProjectId: 2, EnvironmentId: created.Id, Version: 1, Name: "Live"})
+	if !errors.Is(err, domain.ErrEnvironmentChanged) {
+		t.Fatalf("Update err = %v, want %v", err, domain.ErrEnvironmentChanged)
 	}
 }
 

@@ -28,6 +28,7 @@ type TargetProjection struct {
 	EnvironmentKey         *string    `db:"environment_key"`
 	EnvironmentName        *string    `db:"environment_name"`
 	EnvironmentDescription *string    `db:"environment_description"`
+	EnvironmentVersion     *uint64    `db:"environment_version"`
 	EnvironmentCreatedBy   *uint64    `db:"environment_created_by"`
 	EnvironmentUpdatedBy   *uint64    `db:"environment_updated_by"`
 	EnvironmentCreatedAt   *time.Time `db:"environment_created_at"`

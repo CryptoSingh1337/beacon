@@ -315,6 +315,8 @@ entity Environment {
     name String required
     description String
     projectId Long required
+    /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
+    version Integer required
     isDeleted Boolean required
     createdBy Long required
     updatedBy Long

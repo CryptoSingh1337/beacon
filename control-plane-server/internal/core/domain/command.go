@@ -105,6 +105,7 @@ type UpdateEnvironmentCommand struct {
 	UserId        uint64
 	ProjectId     uint64
 	EnvironmentId uint64
+	Version       uint64
 	Name          string
 	Description   *string
 }

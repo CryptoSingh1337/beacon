@@ -560,6 +560,7 @@ type Environment struct {
 	Key         string
 	Name        string
 	Description *string
+	Version     uint64
 	IsDeleted   bool
 	CreatedBy   uint64
 	UpdatedBy   *uint64

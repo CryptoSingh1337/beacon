@@ -47,7 +47,7 @@ func (s *stubEnvironments) environment(id uint64, projectId uint64, name string)
 		return domain.Environment{}, s.err
 	}
 	key := strings.ToLower(name)
-	return domain.Environment{Id: id, ProjectId: projectId, Key: key, Name: name, CreatedBy: 1, CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
+	return domain.Environment{Id: id, ProjectId: projectId, Key: key, Name: name, Version: 1, CreatedBy: 1, CreatedAt: time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)}, nil
 }
 
 func serveEnvironments[T any](t *testing.T, environments *stubEnvironments, method string, path string, body string) (int, string, result[T]) {
@@ -71,7 +71,7 @@ func TestCreateEnvironment(t *testing.T) {
 	if environments.create != want {
 		t.Fatalf("command = %+v, want %+v", environments.create, want)
 	}
-	if res.Data["id"] != float64(9) || res.Data["project_id"] != float64(5) || res.Data["key"] != "production" {
+	if res.Data["id"] != float64(9) || res.Data["project_id"] != float64(5) || res.Data["key"] != "production" || res.Data["version"] != float64(1) {
 		t.Fatalf("data = %v", res.Data)
 	}
 }
@@ -94,12 +94,12 @@ func TestListEnvironments(t *testing.T) {
 
 func TestUpdateEnvironment(t *testing.T) {
 	environments := &stubEnvironments{}
-	status, _, res := serveEnvironments[map[string]any](t, environments, http.MethodPut, "/projects/checkout/environments/4", `{"name": "Live", "description": "Customers"}`)
+	status, _, res := serveEnvironments[map[string]any](t, environments, http.MethodPut, "/projects/checkout/environments/4", `{"version": 3, "name": "Live", "description": "Customers"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
 	got := environments.update
-	if got.UserId != 1 || got.ProjectId != 5 || got.EnvironmentId != 4 || got.Name != "Live" || *got.Description != "Customers" {
+	if got.UserId != 1 || got.ProjectId != 5 || got.EnvironmentId != 4 || got.Version != 3 || got.Name != "Live" || *got.Description != "Customers" {
 		t.Fatalf("command = %+v", got)
 	}
 }
@@ -131,7 +131,10 @@ func TestEnvironments_Error(t *testing.T) {
 	}{
 		{"create missing name", http.MethodPost, "/projects/checkout/environments", `{}`, nil, http.StatusBadRequest, "name is required", false},
 		{"create key taken", http.MethodPost, "/projects/checkout/environments", `{"name": "Production"}`, domain.ErrEnvironmentKeyTaken, http.StatusConflict, domain.ErrEnvironmentKeyTaken.Error(), true},
-		{"update missing", http.MethodPut, "/projects/checkout/environments/4", `{"name": "Live"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update without version", http.MethodPut, "/projects/checkout/environments/4", `{"name": "Live"}`, nil, http.StatusBadRequest, "version and name are required", false},
+		{"update without name", http.MethodPut, "/projects/checkout/environments/4", `{"version": 1}`, nil, http.StatusBadRequest, "version and name are required", false},
+		{"update missing", http.MethodPut, "/projects/checkout/environments/4", `{"version": 1, "name": "Live"}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"update stale", http.MethodPut, "/projects/checkout/environments/4", `{"version": 1, "name": "Live"}`, domain.ErrEnvironmentChanged, http.StatusConflict, domain.ErrEnvironmentChanged.Error(), true},
 		{"delete missing", http.MethodDelete, "/projects/checkout/environments/4", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {

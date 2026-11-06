@@ -15,6 +15,7 @@ var (
 	ErrTooManyAttempts           = errors.New("too many failed sign-in attempts, try again later")
 	ErrForbidden                 = errors.New("permission denied")
 	ErrEnvironmentKeyTaken       = errors.New("an environment with this key already exists in the project")
+	ErrEnvironmentChanged        = errors.New("environment was changed since you read it")
 	ErrAlreadyMember             = errors.New("user is already a member of the project")
 	ErrInvitationPending         = errors.New("an invitation to this email is already pending")
 	ErrLastOwner                 = errors.New("a project must keep at least one owner")
