@@ -4,6 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/antlr4-go/antlr/v4"
+
+	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 func TestCompile_ValidExpression(t *testing.T) {
@@ -33,7 +37,7 @@ func TestCompile_ValidExpression(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Compile(%q): unexpected error: %v", expression, err)
 			}
-			if rule == nil || rule.tree == nil {
+			if rule == nil || rule.root == nil {
 				t.Fatalf("Compile(%q): expected a compiled rule, got nil", expression)
 			}
 		})
@@ -75,6 +79,91 @@ func TestCompile_InvalidExpression(t *testing.T) {
 				t.Fatalf("Compile(%q): error %v does not wrap ErrSyntax", expression, err)
 			}
 		})
+	}
+}
+
+func TestCompile_InvalidLiteral(t *testing.T) {
+	outOfRange := "1" + strings.Repeat("0", 400)
+
+	tests := []struct {
+		name       string
+		expression string
+		wantErr    string
+	}{
+		{"number out of range", `Rider.age > ` + outOfRange, outOfRange + " is out of range"},
+		{"string invalid escape", `Rider.city == "\q"`, `"\q" has an invalid escape`},
+		{"in one of number out of range", `Rider.age in one of [` + outOfRange + `, 40]`, outOfRange + " is out of range"},
+		{"in one of string invalid escape", `Rider.city in one of ["\q", "Bangalore"]`, `"\q" has an invalid escape`},
+		{"in all of number out of range", `Rider.slots in all of [` + outOfRange + `, 9]`, outOfRange + " is out of range"},
+		{"in all of string invalid escape", `Rider.tags in all of ["\q", "vip"]`, `"\q" has an invalid escape`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Compile(tt.expression)
+			if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Compile(%q) error = %v, want ErrSyntax containing %q", tt.expression, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func parsedComparison(t *testing.T, expression string) ruleparser.IComparisonContext {
+	t.Helper()
+	lexer := ruleparser.NewRuleLexer(antlr.NewInputStream(expression))
+	root := ruleparser.NewRuleParser(antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)).Root()
+	or := root.Or_expr().(*ruleparser.OrExpressionContext)
+	and := or.And_expr(0).(*ruleparser.AndExpressionContext)
+	return and.Unary_expr(0).(*ruleparser.ComparisonExpressionContext).Comparison()
+}
+
+func TestBuild_UnsupportedContext(t *testing.T) {
+	number := parsedComparison(t, `Rider.age > 1`).(*ruleparser.NumberComparisonContext)
+	oneOf := parsedComparison(t, `Rider.age in one of [40]`).(*ruleparser.InOneOfComparisonContext)
+	allOf := parsedComparison(t, `Rider.slots in all of [9]`).(*ruleparser.InAllOfComparisonContext)
+
+	tests := []struct {
+		name  string
+		build func() (node, error)
+	}{
+		{"or", func() (node, error) { return buildOr(ruleparser.NewEmptyOr_exprContext()) }},
+		{"and", func() (node, error) { return buildAnd(ruleparser.NewEmptyAnd_exprContext()) }},
+		{"unary", func() (node, error) { return buildUnary(ruleparser.NewEmptyUnary_exprContext()) }},
+		{"comparison", func() (node, error) { return buildComparison(ruleparser.NewEmptyComparisonContext()) }},
+		{"number without an operator", func() (node, error) {
+			ctx := ruleparser.NewNumberComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
+			ctx.AddTokenNode(number.VARIABLE().GetSymbol())
+			ctx.AddTokenNode(number.NUMBER().GetSymbol())
+			return buildComparison(ctx)
+		}},
+		{"in one of without numbers or strings", func() (node, error) {
+			ctx := ruleparser.NewInOneOfComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
+			ctx.AddTokenNode(oneOf.VARIABLE().GetSymbol())
+			ctx.AddChild(ruleparser.NewEmptyArray_valueContext())
+			return buildComparison(ctx)
+		}},
+		{"in all of without numbers or strings", func() (node, error) {
+			ctx := ruleparser.NewInAllOfComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
+			ctx.AddTokenNode(allOf.VARIABLE().GetSymbol())
+			ctx.AddChild(ruleparser.NewEmptyArray_valueContext())
+			return buildComparison(ctx)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, err := tt.build(); err == nil {
+				t.Fatalf("build = %+v, want an error", got)
+			}
+		})
+	}
+}
+
+func TestCompile_CollapsesSingleOperands(t *testing.T) {
+	rule, err := Compile(`((Rider.age > 20))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rule.root.(numberComparison); !ok {
+		t.Fatalf("root = %#v, want the comparison itself", rule.root)
 	}
 }
 

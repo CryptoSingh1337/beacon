@@ -1,13 +1,5 @@
 package rules
 
-import (
-	"strconv"
-
-	"github.com/antlr4-go/antlr/v4"
-
-	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
-)
-
 type AttributeType string
 
 const (
@@ -24,67 +16,44 @@ type Attribute struct {
 	Values []any
 }
 
-type attributeCollector struct {
-	*ruleparser.BaseRuleListener
-	attributes []Attribute
-}
-
 func (r *Expression) Attributes() []Attribute {
-	collector := &attributeCollector{BaseRuleListener: &ruleparser.BaseRuleListener{}, attributes: []Attribute{}}
-	antlr.ParseTreeWalkerDefault.Walk(collector, r.tree)
-	return collector.attributes
+	return appendAttributes([]Attribute{}, r.root)
 }
 
-func (c *attributeCollector) EnterNumberComparison(ctx *ruleparser.NumberComparisonContext) {
-	c.add(ctx.VARIABLE().GetText(), AttributeNumber, numberValues([]antlr.Token{ctx.NUMBER().GetSymbol()}))
-}
-
-func (c *attributeCollector) EnterStringComparison(ctx *ruleparser.StringComparisonContext) {
-	c.add(ctx.VARIABLE().GetText(), AttributeString, stringValues([]antlr.Token{ctx.STRING().GetSymbol()}))
-}
-
-func (c *attributeCollector) EnterBooleanComparison(ctx *ruleparser.BooleanComparisonContext) {
-	c.add(ctx.VARIABLE().GetText(), AttributeBoolean, []any{ctx.BOOLEAN().GetText() == "true"})
-}
-
-func (c *attributeCollector) EnterInOneOfComparison(ctx *ruleparser.InOneOfComparisonContext) {
-	switch array := ctx.Array_value().(type) {
-	case *ruleparser.NumberArrayContext:
-		c.add(ctx.VARIABLE().GetText(), AttributeNumber, numberValues(array.GetValues()))
-	case *ruleparser.StringArrayContext:
-		c.add(ctx.VARIABLE().GetText(), AttributeString, stringValues(array.GetValues()))
-	}
-}
-
-func (c *attributeCollector) EnterInAllOfComparison(ctx *ruleparser.InAllOfComparisonContext) {
-	switch array := ctx.Array_value().(type) {
-	case *ruleparser.NumberArrayContext:
-		c.add(ctx.VARIABLE().GetText(), AttributeNumberList, numberValues(array.GetValues()))
-	case *ruleparser.StringArrayContext:
-		c.add(ctx.VARIABLE().GetText(), AttributeStringList, stringValues(array.GetValues()))
-	}
-}
-
-func (c *attributeCollector) add(path string, attributeType AttributeType, values []any) {
-	c.attributes = append(c.attributes, Attribute{Path: path, Type: attributeType, Values: values})
-}
-
-func numberValues(tokens []antlr.Token) []any {
-	values := make([]any, 0, len(tokens))
-	for _, token := range tokens {
-		if n, err := strconv.ParseFloat(token.GetText(), 64); err == nil {
-			values = append(values, n)
+func appendAttributes(attributes []Attribute, n node) []Attribute {
+	switch n := n.(type) {
+	case orNode:
+		for _, operand := range n.operands {
+			attributes = appendAttributes(attributes, operand)
 		}
+	case andNode:
+		for _, operand := range n.operands {
+			attributes = appendAttributes(attributes, operand)
+		}
+	case notNode:
+		attributes = appendAttributes(attributes, n.operand)
+	case numberComparison:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeNumber, Values: []any{n.value}})
+	case stringComparison:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeString, Values: []any{n.value}})
+	case booleanComparison:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeBoolean, Values: []any{n.value}})
+	case numberOneOf:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeNumber, Values: anyValues(n.values)})
+	case stringOneOf:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeString, Values: anyValues(n.values)})
+	case numberAllOf:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeNumberList, Values: anyValues(n.values)})
+	case stringAllOf:
+		attributes = append(attributes, Attribute{Path: n.path, Type: AttributeStringList, Values: anyValues(n.values)})
 	}
-	return values
+	return attributes
 }
 
-func stringValues(tokens []antlr.Token) []any {
-	values := make([]any, 0, len(tokens))
-	for _, token := range tokens {
-		if s, err := strconv.Unquote(token.GetText()); err == nil {
-			values = append(values, s)
-		}
+func anyValues[T any](values []T) []any {
+	result := make([]any, len(values))
+	for i, value := range values {
+		result[i] = value
 	}
-	return values
+	return result
 }

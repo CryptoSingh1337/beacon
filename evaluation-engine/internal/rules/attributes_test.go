@@ -2,13 +2,10 @@ package rules
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 )
 
 func TestExpression_Attributes(t *testing.T) {
-	outOfRange := "1" + strings.Repeat("0", 400)
-
 	tests := []struct {
 		name       string
 		expression string
@@ -39,8 +36,6 @@ func TestExpression_Attributes(t *testing.T) {
 			{"Rider.age", AttributeNumber, []any{20.0}},
 			{"Rider.age", AttributeNumber, []any{60.0}},
 		}},
-		{"invalid escape skipped", `Rider.city in one of ["\q", "Bangalore"]`, []Attribute{{"Rider.city", AttributeString, []any{"Bangalore"}}}},
-		{"out of range skipped", `Rider.age > ` + outOfRange, []Attribute{{"Rider.age", AttributeNumber, []any{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

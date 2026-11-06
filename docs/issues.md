@@ -15,21 +15,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** With several instances the effective limit multiplies, and a restart resets it. Fine for one instance.
 - **Fix:** Move the counts to a shared store when Beacon runs more than one instance.
 
-### ISS-040 · List checks re-parse and scan the whole list on every evaluation
-
-**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-10-31
-
-- **Problem:** `in one of` and `in all of` parse every literal in the list again and compare them one by one each time a
-  rule is evaluated.
-- **Where:** `VisitInOneOfComparison` and `VisitInAllOfComparison` in `evaluation-engine/internal/rules/evaluator.go`.
-- **Impact:** Time grows with the list: 100 values take about 6.1 µs for `in one of` and 13.5 µs for `in all of`, so a
-  rule listing many user IDs gets slow.
-- **Fix:** Parse each list once at compile time into a set.
-- **Notes:** Open question: where a literal that can't be parsed (`"\q"`, a 400-digit number) should fail. Today it
-  compiles, then fails every evaluation with an error that wraps no sentinel, so `Validate` lets the rule be saved;
-  `TestRule_Evaluate_InvalidLiteral` pins this. Parsing at compile time could make it `ErrSyntax` for lists only, or
-  for every literal.
-
 ### ISS-042 · A rate-limited session read signs the user out
 
 **Type:** Bug · **Area:** client/auth · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-01
@@ -59,24 +44,12 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
-### ISS-069 · Compiled rules keep the whole ANTLR parse tree
-
-**Type:** Debt · **Area:** engine · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
-
-- **Problem:** `Compile` keeps the generated parser's `IRootContext` in `Expression`, and every context references the
-  parser and its token stream, so a compiled `Rider.age > 20` takes about 3 KB and a long rule with lists about 12 KB.
-- **Where:** `Expression` in `evaluation-engine/internal/rules/rule.go`, `Compile` in `compiler.go`, and the evaluator
-  and attribute lister that walk the tree.
-- **Impact:** The engine's 1,000 cached rules take 3 to 12 MB, which limits how many a server or, later, an SDK can
-  keep.
-- **Fix:** Turn the parse tree into a small tree of the engine's own after parsing, so the parser and tokens can be
-  freed.
-- **Notes:** Parsing list literals once at the same time would also fix `ISS-040`.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-069 | Compiled rules keep the whole ANTLR parse tree                                             | Fixed                                          | 2026-11-06 |
+| ISS-040 | List checks re-parse and scan the whole list on every evaluation                           | Fixed                                          | 2026-11-06 |
 | ISS-067 | Body ids above the BIGINT maximum answer 500                                               | Fixed                                          | 2026-11-06 |
 | ISS-070 | Client environment edits send no `version`                                                 | Fixed                                          | 2026-11-06 |
 | ISS-063 | Environments are saved without a version check                                             | Fixed                                          | 2026-11-06 |

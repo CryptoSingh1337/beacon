@@ -2,10 +2,7 @@ package rules
 
 import (
 	"errors"
-	"strings"
 	"testing"
-
-	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 func riderData() map[string]any {
@@ -204,37 +201,6 @@ func TestRule_Evaluate_Error(t *testing.T) {
 	}
 }
 
-func TestRule_Evaluate_InvalidLiteral(t *testing.T) {
-	outOfRange := "1" + strings.Repeat("0", 400)
-
-	tests := []struct {
-		name       string
-		expression string
-	}{
-		{"number out of range", `Rider.age > ` + outOfRange},
-		{"string invalid escape", `Rider.city == "\q"`},
-		{"in one of number out of range", `Rider.age in one of [` + outOfRange + `, 40]`},
-		{"in one of string invalid escape", `Rider.city in one of ["\q", "Bangalore"]`},
-		{"in all of number out of range", `Rider.slots in all of [` + outOfRange + `, 9]`},
-		{"in all of string invalid escape", `Rider.tags in all of ["\q", "vip"]`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rule, err := Compile(tt.expression)
-			if err != nil {
-				t.Fatalf("Compile(%q): unexpected error: %v", tt.expression, err)
-			}
-			got, err := rule.Evaluate(riderData())
-			if err == nil {
-				t.Fatalf("Evaluate(%q) = %v, expected error", tt.expression, got)
-			}
-			if got {
-				t.Fatalf("Evaluate(%q) = true alongside error %v, want false", tt.expression, err)
-			}
-		})
-	}
-}
-
 func TestRule_Expression(t *testing.T) {
 	const expression = `Rider.age > 1 and Rider.city == "Bangalore"`
 	rule, err := Compile(expression)
@@ -243,27 +209,6 @@ func TestRule_Expression(t *testing.T) {
 	}
 	if got := rule.Expression(); got != expression {
 		t.Fatalf("Expression() = %q, want %q", got, expression)
-	}
-}
-
-func TestTreeValue_LogValue(t *testing.T) {
-	rule, err := Compile(`Rider.age > 1`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const want = `(root (or_expr (and_expr (unary_expr (comparison Rider.age > 1)))) <EOF>)`
-	if got := (treeValue{rule.tree}).LogValue().String(); got != want {
-		t.Fatalf("LogValue() = %s, want %s", got, want)
-	}
-}
-
-func TestRule_Evaluate_NonBooleanResult(t *testing.T) {
-	root := ruleparser.NewEmptyRootContext()
-	root.AddChild(ruleparser.NewEmptyOr_exprContext())
-
-	rule := &Expression{expression: "malformed", tree: root}
-	if got, err := rule.Evaluate(riderData()); err == nil || got {
-		t.Fatalf("Evaluate = %v, %v; want false and an error", got, err)
 	}
 }
 

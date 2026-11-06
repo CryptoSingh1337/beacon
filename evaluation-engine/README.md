@@ -57,8 +57,11 @@ calls:
 - The engine keeps one compiled rule per `Id`, the latest version it saw, so an `Id` must be unique across every rule
   one engine sees, not only within one call.
 - `NewEngine(maxCompiledRules)` sets how many compiled rules the engine keeps. Past it, the rule used least recently is
-  dropped and compiled again the next time it's evaluated; `0` keeps none. A compiled rule takes roughly 3 KB
-  (`Rider.age > 20`) to 12 KB (a long rule with lists), so 1,000 take 3 to 12 MB.
+  dropped and compiled again the next time it's evaluated; `0` keeps none.
+- Compiling parses the rule with ANTLR, then keeps only a small tree of the engine's own (`internal/rules/tree.go`).
+  Every literal in it is already parsed and each `in one of` list is a set, so the parse tree is dropped. A compiled
+  rule takes roughly 350 bytes (`Rider.age > 20`) to 1.2 KB (a nested rule with two short lists), and each value of
+  an `in one of` list adds about 70 bytes, so 1,000 rules take about 0.4 to 1.2 MB, more with long lists.
 - One engine is safe to use from many goroutines at once.
 
 `Validate` only compiles one expression, to check a rule's syntax without data, such as when a rule is saved:
@@ -126,11 +129,11 @@ result := engine.Rollout(evalengine.Rollout{Seed: "new-checkout", Attribute: "Ri
 Errors come back on a rule's `RuleResult.Err` or a rollout's `RolloutResult.Err`, and `Validate` and `Attributes`
 return only `ErrSyntax`. Each wraps one of these sentinel errors, so check for them with `errors.Is`.
 
-| Error                             | When                                                                                                                                                 |
-|-----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `evalengine.ErrSyntax`            | The expression doesn't match the grammar or is past a [size limit](#rule-language). The message says why, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
-| `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                                               |
-| `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                                                   |
+| Error                             | When                                                                                                                                                                                                                |
+|-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `evalengine.ErrSyntax`            | The expression doesn't match the grammar, has a number out of range or a string with an invalid escape, or is past a [size limit](#rule-language). The message says why, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
+| `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                                                                                                              |
+| `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                                                                                                                  |
 
 A rule stops at its first error.
 
@@ -176,8 +179,8 @@ error cases, are in [`internal/rules/rule_test.go`](internal/rules/rule_test.go)
 
 ## Logging
 
-The engine logs compilation and evaluation details, including the parse tree and each comparison, at debug level
-through the default `slog` logger. It never configures logging itself; the application that imports it does.
+The engine logs compilation and evaluation details, including each comparison, at debug level through the default
+`slog` logger. It never configures logging itself; the application that imports it does.
 
 ## Development
 

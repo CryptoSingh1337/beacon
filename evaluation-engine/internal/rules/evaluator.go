@@ -4,12 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
-	"strconv"
 	"strings"
-
-	"github.com/antlr4-go/antlr/v4"
-
-	ruleparser "github.com/CryptoSingh1337/beacon/evaluation-engine/internal/parser"
 )
 
 func resolve(data map[string]any, path string) (any, error) {
@@ -34,332 +29,207 @@ func resolve(data map[string]any, path string) (any, error) {
 	return current, nil
 }
 
-type textValue struct {
-	tree antlr.ParseTree
-}
-
-func (v textValue) LogValue() slog.Value {
-	return slog.StringValue(v.tree.GetText())
-}
-
-type evaluator struct {
-	*ruleparser.BaseRuleVisitor
-	data map[string]any
-	err  error
-}
-
-func newEvaluator(data map[string]any) *evaluator {
-	return &evaluator{
-		BaseRuleVisitor: &ruleparser.BaseRuleVisitor{
-			BaseParseTreeVisitor: &antlr.BaseParseTreeVisitor{},
-		},
-		data: data,
-	}
-}
-
-func (e *evaluator) Visit(tree antlr.ParseTree) any {
-	return tree.Accept(e)
-}
-
-func (e *evaluator) VisitRoot(ctx *ruleparser.RootContext) any {
-	return e.Visit(ctx.Or_expr())
-}
-
-func (e *evaluator) VisitOrExpression(ctx *ruleparser.OrExpressionContext) any {
-	for _, child := range ctx.AllAnd_expr() {
-		result := e.Visit(child)
-		value, ok := result.(bool)
-		if !ok {
-			return false
+func (n orNode) evaluate(data map[string]any) (bool, error) {
+	for _, operand := range n.operands {
+		value, err := operand.evaluate(data)
+		if err != nil {
+			return false, err
 		}
 		if value {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
-func (e *evaluator) VisitAndExpression(
-	ctx *ruleparser.AndExpressionContext,
-) any {
-	for _, child := range ctx.AllUnary_expr() {
-		result := e.Visit(child)
-		value, ok := result.(bool)
-		if !ok {
-			return false
-		}
-		if !value {
-			return false
+func (n andNode) evaluate(data map[string]any) (bool, error) {
+	for _, operand := range n.operands {
+		value, err := operand.evaluate(data)
+		if err != nil || !value {
+			return false, err
 		}
 	}
-	return true
+	return true, nil
 }
 
-func (e *evaluator) VisitNotExpression(
-	ctx *ruleparser.NotExpressionContext,
-) any {
-	result := e.Visit(ctx.Or_expr())
-	value, ok := result.(bool)
-	if !ok {
-		return false
-	}
-	return !value
-}
-
-func (e *evaluator) VisitParenthesizedExpression(
-	ctx *ruleparser.ParenthesizedExpressionContext,
-) any {
-	return e.Visit(ctx.Or_expr())
-}
-
-func (e *evaluator) VisitComparisonExpression(
-	ctx *ruleparser.ComparisonExpressionContext,
-) any {
-	return e.Visit(ctx.Comparison())
-}
-
-func (e *evaluator) VisitNumberComparison(
-	ctx *ruleparser.NumberComparisonContext,
-) any {
-	key := ctx.VARIABLE().GetText()
-
-	raw, err := resolve(e.data, key)
+func (n notNode) evaluate(data map[string]any) (bool, error) {
+	value, err := n.operand.evaluate(data)
 	if err != nil {
-		e.err = err
-		return false
+		return false, err
+	}
+	return !value, nil
+}
+
+func (n numberComparison) evaluate(data map[string]any) (bool, error) {
+	raw, err := resolve(data, n.path)
+	if err != nil {
+		return false, err
 	}
 
 	actual, err := toFloat64(raw)
 	if err != nil {
-		e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
-		return false
+		return false, fmt.Errorf("variable %s: %w: %w", n.path, ErrTypeMismatch, err)
 	}
 
-	expected, err := strconv.ParseFloat(
-		ctx.NUMBER().GetText(), 64,
-	)
-	if err != nil {
-		e.err = err
-		return false
-	}
-
-	var operator string
 	var result bool
-	switch {
-	case ctx.GT() != nil:
-		operator, result = ">", actual > expected
-	case ctx.LT() != nil:
-		operator, result = "<", actual < expected
-	case ctx.GTE() != nil:
-		operator, result = ">=", actual >= expected
-	case ctx.LTE() != nil:
-		operator, result = "<=", actual <= expected
-	case ctx.EQ() != nil:
-		operator, result = "==", actual == expected
+	switch n.operator {
+	case ">":
+		result = actual > n.value
+	case "<":
+		result = actual < n.value
+	case ">=":
+		result = actual >= n.value
+	case "<=":
+		result = actual <= n.value
+	case "==":
+		result = actual == n.value
 	default:
-		e.err = fmt.Errorf("unsupported numeric operator")
-		return false
+		return false, fmt.Errorf("unsupported numeric operator %q", n.operator)
 	}
 
 	slog.Debug("number comparison",
-		"identifier", key,
+		"identifier", n.path,
 		"actual", actual,
-		"operator", operator,
-		"expected", expected,
+		"operator", n.operator,
+		"expected", n.value,
 		"result", result,
 	)
-	return result
+	return result, nil
 }
 
-func (e *evaluator) VisitStringComparison(
-	ctx *ruleparser.StringComparisonContext,
-) any {
-	key := ctx.VARIABLE().GetText()
-
-	actual, err := resolve(e.data, key)
+func (n stringComparison) evaluate(data map[string]any) (bool, error) {
+	actual, err := resolve(data, n.path)
 	if err != nil {
-		e.err = err
-		return false
-	}
-
-	expected, err := strconv.Unquote(
-		ctx.STRING().GetText(),
-	)
-	if err != nil {
-		e.err = err
-		return false
+		return false, err
 	}
 
 	value, ok := actual.(string)
 	if !ok {
-		e.err = fmt.Errorf(
+		return false, fmt.Errorf(
 			"variable %s must be a string, got %T: %w",
-			key, actual, ErrTypeMismatch,
+			n.path, actual, ErrTypeMismatch,
 		)
-		return false
 	}
 
-	result := value == expected
+	result := value == n.value
 	slog.Debug("string comparison",
-		"identifier", key,
+		"identifier", n.path,
 		"actual", value,
-		"expected", expected,
+		"expected", n.value,
 		"result", result,
 	)
-	return result
+	return result, nil
 }
 
-func (e *evaluator) VisitBooleanComparison(
-	ctx *ruleparser.BooleanComparisonContext,
-) any {
-	key := ctx.VARIABLE().GetText()
-
-	actual, err := resolve(e.data, key)
+func (n booleanComparison) evaluate(data map[string]any) (bool, error) {
+	actual, err := resolve(data, n.path)
 	if err != nil {
-		e.err = err
-		return false
+		return false, err
 	}
-
-	expected := ctx.BOOLEAN().GetText() == "true"
 
 	value, ok := actual.(bool)
 	if !ok {
-		e.err = fmt.Errorf(
+		return false, fmt.Errorf(
 			"variable %s must be a boolean, got %T: %w",
-			key, actual, ErrTypeMismatch,
+			n.path, actual, ErrTypeMismatch,
 		)
-		return false
 	}
-	result := value == expected
+
+	result := value == n.value
 	slog.Debug("boolean comparison",
-		"identifier", key,
+		"identifier", n.path,
 		"actual", value,
-		"expected", expected,
+		"expected", n.value,
 		"result", result,
 	)
-	return result
+	return result, nil
 }
 
-func (e *evaluator) VisitInOneOfComparison(
-	ctx *ruleparser.InOneOfComparisonContext,
-) any {
-	key := ctx.VARIABLE().GetText()
-
-	raw, err := resolve(e.data, key)
+func (n numberOneOf) evaluate(data map[string]any) (bool, error) {
+	raw, err := resolve(data, n.path)
 	if err != nil {
-		e.err = err
-		return false
+		return false, err
 	}
 
-	var actual any
-	var result bool
-	switch array := ctx.Array_value().(type) {
-	case *ruleparser.NumberArrayContext:
-		value, err := toFloat64(raw)
-		if err != nil {
-			e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
-			return false
-		}
-		actual = value
-
-		for _, token := range array.GetValues() {
-			expected, err := strconv.ParseFloat(token.GetText(), 64)
-			if err != nil {
-				e.err = err
-				return false
-			}
-			if value == expected {
-				result = true
-				break
-			}
-		}
-	case *ruleparser.StringArrayContext:
-		value, ok := raw.(string)
-		if !ok {
-			e.err = fmt.Errorf(
-				"variable %s must be a string, got %T: %w",
-				key, raw, ErrTypeMismatch,
-			)
-			return false
-		}
-		actual = value
-
-		for _, token := range array.GetValues() {
-			expected, err := strconv.Unquote(token.GetText())
-			if err != nil {
-				e.err = err
-				return false
-			}
-			if value == expected {
-				result = true
-				break
-			}
-		}
-	default:
-		e.err = fmt.Errorf("unsupported array for %q", key)
-		return false
+	value, err := toFloat64(raw)
+	if err != nil {
+		return false, fmt.Errorf("variable %s: %w: %w", n.path, ErrTypeMismatch, err)
 	}
 
+	_, result := n.set[value]
 	slog.Debug("in one of comparison",
-		"identifier", key,
-		"actual", actual,
-		"expected", textValue{ctx.Array_value()},
+		"identifier", n.path,
+		"actual", value,
+		"expected", n.values,
 		"result", result,
 	)
-	return result
+	return result, nil
 }
 
-func (e *evaluator) VisitInAllOfComparison(
-	ctx *ruleparser.InAllOfComparisonContext,
-) any {
-	key := ctx.VARIABLE().GetText()
-
-	raw, err := resolve(e.data, key)
+func (n stringOneOf) evaluate(data map[string]any) (bool, error) {
+	raw, err := resolve(data, n.path)
 	if err != nil {
-		e.err = err
-		return false
-	}
-	var actual any
-	var result bool
-	switch array := ctx.Array_value().(type) {
-	case *ruleparser.NumberArrayContext:
-		value, err := toFloat64Slice(raw)
-		if err != nil {
-			e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
-			return false
-		}
-		actual = value
-		expected, err := parseNumberTokens(array.GetValues())
-		if err != nil {
-			e.err = err
-			return false
-		}
-		result = containsAll(value, expected)
-	case *ruleparser.StringArrayContext:
-		value, err := toStringSlice(raw)
-		if err != nil {
-			e.err = fmt.Errorf("variable %s: %w: %w", key, ErrTypeMismatch, err)
-			return false
-		}
-		actual = value
-		expected, err := parseStringTokens(array.GetValues())
-		if err != nil {
-			e.err = err
-			return false
-		}
-		result = containsAll(value, expected)
-	default:
-		e.err = fmt.Errorf("unsupported array for %q", key)
-		return false
+		return false, err
 	}
 
-	slog.Debug("in all of comparison",
-		"identifier", key,
-		"actual", actual,
-		"expected", textValue{ctx.Array_value()},
+	value, ok := raw.(string)
+	if !ok {
+		return false, fmt.Errorf(
+			"variable %s must be a string, got %T: %w",
+			n.path, raw, ErrTypeMismatch,
+		)
+	}
+
+	_, result := n.set[value]
+	slog.Debug("in one of comparison",
+		"identifier", n.path,
+		"actual", value,
+		"expected", n.values,
 		"result", result,
 	)
-	return result
+	return result, nil
+}
+
+func (n numberAllOf) evaluate(data map[string]any) (bool, error) {
+	raw, err := resolve(data, n.path)
+	if err != nil {
+		return false, err
+	}
+
+	value, err := toFloat64Slice(raw)
+	if err != nil {
+		return false, fmt.Errorf("variable %s: %w: %w", n.path, ErrTypeMismatch, err)
+	}
+
+	result := containsAll(value, n.values)
+	slog.Debug("in all of comparison",
+		"identifier", n.path,
+		"actual", value,
+		"expected", n.values,
+		"result", result,
+	)
+	return result, nil
+}
+
+func (n stringAllOf) evaluate(data map[string]any) (bool, error) {
+	raw, err := resolve(data, n.path)
+	if err != nil {
+		return false, err
+	}
+
+	value, err := toStringSlice(raw)
+	if err != nil {
+		return false, fmt.Errorf("variable %s: %w: %w", n.path, ErrTypeMismatch, err)
+	}
+
+	result := containsAll(value, n.values)
+	slog.Debug("in all of comparison",
+		"identifier", n.path,
+		"actual", value,
+		"expected", n.values,
+		"result", result,
+	)
+	return result, nil
 }
 
 func toFloat64(value any) (float64, error) {
@@ -406,30 +276,6 @@ func toStringSlice(value any) ([]string, error) {
 		s, ok := element.(string)
 		if !ok {
 			return nil, fmt.Errorf("element at index %d: expected a string, got %T", i, element)
-		}
-		result[i] = s
-	}
-	return result, nil
-}
-
-func parseNumberTokens(tokens []antlr.Token) ([]float64, error) {
-	result := make([]float64, len(tokens))
-	for i, token := range tokens {
-		n, err := strconv.ParseFloat(token.GetText(), 64)
-		if err != nil {
-			return nil, err
-		}
-		result[i] = n
-	}
-	return result, nil
-}
-
-func parseStringTokens(tokens []antlr.Token) ([]string, error) {
-	result := make([]string, len(tokens))
-	for i, token := range tokens {
-		s, err := strconv.Unquote(token.GetText())
-		if err != nil {
-			return nil, err
 		}
 		result[i] = s
 	}

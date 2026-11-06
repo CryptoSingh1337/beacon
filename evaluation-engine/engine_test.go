@@ -130,6 +130,9 @@ func TestEvaluationEngine_Validate(t *testing.T) {
 	if err := engine.Validate(`Rider.age >`); !errors.Is(err, ErrSyntax) {
 		t.Fatalf("malformed rule err = %v, want %v", err, ErrSyntax)
 	}
+	if err := engine.Validate(`Rider.city == "\q"`); !errors.Is(err, ErrSyntax) {
+		t.Fatalf("invalid escape err = %v, want %v", err, ErrSyntax)
+	}
 }
 
 func TestEvaluationEngine_Attributes(t *testing.T) {

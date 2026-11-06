@@ -2,8 +2,8 @@
 
 |                    |                                      |
 |--------------------|--------------------------------------|
-| Date               | 2026-10-17T18:19:54+05:30            |
-| Commit             | 5719b6c                              |
+| Date               | 2026-11-06T22:59:04+05:30            |
+| Commit             | e369164                              |
 | Go                 | go1.27.2                             |
 | OS/Arch            | windows/amd64                        |
 | CPU                | 13th Gen Intel(R) Core(TM) i5-13400F |
@@ -14,56 +14,56 @@ Times are the mean across runs. ± is the coefficient of variation; above 5% the
 
 ## `github.com/CryptoSingh1337/beacon/evaluation-engine`
 
-| Benchmark                 |  Time/op |     ± |   Median |      Min |      Max |  Ops/s |    B/op | Allocs/op |
-|---------------------------|---------:|------:|---------:|---------:|---------:|-------:|--------:|----------:|
-| EvaluationEngine_Evaluate | 11.67 µs | 11.8% | 11.35 µs | 10.25 µs | 13.80 µs | 85.7 k | 8.1 KiB |       126 |
+| Benchmark                 |  Time/op |    ± |   Median |      Min |      Max |  Ops/s |  B/op | Allocs/op |
+|---------------------------|---------:|-----:|---------:|---------:|---------:|-------:|------:|----------:|
+| EvaluationEngine_Evaluate | 204.8 ns | 4.2% | 203.5 ns | 194.9 ns | 215.0 ns | 4.88 M | 144 B |         8 |
 
 ## `github.com/CryptoSingh1337/beacon/evaluation-engine/internal/rules`
 
-| Benchmark                          |   Time/op |     ± |    Median |      Min |       Max |   Ops/s |     B/op | Allocs/op |
-|------------------------------------|----------:|------:|----------:|---------:|----------:|--------:|---------:|----------:|
-| Compile/number                     |   2.76 µs | 10.3% |   2.72 µs |  2.45 µs |   3.22 µs | 362.0 k |  3.5 KiB |        54 |
-| Compile/string                     |   3.89 µs |  5.8% |   3.88 µs |  3.63 µs |   4.18 µs | 256.9 k |  3.5 KiB |        54 |
-| Compile/and                        |   6.96 µs | 10.4% |   6.89 µs |  6.16 µs |   7.78 µs | 143.7 k |  4.9 KiB |        73 |
-| Compile/short_circuit_or           |   7.88 µs |  6.9% |   8.13 µs |  7.18 µs |   8.36 µs | 126.9 k |  5.2 KiB |        76 |
-| Compile/nested                     |  15.28 µs |  6.1% |  15.02 µs | 14.29 µs |  16.36 µs |  65.4 k | 11.0 KiB |       145 |
-| Compile/deep_path                  |   4.51 µs | 10.9% |   4.38 µs |  3.85 µs |   5.15 µs | 221.9 k |  3.6 KiB |        54 |
-| Compile/in_one_of_numbers          |   8.23 µs |  4.5% |   8.33 µs |  7.58 µs |   8.52 µs | 121.6 k |  6.2 KiB |        87 |
-| Compile/in_one_of_strings          |   7.97 µs |  7.7% |   7.75 µs |  7.36 µs |   8.65 µs | 125.4 k |  5.8 KiB |        82 |
-| Compile/in_one_of_100              |  77.98 µs |  7.9% |  76.86 µs | 68.83 µs |  83.98 µs |  12.8 k | 55.5 KiB |       484 |
-| Compile/in_all_of_numbers          |   7.90 µs | 19.8% |   7.48 µs |  6.36 µs |  10.27 µs | 126.6 k |  5.3 KiB |        77 |
-| Compile/in_all_of_strings          |   7.63 µs | 19.6% |   7.56 µs |  6.12 µs |   9.90 µs | 131.1 k |  5.4 KiB |        77 |
-| Compile/in_all_of_100              |  79.31 µs | 20.2% |  71.28 µs | 63.14 µs | 101.28 µs |  12.6 k | 55.5 KiB |       484 |
-| Compile/chain_50                   | 128.96 µs | 27.9% | 126.35 µs | 99.62 µs | 188.80 µs |   7.8 k | 75.9 KiB |       851 |
-| CompileSyntaxError                 |   6.74 µs | 20.2% |   6.31 µs |  5.69 µs |   9.12 µs | 148.3 k |  4.7 KiB |        82 |
-| Evaluate/number                    |  386.3 ns |  1.3% |  386.4 ns | 379.6 ns |  393.6 ns |  2.59 M |    160 B |        11 |
-| Evaluate/string                    |  415.8 ns |  5.4% |  415.9 ns | 393.0 ns |  439.1 ns |  2.40 M |    168 B |        10 |
-| Evaluate/and                       |  670.1 ns |  1.6% |  669.2 ns | 658.3 ns |  686.2 ns |  1.49 M |    240 B |        16 |
-| Evaluate/short_circuit_or          |  410.8 ns |  2.2% |  414.5 ns | 396.7 ns |  420.1 ns |  2.43 M |    160 B |        11 |
-| Evaluate/nested                    |   1.10 µs |  1.6% |   1.09 µs |  1.08 µs |   1.12 µs | 909.8 k |    360 B |        22 |
-| Evaluate/deep_path                 |  498.7 ns |  3.2% |  496.5 ns | 477.3 ns |  518.2 ns |  2.01 M |    184 B |        10 |
-| Evaluate/in_one_of_numbers         |  479.6 ns |  3.5% |  486.1 ns | 459.0 ns |  498.2 ns |  2.09 M |    168 B |        13 |
-| Evaluate/in_one_of_strings         |  552.9 ns |  1.8% |  549.2 ns | 539.9 ns |  563.5 ns |  1.81 M |    200 B |        12 |
-| Evaluate/in_one_of_100             |   6.11 µs |  1.5% |   6.08 µs |  6.01 µs |   6.23 µs | 163.7 k |  1.7 KiB |       109 |
-| Evaluate/in_all_of_numbers         |  604.2 ns |  1.2% |  606.2 ns | 596.4 ns |  612.3 ns |  1.65 M |    240 B |        16 |
-| Evaluate/in_all_of_strings         |  672.5 ns |  2.8% |  674.4 ns | 645.8 ns |  692.0 ns |  1.49 M |    304 B |        16 |
-| Evaluate/in_all_of_100             |  13.52 µs | 13.7% |  12.59 µs | 11.73 µs |  15.57 µs |  74.0 k | 10.2 KiB |       214 |
-| Evaluate/chain_50                  |  12.50 µs |  2.4% |  12.43 µs | 12.08 µs |  12.80 µs |  80.0 k |  4.5 KiB |       306 |
-| EvaluateParallel/number            |  110.2 ns |  0.8% |  110.6 ns | 108.8 ns |  111.0 ns |  9.08 M |    160 B |        11 |
-| EvaluateParallel/string            |  111.5 ns |  1.1% |  111.6 ns | 109.8 ns |  112.8 ns |  8.97 M |    168 B |        10 |
-| EvaluateParallel/and               |  175.1 ns |  1.6% |  175.2 ns | 171.7 ns |  179.2 ns |  5.71 M |    240 B |        16 |
-| EvaluateParallel/short_circuit_or  |  106.4 ns |  1.2% |  105.9 ns | 104.9 ns |  108.1 ns |  9.40 M |    160 B |        11 |
-| EvaluateParallel/nested            |  285.4 ns |  1.2% |  285.8 ns | 281.2 ns |  289.5 ns |  3.50 M |    360 B |        22 |
-| EvaluateParallel/deep_path         |  132.5 ns |  0.5% |  132.3 ns | 131.6 ns |  133.1 ns |  7.55 M |    184 B |        10 |
-| EvaluateParallel/in_one_of_numbers |  126.3 ns |  2.0% |  125.4 ns | 124.7 ns |  130.6 ns |  7.92 M |    168 B |        13 |
-| EvaluateParallel/in_one_of_strings |  137.9 ns |  0.6% |  137.9 ns | 136.5 ns |  138.6 ns |  7.25 M |    200 B |        12 |
-| EvaluateParallel/in_one_of_100     |   1.36 µs |  0.7% |   1.36 µs |  1.35 µs |   1.38 µs | 735.8 k |  1.7 KiB |       109 |
-| EvaluateParallel/in_all_of_numbers |  166.7 ns |  1.0% |  166.4 ns | 165.1 ns |  168.7 ns |  6.00 M |    240 B |        16 |
-| EvaluateParallel/in_all_of_strings |  187.8 ns |  0.7% |  187.6 ns | 186.2 ns |  189.4 ns |  5.33 M |    304 B |        16 |
-| EvaluateParallel/in_all_of_100     |   3.78 µs |  1.2% |   3.79 µs |  3.73 µs |   3.83 µs | 264.3 k | 10.2 KiB |       214 |
-| EvaluateParallel/chain_50          |   3.41 µs |  1.9% |   3.38 µs |  3.36 µs |   3.52 µs | 293.6 k |  4.5 KiB |       306 |
-| EvaluateError/unknown_identifier   |  438.2 ns |  3.5% |  434.2 ns | 417.1 ns |  453.7 ns |  2.28 M |    200 B |         9 |
-| EvaluateError/type_mismatch        |  675.0 ns |  4.0% |  678.2 ns | 637.2 ns |  706.6 ns |  1.48 M |    344 B |        13 |
+| Benchmark                          |   Time/op |     ± |    Median |       Min |       Max |   Ops/s |     B/op | Allocs/op |
+|------------------------------------|----------:|------:|----------:|----------:|----------:|--------:|---------:|----------:|
+| Compile/number                     |   3.42 µs | 10.2% |   3.30 µs |   3.00 µs |   3.88 µs | 292.5 k |  3.6 KiB |        62 |
+| Compile/string                     |   5.45 µs | 25.5% |   4.84 µs |   4.67 µs |   7.92 µs | 183.3 k |  3.6 KiB |        62 |
+| Compile/and                        |  14.43 µs | 29.2% |  12.90 µs |  11.93 µs |  21.91 µs |  69.3 k |  5.2 KiB |        89 |
+| Compile/short_circuit_or           |  12.27 µs |  5.9% |  12.04 µs |  11.45 µs |  13.30 µs |  81.5 k |  5.4 KiB |        93 |
+| Compile/nested                     |  26.35 µs |  1.6% |  26.48 µs |  25.67 µs |  26.81 µs |  38.0 k | 11.7 KiB |       189 |
+| Compile/deep_path                  |   6.28 µs | 17.7% |   5.65 µs |   5.39 µs |   8.04 µs | 159.3 k |  3.7 KiB |        62 |
+| Compile/in_one_of_numbers          |   9.04 µs |  5.3% |   9.02 µs |   8.62 µs |   9.77 µs | 110.6 k |  6.6 KiB |       111 |
+| Compile/in_one_of_strings          |   8.78 µs |  5.8% |   8.99 µs |   8.02 µs |   9.30 µs | 114.0 k |  6.3 KiB |       103 |
+| Compile/in_one_of_100              |  88.45 µs |  7.6% |  86.59 µs |  82.22 µs |  95.58 µs |  11.3 k | 64.0 KiB |       798 |
+| Compile/in_all_of_numbers          |   6.75 µs |  5.2% |   6.75 µs |   6.43 µs |   7.30 µs | 148.1 k |  5.5 KiB |        93 |
+| Compile/in_all_of_strings          |   6.96 µs |  2.4% |   6.97 µs |   6.69 µs |   7.13 µs | 143.6 k |  5.6 KiB |        93 |
+| Compile/in_all_of_100              |  78.09 µs |  3.0% |  77.02 µs |  75.94 µs |  81.83 µs |  12.8 k | 60.5 KiB |       794 |
+| Compile/chain_50                   | 111.85 µs |  2.4% | 110.91 µs | 108.98 µs | 114.96 µs |   8.9 k | 83.6 KiB |      1205 |
+| CompileSyntaxError                 |   5.70 µs |  5.4% |   5.76 µs |   5.32 µs |   6.01 µs | 175.5 k |  4.8 KiB |        86 |
+| Evaluate/number                    |  115.6 ns |  2.2% |  115.3 ns |  113.1 ns |  119.7 ns |  8.65 M |     80 B |         6 |
+| Evaluate/string                    |  183.8 ns |  3.3% |  186.8 ns |  173.1 ns |  187.6 ns |  5.44 M |     80 B |         5 |
+| Evaluate/and                       |  325.6 ns |  1.2% |  325.8 ns |  322.2 ns |  331.3 ns |  3.07 M |    128 B |         9 |
+| Evaluate/short_circuit_or          |  191.9 ns |  7.9% |  197.5 ns |  165.1 ns |  201.1 ns |  5.21 M |     80 B |         6 |
+| Evaluate/nested                    |  262.9 ns |  6.4% |  261.9 ns |  241.8 ns |  285.5 ns |  3.80 M |    144 B |        10 |
+| Evaluate/deep_path                 |  174.2 ns | 25.5% |  159.4 ns |  139.9 ns |  252.2 ns |  5.74 M |     80 B |         5 |
+| Evaluate/in_one_of_numbers         |  218.7 ns |  5.8% |  224.5 ns |  196.0 ns |  226.3 ns |  4.57 M |     80 B |         5 |
+| Evaluate/in_one_of_strings         |  127.3 ns |  7.1% |  128.8 ns |  112.8 ns |  136.0 ns |  7.86 M |     88 B |         5 |
+| Evaluate/in_one_of_100             |  118.3 ns |  3.6% |  116.9 ns |  113.7 ns |  125.0 ns |  8.45 M |     88 B |         5 |
+| Evaluate/in_all_of_numbers         |  325.2 ns | 21.1% |  290.1 ns |  275.1 ns |  442.6 ns |  3.07 M |    144 B |         9 |
+| Evaluate/in_all_of_strings         |  310.8 ns | 27.4% |  267.8 ns |  255.9 ns |  459.6 ns |  3.22 M |    192 B |         9 |
+| Evaluate/in_all_of_100             |   7.04 µs | 19.9% |   6.66 µs |   5.58 µs |   8.82 µs | 142.1 k |  6.8 KiB |       109 |
+| Evaluate/chain_50                  |   7.25 µs |  0.5% |   7.26 µs |   7.19 µs |   7.28 µs | 138.0 k |  2.4 KiB |       202 |
+| EvaluateParallel/number            |   94.6 ns |  1.5% |   94.9 ns |   92.8 ns |   96.2 ns | 10.57 M |     80 B |         6 |
+| EvaluateParallel/string            |   97.8 ns |  2.1% |   96.5 ns |   96.4 ns |  101.2 ns | 10.23 M |     80 B |         5 |
+| EvaluateParallel/and               |   74.1 ns |  4.8% |   73.2 ns |   70.4 ns |   79.8 ns | 13.50 M |    128 B |         9 |
+| EvaluateParallel/short_circuit_or  |   43.1 ns |  1.7% |   43.1 ns |   42.3 ns |   44.1 ns | 23.19 M |     80 B |         6 |
+| EvaluateParallel/nested            |  186.3 ns | 12.2% |  195.8 ns |  146.0 ns |  199.8 ns |  5.37 M |    144 B |        10 |
+| EvaluateParallel/deep_path         |  122.7 ns |  2.1% |  121.7 ns |  120.0 ns |  126.7 ns |  8.15 M |     80 B |         5 |
+| EvaluateParallel/in_one_of_numbers |  104.2 ns |  1.6% |  104.7 ns |  102.2 ns |  105.8 ns |  9.59 M |     80 B |         5 |
+| EvaluateParallel/in_one_of_strings |  103.9 ns |  1.0% |  104.0 ns |  102.6 ns |  105.4 ns |  9.62 M |     88 B |         5 |
+| EvaluateParallel/in_one_of_100     |  111.4 ns |  1.3% |  111.6 ns |  109.4 ns |  113.3 ns |  8.97 M |     88 B |         5 |
+| EvaluateParallel/in_all_of_numbers |  190.8 ns |  3.1% |  190.1 ns |  185.0 ns |  200.8 ns |  5.24 M |    144 B |         9 |
+| EvaluateParallel/in_all_of_strings |  217.6 ns |  0.8% |  217.8 ns |  215.5 ns |  219.6 ns |  4.60 M |    192 B |         9 |
+| EvaluateParallel/in_all_of_100     |   4.42 µs | 23.7% |   4.87 µs |   2.55 µs |   4.97 µs | 226.3 k |  6.8 KiB |       109 |
+| EvaluateParallel/chain_50          |   1.52 µs | 24.1% |   1.36 µs |   1.34 µs |   2.18 µs | 656.7 k |  2.4 KiB |       202 |
+| EvaluateError/unknown_identifier   |  303.1 ns |  0.5% |  303.3 ns |  300.5 ns |  304.8 ns |  3.30 M |    128 B |         5 |
+| EvaluateError/type_mismatch        |  590.3 ns |  1.7% |  589.7 ns |  578.1 ns |  604.8 ns |  1.69 M |    272 B |         9 |
 
 ## Compile vs evaluate
 
@@ -71,29 +71,29 @@ A rule is compiled once and evaluated many times. *Compile ÷ evaluate* is how m
 
 | Case              |   Compile | Evaluate | Evaluate (parallel) | Compile ÷ evaluate |
 |-------------------|----------:|---------:|--------------------:|-------------------:|
-| number            |   2.76 µs | 386.3 ns |            110.2 ns |               7.2× |
-| string            |   3.89 µs | 415.8 ns |            111.5 ns |               9.4× |
-| and               |   6.96 µs | 670.1 ns |            175.1 ns |              10.4× |
-| short_circuit_or  |   7.88 µs | 410.8 ns |            106.4 ns |              19.2× |
-| nested            |  15.28 µs |  1.10 µs |            285.4 ns |              13.9× |
-| deep_path         |   4.51 µs | 498.7 ns |            132.5 ns |               9.0× |
-| in_one_of_numbers |   8.23 µs | 479.6 ns |            126.3 ns |              17.2× |
-| in_one_of_strings |   7.97 µs | 552.9 ns |            137.9 ns |              14.4× |
-| in_one_of_100     |  77.98 µs |  6.11 µs |             1.36 µs |              12.8× |
-| in_all_of_numbers |   7.90 µs | 604.2 ns |            166.7 ns |              13.1× |
-| in_all_of_strings |   7.63 µs | 672.5 ns |            187.8 ns |              11.3× |
-| in_all_of_100     |  79.31 µs | 13.52 µs |             3.78 µs |               5.9× |
-| chain_50          | 128.96 µs | 12.50 µs |             3.41 µs |              10.3× |
+| number            |   3.42 µs | 115.6 ns |             94.6 ns |              29.6× |
+| string            |   5.45 µs | 183.8 ns |             97.8 ns |              29.7× |
+| and               |  14.43 µs | 325.6 ns |             74.1 ns |              44.3× |
+| short_circuit_or  |  12.27 µs | 191.9 ns |             43.1 ns |              64.0× |
+| nested            |  26.35 µs | 262.9 ns |            186.3 ns |             100.2× |
+| deep_path         |   6.28 µs | 174.2 ns |            122.7 ns |              36.0× |
+| in_one_of_numbers |   9.04 µs | 218.7 ns |            104.2 ns |              41.3× |
+| in_one_of_strings |   8.78 µs | 127.3 ns |            103.9 ns |              68.9× |
+| in_one_of_100     |  88.45 µs | 118.3 ns |            111.4 ns |             747.7× |
+| in_all_of_numbers |   6.75 µs | 325.2 ns |            190.8 ns |              20.8× |
+| in_all_of_strings |   6.96 µs | 310.8 ns |            217.6 ns |              22.4× |
+| in_all_of_100     |  78.09 µs |  7.04 µs |             4.42 µs |              11.1× |
+| chain_50          | 111.85 µs |  7.25 µs |             1.52 µs |              15.4× |
 
 ## Slowest benchmarks
 
-| Benchmark              |   Time/op |     B/op | Allocs/op |
-|------------------------|----------:|---------:|----------:|
-| Compile/chain_50       | 128.96 µs | 75.9 KiB |       851 |
-| Compile/in_all_of_100  |  79.31 µs | 55.5 KiB |       484 |
-| Compile/in_one_of_100  |  77.98 µs | 55.5 KiB |       484 |
-| Compile/nested         |  15.28 µs | 11.0 KiB |       145 |
-| Evaluate/in_all_of_100 |  13.52 µs | 10.2 KiB |       214 |
+| Benchmark             |   Time/op |     B/op | Allocs/op |
+|-----------------------|----------:|---------:|----------:|
+| Compile/chain_50      | 111.85 µs | 83.6 KiB |      1205 |
+| Compile/in_one_of_100 |  88.45 µs | 64.0 KiB |       798 |
+| Compile/in_all_of_100 |  78.09 µs | 60.5 KiB |       794 |
+| Compile/nested        |  26.35 µs | 11.7 KiB |       189 |
+| Compile/and           |  14.43 µs |  5.2 KiB |        89 |
 
 ## Comparing runs
 
