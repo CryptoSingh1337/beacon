@@ -48,19 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-058 · Project API keys outlive their creator's access
-
-**Type:** Gap · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** A key's scopes are checked against its creator only when it is made. Removing the creator from the
-  organization, or reducing their access, leaves their keys in place.
-- **Where:** `checkScopes` in `internal/core/service/api_key.go`, and `Remove` in
-  `internal/core/service/organization_member.go`.
-- **Impact:** None yet, since API key authentication isn't built. Once it is, a removed member's keys keep working until
-  an owner revokes them.
-- **Fix:** Decide before API key authentication ships: revoke a member's keys on removal, or leave them to owners like
-  invitations (`ISS-033`).
-
 ### ISS-060 · Shutdown waits 3 seconds for requests that may take 60
 
 **Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -147,6 +134,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-058 | Project API keys outlive their creator's access                                            | Won't fix: owners maintain project API keys    | 2026-11-06 |
 | ISS-059 | The engine's compiled-rule cache never shrinks                                             | Fixed                                          | 2026-11-06 |
 | ISS-056 | Deleting a policy gives no warning when roles use it                                       | Fixed                                          | 2026-11-06 |
 | ISS-068 | A non-owner can remove a new project owner in a race with the promotion                    | Fixed                                          | 2026-11-06 |
