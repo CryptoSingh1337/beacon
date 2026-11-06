@@ -46,16 +46,6 @@ on the hosted Free plan and run Enterprise on their own infrastructure.
 - **Open questions:** Whether segments belong to the project or to each environment, whether a segment can also hold a
   list of IDs, and what happens to the flags using a segment when it is deleted.
 
-### FEAT-013 · Flag-level resources
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-28
-
-- **Goal:** Policies grant or deny actions on individual flags, so a team can own its flags in a shared environment.
-- **Scope:** A `project/<key>/environment/<env>/flag/<flagKey>` resource with patterns such as `flag/checkout-*`, flag
-  routes authorized on it, and policy validation and the client matcher accepting it.
-- **Open questions:** How `flag:create` is checked before the flag exists, and whether listing an environment's flags
-  shows only those the member may read.
-
 ### FEAT-023 · Change requests
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-10-29

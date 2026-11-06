@@ -27,7 +27,6 @@ const milestones = [{
     'API key authentication',
     'MCP server for AI tools',
     'Segments',
-    'Per-flag permissions',
     'Change requests and approvals',
     'Webhooks and Slack notifications',
     'Free plan limits',
