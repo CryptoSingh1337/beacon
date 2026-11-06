@@ -48,17 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-055 · Google sign-in relies on the identity row alone to refuse deleted accounts
-
-**Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** Account deletion removed the `IsDeleted` check from `ResolveExternalIdentity`. A known identity loads its
-  user with `FindById`, which doesn't filter deleted users, and `checkAccess` doesn't check `IsDeleted`.
-- **Where:** `ResolveExternalIdentity` and `findOrCreateByIdentity` in `internal/core/service/auth.go`.
-- **Impact:** None today, because `DeleteUser` marks the identities deleted in the same transaction. A user deleted any
-  other way, by hand or by a future path, would get tokens from Google sign-in.
-- **Fix:** Check `IsDeleted` in `checkAccess`.
-
 ### ISS-056 · Deleting a policy gives no warning when roles use it
 
 **Type:** Gap · **Area:** server/policies · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -178,6 +167,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-055 | Google sign-in relies on the identity row alone to refuse deleted accounts                 | Fixed                                          | 2026-11-06 |
 | ISS-054 | Archiving an archived flag records another audit event                                     | Fixed                                          | 2026-11-06 |
 | ISS-053 | A lost race on the identity or TOTP unique index answers 500                               | Fixed                                          | 2026-11-06 |
 | ISS-051 | `POST /forgot-password` answers slower for emails that have an account                     | Fixed                                          | 2026-11-06 |

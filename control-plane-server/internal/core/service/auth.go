@@ -425,6 +425,9 @@ func resetAttempts(ctx context.Context, metadata port.UserMetadataRepository, us
 }
 
 func (s *AuthDomainService) checkAccess(user domain.User) error {
+	if user.IsDeleted {
+		return fmt.Errorf("%w: account was deleted", domain.ErrForbidden)
+	}
 	if user.LockedUntil != nil && user.LockedUntil.After(s.now()) {
 		return domain.ErrUserLocked
 	}

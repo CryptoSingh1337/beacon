@@ -720,19 +720,25 @@ func TestResolveExternalIdentity_Error(t *testing.T) {
 	locked.LockedUntil = new(now.Add(time.Hour))
 	unverified := googleIdentity()
 	unverified.EmailVerified = false
+	deleted := passwordUser(7, "alice@example.com", "password1")
+	deleted.IsDeleted = true
+	linked := []domain.UserIdentity{{Id: 1, UserId: 7, Provider: domain.GOOGLE, ProviderSubject: "google-123"}}
 
 	tests := []struct {
-		name     string
-		users    []domain.User
-		identity domain.ExternalIdentity
-		want     error
+		name       string
+		users      []domain.User
+		identities []domain.UserIdentity
+		identity   domain.ExternalIdentity
+		want       error
 	}{
-		{"unverified google email", nil, unverified, domain.ErrEmailNotVerified},
-		{"locked account", []domain.User{locked}, googleIdentity(), domain.ErrUserLocked},
+		{"unverified google email", nil, nil, unverified, domain.ErrEmailNotVerified},
+		{"locked account", []domain.User{locked}, nil, googleIdentity(), domain.ErrUserLocked},
+		{"deleted account with a live identity", []domain.User{deleted}, linked, googleIdentity(), domain.ErrForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newAuthFixture(tt.users...)
+			f.identities.identities = tt.identities
 			_, _, err := f.svc.ResolveExternalIdentity(context.Background(), tt.identity)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
