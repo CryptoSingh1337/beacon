@@ -44,6 +44,20 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
+### ISS-071 · Fill from attributes skips attributes the flag's rules don't name
+
+**Type:** Gap · **Area:** client/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-06
+
+- **Problem:** In the flag Test panel, **Fill from attributes** samples only the declared attributes whose paths the
+  saved rules or rollout name, and the link is hidden when they name none. It should sample every attribute the
+  project declares.
+- **Where:** `sampleData` in `app/utils/attributes.ts` and the Data field's hint in
+  `app/components/flag/FlagTestPanel.vue`.
+- **Impact:** Anyone testing a flag gets a partial context and types the rest by hand, and a flag whose rules name no
+  declared attribute offers no sample at all.
+- **Fix:** Sample all of the project's attributes, and show the link whenever the project declares any.
+- **Notes:** The client README's Test section describes today's behavior; update it with the fix.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
