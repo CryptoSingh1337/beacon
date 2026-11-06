@@ -48,17 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-062 · The Docker build context includes `.env.secret`
-
-**Type:** Debt · **Area:** infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** `Dockerfile.dockerignore` excludes `**/.env` but not `.env.secret`, so `COPY control-plane-server ./`
-  puts it in the build stage.
-- **Where:** `control-plane-server/Dockerfile.dockerignore` and `control-plane-server/Dockerfile`.
-- **Impact:** None today: the final stage copies only the binary and configs. A later `COPY` change or a cache export
-  could ship the secrets.
-- **Fix:** Ignore `**/.env*`.
-
 ### ISS-063 · Environments are saved without a version check
 
 **Type:** Gap · **Area:** server/environments · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -112,6 +101,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-062 | The Docker build context includes `.env.secret`                                            | Fixed                                          | 2026-11-06 |
 | ISS-061 | JWT secrets of any length pass config validation                                           | Fixed                                          | 2026-11-06 |
 | ISS-060 | Shutdown waits 3 seconds for requests that may take 60                                     | Fixed                                          | 2026-11-06 |
 | ISS-058 | Project API keys outlive their creator's access                                            | Won't fix: owners maintain project API keys    | 2026-11-06 |

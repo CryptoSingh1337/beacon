@@ -2,7 +2,7 @@
 !evaluation-engine
 !shared
 !control-plane-server
-**/.env
+**/.env*
 **/.claude
 control-plane-server/volume
 evaluation-engine/bench-results
