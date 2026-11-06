@@ -48,18 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-054 · Archiving an archived flag records another audit event
-
-**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** `Archive` and `Unarchive` return every flag they lock, while the SQL changes only flags in the other
-  state, so a flag already archived (or live) gets a `flag.archived` (or `flag.unarchived`) event for no change.
-- **Repro:** Send `POST .../flags/archive` with `{"flag_ids": [5]}` twice; the project audit log shows two
-  `flag.archived` events.
-- **Where:** `FlagDomainService.Archive` and `Unarchive` in `internal/core/service/flag.go`.
-- **Impact:** The audit log shows changes nobody made.
-- **Fix:** Return only the flags whose `archived_at` changes, and record events for those.
-
 ### ISS-055 · Google sign-in relies on the identity row alone to refuse deleted accounts
 
 **Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -190,6 +178,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-054 | Archiving an archived flag records another audit event                                     | Fixed                                          | 2026-11-06 |
 | ISS-053 | A lost race on the identity or TOTP unique index answers 500                               | Fixed                                          | 2026-11-06 |
 | ISS-051 | `POST /forgot-password` answers slower for emails that have an account                     | Fixed                                          | 2026-11-06 |
 | ISS-052 | Ids and cursors above the BIGINT maximum answer 500                                        | Fixed                                          | 2026-11-06 |

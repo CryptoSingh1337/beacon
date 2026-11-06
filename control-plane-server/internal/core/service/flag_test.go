@@ -850,8 +850,8 @@ func TestArchiveFlags(t *testing.T) {
 	f.flags.flags[second.Id] = stored
 
 	archived, err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{second.Id, first.Id}})
-	if err != nil || len(archived) != 2 {
-		t.Fatalf("Archive = %+v, %v, want both flags", archived, err)
+	if err != nil || len(archived) != 1 || archived[0].Id != first.Id {
+		t.Fatalf("Archive = %+v, %v, want only first, the flag it archived", archived, err)
 	}
 	if got := f.flags.flags[first.Id]; got.ArchivedAt == nil || !got.ArchivedAt.Equal(now) || *got.UpdatedBy != 6 || got.Enabled {
 		t.Fatalf("first = %+v, want it archived now by user 6 and still off", got)
@@ -925,8 +925,9 @@ func TestUnarchiveFlags(t *testing.T) {
 		t.Fatalf("first = %+v, want it still archived", f.flags.flags[first.Id])
 	}
 
-	if _, err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, second.Id}}); err != nil {
-		t.Fatalf("Unarchive: %v", err)
+	unarchived, err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, second.Id}})
+	if err != nil || len(unarchived) != 1 || unarchived[0].Id != first.Id {
+		t.Fatalf("Unarchive = %+v, %v, want only first, the flag it unarchived", unarchived, err)
 	}
 	if got := f.flags.flags[first.Id]; got.ArchivedAt != nil || got.Enabled || *got.UpdatedBy != 7 {
 		t.Fatalf("first = %+v, want it active, still off, by user 7", got)

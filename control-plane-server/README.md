@@ -1171,7 +1171,7 @@ A project's log holds these events:
 | `rollout_strategy.created`, `rollout_strategy.updated`, `rollout_strategy.deleted` | The [rollout strategy](#rollout-strategies) routes                                                                  |
 | `flag.created`, `flag.updated`, `flag.restored`, `flag.deleted`                    | Flag create, PUT, restore and DELETE; a PATCH of `tags` or `temporary` is a `flag.updated`                          |
 | `flag.enabled`, `flag.disabled`                                                    | A PATCH of `enabled`. One that also sends `tags` or `temporary` writes a `flag.updated` too                         |
-| `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag in the request                                                                |
+| `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag it archives or unarchives; a flag already in that state gets none             |
 | `flag.promoted`                                                                    | [Promotion](#promoting-flags), one per flag in the target environment, created or updated                           |
 
 An organization's log holds organization events only; changes inside a project stay in the project's log:

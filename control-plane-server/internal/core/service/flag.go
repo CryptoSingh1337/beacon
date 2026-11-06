@@ -300,7 +300,7 @@ func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveF
 	if err := s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
 		return nil, err
 	}
-	return flags, nil
+	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt != nil }), nil
 }
 
 func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
@@ -311,7 +311,7 @@ func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.Unarch
 	if err := s.flags.Unarchive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
 		return nil, err
 	}
-	return flags, nil
+	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt == nil }), nil
 }
 
 func (s *FlagDomainService) lock(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
