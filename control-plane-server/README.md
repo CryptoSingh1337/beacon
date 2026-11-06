@@ -1412,9 +1412,8 @@ outbound adapters ──▶ service.New ──▶ application.New ──▶ port
   such as the forgot-password email: 4 workers, 64 queued tasks, 30 seconds per task (`NewApp` in `cmd/init.go`).
 - On shutdown `App.Run` gives running requests 60 seconds, the same as the write timeout, so every request that can
   still answer does. Then it gives the background tasks up to 10 more and closes the database pool last. Both are
-  limits, not delays: an idle server exits at once. The 70 seconds need Render's shutdown delay, the wait between
-  `SIGTERM` and `SIGKILL`, raised from its default 30 to 75 (`render services update --max-shutdown-delay 75` or
-  `maxShutdownDelaySeconds` in the API; the dashboard doesn't offer it).
+  limits, not delays: an idle server exits at once. A host that sends `SIGKILL` sooner than 70 seconds after `SIGTERM`
+  cuts off whatever is still running.
 
 Two rules keep the layers apart. Both commands print nothing while they hold:
 
