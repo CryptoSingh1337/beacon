@@ -67,6 +67,7 @@ and combine conditions with `and`, `or` and `not(...)`. See the
 | `evaluation-engine/`    | Rule grammar, generated parser, compiler and evaluator ([README](evaluation-engine/README.md)) |
 | `control-plane-server/` | Go HTTP API ([README](control-plane-server/README.md))                                         |
 | `control-plane-client/` | Nuxt web app ([README](control-plane-client/README.md))                                        |
+| `shared/`               | Go packages more than one module uses, such as the task executor ([README](shared/README.md))  |
 | `docs/data-model.jdl`   | The data model                                                                                 |
 | `docs/issues.md`        | Known bugs, gaps, security problems and tech debt                                              |
 | `docs/roadmap.md`       | Features to build next, by milestone and in build order                                        |
@@ -74,8 +75,8 @@ and combine conditions with `and`, `or` and `not(...)`. See the
 | `.claude/skills/`       | Agent skills. Start at `skill-index`, which lists them and when to use each                    |
 | `AGENTS.md`             | Conventions for coding agents. `CLAUDE.md` imports it for Claude Code                          |
 
-`evaluation-engine` and `control-plane-server` are separate Go modules. The root `go.work` links them, so a change in
-the engine is picked up by the server without publishing a version.
+`evaluation-engine`, `control-plane-server` and `shared` are separate Go modules. The root `go.work` links them, so a
+change in one is picked up by the modules that use it without publishing a version.
 
 ## Running locally
 
