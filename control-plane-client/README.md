@@ -594,9 +594,9 @@ flag, a `403`.
 - **Test** (`FlagTestPanel.vue`) sits beside the form from `xl`. On smaller screens, Test in the header opens it in a
   slideover from the right, which keeps its data and result while closed (`unmount-on-hide` off). It's outside the
   form, so anyone who can open the flag can test it, with `flag:update` or without.
-- **Fill from attributes**, beside Data's label, replaces Data with a sample of the declared attributes whose paths the
-  saved rules or rollout name (`sampleData` in `app/utils/attributes.ts`): the first allowed value, `""`, `0`, `false`
-  or `[]`. It shows only when that sample isn't empty.
+- **Fill from attributes**, beside Data's label, replaces Data with a sample of every attribute the project declares
+  (`sampleData` in `app/utils/attributes.ts`): the first allowed value, `""`, `0`, `false` or `[]`. It shows only when
+  the project declares attributes.
 - It sends the Data field, which must be a JSON object, as `data` (`testFlag` in `useFlags`). It shows what a service
   would get: the matched rule's value, or the service's default and why, naming the rule that would match when the flag
   is off, outside its schedule or outside its rollout.

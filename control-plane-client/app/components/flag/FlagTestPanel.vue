@@ -14,13 +14,9 @@ const { attributesQuery } = useAttributes()
 const { data: attributes } = useQuery(attributesQuery(project.key))
 
 const state = reactive({ data: '{}' })
-const sample = computed(() => sampleData(attributes.value ?? [], [
-  ...flag.rules.flatMap(rule => rule.expression ?? []),
-  ...flag.rollout ? [flag.rollout.config.attribute] : []
-]))
 
 function fillSample() {
-  state.data = JSON.stringify(sample.value, null, 2)
+  state.data = JSON.stringify(sampleData(attributes.value ?? []), null, 2)
 }
 
 const { mutate: run, data: result, isLoading, reset } = useMutation({
@@ -78,7 +74,7 @@ function onSubmit(event: FormSubmitEvent<FlagTestFormInput>) {
         class="w-full"
       >
         <template
-          v-if="Object.keys(sample).length"
+          v-if="attributes?.length"
           #hint
         >
           <UButton

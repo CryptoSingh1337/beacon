@@ -34,16 +34,9 @@ function sampleValue(attribute: ContextAttribute) {
   }
 }
 
-export function sampleData(attributes: ContextAttribute[], expressions: string[]) {
-  const used = new Set(expressions
-    .flatMap(expression => highlight(expression, 'rule'))
-    .filter(token => token.kind === 'identifier')
-    .map(token => token.text))
+export function sampleData(attributes: ContextAttribute[]) {
   const sample: Record<string, unknown> = {}
   for (const attribute of attributes) {
-    if (!used.has(attribute.path)) {
-      continue
-    }
     const segments = attribute.path.split('.')
     const name = segments.pop()!
     let parent = sample
