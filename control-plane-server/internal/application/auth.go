@@ -19,10 +19,11 @@ type AuthApplicationService struct {
 	tokens     port.TokenIssuer
 	verifier   port.IdentityVerifier
 	mailer     port.Mailer
+	tasks      port.TaskExecutor
 }
 
-func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer) *AuthApplicationService {
-	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer}
+func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer, tasks port.TaskExecutor) *AuthApplicationService {
+	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer, tasks: tasks}
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -162,6 +163,18 @@ func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command dom
 	if err != nil {
 		return err
 	}
+	err = s.tasks.Submit(ctx, func(ctx context.Context) {
+		if err := s.sendPasswordResetEmail(ctx, user); err != nil {
+			slog.ErrorContext(ctx, "Failed to send password reset email", "user_id", user.Id, "error", err)
+		}
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "Failed to queue password reset email", "user_id", user.Id, "error", err)
+	}
+	return nil
+}
+
+func (s *AuthApplicationService) sendPasswordResetEmail(ctx context.Context, user domain.User) error {
 	due, err := s.auth.ClaimPasswordResetEmail(ctx, user.Id)
 	if err != nil {
 		return err
@@ -175,8 +188,7 @@ func (s *AuthApplicationService) ForgotPassword(ctx context.Context, command dom
 		return err
 	}
 	if err := s.mailer.SendPasswordResetEmail(ctx, user, token); err != nil {
-		slog.ErrorContext(ctx, "Failed to send password reset email", "user_id", user.Id, "error", err)
-		return nil
+		return err
 	}
 	slog.InfoContext(ctx, "Sent password reset email", "user_id", user.Id)
 	return nil

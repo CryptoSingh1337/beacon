@@ -1,9 +1,10 @@
 module github.com/CryptoSingh1337/beacon/control-plane-server
 
-go 1.27
+go 1.27.2
 
 require (
 	github.com/CryptoSingh1337/beacon/evaluation-engine v0.0.0
+	github.com/CryptoSingh1337/beacon/shared v0.0.0
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/golang-migrate/migrate/v4 v4.20.1
@@ -17,6 +18,8 @@ require (
 )
 
 replace github.com/CryptoSingh1337/beacon/evaluation-engine => ../evaluation-engine
+
+replace github.com/CryptoSingh1337/beacon/shared => ../shared
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect

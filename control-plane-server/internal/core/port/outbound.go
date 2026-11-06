@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/shared/executor"
 )
 
 type Repositories struct {
@@ -299,4 +300,8 @@ type Mailer interface {
 	SendAccountDeletedEmail(ctx context.Context, user domain.User) error
 	SendInvitationEmail(ctx context.Context, invitation domain.PendingInvitation, token string) error
 	SendOrganizationInvitationEmail(ctx context.Context, invitation domain.PendingOrganizationInvitation, token string) error
+}
+
+type TaskExecutor interface {
+	Submit(ctx context.Context, task executor.Task) error
 }

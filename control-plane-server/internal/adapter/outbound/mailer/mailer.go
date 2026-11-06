@@ -3,7 +3,9 @@ package mailer
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"mime/quotedprintable"
@@ -18,6 +20,8 @@ import (
 
 //go:embed templates
 var templates embed.FS
+
+const sendTimeout = 10 * time.Second
 
 type email struct {
 	Subject string
@@ -103,36 +107,36 @@ func New(cfg Config) (*Mailer, error) {
 	return &Mailer{cfg: cfg, from: from, template: parsed}, nil
 }
 
-func (m *Mailer) SendVerificationEmail(_ context.Context, user domain.User, token string) error {
-	return m.send(userAddress(user), verificationEmail, tokenLink(m.cfg.VerifyUrl, token))
+func (m *Mailer) SendVerificationEmail(ctx context.Context, user domain.User, token string) error {
+	return m.send(ctx, userAddress(user), verificationEmail, tokenLink(m.cfg.VerifyUrl, token))
 }
 
-func (m *Mailer) SendPasswordResetEmail(_ context.Context, user domain.User, token string) error {
+func (m *Mailer) SendPasswordResetEmail(ctx context.Context, user domain.User, token string) error {
 	e := passwordResetEmail
 	if user.Password == nil {
 		e = addPasswordEmail
 	}
-	return m.send(userAddress(user), e, tokenLink(m.cfg.ResetPasswordUrl, token))
+	return m.send(ctx, userAddress(user), e, tokenLink(m.cfg.ResetPasswordUrl, token))
 }
 
-func (m *Mailer) SendPasswordChangedEmail(_ context.Context, user domain.User) error {
-	return m.send(userAddress(user), passwordChangedEmail, m.cfg.ForgotPasswordUrl)
+func (m *Mailer) SendPasswordChangedEmail(ctx context.Context, user domain.User) error {
+	return m.send(ctx, userAddress(user), passwordChangedEmail, m.cfg.ForgotPasswordUrl)
 }
 
-func (m *Mailer) SendTotpEnabledEmail(_ context.Context, user domain.User) error {
-	return m.send(userAddress(user), totpEnabledEmail, m.cfg.ForgotPasswordUrl)
+func (m *Mailer) SendTotpEnabledEmail(ctx context.Context, user domain.User) error {
+	return m.send(ctx, userAddress(user), totpEnabledEmail, m.cfg.ForgotPasswordUrl)
 }
 
-func (m *Mailer) SendTotpDisabledEmail(_ context.Context, user domain.User) error {
-	return m.send(userAddress(user), totpDisabledEmail, m.cfg.ForgotPasswordUrl)
+func (m *Mailer) SendTotpDisabledEmail(ctx context.Context, user domain.User) error {
+	return m.send(ctx, userAddress(user), totpDisabledEmail, m.cfg.ForgotPasswordUrl)
 }
 
-func (m *Mailer) SendAccountDeletedEmail(_ context.Context, user domain.User) error {
-	return m.send(userAddress(user), accountDeletedEmail, "")
+func (m *Mailer) SendAccountDeletedEmail(ctx context.Context, user domain.User) error {
+	return m.send(ctx, userAddress(user), accountDeletedEmail, "")
 }
 
-func (m *Mailer) SendInvitationEmail(_ context.Context, invitation domain.PendingInvitation, token string) error {
-	return m.send(&mail.Address{Address: invitation.Email}, invitationEmail(invitation), tokenLink(m.cfg.AcceptInvitationUrl, token))
+func (m *Mailer) SendInvitationEmail(ctx context.Context, invitation domain.PendingInvitation, token string) error {
+	return m.send(ctx, &mail.Address{Address: invitation.Email}, invitationEmail(invitation), tokenLink(m.cfg.AcceptInvitationUrl, token))
 }
 
 func invitationEmail(invitation domain.PendingInvitation) email {
@@ -144,8 +148,8 @@ func invitationEmail(invitation domain.PendingInvitation) email {
 	}
 }
 
-func (m *Mailer) SendOrganizationInvitationEmail(_ context.Context, invitation domain.PendingOrganizationInvitation, token string) error {
-	return m.send(&mail.Address{Address: invitation.Email}, organizationInvitationEmail(invitation), tokenLink(m.cfg.AcceptOrganizationInvitationUrl, token))
+func (m *Mailer) SendOrganizationInvitationEmail(ctx context.Context, invitation domain.PendingOrganizationInvitation, token string) error {
+	return m.send(ctx, &mail.Address{Address: invitation.Email}, organizationInvitationEmail(invitation), tokenLink(m.cfg.AcceptOrganizationInvitationUrl, token))
 }
 
 func organizationInvitationEmail(invitation domain.PendingOrganizationInvitation) email {
@@ -165,13 +169,55 @@ func tokenLink(pageUrl string, token string) string {
 	return pageUrl + "?token=" + url.QueryEscape(token)
 }
 
-func (m *Mailer) send(to *mail.Address, e email, link string) error {
+func (m *Mailer) send(ctx context.Context, to *mail.Address, e email, link string) error {
 	msg, err := m.message(to, e, link)
 	if err != nil {
 		return err
 	}
-	auth := smtp.PlainAuth("", m.cfg.Username, m.cfg.Password, m.cfg.Host)
-	return smtp.SendMail(net.JoinHostPort(m.cfg.Host, m.cfg.Port), auth, m.from.Address, []string{to.Address}, msg)
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(m.cfg.Host, m.cfg.Port))
+	if err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() {
+		conn.SetDeadline(time.Now())
+	})
+	defer stop()
+	client, err := smtp.NewClient(conn, m.cfg.Host)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(&tls.Config{ServerName: m.cfg.Host}); err != nil {
+			return err
+		}
+	}
+	if ok, _ := client.Extension("AUTH"); !ok {
+		return errors.New("smtp: server doesn't support AUTH")
+	}
+	if err := client.Auth(smtp.PlainAuth("", m.cfg.Username, m.cfg.Password, m.cfg.Host)); err != nil {
+		return err
+	}
+	if err := client.Mail(m.from.Address); err != nil {
+		return err
+	}
+	if err := client.Rcpt(to.Address); err != nil {
+		return err
+	}
+	w, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(msg); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return client.Quit()
 }
 
 func (m *Mailer) message(to *mail.Address, e email, link string) ([]byte, error) {

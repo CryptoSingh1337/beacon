@@ -48,18 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails.
 
-### ISS-051 · `POST /forgot-password` answers slower for emails that have an account
-
-**Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
-
-- **Problem:** For a password account the route sends the email over SMTP before answering; for an unknown email it
-  answers right after the lookup. The README says the route doesn't reveal which emails exist.
-- **Where:** `ForgotPassword` in `internal/application/auth.go`, and `Mailer.send` in
-  `internal/adapter/outbound/mailer/mailer.go`.
-- **Impact:** Comparing response times tells which emails have accounts. `smtp.SendMail` has no timeout, so a stalled
-  SMTP server also holds these requests until the 60-second write timeout.
-- **Fix:** Send the email after answering, and give the SMTP connection a timeout.
-
 ### ISS-053 · A lost race on the identity or TOTP unique index answers 500
 
 **Type:** Bug · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-05
@@ -213,6 +201,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-051 | `POST /forgot-password` answers slower for emails that have an account                     | Fixed                                          | 2026-11-06 |
 | ISS-052 | Ids and cursors above the BIGINT maximum answer 500                                        | Fixed                                          | 2026-11-06 |
 | ISS-065 | One IPv6 host counts as many IPs for sign-in limits                                        | Fixed                                          | 2026-11-06 |
 | ISS-050 | Anyone who knows an email can keep its password sign-in blocked                            | Fixed                                          | 2026-11-06 |

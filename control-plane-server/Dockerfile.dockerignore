@@ -1,5 +1,6 @@
 *
 !evaluation-engine
+!shared
 !control-plane-server
 **/.env
 **/.claude

@@ -24,6 +24,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/util"
 	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
+	"github.com/CryptoSingh1337/beacon/shared/executor"
 )
 
 type App struct {
@@ -31,6 +32,7 @@ type App struct {
 	Server *echo.Echo
 	Logger *slog.Logger
 	Pool   *pgxpool.Pool
+	Tasks  *executor.Executor
 }
 
 func NewApp() *App {
@@ -82,6 +84,11 @@ func NewApp() *App {
 		AcceptInvitationUrl:             mailCfg.AcceptInvitationUrl,
 		AcceptOrganizationInvitationUrl: mailCfg.AcceptOrganizationInvitationUrl,
 	}))
+	app.Tasks = util.MustFatalWithReturn(executor.New(executor.Config{
+		NoOfWorkers: 4,
+		QueueSize:   64,
+		TaskTimeout: 30 * time.Second,
+	}))
 	repositories := postgres.New(app.Pool)
 	domainServices := service.New(service.Dependencies{
 		Repositories:     repositories,
@@ -96,6 +103,7 @@ func NewApp() *App {
 		TokenIssuer:      tokens,
 		IdentityVerifier: googleidentity.New(ctx, app.Config.Api.OAuth.Google.ClientId),
 		Mailer:           mails,
+		Tasks:            app.Tasks,
 	})
 	app.Server = NewServer(app.Config, applicationServices, app.Logger)
 	return app
@@ -115,5 +123,11 @@ func (app *App) Run(ctx context.Context) error {
 			return nil
 		},
 	}
-	return sc.Start(ctx, app.Server)
+	err := sc.Start(ctx, app.Server)
+	tasksCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if tasksErr := app.Tasks.Shutdown(tasksCtx); tasksErr != nil {
+		app.Logger.Warn("Background tasks didn't finish before shutdown", "error", tasksErr)
+	}
+	return err
 }

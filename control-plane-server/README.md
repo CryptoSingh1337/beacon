@@ -38,7 +38,7 @@ pushing.
 
 ### Docker
 
-Build from the repository root, because the server depends on `../evaluation-engine`:
+Build from the repository root, because the server depends on `../evaluation-engine` and `../shared`:
 
 ```sh
 docker build -f control-plane-server/Dockerfile -t beacon-control-plane-server .
@@ -124,7 +124,9 @@ Conventions that hold for every route:
   answer `400`, `403` or `404` instead.
 - A rejected token's message gives the reason after `invalid or expired token: `, such as `token is expired`,
   `unknown signing key` or `token was revoked`.
-- Emails are sent after the database work commits. A failed send is logged and the request still succeeds.
+- Emails are sent after the database work commits, and the request waits for them, except
+  [forgot password](#password-reset-change-and-sign-out-everywhere)'s. A failed send is logged and the request still
+  succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`).
 - Every response has `Cache-Control: no-store`, so nothing, including a one-time API key secret, is cached.
 
 ### Lists
@@ -261,9 +263,12 @@ A password account can't sign in until its email is verified.
 
 #### Password reset, change and sign out everywhere
 
-- `POST /forgot-password` answers `200` either way, so it doesn't reveal which emails exist. If an account has the
-  email, it sends a link to `mail.reset_password_url?token=<jwt>`: `token_type: password_reset`, the user id in `sub`,
-  and their `version`.
+- `POST /forgot-password` answers `200` either way, so it doesn't reveal which emails exist. It answers right after
+  looking the email up; claiming the send, signing the token and sending the email run afterwards as a
+  [background task](#architecture), so the response time doesn't tell either.
+- If an account has the email, the task sends a link to `mail.reset_password_url?token=<jwt>`:
+  `token_type: password_reset`, the user id in `sub`, and their `version`. A full task queue, a failed claim or a
+  failed send is only logged.
 - An account gets at most one link every 5 minutes (`passwordResetEmailInterval` in `internal/core/service/auth.go`),
   counted from the last email sent, in `user_metadata.password_reset_email_sent_at`. A request sooner sends nothing,
   since the last link still works for `api.jwt.password_reset.exp` seconds. One SQL statement claims the send, so
@@ -1385,10 +1390,14 @@ outbound adapters ──▶ service.New ──▶ application.New ──▶ port
 
 - `service.Dependencies` holds the outbound ports domain services need. `service.New` gives each service only what it
   uses.
-- `application.Dependencies` adds the ports only orchestration needs: the transactor, token issuer and identity
-  verifier. `application.New` returns every application service as `port.Services`.
+- `application.Dependencies` adds the ports only orchestration needs: the transactor, token issuer, identity
+  verifier, mailer and task executor. `application.New` returns every application service as `port.Services`.
 - Inbound adapters take `port.Services`, so adding a service never changes their constructors.
 - `rest/routes.go` is the single list of HTTP routes.
+- The task executor is the [shared executor](../shared/README.md#executor) for work the response doesn't wait for,
+  such as the forgot-password email: 4 workers, 64 queued tasks, 30 seconds per task (`NewApp` in `cmd/init.go`).
+- On shutdown `App.Run` gives running requests 3 seconds, then the background tasks up to 10 more, and closes the
+  database pool last.
 
 Two rules keep the layers apart. Both commands print nothing while they hold:
 
@@ -1429,6 +1438,5 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
    - To report a unique constraint as a `domain` error, add the index name and error to `uniqueErrors` in `postgres.go`.
 3. Add a field to `service.Dependencies` and pass it to the services that use it in `service.New`.
 4. Construct it with the others in `postgres.New` (`postgres/repository.go`), which `cmd/init.go` calls with the pool.
-| A repository on another technology is constructed in `cmd/init.go`; if it holds a resource such as a connection |
-|-----------------------------------------------------------------------------------------------------------------|
-   close it with a `defer` in `App.Run`, which returns after the HTTP server has shut down.
+   A repository on another technology is constructed in `cmd/init.go`; if it holds a resource such as a connection,
+   close it with a `defer` in `App.Run`, which returns after the HTTP server and the background tasks have shut down.

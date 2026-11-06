@@ -11,6 +11,7 @@ type Dependencies struct {
 	TokenIssuer      port.TokenIssuer
 	IdentityVerifier port.IdentityVerifier
 	Mailer           port.Mailer
+	Tasks            port.TaskExecutor
 }
 
 func New(deps Dependencies) port.Services {
@@ -24,6 +25,7 @@ func New(deps Dependencies) port.Services {
 			deps.TokenIssuer,
 			deps.IdentityVerifier,
 			deps.Mailer,
+			deps.Tasks,
 		),
 		TotpService: NewTotpApplicationService(
 			deps.DomainServices.Auth,
