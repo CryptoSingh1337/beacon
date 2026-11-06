@@ -83,8 +83,6 @@ func (n numberComparison) evaluate(data map[string]any) (bool, error) {
 		result = actual <= n.value
 	case "==":
 		result = actual == n.value
-	default:
-		return false, fmt.Errorf("unsupported numeric operator %q", n.operator)
 	}
 
 	slog.Debug("number comparison",
@@ -283,11 +281,7 @@ func toStringSlice(value any) ([]string, error) {
 }
 
 func containsAll[T comparable](actual, expected []T) bool {
-	present := make(map[T]struct{}, len(actual))
-	for _, v := range actual {
-		present[v] = struct{}{}
-	}
-
+	present := setOf(actual)
 	for _, v := range expected {
 		if _, ok := present[v]; !ok {
 			return false
