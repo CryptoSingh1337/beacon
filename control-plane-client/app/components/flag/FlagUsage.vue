@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { UseInfiniteQueryOptions } from '@pinia/colada'
-import type { NuxtError } from '#app'
+import type { ApiError } from '~/types/colada'
 
 const { projectKey, query } = defineProps<{
   projectKey: string
-  query: UseInfiniteQueryOptions<Page<FlagRef>, NuxtError<{ message?: string }>, number, undefined>
+  query: UseInfiniteQueryOptions<Page<FlagRef>, ApiError, number, undefined>
 }>()
 
 const emit = defineEmits<{

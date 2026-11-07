@@ -15,7 +15,7 @@ const placeholder = 'Rider.city == "BANGALORE" and Rider.age > 20'
 
 const { ruleChecksQuery } = useAttributes()
 const { segmentsQuery } = useSegments()
-const { data: segments } = useQuery(segmentsQuery(projectKey))
+const { data: segments } = useQuery(() => ({ ...segmentsQuery(projectKey), enabled: import.meta.client && !disabled }))
 
 const expressions = computed(() => [...new Set(rules.value.map(rule => rule.expression.trim()).filter(Boolean))].sort())
 const checkedExpressions = refDebounced(expressions, 400)

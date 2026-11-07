@@ -24,7 +24,7 @@ export function flagKeyFromName(name: string) {
   return name.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '').slice(0, 64)
 }
 
-export function flagTagFromText(text: string) {
+export function slugFromText(text: string) {
   return text.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 64)
 }
 

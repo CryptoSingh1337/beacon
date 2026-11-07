@@ -209,10 +209,9 @@ func (s *ContextAttributeDomainService) Check(ctx context.Context, query domain.
 		declared[attribute.Path] = attribute
 	}
 	checks := make([]domain.RuleCheck, len(query.Expressions))
-	inspections := map[int]domain.RuleInspection{}
+	inspections := make([]domain.RuleInspection, len(query.Expressions))
 	var keys []string
 	for i, expression := range query.Expressions {
-		checks[i].Warnings = []domain.RuleWarning{}
 		trimmed := strings.TrimSpace(expression)
 		if trimmed == "" {
 			continue
@@ -239,8 +238,8 @@ func (s *ContextAttributeDomainService) Check(ctx context.Context, query domain.
 			segments[segment.Key] = true
 		}
 	}
-	for i, inspection := range inspections {
-		checks[i].Warnings = ruleWarnings(inspection, declared, segments)
+	for i := range checks {
+		checks[i].Warnings = ruleWarnings(inspections[i], declared, segments)
 	}
 	return checks, nil
 }

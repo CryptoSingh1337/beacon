@@ -24,12 +24,20 @@ const state = reactive<{ key?: string, name?: string, description?: string, expr
   expression: props.segment?.expression ?? ''
 })
 const submitted = ref(false)
-const keyEdited = ref(false)
+const keyEdited = ref(!!props.segment)
+const flagsQuery = props.segment && segmentFlagsQuery(props.projectKey, props.segment.id)
 
 watch(() => state.name, (name) => {
-  if (!props.segment && !keyEdited.value) {
-    state.key = segmentKeyFromName(name ?? '')
+  if (!keyEdited.value) {
+    state.key = slugFromText(name ?? '')
   }
+})
+
+const description = computed(() => {
+  if (props.readonly) {
+    return props.segment?.description ?? undefined
+  }
+  return props.segment ? 'Every flag that uses it picks up the change on its next evaluation.' : 'An audience that flag rules in any environment can target.'
 })
 
 const expressions = computed(() => state.expression.trim() ? [state.expression.trim()] : [])
@@ -43,7 +51,7 @@ const { mutate: save, isLoading } = useMutation({
   mutation: (body: SegmentInput) => {
     const { projectKey, segment } = props
     return segment
-      ? updateSegment(projectKey, segment.id, { name: body.name, description: body.description, expression: body.expression, version: segment.version })
+      ? updateSegment(projectKey, segment.id, { ...body, version: segment.version })
       : createSegment(projectKey, body)
   },
   onSuccess: async () => {
@@ -70,7 +78,7 @@ function onSubmit(event: FormSubmitEvent<SegmentInput>) {
 <template>
   <UModal
     :title="readonly ? segment?.name : segment ? 'Edit segment' : 'New segment'"
-    :description="readonly ? segment?.description ?? undefined : segment ? 'Every flag that uses it picks up the change on its next evaluation.' : 'An audience that flag rules in any environment can target.'"
+    :description="description"
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
@@ -162,7 +170,7 @@ function onSubmit(event: FormSubmitEvent<SegmentInput>) {
         </UForm>
 
         <dl
-          v-if="segment"
+          v-if="flagsQuery"
           class="text-sm"
         >
           <dt class="font-medium text-default">
@@ -171,7 +179,7 @@ function onSubmit(event: FormSubmitEvent<SegmentInput>) {
           <dd class="mt-1">
             <FlagUsage
               :project-key="projectKey"
-              :query="segmentFlagsQuery(projectKey, segment.id)"
+              :query="flagsQuery"
               @open="emit('close', true)"
             />
           </dd>

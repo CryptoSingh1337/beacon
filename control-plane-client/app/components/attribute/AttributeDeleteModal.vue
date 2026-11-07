@@ -9,6 +9,7 @@ const emit = defineEmits<{
 }>()
 
 const { attributeFlagsQuery } = useAttributes()
+const flagsQuery = attributeFlagsQuery(projectKey, attribute.id)
 </script>
 
 <template>
@@ -26,7 +27,7 @@ const { attributeFlagsQuery } = useAttributes()
         <dd class="mt-1">
           <FlagUsage
             :project-key="projectKey"
-            :query="attributeFlagsQuery(projectKey, attribute.id)"
+            :query="flagsQuery"
             @open="emit('close', false)"
           />
         </dd>

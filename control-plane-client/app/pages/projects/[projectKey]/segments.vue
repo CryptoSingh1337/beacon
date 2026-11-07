@@ -60,17 +60,13 @@ function openNewSegment() {
   segmentModal.open({ projectKey: project.key })
 }
 
-let openKey: string | undefined
-
 onMounted(() => {
-  watch([() => route.query.segment, segments], async ([key]) => {
-    const segment = segments.value?.find(segment => segment.key === key)
-    if (!segment || segment.key === openKey) {
+  watch([() => route.query.segment, segments], async ([key, list]) => {
+    const segment = list?.find(segment => segment.key === key)
+    if (!segment || overlay.isOpen(segmentModal.id)) {
       return
     }
-    openKey = segment.key
     const leaving = await segmentModal.open({ projectKey: project.key, segment, readonly: !canManage.value })
-    openKey = undefined
     if (!leaving && route.query.segment === segment.key) {
       router.replace({ query: { ...route.query, segment: undefined } })
     }

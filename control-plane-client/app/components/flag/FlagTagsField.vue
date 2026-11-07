@@ -12,7 +12,7 @@ const { data: used, isPending } = useQuery(flagTagsQuery(project.key, environmen
 const items = computed(() => [...new Set([...(used.value ?? []), ...tags.value])].sort())
 
 function addTag(text: string) {
-  const tag = flagTagFromText(text)
+  const tag = slugFromText(text)
   if (tag && !tags.value.includes(tag)) {
     tags.value = [...tags.value, tag]
   }

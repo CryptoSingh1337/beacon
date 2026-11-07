@@ -12,7 +12,7 @@ const { segmentFlagsQuery } = useSegments()
 const query = segmentFlagsQuery(projectKey, segment.id)
 const { data, error, hasNextPage } = useInfiniteQuery(query)
 const used = computed(() => !!data.value?.pages.some(page => page.items.length))
-const deletable = computed(() => (!!error.value && !data.value) || (!!data.value && !hasNextPage.value && !used.value))
+const deletable = computed(() => data.value ? !used.value && !hasNextPage.value : !!error.value)
 </script>
 
 <template>

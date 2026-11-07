@@ -340,7 +340,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['attribute-flags', :key, :id]`           | `FlagUsage.vue` in the attribute modals              | Pages of the flags whose rules use an attribute                         |
 | `['attribute-segments', :key, :id]`        | `AttributeSegments.vue`                              | Pages of the segments whose expressions use an attribute                |
 | `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`, `SegmentModal.vue`             | Rule checks for the listed expressions, in the browser only             |
-| `['segments', :key]`                       | `segments.vue`, `RuleInput.vue` on the flag page     | The project's segments                                                  |
+| `['segments', :key]`                       | `segments.vue`, `FlagRulesField.vue` while editable  | The project's segments                                                  |
 | `['segment-flags', :key, :id]`             | `FlagUsage.vue` in the segment modals                | Pages of the flags whose rules use a segment                            |
 | `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`             | The project's rollout strategies                                        |
 | `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`        | Pages of the project's members, roles and inline policies               |
@@ -550,7 +550,7 @@ flag, a `403`.
   The Flags link above the name returns to the same environment.
 - **Edit tags** (`FlagTagsModal.vue`) sets the tags and the lifetime with one PATCH, which doesn't change `version`.
   The tag picker (`FlagTagsField.vue`) suggests the environment's tags and turns a typed one into a valid tag
-  (`flagTagFromText` in `app/utils/flags.ts`). A new flag's Details hold the same two fields, Temporary by default.
+  (`slugFromText` in `app/utils/flags.ts`). A new flag's Details hold the same two fields, Temporary by default.
 - **Archived:** a notice above the tabs offers Unarchive. The switch, the form and History's restore are disabled
   until then, as the server refuses changes to an archived flag.
 - **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. `UTabs` keeps hidden panels mounted
@@ -709,9 +709,8 @@ with `in segment "<key>"`, with each name, key, description and last change. The
     has mounted, so a link or a reload opens it too.
   - Closing clears it. Following a Used by link leaves it, so clearing doesn't cancel the navigation.
   - An unknown key opens nothing.
-- **New segment** takes a name, a key filled from the name until edited (`segmentKeyFromName` in
-  `app/utils/segments.ts`, so "Beta riders" becomes `beta-riders`), the rule and a description. The key can't change
-  later.
+- **New segment** takes a name, a key filled from the name until edited (`slugFromText` in `app/utils/flags.ts`, as
+  for flag tags, so "Beta riders" becomes `beta-riders`), the rule and a description. The key can't change later.
 - Editing sends the `version` it read. If the segment changed since, a toast says so, the modal closes and the list
   refetches. A taken key, or a rule that refers to another segment, shows Beacon's message as a toast and keeps the
   modal open.
