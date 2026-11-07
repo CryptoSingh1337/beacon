@@ -330,10 +330,11 @@ func withUserApiKey(next echo.HandlerFunc) echo.HandlerFunc {
 
 type stubAuthService struct {
 	port.AuthService
-	err      error
-	tokens   []string
-	keys     []string
-	userKeys []string
+	err         error
+	tokens      []string
+	keys        []string
+	userKeys    []string
+	oauthTokens []string
 }
 
 func (s *stubAuthService) VerifyAccessToken(_ context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error) {
@@ -349,6 +350,11 @@ func (s *stubAuthService) VerifyApiKey(_ context.Context, query domain.VerifyApi
 func (s *stubAuthService) VerifyUserApiKey(_ context.Context, query domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error) {
 	s.userKeys = append(s.userKeys, query.Key)
 	return domain.User{Id: 3}, domain.UserApiKey{Id: 7, UserId: 3}, s.err
+}
+
+func (s *stubAuthService) VerifyOAuthToken(_ context.Context, query domain.VerifyOAuthTokenQuery) (domain.User, domain.OAuthGrant, error) {
+	s.oauthTokens = append(s.oauthTokens, query.Token)
+	return domain.User{Id: 3}, domain.OAuthGrant{Id: 4, UserId: 3}, s.err
 }
 
 func TestAuthMiddleware(t *testing.T) {
@@ -397,7 +403,7 @@ func TestAuthMiddleware(t *testing.T) {
 			auth := &stubAuthService{err: tt.err}
 			e := echo.New()
 			e.HTTPErrorHandler = handlers.ErrorHandler
-			e.Use(AuthMiddleware(auth, []string{"/healthz"}))
+			e.Use(AuthMiddleware(auth, []string{"/healthz"}, ""))
 			e.GET("/whoami", whoami)
 			e.GET("/me", me)
 			e.GET("/healthz", func(c *echo.Context) error {
@@ -418,6 +424,90 @@ func TestAuthMiddleware(t *testing.T) {
 			}
 			if !slices.Equal(auth.tokens, tt.tokens) || !slices.Equal(auth.keys, tt.keys) || !slices.Equal(auth.userKeys, tt.userKeys) {
 				t.Fatalf("verified tokens %v, project keys %v, personal keys %v; want %v, %v, %v", auth.tokens, auth.keys, auth.userKeys, tt.tokens, tt.keys, tt.userKeys)
+			}
+		})
+	}
+}
+
+func TestAuthMiddleware_OAuthToken(t *testing.T) {
+	whoami := func(c *echo.Context) error {
+		user, err := handlers.ContextUser(c)
+		if err != nil {
+			return err
+		}
+		session, _ := c.Get(sessionKey).(bool)
+		return c.String(http.StatusOK, fmt.Sprintf("user %d, session %t", user.Id, session))
+	}
+	tests := []struct {
+		name     string
+		path     string
+		err      error
+		status   int
+		body     string
+		verified bool
+	}{
+		{"on /mcp", "/mcp", nil, http.StatusOK, "user 3, session false", true},
+		{"on another route", "/projects", nil, http.StatusForbidden, `{"error":{"message":"permission denied: OAuth tokens work only through /mcp"}}` + "\n", false},
+		{"revoked", "/mcp", fmt.Errorf("%w: OAuth grant was revoked", domain.ErrInvalidToken), http.StatusUnauthorized,
+			`{"error":{"message":"invalid or expired token: OAuth grant was revoked"}}` + "\n", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth := &stubAuthService{err: tt.err}
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(AuthMiddleware(auth, nil, ""))
+			e.POST("/mcp", whoami)
+			e.POST("/projects", whoami)
+
+			req := httptest.NewRequest(http.MethodPost, tt.path, nil)
+			req.Header.Set("Authorization", "Bearer bcn_o_k3vqzbxr")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != tt.status || rec.Body.String() != tt.body {
+				t.Fatalf("response = %d %q, want %d %q", rec.Code, rec.Body.String(), tt.status, tt.body)
+			}
+			if tt.verified != slices.Equal(auth.oauthTokens, []string{"bcn_o_k3vqzbxr"}) || len(auth.keys) != 0 || len(auth.userKeys) != 0 || len(auth.tokens) != 0 {
+				t.Fatalf("verified OAuth tokens %v, project keys %v, personal keys %v, access tokens %v; want the OAuth token verified %v",
+					auth.oauthTokens, auth.keys, auth.userKeys, auth.tokens, tt.verified)
+			}
+		})
+	}
+}
+
+func TestAuthMiddleware_McpChallenge(t *testing.T) {
+	challenge := `Bearer resource_metadata="https://api.beacon.dev/.well-known/oauth-protected-resource/mcp"`
+	tests := []struct {
+		name   string
+		path   string
+		header string
+		err    error
+		status int
+		want   string
+	}{
+		{"no credential on /mcp", "/mcp", "", nil, http.StatusUnauthorized, challenge},
+		{"malformed credential on /mcp", "/mcp", "Basic YTpi", nil, http.StatusUnauthorized, challenge},
+		{"expired token on /mcp", "/mcp", "Bearer bcn_o_k3vqzbxr", fmt.Errorf("%w: OAuth token is expired", domain.ErrInvalidToken), http.StatusUnauthorized, challenge},
+		{"revoked key on /mcp", "/mcp", "Bearer bcn_u_k3vqzbxr", fmt.Errorf("%w: API key was revoked", domain.ErrInvalidToken), http.StatusUnauthorized, challenge},
+		{"locked user on /mcp", "/mcp", "Bearer bcn_u_k3vqzbxr", domain.ErrUserLocked, http.StatusForbidden, ""},
+		{"no credential elsewhere", "/projects", "", nil, http.StatusUnauthorized, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(AuthMiddleware(&stubAuthService{err: tt.err}, nil, "https://api.beacon.dev/.well-known/oauth-protected-resource/mcp"))
+			e.POST("/mcp", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+			e.POST("/projects", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+
+			req := httptest.NewRequest(http.MethodPost, tt.path, nil)
+			if tt.header != "" {
+				req.Header.Set("Authorization", tt.header)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != tt.status || rec.Header().Get("WWW-Authenticate") != tt.want {
+				t.Fatalf("response = %d with WWW-Authenticate %q, want %d with %q", rec.Code, rec.Header().Get("WWW-Authenticate"), tt.status, tt.want)
 			}
 		})
 	}

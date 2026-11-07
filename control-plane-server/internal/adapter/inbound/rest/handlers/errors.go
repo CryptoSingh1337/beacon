@@ -54,6 +54,10 @@ func ErrorHandler(c *echo.Context, err error) {
 	if response, _ := echo.UnwrapResponse(c.Response()); response != nil && response.Committed {
 		return
 	}
+	if oauthErr, ok := errors.AsType[domain.OAuthError](err); ok {
+		writeOAuthError(c, oauthErr)
+		return
+	}
 	status, message := statusFor(err), err.Error()
 	if httpErr, ok := errors.AsType[*echo.HTTPError](err); ok {
 		message = httpErr.Message
@@ -62,4 +66,15 @@ func ErrorHandler(c *echo.Context, err error) {
 		message = "internal server error"
 	}
 	_ = c.JSON(status, Response{Error: &Error{Message: message}})
+}
+
+func writeOAuthError(c *echo.Context, err domain.OAuthError) {
+	status := http.StatusBadRequest
+	if err.Code == domain.OAuthInvalidClient {
+		status = http.StatusUnauthorized
+		if _, _, basic := c.Request().BasicAuth(); basic {
+			c.Response().Header().Set(echo.HeaderWWWAuthenticate, `Basic realm="beacon"`)
+		}
+	}
+	_ = c.JSON(status, OAuthErrorResponse{Error: err.Code, Description: err.Description})
 }

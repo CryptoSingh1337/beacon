@@ -212,3 +212,20 @@ type ListSegmentFlagsQuery struct {
 	SegmentId uint64
 	Page      PageRequest
 }
+
+type CheckOAuthAuthorizationQuery struct {
+	ClientId            string
+	RedirectUri         string
+	ResponseType        string
+	CodeChallenge       string
+	CodeChallengeMethod string
+}
+
+type VerifyOAuthTokenQuery struct {
+	Token string
+}
+
+type ListOAuthGrantsQuery struct {
+	UserId uint64
+	Page   PageRequest
+}

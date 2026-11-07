@@ -1,6 +1,6 @@
 /**
  * Deleting an account soft-deletes the user, keeping its name, email and image for history, and bumps version so every session ends.
- * It also soft-deletes its identities, personal API keys, TOTP and recovery codes, ends its memberships and deletes the organizations it was the only OWNER of.
+ * It also soft-deletes its identities, personal API keys, OAuth grants, TOTP and recovery codes, ends its memberships and deletes the organizations it was the only OWNER of.
  * The email and identities are then free for a new account.
  */
 entity User {
@@ -165,6 +165,56 @@ entity UserApiKey {
     /** Updated at most once a minute per key, not on every request; doesn't change updatedAt. */
     lastUsedAt Instant
     expiresAt Instant
+    isDeleted Boolean required
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/**
+ * An AI client that registered itself with POST /oauth/register to connect to the MCP server. Never changed or deleted.
+ * key is the OAuth client_id. redirectUris is a JSONB array of https, or loopback http, URIs.
+ * tokenEndpointAuthMethod is RFC 7591's none, client_secret_post or client_secret_basic, as sent.
+ * secretHash is the SHA-256 of the client secret, null when tokenEndpointAuthMethod is none.
+ */
+entity OAuthClient {
+    id Long
+    key String required unique maxlength(22) pattern(/^[A-Za-z0-9_-]+$/)
+    name String required
+    redirectUris String required
+    tokenEndpointAuthMethod String required
+    secretHash String
+    createdAt Instant required
+}
+
+/** An authorization code a user approved on the consent page, stored as SHA-256. Works once, within 5 minutes, with the PKCE verifier of codeChallenge. */
+entity OAuthCode {
+    id Long
+    codeHash String required unique
+    oauthClientId Long required
+    userId Long required
+    redirectUri String required
+    codeChallenge String required
+    expiresAt Instant required
+    usedAt Instant
+    createdAt Instant required
+}
+
+/**
+ * A client's connection to a user's account: it acts as the user, with their current access, only through POST /mcp.
+ * One access and refresh token pair, stored as SHA-256; a refresh replaces both. Revoking soft-deletes it.
+ * Survives signing out everywhere and password changes; deleting the account revokes it.
+ */
+entity OAuthGrant {
+    id Long
+    userId Long required
+    oauthClientId Long required
+    redirectUri String required
+    accessTokenHash String required unique
+    accessTokenExpiresAt Instant required
+    refreshTokenHash String required unique
+    refreshTokenExpiresAt Instant required
+    /** Updated at most once a minute per grant, not on every request; doesn't change updatedAt. */
+    lastUsedAt Instant
     isDeleted Boolean required
     createdAt Instant required
     updatedAt Instant
@@ -500,6 +550,10 @@ relationship OneToMany {
     User{id} to UserTotp{userId}
     User{id} to UserRecoveryCode{userId}
     User{id} to UserApiKey{userId}
+    User{id} to OAuthCode{userId}
+    User{id} to OAuthGrant{userId}
+    OAuthClient{id} to OAuthCode{oauthClientId}
+    OAuthClient{id} to OAuthGrant{oauthClientId}
     User{id} to ProjectMember{userId}
     User{id} to OrganizationMember{userId}
     Organization{id} to OrganizationMember{organizationId}

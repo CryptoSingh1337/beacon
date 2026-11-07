@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/mcp"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -25,6 +26,7 @@ const (
 	clientIpHeader    = "X-Beacon-Client-Ip"
 	proxySecretHeader = "X-Beacon-Proxy-Secret"
 	sessionKey        = "session"
+	mcpPath           = "/mcp"
 )
 
 func ClientIpExtractor(proxySecret string) echo.IPExtractor {
@@ -120,7 +122,7 @@ func RateLimitMiddleware(requestsPerMinute int) echo.MiddlewareFunc {
 	})
 }
 
-func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.MiddlewareFunc {
+func AuthMiddleware(auth port.AuthService, publicPaths []string, resourceMetadataUrl string) echo.MiddlewareFunc {
 	return echojwt.WithConfig(echojwt.Config{
 		Skipper: func(c *echo.Context) bool {
 			return slices.Contains(publicPaths, c.Request().URL.Path)
@@ -128,6 +130,16 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 		ParseTokenFunc: func(c *echo.Context, token string) (any, error) {
 			ctx := c.Request().Context()
 			switch {
+			case strings.HasPrefix(token, domain.OAuthAccessTokenPrefix):
+				if c.Request().URL.Path != mcpPath && !mcp.InToolCall(ctx) {
+					return nil, fmt.Errorf("%w: OAuth tokens work only through /mcp", domain.ErrForbidden)
+				}
+				user, grant, err := auth.VerifyOAuthToken(ctx, domain.VerifyOAuthTokenQuery{Token: token})
+				if err != nil {
+					return nil, err
+				}
+				withLogAttrs(c, "user_id", user.Id, "oauth_grant_id", grant.Id)
+				return user, nil
 			case strings.HasPrefix(token, domain.UserApiKeyPrefix):
 				user, apiKey, err := auth.VerifyUserApiKey(ctx, domain.VerifyApiKeyQuery{Key: token})
 				if err != nil {
@@ -153,6 +165,10 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 			return user, nil
 		},
 		ErrorHandler: func(c *echo.Context, err error) error {
+			unauthenticated := errors.Is(err, echojwt.ErrJWTMissing) || errors.Is(err, domain.ErrInvalidToken)
+			if unauthenticated && c.Request().URL.Path == mcpPath {
+				c.Response().Header().Set(echo.HeaderWWWAuthenticate, fmt.Sprintf(`Bearer resource_metadata="%s"`, resourceMetadataUrl))
+			}
 			if errors.Is(err, echojwt.ErrJWTMissing) {
 				return echojwt.ErrJWTMissing
 			}

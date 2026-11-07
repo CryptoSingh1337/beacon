@@ -24,6 +24,7 @@ type Services struct {
 	Role                   *RoleDomainService
 	ApiKey                 *ApiKeyDomainService
 	UserApiKey             *UserApiKeyDomainService
+	OAuth                  *OAuthDomainService
 	Organization           *OrganizationDomainService
 	OrganizationMember     *OrganizationMemberDomainService
 	OrganizationInvitation *OrganizationInvitationDomainService
@@ -106,6 +107,11 @@ func New(deps Dependencies) Services {
 			deps.Repositories.EnvironmentRepository,
 		),
 		UserApiKey: NewUserApiKeyDomainService(deps.Repositories.UserApiKeyRepository),
+		OAuth: NewOAuthDomainService(
+			deps.Repositories.OAuthClientRepository,
+			deps.Repositories.OAuthCodeRepository,
+			deps.Repositories.OAuthGrantRepository,
+		),
 		Organization: NewOrganizationDomainService(
 			deps.Repositories.OrganizationRepository,
 			deps.Repositories.OrganizationInvitationRepository,

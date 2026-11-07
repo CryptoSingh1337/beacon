@@ -139,8 +139,9 @@ const (
 )
 
 const (
-	ApiKeyPrefix     = "bcn_"
-	UserApiKeyPrefix = "bcn_u_"
+	ApiKeyPrefix           = "bcn_"
+	UserApiKeyPrefix       = "bcn_u_"
+	OAuthAccessTokenPrefix = "bcn_o_"
 )
 
 const (
@@ -874,6 +875,65 @@ type AuthenticatedApiKey struct {
 	LastUsedAt *time.Time
 	ExpiresAt  *time.Time
 	IsDeleted  bool
+}
+
+type OAuthClient struct {
+	Id                      uint64
+	Key                     string
+	Name                    string
+	RedirectUris            []string
+	TokenEndpointAuthMethod string
+	SecretHash              *string
+	CreatedAt               time.Time
+}
+
+const (
+	OAuthAuthNone              = "none"
+	OAuthAuthClientSecretPost  = "client_secret_post"
+	OAuthAuthClientSecretBasic = "client_secret_basic"
+)
+
+const (
+	OAuthGrantAuthorizationCode = "authorization_code"
+	OAuthGrantRefreshToken      = "refresh_token"
+	OAuthResponseTypeCode       = "code"
+	OAuthCodeChallengeS256      = "S256"
+	OAuthScope                  = "mcp"
+)
+
+type OAuthCode struct {
+	Id            uint64
+	CodeHash      string
+	OAuthClientId uint64
+	UserId        uint64
+	RedirectUri   string
+	CodeChallenge string
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	CreatedAt     time.Time
+}
+
+type OAuthGrant struct {
+	Id                    uint64
+	UserId                uint64
+	OAuthClientId         uint64
+	ClientKey             string
+	ClientName            string
+	RedirectUri           string
+	AccessTokenHash       string
+	AccessTokenExpiresAt  time.Time
+	RefreshTokenHash      string
+	RefreshTokenExpiresAt time.Time
+	LastUsedAt            *time.Time
+	IsDeleted             bool
+	CreatedAt             time.Time
+	UpdatedAt             *time.Time
+}
+
+type OAuthTokens struct {
+	AccessToken  string
+	RefreshToken string
+	ExpiresIn    time.Duration
 }
 
 type AuditEvent struct {

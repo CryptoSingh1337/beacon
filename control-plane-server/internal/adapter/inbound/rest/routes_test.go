@@ -20,7 +20,7 @@ import (
 
 func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 	e := echo.New()
-	RegisterRoutes(e, port.Services{}, "X-API-Version")
+	RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
 	for i := range authRequestsPerMinute {
 		if status := postFrom(e, "/sign-in", "203.0.113.7:1234"); status != http.StatusBadRequest {
@@ -50,7 +50,7 @@ func TestRegisterRoutes_RateLimitsAuthRoutesPerIP(t *testing.T) {
 
 func TestRegisterRoutes_RateLimitsIpv6PerPrefix(t *testing.T) {
 	e := echo.New()
-	RegisterRoutes(e, port.Services{}, "X-API-Version")
+	RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
 	for i := range authRequestsPerMinute {
 		if status := postFrom(e, "/sign-in", "[2001:db8:1:2::7]:1234"); status != http.StatusBadRequest {
@@ -76,7 +76,7 @@ func TestRegisterRoutes_RateLimitsIpv6PerPrefix(t *testing.T) {
 
 func TestRegisterRoutes_RateLimitsEvaluatePerIP(t *testing.T) {
 	e := echo.New()
-	RegisterRoutes(e, port.Services{}, "X-API-Version")
+	RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
 	for i := range evaluateRequestsPerMinute {
 		if status := postFrom(e, "/evaluate", "203.0.113.7:1234"); status != http.StatusBadRequest {
@@ -177,7 +177,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version", handlers.OAuthServer{})
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {
@@ -250,7 +250,7 @@ func TestRegisterRoutes_LeavingAProjectNeedsNoAction(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{AuthorizationService: authorization, MemberService: members}, "X-API-Version")
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization, MemberService: members}, "X-API-Version", handlers.OAuthServer{})
 
 	req := httptest.NewRequest(http.MethodDelete, "/projects/checkout/members/me", nil)
 	req.Header.Set("X-API-Version", "1.0")
@@ -285,7 +285,7 @@ func TestRegisterRoutes_GuardsOrganizationRoutes(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{OrganizationService: &stubOrganizations{}, AuthorizationService: authorization}, "X-API-Version")
+	RegisterRoutes(e, port.Services{OrganizationService: &stubOrganizations{}, AuthorizationService: authorization}, "X-API-Version", handlers.OAuthServer{})
 
 	guarded := 0
 	for _, route := range e.Router().Routes() {
@@ -326,7 +326,7 @@ func TestRegisterRoutes_ListsWithoutAProjectKey(t *testing.T) {
 			e := echo.New()
 			e.HTTPErrorHandler = handlers.ErrorHandler
 			e.Use(signedIn)
-			RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+			RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version", handlers.OAuthServer{})
 
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req.Header.Set("X-API-Version", "1.0")
@@ -364,7 +364,7 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 					return next(c)
 				}
 			})
-			RegisterRoutes(e, port.Services{}, "X-API-Version")
+			RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 			for _, version := range []string{"", "1.0"} {
 				req := httptest.NewRequest(route.method, route.path, nil)
 				req.Header.Set("X-API-Version", version)
@@ -384,40 +384,49 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 
 func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
 	sessionOnly := map[string]bool{
-		"GET /healthz":                         false,
-		"POST /mcp":                            false,
-		"POST /evaluate":                       false,
-		"POST /sign-up":                        false,
-		"POST /sign-in":                        false,
-		"POST /sign-in/google":                 false,
-		"POST /sign-in/mfa":                    false,
-		"POST /refresh-token":                  false,
-		"POST /verify-email":                   false,
-		"POST /forgot-password":                false,
-		"POST /reset-password":                 false,
-		"POST /change-password":                true,
-		"POST /sign-out-all":                   true,
-		"GET /me":                              false,
-		"PUT /me":                              true,
-		"GET /me/totp":                         true,
-		"POST /me/totp/setup":                  true,
-		"POST /me/totp/enable":                 true,
-		"POST /me/totp/disable":                true,
-		"GET /me/deletion":                     true,
-		"DELETE /me":                           true,
-		"POST /me/api-keys":                    true,
-		"GET /me/api-keys":                     true,
-		"DELETE /me/api-keys/:apiKeyId":        true,
-		"POST /organizations":                  false,
-		"GET /organizations":                   false,
-		"POST /accept-organization-invitation": false,
-		"GET /projects":                        false,
-		"GET /projects/access":                 false,
-		"GET /actions":                         false,
-		"POST /accept-invitation":              false,
+		"GET /healthz":                  false,
+		"POST /mcp":                     false,
+		"POST /evaluate":                false,
+		"POST /sign-up":                 false,
+		"POST /sign-in":                 false,
+		"POST /sign-in/google":          false,
+		"POST /sign-in/mfa":             false,
+		"POST /refresh-token":           false,
+		"POST /verify-email":            false,
+		"POST /forgot-password":         false,
+		"POST /reset-password":          false,
+		"POST /change-password":         true,
+		"POST /sign-out-all":            true,
+		"GET /me":                       false,
+		"PUT /me":                       true,
+		"GET /me/totp":                  true,
+		"POST /me/totp/setup":           true,
+		"POST /me/totp/enable":          true,
+		"POST /me/totp/disable":         true,
+		"GET /me/deletion":              true,
+		"DELETE /me":                    true,
+		"POST /me/api-keys":             true,
+		"GET /me/api-keys":              true,
+		"DELETE /me/api-keys/:apiKeyId": true,
+		"GET /.well-known/oauth-protected-resource":     false,
+		"GET /.well-known/oauth-protected-resource/mcp": false,
+		"GET /.well-known/oauth-authorization-server":   false,
+		"POST /oauth/register":                          false,
+		"POST /oauth/token":                             false,
+		"GET /oauth/authorize":                          true,
+		"POST /oauth/authorize":                         true,
+		"GET /me/oauth-grants":                          true,
+		"DELETE /me/oauth-grants/:grantId":              true,
+		"POST /organizations":                           false,
+		"GET /organizations":                            false,
+		"POST /accept-organization-invitation":          false,
+		"GET /projects":                                 false,
+		"GET /projects/access":                          false,
+		"GET /actions":                                  false,
+		"POST /accept-invitation":                       false,
 	}
 	routes := echo.New()
-	RegisterRoutes(routes, port.Services{}, "X-API-Version")
+	RegisterRoutes(routes, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 	for _, route := range routes.Router().Routes() {
 		name := route.Method + " " + route.Path
 		if slices.Contains(route.Parameters, "projectKey") || slices.Contains(route.Parameters, "orgKey") {
@@ -435,7 +444,7 @@ func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
 				e := echo.New()
 				e.HTTPErrorHandler = handlers.ErrorHandler
 				e.Use(credential)
-				RegisterRoutes(e, port.Services{}, "X-API-Version")
+				RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
 				req := httptest.NewRequest(route.Method, route.Reverse(7), nil)
 				req.Header.Set("X-API-Version", "1.0")
@@ -453,7 +462,7 @@ func TestRegisterRoutes_PersonalKeyReadsTheUser(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(withUserApiKey)
-	RegisterRoutes(e, port.Services{}, "X-API-Version")
+	RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
 	req := httptest.NewRequest(http.MethodGet, "/me", nil)
 	req.Header.Set("X-API-Version", "1.0")
@@ -479,7 +488,7 @@ func TestRegisterRoutes_ProjectKeyOnlyInProjects(t *testing.T) {
 			e := echo.New()
 			e.HTTPErrorHandler = handlers.ErrorHandler
 			e.Use(withProjectApiKey)
-			RegisterRoutes(e, port.Services{AuthorizationService: authorization, OrganizationService: &stubOrganizations{}}, "X-API-Version")
+			RegisterRoutes(e, port.Services{AuthorizationService: authorization, OrganizationService: &stubOrganizations{}}, "X-API-Version", handlers.OAuthServer{})
 
 			req := httptest.NewRequest(route.method, route.path, strings.NewReader(`{}`))
 			req.Header.Set("X-API-Version", "1.0")
@@ -493,7 +502,7 @@ func TestRegisterRoutes_ProjectKeyOnlyInProjects(t *testing.T) {
 	}
 }
 
-func callMcpTool(t *testing.T, e *echo.Echo, tool string, arguments map[string]any) (bool, string) {
+func callMcpTool(t *testing.T, e *echo.Echo, authorization string, tool string, arguments map[string]any) (bool, string) {
 	t.Helper()
 	request, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": arguments}})
 	if err != nil {
@@ -502,6 +511,9 @@ func callMcpTool(t *testing.T, e *echo.Echo, tool string, arguments map[string]a
 	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(request))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	if authorization != "" {
+		req.Header.Set(echo.HeaderAuthorization, authorization)
+	}
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -526,9 +538,9 @@ func TestRegisterRoutes_McpToolsUseTheRouteGuard(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version", handlers.OAuthServer{})
 
-	isError, text := callMcpTool(t, e, "get_flag", map[string]any{"project_key": "checkout", "environment_id": 9, "flag_id": 7})
+	isError, text := callMcpTool(t, e, "", "get_flag", map[string]any{"project_key": "checkout", "environment_id": 9, "flag_id": 7})
 
 	if !isError || text != "403 permission denied" {
 		t.Fatalf("result = %v %q, want the route's 403", isError, text)
@@ -543,9 +555,9 @@ func TestRegisterRoutes_McpToolsRefuseAProjectKeyOutsideProjects(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(withProjectApiKey)
-	RegisterRoutes(e, port.Services{AuthorizationService: &stubAuthorization{}}, "X-API-Version")
+	RegisterRoutes(e, port.Services{AuthorizationService: &stubAuthorization{}}, "X-API-Version", handlers.OAuthServer{})
 
-	isError, text := callMcpTool(t, e, "list_projects", map[string]any{})
+	isError, text := callMcpTool(t, e, "", "list_projects", map[string]any{})
 
 	if !isError || text != "403 permission denied: project API keys can't call this route" {
 		t.Fatalf("result = %v %q, want the route's 403 for a project key", isError, text)
@@ -556,7 +568,7 @@ func TestRegisterRoutes_McpAnswersOnlyPost(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 	e.Use(signedIn)
-	RegisterRoutes(e, port.Services{}, "X-API-Version")
+	RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
 	for _, method := range []string{http.MethodGet, http.MethodDelete} {
 		t.Run(method, func(t *testing.T) {
@@ -567,5 +579,23 @@ func TestRegisterRoutes_McpAnswersOnlyPost(t *testing.T) {
 				t.Fatalf("status = %d, body = %s, want 405", rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestRegisterRoutes_McpToolsTakeAnOAuthToken(t *testing.T) {
+	auth := &stubAuthService{}
+	authorization := &stubAuthorization{err: domain.ErrForbidden}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(AuthMiddleware(auth, nil, ""))
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version", handlers.OAuthServer{})
+
+	isError, text := callMcpTool(t, e, "Bearer bcn_o_k3vqzbxr", "get_flag", map[string]any{"project_key": "checkout", "environment_id": 9, "flag_id": 7})
+
+	if !isError || text != "403 permission denied" {
+		t.Fatalf("result = %v %q, want the route guard's 403 for the token's user", isError, text)
+	}
+	if !slices.Equal(auth.oauthTokens, []string{"bcn_o_k3vqzbxr", "bcn_o_k3vqzbxr"}) || len(authorization.queries) != 1 {
+		t.Fatalf("verified %v with %d guard checks, want the token on /mcp and on the tool's route", auth.oauthTokens, len(authorization.queries))
 	}
 }

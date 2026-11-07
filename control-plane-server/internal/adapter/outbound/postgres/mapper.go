@@ -1052,3 +1052,96 @@ func toAuditEventWithActorDomain(p AuditEventWithActorProjection) domain.AuditEv
 	}
 	return event
 }
+
+func toOAuthClientDomain(e OAuthClientEntity) domain.OAuthClient {
+	return domain.OAuthClient{
+		Id:                      e.Id,
+		Key:                     e.Key,
+		Name:                    e.Name,
+		RedirectUris:            e.RedirectUris,
+		TokenEndpointAuthMethod: e.TokenEndpointAuthMethod,
+		SecretHash:              e.SecretHash,
+		CreatedAt:               e.CreatedAt,
+	}
+}
+
+func toOAuthClientEntity(d domain.OAuthClient) OAuthClientEntity {
+	return OAuthClientEntity{
+		Id:                      d.Id,
+		Key:                     d.Key,
+		Name:                    d.Name,
+		RedirectUris:            append([]string{}, d.RedirectUris...),
+		TokenEndpointAuthMethod: d.TokenEndpointAuthMethod,
+		SecretHash:              d.SecretHash,
+		CreatedAt:               d.CreatedAt,
+	}
+}
+
+func toOAuthCodeDomain(e OAuthCodeEntity) domain.OAuthCode {
+	return domain.OAuthCode{
+		Id:            e.Id,
+		CodeHash:      e.CodeHash,
+		OAuthClientId: e.OAuthClientId,
+		UserId:        e.UserId,
+		RedirectUri:   e.RedirectUri,
+		CodeChallenge: e.CodeChallenge,
+		ExpiresAt:     e.ExpiresAt,
+		UsedAt:        e.UsedAt,
+		CreatedAt:     e.CreatedAt,
+	}
+}
+
+func toOAuthCodeEntity(d domain.OAuthCode) OAuthCodeEntity {
+	return OAuthCodeEntity{
+		Id:            d.Id,
+		CodeHash:      d.CodeHash,
+		OAuthClientId: d.OAuthClientId,
+		UserId:        d.UserId,
+		RedirectUri:   d.RedirectUri,
+		CodeChallenge: d.CodeChallenge,
+		ExpiresAt:     d.ExpiresAt,
+		UsedAt:        d.UsedAt,
+		CreatedAt:     d.CreatedAt,
+	}
+}
+
+func toOAuthGrantDomain(e OAuthGrantEntity) domain.OAuthGrant {
+	return domain.OAuthGrant{
+		Id:                    e.Id,
+		UserId:                e.UserId,
+		OAuthClientId:         e.OAuthClientId,
+		RedirectUri:           e.RedirectUri,
+		AccessTokenHash:       e.AccessTokenHash,
+		AccessTokenExpiresAt:  e.AccessTokenExpiresAt,
+		RefreshTokenHash:      e.RefreshTokenHash,
+		RefreshTokenExpiresAt: e.RefreshTokenExpiresAt,
+		LastUsedAt:            e.LastUsedAt,
+		IsDeleted:             e.IsDeleted,
+		CreatedAt:             e.CreatedAt,
+		UpdatedAt:             e.UpdatedAt,
+	}
+}
+
+func toOAuthGrantEntity(d domain.OAuthGrant) OAuthGrantEntity {
+	return OAuthGrantEntity{
+		Id:                    d.Id,
+		UserId:                d.UserId,
+		OAuthClientId:         d.OAuthClientId,
+		RedirectUri:           d.RedirectUri,
+		AccessTokenHash:       d.AccessTokenHash,
+		AccessTokenExpiresAt:  d.AccessTokenExpiresAt,
+		RefreshTokenHash:      d.RefreshTokenHash,
+		RefreshTokenExpiresAt: d.RefreshTokenExpiresAt,
+		LastUsedAt:            d.LastUsedAt,
+		IsDeleted:             d.IsDeleted,
+		CreatedAt:             d.CreatedAt,
+		UpdatedAt:             d.UpdatedAt,
+	}
+}
+
+func toOAuthGrantProjectionDomain(p OAuthGrantProjection) domain.OAuthGrant {
+	grant := toOAuthGrantDomain(p.OAuthGrantEntity)
+	grant.ClientKey = p.ClientKey
+	grant.ClientName = p.ClientName
+	return grant
+}

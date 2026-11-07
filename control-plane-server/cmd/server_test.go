@@ -80,6 +80,7 @@ func TestNewServer_LimitsRequestBodies(t *testing.T) {
 
 func TestNewServer_McpNeedsACredential(t *testing.T) {
 	cfg := &config.Config{}
+	cfg.Api.PublicUrl = "https://api.beacon.dev"
 	cfg.Api.VersionHeader = "X-API-Version"
 	cfg.Api.WhitelistedPath = []string{"/healthz"}
 	e := NewServer(cfg, port.Services{}, slog.New(slog.DiscardHandler))
@@ -91,5 +92,32 @@ func TestNewServer_McpNeedsACredential(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusUnauthorized, rec.Body.String())
+	}
+	want := `Bearer resource_metadata="https://api.beacon.dev/.well-known/oauth-protected-resource/mcp"`
+	if got := rec.Header().Get("WWW-Authenticate"); got != want {
+		t.Fatalf("WWW-Authenticate = %q, want %q", got, want)
+	}
+}
+
+func TestNewServer_OAuthMetadataIsPublic(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Api.PublicUrl = "https://api.beacon.dev"
+	cfg.Api.OAuth.AuthorizeUrl = "https://app.beacon.dev/oauth/authorize"
+	cfg.Api.WhitelistedPath = []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+		"/.well-known/oauth-authorization-server"}
+	e := NewServer(cfg, port.Services{}, slog.New(slog.DiscardHandler))
+
+	for _, path := range []string{
+		"/.well-known/oauth-protected-resource",
+		"/.well-known/oauth-protected-resource/mcp",
+		"/.well-known/oauth-authorization-server",
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"https://api.beacon.dev`) {
+				t.Fatalf("GET %s = %d %s, want the metadata without a credential", path, rec.Code, rec.Body.String())
+			}
+		})
 	}
 }

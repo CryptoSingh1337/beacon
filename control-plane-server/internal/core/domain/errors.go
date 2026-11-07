@@ -48,3 +48,22 @@ var (
 	ErrIdentityLinked            = errors.New("this identity is already linked to an account")
 	ErrAccountChanged            = errors.New("account was changed during sign-in, try again")
 )
+
+type OAuthError struct {
+	Code        string
+	Description string
+}
+
+func (e OAuthError) Error() string {
+	return e.Code + ": " + e.Description
+}
+
+const (
+	OAuthInvalidRequest        = "invalid_request"
+	OAuthInvalidClient         = "invalid_client"
+	OAuthInvalidGrant          = "invalid_grant"
+	OAuthUnsupportedGrantType  = "unsupported_grant_type"
+	OAuthInvalidTarget         = "invalid_target"
+	OAuthInvalidRedirectUri    = "invalid_redirect_uri"
+	OAuthInvalidClientMetadata = "invalid_client_metadata"
+)

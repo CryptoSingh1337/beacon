@@ -13,3 +13,8 @@ type PageResponse[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *uint64 `json:"next_cursor"`
 }
+
+type OAuthErrorResponse struct {
+	Error       string `json:"error"`
+	Description string `json:"error_description"`
+}

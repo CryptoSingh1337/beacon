@@ -55,9 +55,10 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 
 - An environment variable overrides a key **that is present in the file**: uppercase it and replace dots with
   underscores (`database.url` → `DATABASE_URL`). To set a key from the environment, list it in the file, even empty.
-- The server refuses to start if a required key is empty: the server address and port, `database.url`,
-  `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`, and every `mail.*` key except the
-  credentials. `config-prod.yaml` leaves these empty, so they come from the environment in production.
+- The server refuses to start if a required key is empty: the server address and port, `api.public_url`,
+  `database.url`, `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`,
+  `api.oauth.authorize_url`, and every `mail.*` key except the credentials. `config-prod.yaml` leaves these empty, so
+  they come from the environment in production.
 - It also refuses a JWT secret shorter than 32 bytes, the minimum HS256 needs, old secrets kept for
   [rotation](#key-rotation) included. `openssl rand -base64 32` makes one.
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
@@ -68,6 +69,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | Key                                       | Description                                                       |
 |-------------------------------------------|-------------------------------------------------------------------|
 | `api.server.addr`, `api.server.port`      | Address and port to listen on                                     |
+| `api.public_url`                          | The API's public origin, the [MCP OAuth](#oauth) issuer           |
 | `api.debug_mode`                          | Debug-level logging, every SQL query included                     |
 | `api.log_file`                            | Also append logs to this file as JSON lines                       |
 | `api.whitelisted_path`                    | Paths that don't need an access token                             |
@@ -79,6 +81,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `api.jwt.<type>.exp`                      | Lifetime in seconds                                               |
 | `api.totp.encryption_key`                 | Key that seals TOTP secrets: 32 bytes, base64-encoded             |
 | `api.oauth.google.client_id`              | Google OAuth client that ID tokens must be issued for             |
+| `api.oauth.authorize_url`                 | Client page where users approve an [MCP connection](#oauth)       |
 | `database.url`                            | PostgreSQL connection URL                                         |
 | `database.max_conns`, `.min_conns`        | Pool size limits                                                  |
 | `database.max_conn_lifetime`              | Seconds before a connection is replaced                           |
@@ -109,15 +112,24 @@ With none it sends no CORS headers, so browsers allow no cross-origin calls. The
 server calls Beacon. `config-dev.yaml` allows `http://localhost:3000`; `config-prod.yaml` allows none, so set
 `API_CORS_ALLOWED_ORIGINS` only for a browser app that calls the API itself.
 
+`api.public_url` is the origin MCP clients reach Beacon at, such as `https://api.example.com`, checked like a CORS
+origin. It is the [MCP OAuth](#oauth) issuer, its endpoints hang off it, and `<api.public_url>/mcp` is the resource
+tokens are issued for. `api.oauth.authorize_url` is the web app's consent page, such as
+`https://app.example.com/oauth/authorize`. `config-dev.yaml` sets `http://localhost:8080` and
+`http://localhost:3000/oauth/authorize`. Both files list the five public OAuth paths in `api.whitelisted_path`, so an
+`API_WHITELISTED_PATH` override must keep them.
+
 ## API
 
 Conventions that hold for every route:
 
-- Every route except `GET /healthz` and [`POST /mcp`](#mcp) needs `X-API-Version: 1.0`, or it answers
+- Every route except `GET /healthz`, [`POST /mcp`](#mcp) and the public [OAuth](#oauth) routes (`/.well-known/...`,
+  `POST /oauth/register` and `POST /oauth/token`) needs `X-API-Version: 1.0`, or it answers
   `400 Unsupported API version`.
 - Bodies are JSON. A success puts its payload in `data`. Every error, including an unknown route or wrong method, is
-  `{"error": {"message": "..."}}`, except a malformed message to [`POST /mcp`](#mcp), which the MCP SDK answers. A
-  `500` always says `internal server error`; the cause is in the log.
+  `{"error": {"message": "..."}}`, except a malformed message to [`POST /mcp`](#mcp), which the MCP SDK answers, and
+  the public OAuth routes, which answer in OAuth's own shapes. A `500` always says `internal server error`; the cause
+  is in the log.
 - A body is at most 1 MiB (`maxRequestBodyBytes` in `cmd/server.go`). A larger `Content-Length` answers
   `413 Request Entity Too Large`; a body sent without one stops being read at the limit and answers
   `400 invalid request body`.
@@ -131,7 +143,7 @@ Conventions that hold for every route:
   (`BIGINT`'s maximum, checked in `parseId`); anything else answers `400 invalid <name>`. An id in a body, such as
   `role_id` or `flag_ids`, above that maximum answers the same (`checkBodyIds`).
 - Routes need `Authorization: Bearer <access token>`, or an [API key](#api-key-authentication) in its place, unless
-  they are in `api.whitelisted_path`.
+  they are in `api.whitelisted_path`. An [OAuth token](#oauth) works only through `POST /mcp`.
 - `401` means "your session or key is over" to clients. Other failures, such as a wrong current password or a bad
   invitation, answer `400`, `403` or `404` instead.
 - A rejected token's message gives the reason after `invalid or expired token: `, such as `token is expired`,
@@ -281,13 +293,14 @@ curl localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
 | `403`  | Any key on an account route (`this route needs a signed-in session`), a project key on a route outside its project's `can(...)` routes (`project API keys can't call this route`), a project key without the route's action (`permission denied: <action>`), or a personal key's user is locked or unverified |
 | `404`  | A project key on another project's routes, as for a non-member                                                                                                                                                                                                                                                |
 
-- `AuthMiddleware` in `rest/middleware.go` tells credentials apart by prefix: `bcn_u_` is a personal key, any other
-  `bcn_` a project key, and anything else an access token. A key is looked up by the SHA-256 of its secret, revoked
-  keys included, so the `401` can say why.
-- The account routes need an access token (`SessionOnly`), so they refuse every key: `POST /change-password`,
-  `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me` and the `/me/api-keys`
-  routes. `TestRegisterRoutes_AccountRoutesNeedASession` fails for a route outside projects and organizations that
-  doesn't say whether it needs one.
+- `AuthMiddleware` in `rest/middleware.go` tells credentials apart by prefix: `bcn_u_` is a personal key, `bcn_o_` an
+  [OAuth access token](#oauth), any other `bcn_` a project key, and anything else an access token. A key is looked up
+  by the SHA-256 of its secret, revoked keys included, so the `401` can say why.
+- The account routes need an access token (`SessionOnly`), so they refuse every key and OAuth token:
+  `POST /change-password`, `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me`,
+  the `/me/api-keys` routes, `GET` and `POST /oauth/authorize` and the `/me/oauth-grants` routes.
+  `TestRegisterRoutes_AccountRoutesNeedASession` fails for a route outside projects and organizations that doesn't say
+  whether it needs one.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.
@@ -429,8 +442,8 @@ curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H '
   preview doesn't matter. In one transaction it:
   - deletes each organization the user is the only `OWNER` of, as `DELETE /organizations/:orgKey` does;
   - leaves every other organization and its projects, as `DELETE /organizations/:orgKey/members/me` does;
-  - revokes the personal API keys, turns TOTP off, soft-deletes the user's identities, and soft-deletes the user while
-    incrementing `version` (`UserRepository.Delete`), which ends every session.
+  - revokes the personal API keys and [OAuth grants](#oauth), turns TOTP off, soft-deletes the user's identities, and
+    soft-deletes the user while incrementing `version` (`UserRepository.Delete`), which ends every session.
 - The user row keeps its name, email and picture, so the audit log, project API keys and the invitations the user sent
   still show them. Invitations sent in organizations that stay are kept.
 - The email and the Google account are free again: signing up with the email, or signing in with Google, creates a new
@@ -1355,11 +1368,11 @@ access, so a tool can do nothing its key can't.
 |-------------|--------------------------|-------|---------------------------------------------------------------|
 | `POST /mcp` | One MCP JSON-RPC message | ✓     | `200` with the JSON-RPC response, or `202` for a notification |
 
-| Status | When                                                                                                          |
-|--------|---------------------------------------------------------------------------------------------------------------|
-| `400`  | The body isn't a JSON-RPC message; the SDK answers in plain text or as a JSON-RPC error, not `{"error": ...}` |
-| `401`  | No credential, or one that fails [authentication](#api-key-authentication)                                    |
-| `405`  | Any method but `POST`                                                                                         |
+| Status | When                                                                                                                                                                                      |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | The body isn't a JSON-RPC message; the SDK answers in plain text or as a JSON-RPC error, not `{"error": ...}`                                                                             |
+| `401`  | No credential, or one that fails [authentication](#api-key-authentication), with `WWW-Authenticate: Bearer resource_metadata="<api.public_url>/.well-known/oauth-protected-resource/mcp"` |
+| `405`  | Any method but `POST`                                                                                                                                                                     |
 
 Connect with a [personal API key](#personal-api-keys):
 
@@ -1374,8 +1387,8 @@ claude mcp add --transport http beacon https://beacon.example.com/mcp \
 ```
 
 The JSON goes in Cursor's `.cursor/mcp.json`; VS Code's `.vscode/mcp.json` takes the same under `servers`, with
-`"type": "http"`. Clients that connect to remote servers only through OAuth, such as claude.ai and Claude Desktop
-connectors, can't connect yet.
+`"type": "http"`. Clients that connect to remote servers only through OAuth, such as claude.ai, Claude Desktop and
+ChatGPT connectors, take just the URL and sign the user in with [OAuth](#oauth).
 
 | Tool                               | Route                                                                 | Action             |
 |------------------------------------|-----------------------------------------------------------------------|--------------------|
@@ -1411,6 +1424,7 @@ connectors, can't connect yet.
 - A call builds the route's request and serves it in-process through the same Echo router, with the caller's
   `Authorization`, `X-API-Version: 1.0` and the `/mcp` request's `X-Request-Id`. The route's authentication, guard,
   validation, audit event and logs apply as they would to a direct call; the credential is checked on both requests.
+  The request's context marks it as a tool call (`mcp.InToolCall`), which only server code can set.
 - A route's success comes back as text holding its `data` JSON, or `Done.` when it returns none. Any other status is a
   tool error, `isError: true`, whose text is the status and message, such as `403 permission denied: flag:create` or
   `409 flag was changed since you read it`, so the model sees why it failed.
@@ -1418,12 +1432,94 @@ connectors, can't connect yet.
   language and how to update and test flags (`internal/adapter/inbound/mcp/instructions.go`).
 - It is stateless with JSON responses: no `Mcp-Session-Id` and no event streams, so `GET` and `DELETE` answer `405`.
   `/mcp` takes no `X-API-Version`; MCP negotiates its own protocol version.
-- A personal key acts as its user, a session's access token works too, and a [project key](#api-keys) works on its own
-  project's tools whose action it holds. `list_projects` refuses a project key, as `GET /projects` does, so its user
-  gives the AI the project key. A key with only `environment:read` makes a read-only AI.
+- A personal key acts as its user, a session's access token works too, an [OAuth token](#oauth) acts as the user who
+  approved it, and a [project key](#api-keys) works on its own project's tools whose action it holds. `list_projects`
+  refuses a project key, as `GET /projects` does, so its user gives the AI the project key. A key with only
+  `environment:read` makes a read-only AI.
 - The SDK's DNS-rebinding check, which refuses a request to a loopback address with another `Host`, is off
-  (`DisableLocalhostProtection`): it would refuse a reverse proxy on the same host, and every request needs a key, which
-  a rebinding page doesn't have.
+  (`DisableLocalhostProtection`): it would refuse a reverse proxy on the same host, and every request needs a key or
+  token, which a rebinding page doesn't have.
+
+#### OAuth
+
+Beacon is an OAuth 2.1 authorization server for `/mcp`, following the
+[MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization), so a connector
+needs only the URL `<api.public_url>/mcp`:
+
+1. `/mcp` answers `401` with `WWW-Authenticate`, and the client reads the protected resource metadata, then the
+   authorization server metadata.
+2. The client registers itself with `POST /oauth/register`.
+3. It sends the user's browser to `api.oauth.authorize_url` with a PKCE challenge. The web app signs the user in,
+   checks the request with `GET /oauth/authorize` and, once the user approves, sends the browser on to the
+   `redirect_to` that `POST /oauth/authorize` returns.
+4. The client trades the code for tokens at `POST /oauth/token`, calls `/mcp` with the access token and refreshes it
+   there when it expires.
+
+| Route                                           | Body                                                                                                                                | Token | Success                                                                                                                                                            |
+|-------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|-------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /.well-known/oauth-protected-resource/mcp` |                                                                                                                                     |       | `200` with [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) metadata: `resource`, `authorization_servers` (`api.public_url`) and `scopes_supported` (`mcp`)      |
+| `GET /.well-known/oauth-protected-resource`     |                                                                                                                                     |       | `200` with the same document                                                                                                                                       |
+| `GET /.well-known/oauth-authorization-server`   |                                                                                                                                     |       | `200` with [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414) metadata: the issuer, the endpoints, `api.oauth.authorize_url` as the authorization endpoint, `S256` |
+| `POST /oauth/register`                          | JSON `{client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method}`                                        |       | `201` with the [RFC 7591](https://www.rfc-editor.org/rfc/rfc7591) client: `client_id`, and `client_secret` unless the method is `none`                             |
+| `POST /oauth/token`                             | Form `grant_type`, then `code`, `redirect_uri` and `code_verifier`, or `refresh_token`; `client_id`, `client_secret` and `resource` |       | `200` with `{access_token, token_type, expires_in, refresh_token, scope}`                                                                                          |
+| `GET /oauth/authorize`                          | Query `client_id`, `redirect_uri`, `response_type`, `code_challenge`, `code_challenge_method` and `resource`                        | ✓     | `200` with `{client_id, client_name, redirect_uri}`                                                                                                                |
+| `POST /oauth/authorize`                         | `{client_id, redirect_uri, response_type, code_challenge, code_challenge_method, state, resource}`                                  | ✓     | `200` with `{redirect_to}`: the redirect URI with `code` and `state` added                                                                                         |
+| `GET /me/oauth-grants`                          |                                                                                                                                     | ✓     | `200` with a page of the user's live grants, by `id`                                                                                                               |
+| `DELETE /me/oauth-grants/:grantId`              |                                                                                                                                     | ✓     | `200` with no data                                                                                                                                                 |
+
+| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | **Register:** `invalid_redirect_uri`, or `invalid_client_metadata` for a malformed body or a bad field. **Token:** `invalid_request` (a malformed body, or no `grant_type`, `client_id`, `code` or `refresh_token`), `invalid_grant` (a code that is unknown, expired, used or another client's, another `redirect_uri`, a `code_verifier` that doesn't match, or a refresh token that is unknown, expired, rotated, revoked or another client's), `unsupported_grant_type`, or `invalid_target` (a foreign `resource`). **Authorize:** a missing or unknown `client_id`, a missing or unregistered `redirect_uri`, a `response_type` other than `code`, a `code_challenge` that isn't 43 base64url characters, a method other than `S256`, or a foreign `resource` |
+| `401`  | **Token:** `invalid_client`, for an unknown client or a confidential client's missing or wrong secret, with `WWW-Authenticate: Basic` after Basic auth. **`/mcp`:** an access token that is unknown (`unknown OAuth token`), expired (`OAuth token is expired`) or revoked (`OAuth grant was revoked`), or whose user no longer exists                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `403`  | An OAuth token on any route but `/mcp` and its tools (`OAuth tokens work only through /mcp`), or on `/mcp` for a locked or unverified user; a key or OAuth token on the authorize or grant routes (`this route needs a signed-in session`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `404`  | Revoking a grant that is unknown, revoked or another user's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `429`  | More than 20 registrations a minute from one IP (`clientRegistrationsPerMinute` in `rest/routes.go`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+- **Errors.** The register and token routes answer `{"error": "<code>", "error_description": "..."}`, as OAuth
+  clients expect (`domain.OAuthError`, written by `ErrorHandler`). The authorize and grant routes are ordinary Beacon
+  routes, with `X-API-Version`, `data` and `{"error": {"message"}}`.
+- **Registration** is open, as connectors expect.
+  - Redirect URIs: 1 to 10, each at most 2048 characters, with no fragment or user info. Each is `https` with a host,
+    or `http` on `localhost`, `127.0.0.1` or `[::1]`. Custom schemes such as `cursor://` are refused; those clients
+    take a personal key.
+  - `grant_types` may hold only `authorization_code` and `refresh_token`, and must include `authorization_code`.
+    `response_types` may hold only `code`. The response always lists both grant types.
+  - `token_endpoint_auth_method` is `none`, `client_secret_post` or `client_secret_basic`, the default (RFC 7591). A
+    client with a secret may send it in the body or with Basic auth. The secret is 26 random lowercase base32
+    characters, stored as SHA-256, and never expires.
+  - `client_name` is trimmed and at most 255 characters. It defaults to the first redirect URI's host. Other fields,
+    such as `logo_uri` and `scope`, are ignored.
+  - Clients are never changed or deleted. The rate limit counts in memory, per IP, so a connector that registers from
+    its provider's servers shares that budget with everyone else connecting through it.
+- **Consent.** The authorize routes take a signed-in session only, so no key or OAuth token can mint a grant. Every
+  authorization asks again. A client's name is what it registered, so the consent page shows the redirect host
+  beside it.
+- **Redirect URIs** must match a registered one exactly, except that a loopback `http` URI matches on any port
+  (RFC 8252). The token request must repeat the one the code was issued for.
+- **PKCE** is `S256` only. A `code_verifier` is 43 to 128 of `A-Z a-z 0-9 - . _ ~`.
+- **Codes** are random, stored as SHA-256 and live 5 minutes. Once the client is authenticated, one conditional
+  `UPDATE` uses the code (`OAuthCodeRepository.Use`) before the rest is checked, so a failed exchange, such as a wrong
+  verifier, still uses it up. A refused client leaves it unused.
+- **Tokens.** The access token is `bcn_o_` and 26 random lowercase base32 characters and lives an hour. The refresh
+  token lives 30 days. A refresh replaces both, counting from the refresh, so a grant left unused for 30 days lapses.
+  Only their SHA-256 are stored. The lifetimes are `oauthCodeLifetime`, `oauthAccessTokenLifetime` and
+  `oauthRefreshTokenLifetime` in `internal/core/service/oauth.go`.
+- **Rotation.** A refresh replaces the tokens with a conditional `UPDATE` on the old refresh token's hash
+  (`OAuthGrantRepository.Rotate`), so of parallel refreshes one wins and the rest answer `invalid_grant`. The old
+  access token stops at once.
+- **Scope.** `mcp` is the only scope, granted whatever a client asks for and returned as `scope`. A grant isn't
+  narrowed: it acts as its user, with their current access, like a personal key, and audit events record the user.
+- **Resource.** `resource` may be left out. When sent, to the authorize or token routes, it must be
+  `<api.public_url>/mcp`, a trailing `/` aside.
+- **Reach.** `AuthMiddleware` takes a `bcn_o_` token only on `POST /mcp` and on the requests its tools run, which the
+  MCP adapter marks as tool calls. It checks the user as for a personal key, `version` aside, and logs `user_id` and
+  `oauth_grant_id`.
+- **Grants** are `{id, client_id, client_name, redirect_uri, last_used_at, created_at}`. The list leaves out revoked
+  and lapsed grants. Revoking soft-deletes a grant, and its tokens stop at once. `last_used_at` is written as for
+  [API keys](#api-key-authentication).
+- Grants survive signing out everywhere and password changes, as personal keys do.
+  [Deleting the account](#account-deletion) revokes them.
+- Client ID metadata documents, token revocation (RFC 7009) and CORS for browser-based clients aren't supported.
 
 ## Authorization
 
@@ -1581,10 +1677,10 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
   the decoder's reason, though the response says only `invalid request body`. A panic logs its value as `error` and its
   stack on the lines below.
 - **Request attributes.** Every line logged during a request carries what is known about it: `request_id` (the
-  `X-Request-Id` header), `user_id` once the access token or personal key is verified, `user_api_key_id` for a
-  personal key, `api_key_id` for a project key, and on guarded routes the `action` and the `resource` it was authorized
-  on. Code adds them to the context with `logging.With`, and `logging.ContextHandler`
-  appends them, so a line logged with `slog.*Context(ctx, ...)` gets them.
+  `X-Request-Id` header), `user_id` once the access token, personal key or OAuth token is verified, `user_api_key_id`
+  for a personal key, `oauth_grant_id` for an OAuth token, `api_key_id` for a project key, and on guarded routes the
+  `action` and the `resource` it was authorized on. Code adds them to the context with `logging.With`, and
+  `logging.ContextHandler` appends them, so a line logged with `slog.*Context(ctx, ...)` gets them.
 - **MCP calls.** A [tool call](#mcp) logs two request lines with one `request_id`: the route it ran, with its `action`
   and `resource`, then `POST /mcp`. The route's line has an empty `remote_ip`, since it never crossed the network;
   the `/mcp` line has the caller's.
@@ -1594,7 +1690,9 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
   created or linked (linking an unverified account is a `WARN`, as it removes the password), Google sign-ins retried
   after a race, sign-ins that need a code, wrong codes with the attempt count and the code block (`WARN`), TOTP setup,
   turning it on or off, password resets and changes, signing out everywhere, profile updates, account deletions with
-  the organizations deleted and left, and every email sent, skipped or failed.
+  the organizations deleted and left, and every email sent, skipped or failed. [OAuth](#oauth) logs
+  `Registered OAuth client`, `Authorized OAuth client`, `Connected OAuth client`, `Refreshed OAuth tokens` and
+  `Revoked OAuth grant`; a refused token request shows only on its request line, with the OAuth error.
 - **Side effects.** Domain services log at `INFO` what a request changes beyond its target: an invitation revoking the
   pending one to the same email, accepting a project invitation adding the user to the organization, and leaving or
   removal from an organization taking the user out of its projects. These run inside the transaction, so they read
@@ -1625,7 +1723,7 @@ Ports and adapters (hexagonal).
 | `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                                                                          |
 | `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                                                                 |
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                                                                        |
-| `internal/adapter/inbound/mcp/`           | The [MCP](#mcp) server: tools that each run one REST route in-process, and the instructions sent to clients                                                 |
+| `internal/adapter/inbound/mcp/`           | The [MCP](#mcp) server: tools that each run one REST route in-process, marked as tool calls, and the instructions sent to clients                          |
 | `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine`, `otpgenerator` (TOTP), `secretcipher` (AES-GCM) |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                                        |
 

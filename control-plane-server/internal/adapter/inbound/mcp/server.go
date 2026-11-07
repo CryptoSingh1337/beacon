@@ -16,6 +16,13 @@ import (
 
 const apiVersion = "1.0"
 
+type toolCallKey struct{}
+
+func InToolCall(ctx context.Context) bool {
+	inToolCall, _ := ctx.Value(toolCallKey{}).(bool)
+	return inToolCall
+}
+
 func NewHandler(api http.Handler, versionHeader string) http.Handler {
 	server := sdk.NewServer(
 		&sdk.Implementation{Name: "beacon", Title: "Beacon", Version: apiVersion},
@@ -59,7 +66,7 @@ func (r routes) call(req *sdk.CallToolRequest, method, path string, query url.Va
 		}
 		reader = bytes.NewReader(encoded)
 	}
-	inner, err := http.NewRequestWithContext(context.Background(), method, path, reader)
+	inner, err := http.NewRequestWithContext(context.WithValue(context.Background(), toolCallKey{}, true), method, path, reader)
 	if err != nil {
 		return nil, nil, err
 	}

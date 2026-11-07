@@ -21,6 +21,7 @@ type Services struct {
 	RoleService                   RoleService
 	ApiKeyService                 ApiKeyService
 	UserApiKeyService             UserApiKeyService
+	OAuthService                  OAuthService
 	OrganizationService           OrganizationService
 	OrganizationMemberService     OrganizationMemberService
 	OrganizationInvitationService OrganizationInvitationService
@@ -43,6 +44,7 @@ type AuthService interface {
 	VerifyAccessToken(ctx context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error)
 	VerifyApiKey(ctx context.Context, query domain.VerifyApiKeyQuery) (domain.AuthenticatedApiKey, error)
 	VerifyUserApiKey(ctx context.Context, query domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error)
+	VerifyOAuthToken(ctx context.Context, query domain.VerifyOAuthTokenQuery) (domain.User, domain.OAuthGrant, error)
 	VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error)
 	ForgotPassword(ctx context.Context, command domain.ForgotPasswordCommand) error
 	ResetPassword(ctx context.Context, command domain.ResetPasswordCommand) (domain.User, error)
@@ -175,6 +177,16 @@ type UserApiKeyService interface {
 	CreateUserApiKey(ctx context.Context, command domain.CreateUserApiKeyCommand) (domain.UserApiKey, string, error)
 	ListUserApiKeys(ctx context.Context, query domain.ListUserApiKeysQuery) (domain.Page[domain.UserApiKey], error)
 	RevokeUserApiKey(ctx context.Context, command domain.RevokeUserApiKeyCommand) error
+}
+
+type OAuthService interface {
+	RegisterOAuthClient(ctx context.Context, command domain.RegisterOAuthClientCommand) (domain.OAuthClient, string, error)
+	CheckOAuthAuthorization(ctx context.Context, query domain.CheckOAuthAuthorizationQuery) (domain.OAuthClient, error)
+	AuthorizeOAuthClient(ctx context.Context, command domain.AuthorizeOAuthClientCommand) (string, error)
+	ExchangeOAuthCode(ctx context.Context, command domain.ExchangeOAuthCodeCommand) (domain.OAuthTokens, error)
+	RefreshOAuthTokens(ctx context.Context, command domain.RefreshOAuthTokensCommand) (domain.OAuthTokens, error)
+	ListOAuthGrants(ctx context.Context, query domain.ListOAuthGrantsQuery) (domain.Page[domain.OAuthGrant], error)
+	RevokeOAuthGrant(ctx context.Context, command domain.RevokeOAuthGrantCommand) error
 }
 
 type OrganizationService interface {

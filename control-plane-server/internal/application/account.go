@@ -14,6 +14,7 @@ type AccountApplicationService struct {
 	auth          *service.AuthDomainService
 	totp          *service.TotpDomainService
 	userApiKeys   *service.UserApiKeyDomainService
+	oauth         *service.OAuthDomainService
 	organizations *service.OrganizationDomainService
 	members       *service.OrganizationMemberDomainService
 	projects      *service.ProjectDomainService
@@ -22,8 +23,8 @@ type AccountApplicationService struct {
 	mailer        port.Mailer
 }
 
-func NewAccountApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, userApiKeys *service.UserApiKeyDomainService, organizations *service.OrganizationDomainService, members *service.OrganizationMemberDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, transactor port.Transactor, mailer port.Mailer) *AccountApplicationService {
-	return &AccountApplicationService{auth: auth, totp: totp, userApiKeys: userApiKeys, organizations: organizations, members: members, projects: projects, audit: audit, transactor: transactor, mailer: mailer}
+func NewAccountApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, userApiKeys *service.UserApiKeyDomainService, oauth *service.OAuthDomainService, organizations *service.OrganizationDomainService, members *service.OrganizationMemberDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, transactor port.Transactor, mailer port.Mailer) *AccountApplicationService {
+	return &AccountApplicationService{auth: auth, totp: totp, userApiKeys: userApiKeys, oauth: oauth, organizations: organizations, members: members, projects: projects, audit: audit, transactor: transactor, mailer: mailer}
 }
 
 func (s *AccountApplicationService) GetAccountDeletion(ctx context.Context, query domain.GetAccountDeletionQuery) ([]domain.OrganizationWithCounts, error) {
@@ -63,6 +64,9 @@ func (s *AccountApplicationService) DeleteAccount(ctx context.Context, command d
 			left = append(left, membership.OrganizationId)
 		}
 		if err := s.userApiKeys.RevokeAll(ctx, command.UserId); err != nil {
+			return err
+		}
+		if err := s.oauth.RevokeAll(ctx, command.UserId); err != nil {
 			return err
 		}
 		if err := s.totp.Disable(ctx, command.UserId); err != nil {

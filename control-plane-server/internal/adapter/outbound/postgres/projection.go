@@ -181,3 +181,9 @@ type AuditEventWithActorProjection struct {
 	EnvironmentName *string               `db:"environment_name"`
 	CreatedAt       time.Time             `db:"created_at"`
 }
+
+type OAuthGrantProjection struct {
+	OAuthGrantEntity
+	ClientKey  string `db:"client_key"`
+	ClientName string `db:"client_name"`
+}

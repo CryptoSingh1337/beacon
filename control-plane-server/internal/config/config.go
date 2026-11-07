@@ -19,6 +19,7 @@ type Config struct {
 			Addr string `mapstructure:"addr"`
 			Port string `mapstructure:"port"`
 		} `mapstructure:"server"`
+		PublicUrl       string   `mapstructure:"public_url"`
 		DebugMode       bool     `mapstructure:"debug_mode"`
 		LogFile         string   `mapstructure:"log_file"`
 		WhitelistedPath []string `mapstructure:"whitelisted_path"`
@@ -60,6 +61,7 @@ type Config struct {
 			Google struct {
 				ClientId string `mapstructure:"client_id"`
 			} `mapstructure:"google"`
+			AuthorizeUrl string `mapstructure:"authorize_url"`
 		} `mapstructure:"oauth"`
 	} `mapstructure:"api"`
 	Database struct {
@@ -115,6 +117,8 @@ func validate(cfg *Config) error {
 	}{
 		{"api.server.addr", cfg.Api.Server.Addr != ""},
 		{"api.server.port", cfg.Api.Server.Port != ""},
+		{"api.public_url", cfg.Api.PublicUrl != ""},
+		{"api.oauth.authorize_url", cfg.Api.OAuth.AuthorizeUrl != ""},
 		{"database.url", cfg.Database.Url != ""},
 		{"api.jwt.audience", jwt.Audience != ""},
 		{"api.jwt.access_token.secrets", validSecrets(jwt.AccessToken.Secrets)},
@@ -164,13 +168,21 @@ func validate(cfg *Config) error {
 			"but must be at least 1", cfg.Engine.MaxCompiledRules)
 	}
 	for _, origin := range cfg.Api.Cors.AllowedOrigins {
-		u, err := url.Parse(origin)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Scheme+"://"+u.Host != origin {
+		if !isOrigin(origin) {
 			return fmt.Errorf("invalid configuration: api.cors.allowed_origins (API_CORS_ALLOWED_ORIGINS) holds %q, "+
 				"which isn't an origin such as https://app.example.com", origin)
 		}
 	}
+	if !isOrigin(cfg.Api.PublicUrl) {
+		return fmt.Errorf("invalid configuration: api.public_url (API_PUBLIC_URL) is %q, "+
+			"which isn't an origin such as https://api.example.com", cfg.Api.PublicUrl)
+	}
 	return nil
+}
+
+func isOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Scheme+"://"+u.Host == origin
 }
 
 const minJwtSecretBytes = 32

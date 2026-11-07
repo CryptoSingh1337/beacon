@@ -112,6 +112,20 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `409` on its next save.
 - **Notes:** The route takes no `version`, so it also clears a policy saved in the meantime.
 
+### ISS-080 · MCP OAuth clients, codes and lapsed grants are never purged
+
+**Type:** Debt · **Area:** server/oauth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** Every `POST /oauth/register` adds an `oauth_clients` row that is never deleted, used and expired
+  `oauth_codes` rows stay, and revoked or lapsed `oauth_grants` rows are only marked.
+- **Where:** `OAuthClientRepository`, `OAuthCodeRepository` and `OAuthGrantRepository` in
+  `internal/adapter/outbound/postgres/`.
+- **Impact:** Registration is open, so the clients table grows with every connect, and an abuser can add 20 rows a
+  minute per IP. Codes add one row per consent.
+- **Fix:** Purge clients with no grant after a day, codes past their expiry, and grants a while after they lapse, on a
+  schedule.
+- **Notes:** The registration limit counts in memory per instance, like ISS-006.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

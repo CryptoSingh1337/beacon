@@ -2,6 +2,7 @@ api:
   server:
     addr: localhost
     port: 8080
+  public_url: http://localhost:8080
   debug_mode: true
   jwt:
     audience: localhost
@@ -26,6 +27,7 @@ api:
   oauth:
     google:
       client_id: ""
+    authorize_url: http://localhost:3000/oauth/authorize
   whitelisted_path:
     - /healthz
     - /evaluate
@@ -37,6 +39,11 @@ api:
     - /verify-email
     - /forgot-password
     - /reset-password
+    - /.well-known/oauth-protected-resource
+    - /.well-known/oauth-protected-resource/mcp
+    - /.well-known/oauth-authorization-server
+    - /oauth/register
+    - /oauth/token
   version_header: X-API-Version
   cors:
     allowed_origins: [http://localhost:3000]

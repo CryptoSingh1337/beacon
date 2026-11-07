@@ -15,10 +15,11 @@ import (
 )
 
 type recordedRequest struct {
-	method string
-	target string
-	header http.Header
-	body   string
+	method     string
+	target     string
+	header     http.Header
+	body       string
+	inToolCall bool
 }
 
 type fakeApi struct {
@@ -32,7 +33,7 @@ func (f *fakeApi) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.requests = append(f.requests, recordedRequest{method: r.Method, target: r.RequestURI, header: r.Header.Clone(), body: string(body)})
+	f.requests = append(f.requests, recordedRequest{method: r.Method, target: r.RequestURI, header: r.Header.Clone(), body: string(body), inToolCall: InToolCall(r.Context())})
 	w.WriteHeader(f.status)
 	_, _ = io.WriteString(w, f.response)
 }
@@ -256,6 +257,9 @@ func TestNewHandler_ForwardsTheCaller(t *testing.T) {
 		if got := header.Get(name); got != value {
 			t.Errorf("%s = %q, want %q", name, got, value)
 		}
+	}
+	if !requests[0].inToolCall {
+		t.Error("the route request isn't marked as a tool call")
 	}
 }
 

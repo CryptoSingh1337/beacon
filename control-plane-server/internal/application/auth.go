@@ -17,6 +17,7 @@ type AuthApplicationService struct {
 	audit       *service.AuditDomainService
 	apiKeys     *service.ApiKeyDomainService
 	userApiKeys *service.UserApiKeyDomainService
+	oauth       *service.OAuthDomainService
 	transactor  port.Transactor
 	tokens      port.TokenIssuer
 	verifier    port.IdentityVerifier
@@ -24,8 +25,8 @@ type AuthApplicationService struct {
 	tasks       port.TaskExecutor
 }
 
-func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, apiKeys *service.ApiKeyDomainService, userApiKeys *service.UserApiKeyDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer, tasks port.TaskExecutor) *AuthApplicationService {
-	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, apiKeys: apiKeys, userApiKeys: userApiKeys, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer, tasks: tasks}
+func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, apiKeys *service.ApiKeyDomainService, userApiKeys *service.UserApiKeyDomainService, oauth *service.OAuthDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer, tasks port.TaskExecutor) *AuthApplicationService {
+	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, apiKeys: apiKeys, userApiKeys: userApiKeys, oauth: oauth, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer, tasks: tasks}
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -167,6 +168,18 @@ func (s *AuthApplicationService) VerifyUserApiKey(ctx context.Context, query dom
 		return domain.User{}, domain.UserApiKey{}, err
 	}
 	return user, apiKey, nil
+}
+
+func (s *AuthApplicationService) VerifyOAuthToken(ctx context.Context, query domain.VerifyOAuthTokenQuery) (domain.User, domain.OAuthGrant, error) {
+	grant, err := s.oauth.Authenticate(ctx, query.Token)
+	if err != nil {
+		return domain.User{}, domain.OAuthGrant{}, err
+	}
+	user, err := s.auth.GetActiveUser(ctx, grant.UserId)
+	if err != nil {
+		return domain.User{}, domain.OAuthGrant{}, err
+	}
+	return user, grant, nil
 }
 
 func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error) {

@@ -41,6 +41,45 @@ func TestValidate_AllowedOrigins(t *testing.T) {
 	}
 }
 
+func TestValidate_RequiresOAuthUrls(t *testing.T) {
+	cfg := validConfig()
+	cfg.Api.PublicUrl = ""
+	cfg.Api.OAuth.AuthorizeUrl = ""
+	err := validate(cfg)
+	for _, want := range []string{"api.public_url (API_PUBLIC_URL)", "api.oauth.authorize_url (API_OAUTH_AUTHORIZE_URL)"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %v, want one naming %s", err, want)
+		}
+	}
+}
+
+func TestValidate_PublicUrl(t *testing.T) {
+	tests := []struct {
+		url   string
+		valid bool
+	}{
+		{"https://api.example.com", true},
+		{"http://localhost:8080", true},
+		{"https://api.example.com/", false},
+		{"https://api.example.com/mcp", false},
+		{"api.example.com", false},
+		{"ftp://api.example.com", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Api.PublicUrl = tt.url
+			err := validate(cfg)
+			if tt.valid != (err == nil) {
+				t.Fatalf("validate(%q) = %v, want valid %v", tt.url, err, tt.valid)
+			}
+			if err != nil && !strings.Contains(err.Error(), "api.public_url (API_PUBLIC_URL)") {
+				t.Fatalf("error = %v, want one naming api.public_url", err)
+			}
+		})
+	}
+}
+
 func TestValidate_RequiresTotpKeys(t *testing.T) {
 	cfg := validConfig()
 	cfg.Api.Jwt.Mfa.Secrets = nil
@@ -157,6 +196,8 @@ func validConfig() *Config {
 	cfg := &Config{}
 	cfg.Api.Server.Addr = "localhost"
 	cfg.Api.Server.Port = "8080"
+	cfg.Api.PublicUrl = "http://localhost:8080"
+	cfg.Api.OAuth.AuthorizeUrl = "http://localhost:3000/oauth/authorize"
 	cfg.Database.Url = "postgres://localhost/beacon"
 	cfg.Engine.MaxCompiledRules = 1000
 	cfg.Api.Jwt.Audience = "localhost"

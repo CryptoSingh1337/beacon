@@ -341,6 +341,43 @@ type UserApiKeyEntity struct {
 	UpdatedAt  *time.Time `db:"updated_at"`
 }
 
+type OAuthClientEntity struct {
+	Id                      uint64    `db:"id"`
+	Key                     string    `db:"key"`
+	Name                    string    `db:"name"`
+	RedirectUris            []string  `db:"redirect_uris"`
+	TokenEndpointAuthMethod string    `db:"token_endpoint_auth_method"`
+	SecretHash              *string   `db:"secret_hash"`
+	CreatedAt               time.Time `db:"created_at"`
+}
+
+type OAuthCodeEntity struct {
+	Id            uint64     `db:"id"`
+	CodeHash      string     `db:"code_hash"`
+	OAuthClientId uint64     `db:"oauth_client_id"`
+	UserId        uint64     `db:"user_id"`
+	RedirectUri   string     `db:"redirect_uri"`
+	CodeChallenge string     `db:"code_challenge"`
+	ExpiresAt     time.Time  `db:"expires_at"`
+	UsedAt        *time.Time `db:"used_at"`
+	CreatedAt     time.Time  `db:"created_at"`
+}
+
+type OAuthGrantEntity struct {
+	Id                    uint64     `db:"id"`
+	UserId                uint64     `db:"user_id"`
+	OAuthClientId         uint64     `db:"oauth_client_id"`
+	RedirectUri           string     `db:"redirect_uri"`
+	AccessTokenHash       string     `db:"access_token_hash"`
+	AccessTokenExpiresAt  time.Time  `db:"access_token_expires_at"`
+	RefreshTokenHash      string     `db:"refresh_token_hash"`
+	RefreshTokenExpiresAt time.Time  `db:"refresh_token_expires_at"`
+	LastUsedAt            *time.Time `db:"last_used_at"`
+	IsDeleted             bool       `db:"is_deleted"`
+	CreatedAt             time.Time  `db:"created_at"`
+	UpdatedAt             *time.Time `db:"updated_at"`
+}
+
 type ApiKeyEntity struct {
 	Id         uint64     `db:"id"`
 	Name       string     `db:"name"`

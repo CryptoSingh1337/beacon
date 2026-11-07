@@ -27,14 +27,14 @@ const milestones = [{
   title: 'Teams, automation and plans',
   goal: 'Scripts and AI tools work with Beacon, larger teams get finer access and approvals, and Enterprise runs self-hosted.',
   items: [
+    'OAuth for AI connectors',
     'Change requests and approvals',
     'Webhooks and Slack notifications',
     'Free plan limits',
     'Pricing and Enterprise contact',
     'Self-hosted Enterprise',
     'GitHub sign-in',
-    'Access explanations',
-    'OAuth for AI connectors'
+    'Access explanations'
   ]
 }, {
   version: 'v3',

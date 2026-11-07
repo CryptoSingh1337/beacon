@@ -12,17 +12,18 @@ import (
 )
 
 const (
-	authRequestsPerMinute     = 10
-	evaluateRequestsPerMinute = 60
+	authRequestsPerMinute        = 10
+	evaluateRequestsPerMinute    = 60
+	clientRegistrationsPerMinute = 20
 )
 
-func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) {
+func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, oauthServer handlers.OAuthServer) {
 	v1 := func(handler echo.HandlerFunc) echo.HandlerFunc {
 		return versioned(versionHeader, map[string]echo.HandlerFunc{"1.0": handler})
 	}
 
 	e.GET("/healthz", handlers.Health)
-	e.POST("/mcp", echo.WrapHandler(mcp.NewHandler(e, versionHeader)))
+	e.POST(mcpPath, echo.WrapHandler(mcp.NewHandler(e, versionHeader)))
 
 	evaluator := handlers.NewEvaluatorHandler(services.EvaluatorService)
 	e.POST("/evaluate", v1(evaluator.Evaluate), RateLimitMiddleware(evaluateRequestsPerMinute))
@@ -56,6 +57,17 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	e.POST("/me/api-keys", v1(userApiKeys.Create), SessionOnly)
 	e.GET("/me/api-keys", v1(userApiKeys.List), SessionOnly)
 	e.DELETE("/me/api-keys/:apiKeyId", v1(userApiKeys.Delete), SessionOnly)
+
+	oauth := handlers.NewOAuthHandler(services.OAuthService, oauthServer)
+	e.GET("/.well-known/oauth-protected-resource", oauth.ProtectedResource)
+	e.GET("/.well-known/oauth-protected-resource/mcp", oauth.ProtectedResource)
+	e.GET("/.well-known/oauth-authorization-server", oauth.AuthorizationServer)
+	e.POST("/oauth/register", oauth.Register, RateLimitMiddleware(clientRegistrationsPerMinute))
+	e.POST("/oauth/token", oauth.Token)
+	e.GET("/oauth/authorize", v1(oauth.CheckAuthorization), SessionOnly)
+	e.POST("/oauth/authorize", v1(oauth.Authorize), SessionOnly)
+	e.GET("/me/oauth-grants", v1(oauth.ListGrants), SessionOnly)
+	e.DELETE("/me/oauth-grants/:grantId", v1(oauth.RevokeGrant), SessionOnly)
 
 	can := func(action string) echo.MiddlewareFunc {
 		return RequirePermission(services.AuthorizationService, action)

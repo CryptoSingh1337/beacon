@@ -466,3 +466,35 @@ type DeleteSegmentCommand struct {
 	ProjectId uint64
 	SegmentId uint64
 }
+
+type RegisterOAuthClientCommand struct {
+	Name                    string
+	RedirectUris            []string
+	GrantTypes              []string
+	ResponseTypes           []string
+	TokenEndpointAuthMethod string
+}
+
+type AuthorizeOAuthClientCommand struct {
+	UserId uint64
+	CheckOAuthAuthorizationQuery
+}
+
+type ExchangeOAuthCodeCommand struct {
+	ClientId     string
+	ClientSecret string
+	Code         string
+	RedirectUri  string
+	CodeVerifier string
+}
+
+type RefreshOAuthTokensCommand struct {
+	ClientId     string
+	ClientSecret string
+	RefreshToken string
+}
+
+type RevokeOAuthGrantCommand struct {
+	UserId  uint64
+	GrantId uint64
+}

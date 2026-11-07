@@ -25,6 +25,9 @@ type Repositories struct {
 	InvitationRepository             InvitationRepository
 	ApiKeyRepository                 ApiKeyRepository
 	UserApiKeyRepository             UserApiKeyRepository
+	OAuthClientRepository            OAuthClientRepository
+	OAuthCodeRepository              OAuthCodeRepository
+	OAuthGrantRepository             OAuthGrantRepository
 	OrganizationRepository           OrganizationRepository
 	OrganizationInvitationRepository OrganizationInvitationRepository
 	ContextAttributeRepository       ContextAttributeRepository
@@ -275,6 +278,27 @@ type UserApiKeyRepository interface {
 	FindByHash(ctx context.Context, keyHash string) (domain.UserApiKey, error)
 	MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error
 	Delete(ctx context.Context, userId uint64, id uint64) (domain.UserApiKey, error)
+	DeleteByUser(ctx context.Context, userId uint64) error
+}
+
+type OAuthClientRepository interface {
+	Create(ctx context.Context, client domain.OAuthClient) (domain.OAuthClient, error)
+	FindByKey(ctx context.Context, key string) (domain.OAuthClient, error)
+}
+
+type OAuthCodeRepository interface {
+	Create(ctx context.Context, code domain.OAuthCode) (domain.OAuthCode, error)
+	Use(ctx context.Context, codeHash string, usedAt time.Time) (domain.OAuthCode, error)
+}
+
+type OAuthGrantRepository interface {
+	Create(ctx context.Context, grant domain.OAuthGrant) (domain.OAuthGrant, error)
+	FindByAccessTokenHash(ctx context.Context, accessTokenHash string) (domain.OAuthGrant, error)
+	FindByRefreshTokenHash(ctx context.Context, refreshTokenHash string) (domain.OAuthGrant, error)
+	Rotate(ctx context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string) (domain.OAuthGrant, error)
+	FindByUser(ctx context.Context, userId uint64, now time.Time, page domain.PageRequest) (domain.Page[domain.OAuthGrant], error)
+	MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error
+	Delete(ctx context.Context, userId uint64, id uint64) (domain.OAuthGrant, error)
 	DeleteByUser(ctx context.Context, userId uint64) error
 }
 
