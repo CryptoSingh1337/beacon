@@ -26,7 +26,7 @@ var (
 	contextAttributeTypes = []domain.ContextAttributeType{domain.AttributeNumber, domain.AttributeString, domain.AttributeBoolean, domain.AttributeNumberList, domain.AttributeStringList}
 	pathPattern           = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$`)
 	partPattern           = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*$`)
-	reservedWords         = []string{"and", "or", "not", "in", "one", "all", "of", "true", "false"}
+	reservedWords         = []string{"and", "or", "not", "in", "one", "all", "of", "segment", "true", "false"}
 )
 
 type ContextAttributeDomainService struct {

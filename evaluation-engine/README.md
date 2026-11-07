@@ -56,10 +56,11 @@ calls:
 - A rule without an `Id` is compiled on every call and never kept, for one-off expressions such as `POST /evaluate`'s.
 - A rule that fails to compile isn't kept, so it is compiled again on the next call.
 - The engine keeps one compiled rule per `Id`, the latest version it saw, so an `Id` must be unique across every rule
-  and segment one engine sees, not only within one call.
-- Segments are compiled and kept the same way, by their own `Id` and `Version`, and count toward the same limit.
-- `NewEngine(maxCompiledRules)` sets how many compiled rules the engine keeps. Past it, the rule used least recently is
-  dropped and compiled again the next time it's evaluated; `0` keeps none.
+  one engine sees, not only within one call.
+- Segments are compiled and kept the same way, by their own `Id` and `Version`, in a cache of their own. A segment's
+  `Id` must be unique across segments, and can be the same as a rule's.
+- `NewEngine(maxCompiledRules)` sets how many compiled rules the engine keeps, and as many compiled segments. Past it,
+  the one used least recently is dropped and compiled again the next time it's needed; `0` keeps none.
 - Compiling parses the rule with ANTLR, then keeps only a small tree of the engine's own (`internal/rules/tree.go`).
   Every literal in it is already parsed and each `in one of` list is a set, so the parse tree is dropped. A compiled
   rule takes roughly 350 bytes (`Rider.age > 20`) to 1.2 KB (a nested rule with two short lists), and each value of
@@ -124,13 +125,19 @@ evaluation := engine.Evaluate([]evalengine.Rule{
 
 - A reference is true when the segment's expression matches the same data. A segment with an empty `Expression`
   matches everyone, like a rule.
-- A compiled rule holds only the key. A segment is looked up and compiled when a rule refers to it, so changing a
-  segment's `Expression` and `Version` changes every rule that uses it without recompiling those rules.
+- `Evaluate` compiles the call's segments first, and each reference runs its segment's compiled expression. A compiled
+  rule holds only the key, so changing a segment's `Expression` and `Version` changes every rule that uses it without
+  recompiling those rules.
 - If two segments in a call share a `Key`, the first one wins.
-- A key that isn't in the call's segments fails that rule with `ErrUnknownSegment`. A segment's own failure fails the
-  rule with an error that starts `segment "beta-riders": ` and wraps the segment's sentinel.
-- A segment's expression sees no segments, so a reference inside one fails with `ErrUnknownSegment`: segments can't
-  nest.
+- Before a rule runs, each key it refers to is checked against the call's segments, so these fail the rule whatever
+  the data, even where `or` would skip the reference:
+  - a key that isn't in the call's segments, with `ErrUnknownSegment`;
+  - a segment that doesn't compile, with an error that starts `segment "beta-riders": ` and wraps `ErrSyntax`;
+  - a segment that refers to another segment, with `ErrUnknownSegment`: segments can't nest.
+- A segment that fails on the data, such as one naming an identifier the data doesn't have, fails like a comparison:
+  only rules that reach it fail, with an error that starts `segment "beta-riders": ` and wraps the segment's sentinel.
+- Each segment runs at most once per call, however many rules and references use it.
+- A segment no rule refers to fails nothing, even if it doesn't compile.
 
 `Segments` compiles one expression, like `Validate`, and lists the keys it refers to, in order, one per reference:
 
@@ -199,14 +206,10 @@ in segment "beta-riders" and not(Rider.plan == "free")
 | Grouping           | `( ... )`                                                        |                                                                                                                                                                                                       |
 | Segment            | `in segment "beta-riders"`                                       | True when the [segment](#segments)'s expression matches. The key is a double-quoted string without escapes. Works with `and`, `or` and `not(...)` like a comparison                                   |
 
-`and`, `or`, `not`, `in`, `one`, `all`, `of`, `true` and `false` are reserved, so no part of an identifier can be
-one: `in.city` and `Rider.true` fail with `ErrSyntax` and a message such as `Rider.true uses a reserved word`. The
-grammar's `RESERVED_VARIABLE` token catches them. Longer words that start with one, such as `Rider.android` or
-`trueish`, are fine, and so is another case, such as `Rider.True`.
-
-`segment` isn't reserved: the grammar reads `in <identifier> "<key>"` and the compiler (`buildSegment` in
-`internal/rules/compiler.go`) refuses any word but `segment` with `ErrSyntax`, so `segment == "gold"` and
-`Rider.segment` stay ordinary identifiers.
+`and`, `or`, `not`, `in`, `one`, `all`, `of`, `segment`, `true` and `false` are reserved, so no part of an identifier
+can be one: `in.city`, `Rider.segment` and `Rider.true` fail with `ErrSyntax` and a message such as
+`Rider.true uses a reserved word`. The grammar's `RESERVED_VARIABLE` token catches them. Longer words that start with
+one, such as `Rider.android`, `segments` or `trueish`, are fine, and so is another case, such as `Rider.True`.
 
 Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
 in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.
@@ -234,6 +237,7 @@ The engine logs compilation and evaluation details, including each comparison, a
 | Path                     | Description                                                                                                                        |
 |--------------------------|------------------------------------------------------------------------------------------------------------------------------------|
 | `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes`, `Segments`, `Rollout` and errors                            |
+| `cache.go`               | The least-recently-used cache of compiled rules, used once for rules and once for segments                                         |
 | `input.go`, `output.go`  | `Rule`, `Segment` and `Rollout` in, `Evaluation`, `RuleResult`, `Attribute` and `RolloutResult` out, aliased from `internal/rules` |
 | `internal/rules/`        | The rule compiler, evaluator, attribute and segment listers and rollout bucketing, and the compiled rules the engine keeps         |
 | `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                                                              |

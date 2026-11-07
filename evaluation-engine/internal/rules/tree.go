@@ -6,10 +6,8 @@ type node interface {
 
 type scope struct {
 	data     map[string]any
-	segments SegmentLookup
+	segments *SegmentSet
 }
-
-type SegmentLookup func(key string) (*CompiledRule, error)
 
 type orNode struct {
 	operands []node

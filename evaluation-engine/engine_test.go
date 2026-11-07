@@ -91,14 +91,14 @@ func TestEvaluationEngine_EvaluateDropsLeastRecentlyUsedRules(t *testing.T) {
 			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
 		}
 	}
-	if engine.recent.Len() != 2 || len(engine.cache) != 2 {
-		t.Fatalf("kept %d rules, %d by id, want 2", engine.recent.Len(), len(engine.cache))
+	if engine.compiledRules.recent.Len() != 2 || len(engine.compiledRules.byId) != 2 {
+		t.Fatalf("kept %d rules, %d by id, want 2", engine.compiledRules.recent.Len(), len(engine.compiledRules.byId))
 	}
 
 	for _, maxCompiledRules := range []int{0, -1} {
 		none := NewEngine(maxCompiledRules)
 		none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 50`, Version: 1}}, nil, data)
-		if !none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 20`, Version: 1}}, nil, data).Matched || none.recent.Len() != 0 {
+		if !none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 20`, Version: 1}}, nil, data).Matched || none.compiledRules.recent.Len() != 0 {
 			t.Fatalf("NewEngine(%d) kept a compiled rule", maxCompiledRules)
 		}
 	}
@@ -129,6 +129,8 @@ func TestEvaluationEngine_EvaluateSegments(t *testing.T) {
 		{Id: "s2", Key: "seniors", Expression: `Rider.age > 60`, Version: 1},
 		{Id: "s3", Key: "pune", Expression: `Rider.city == "Delhi"`, Version: 1},
 		{Id: "s4", Key: "plan", Expression: `Rider.plan == "pro"`, Version: 1},
+		{Id: "s5", Key: "broken", Expression: `Rider.age >`, Version: 1},
+		{Id: "s6", Key: "nested", Expression: `Rider.age > 20 or in segment "pune"`, Version: 1},
 	}
 	tests := []struct {
 		name    string
@@ -142,6 +144,10 @@ func TestEvaluationEngine_EvaluateSegments(t *testing.T) {
 		{"unknown segment doesn't match", []Rule{{Id: "a", Expression: `in segment "vip"`}, {Id: "b", Expression: ""}}, "b", []bool{false, true}, map[string]error{"a": ErrUnknownSegment}},
 		{"segment error doesn't match", []Rule{{Id: "a", Expression: `in segment "plan"`}, {Id: "b", Expression: `not(in segment "seniors")`}}, "b", []bool{false, true}, map[string]error{"a": ErrUnknownIdentifier}},
 		{"segment used twice", []Rule{{Id: "a", Expression: `in segment "seniors" or not(in segment "seniors") and in segment "pune"`}}, "a", []bool{true}, nil},
+		{"unknown segment fails whatever the data", []Rule{{Id: "a", Expression: `Rider.age > 20 or in segment "vip"`}}, "", []bool{false}, map[string]error{"a": ErrUnknownSegment}},
+		{"broken segment fails whatever the data", []Rule{{Id: "a", Expression: `Rider.age > 20 or in segment "broken"`}}, "", []bool{false}, map[string]error{"a": ErrSyntax}},
+		{"nested segment fails whatever the data", []Rule{{Id: "a", Expression: `Rider.age > 20 or in segment "nested"`}}, "", []bool{false}, map[string]error{"a": ErrUnknownSegment}},
+		{"segment data error is skipped by or", []Rule{{Id: "a", Expression: `Rider.age > 20 or in segment "plan"`}}, "a", []bool{true}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -187,8 +193,17 @@ func TestEvaluationEngine_EvaluateCachesSegmentsByIdAndVersion(t *testing.T) {
 			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
 		}
 	}
-	if engine.recent.Len() != 2 {
-		t.Fatalf("kept %d compiled rules, want the rule and one segment", engine.recent.Len())
+	if engine.compiledRules.recent.Len() != 1 || engine.compiledSegments.recent.Len() != 1 {
+		t.Fatalf("kept %d rules and %d segments, want one of each", engine.compiledRules.recent.Len(), engine.compiledSegments.recent.Len())
+	}
+
+	shared := NewEngine(100).Evaluate(
+		[]Rule{{Id: "x", Expression: `in segment "adults"`, Version: 1}},
+		[]Segment{{Id: "x", Key: "adults", Expression: `Rider.age > 18`, Version: 1}},
+		data,
+	)
+	if !shared.Matched || shared.Rules[0].Err != nil {
+		t.Fatalf("rule and segment sharing an id = %+v, want a match", shared.Rules)
 	}
 }
 

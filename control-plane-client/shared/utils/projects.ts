@@ -310,7 +310,7 @@ const jsonRecordText = z.string()
 
 export const flagTestSchema = z.object({ data: jsonRecord })
 
-export const ruleKeywords = new Set(['and', 'or', 'not', 'in', 'one', 'all', 'of', 'true', 'false'])
+export const ruleKeywords = new Set(['and', 'or', 'not', 'in', 'one', 'all', 'of', 'segment', 'true', 'false'])
 
 const attributePathPattern = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/
 

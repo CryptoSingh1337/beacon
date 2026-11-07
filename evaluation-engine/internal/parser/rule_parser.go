@@ -33,19 +33,20 @@ func ruleParserInit() {
 	staticData := &RuleParserStaticData
 	staticData.LiteralNames = []string{
 		"", "'('", "')'", "'['", "','", "']'", "'and'", "'or'", "'not'", "'in'",
-		"'one'", "'all'", "'of'", "'>='", "'<='", "'=='", "'>'", "'<'",
+		"'one'", "'all'", "'of'", "'segment'", "'>='", "'<='", "'=='", "'>'",
+		"'<'",
 	}
 	staticData.SymbolicNames = []string{
 		"", "", "", "", "", "", "AND", "OR", "NOT", "IN", "ONE", "ALL", "OF",
-		"GTE", "LTE", "EQ", "GT", "LT", "BOOLEAN", "RESERVED_VARIABLE", "VARIABLE",
-		"STRING", "NUMBER", "WS",
+		"SEGMENT", "GTE", "LTE", "EQ", "GT", "LT", "BOOLEAN", "RESERVED_VARIABLE",
+		"VARIABLE", "STRING", "NUMBER", "WS",
 	}
 	staticData.RuleNames = []string{
 		"root", "or_expr", "and_expr", "unary_expr", "comparison", "array_value",
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
-		4, 1, 23, 90, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
+		4, 1, 24, 90, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 2, 4, 7,
 		4, 2, 5, 7, 5, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 5, 1, 19, 8, 1, 10,
 		1, 12, 1, 22, 9, 1, 1, 2, 1, 2, 1, 2, 5, 2, 27, 8, 2, 10, 2, 12, 2, 30,
 		9, 2, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 1, 3,
@@ -54,7 +55,7 @@ func ruleParserInit() {
 		4, 66, 8, 4, 1, 5, 1, 5, 1, 5, 1, 5, 5, 5, 72, 8, 5, 10, 5, 12, 5, 75,
 		9, 5, 1, 5, 1, 5, 1, 5, 1, 5, 1, 5, 5, 5, 82, 8, 5, 10, 5, 12, 5, 85, 9,
 		5, 1, 5, 3, 5, 88, 8, 5, 1, 5, 0, 0, 6, 0, 2, 4, 6, 8, 10, 0, 1, 1, 0,
-		13, 17, 95, 0, 12, 1, 0, 0, 0, 2, 15, 1, 0, 0, 0, 4, 23, 1, 0, 0, 0, 6,
+		14, 18, 95, 0, 12, 1, 0, 0, 0, 2, 15, 1, 0, 0, 0, 4, 23, 1, 0, 0, 0, 6,
 		44, 1, 0, 0, 0, 8, 65, 1, 0, 0, 0, 10, 87, 1, 0, 0, 0, 12, 13, 3, 2, 1,
 		0, 13, 14, 5, 0, 0, 1, 14, 1, 1, 0, 0, 0, 15, 20, 3, 4, 2, 0, 16, 17, 5,
 		7, 0, 0, 17, 19, 3, 4, 2, 0, 18, 16, 1, 0, 0, 0, 19, 22, 1, 0, 0, 0, 20,
@@ -64,20 +65,20 @@ func ruleParserInit() {
 		29, 5, 1, 0, 0, 0, 30, 28, 1, 0, 0, 0, 31, 32, 5, 8, 0, 0, 32, 33, 5, 1,
 		0, 0, 33, 34, 3, 2, 1, 0, 34, 35, 5, 2, 0, 0, 35, 45, 1, 0, 0, 0, 36, 37,
 		5, 1, 0, 0, 37, 38, 3, 2, 1, 0, 38, 39, 5, 2, 0, 0, 39, 45, 1, 0, 0, 0,
-		40, 41, 5, 9, 0, 0, 41, 42, 5, 20, 0, 0, 42, 45, 5, 21, 0, 0, 43, 45, 3,
+		40, 41, 5, 9, 0, 0, 41, 42, 5, 13, 0, 0, 42, 45, 5, 22, 0, 0, 43, 45, 3,
 		8, 4, 0, 44, 31, 1, 0, 0, 0, 44, 36, 1, 0, 0, 0, 44, 40, 1, 0, 0, 0, 44,
-		43, 1, 0, 0, 0, 45, 7, 1, 0, 0, 0, 46, 47, 5, 20, 0, 0, 47, 48, 7, 0, 0,
-		0, 48, 66, 5, 22, 0, 0, 49, 50, 5, 20, 0, 0, 50, 51, 5, 15, 0, 0, 51, 66,
-		5, 21, 0, 0, 52, 53, 5, 20, 0, 0, 53, 54, 5, 15, 0, 0, 54, 66, 5, 18, 0,
-		0, 55, 56, 5, 20, 0, 0, 56, 57, 5, 9, 0, 0, 57, 58, 5, 10, 0, 0, 58, 59,
-		5, 12, 0, 0, 59, 66, 3, 10, 5, 0, 60, 61, 5, 20, 0, 0, 61, 62, 5, 9, 0,
+		43, 1, 0, 0, 0, 45, 7, 1, 0, 0, 0, 46, 47, 5, 21, 0, 0, 47, 48, 7, 0, 0,
+		0, 48, 66, 5, 23, 0, 0, 49, 50, 5, 21, 0, 0, 50, 51, 5, 16, 0, 0, 51, 66,
+		5, 22, 0, 0, 52, 53, 5, 21, 0, 0, 53, 54, 5, 16, 0, 0, 54, 66, 5, 19, 0,
+		0, 55, 56, 5, 21, 0, 0, 56, 57, 5, 9, 0, 0, 57, 58, 5, 10, 0, 0, 58, 59,
+		5, 12, 0, 0, 59, 66, 3, 10, 5, 0, 60, 61, 5, 21, 0, 0, 61, 62, 5, 9, 0,
 		0, 62, 63, 5, 11, 0, 0, 63, 64, 5, 12, 0, 0, 64, 66, 3, 10, 5, 0, 65, 46,
 		1, 0, 0, 0, 65, 49, 1, 0, 0, 0, 65, 52, 1, 0, 0, 0, 65, 55, 1, 0, 0, 0,
-		65, 60, 1, 0, 0, 0, 66, 9, 1, 0, 0, 0, 67, 68, 5, 3, 0, 0, 68, 73, 5, 22,
-		0, 0, 69, 70, 5, 4, 0, 0, 70, 72, 5, 22, 0, 0, 71, 69, 1, 0, 0, 0, 72,
+		65, 60, 1, 0, 0, 0, 66, 9, 1, 0, 0, 0, 67, 68, 5, 3, 0, 0, 68, 73, 5, 23,
+		0, 0, 69, 70, 5, 4, 0, 0, 70, 72, 5, 23, 0, 0, 71, 69, 1, 0, 0, 0, 72,
 		75, 1, 0, 0, 0, 73, 71, 1, 0, 0, 0, 73, 74, 1, 0, 0, 0, 74, 76, 1, 0, 0,
 		0, 75, 73, 1, 0, 0, 0, 76, 88, 5, 5, 0, 0, 77, 78, 5, 3, 0, 0, 78, 83,
-		5, 21, 0, 0, 79, 80, 5, 4, 0, 0, 80, 82, 5, 21, 0, 0, 81, 79, 1, 0, 0,
+		5, 22, 0, 0, 79, 80, 5, 4, 0, 0, 80, 82, 5, 22, 0, 0, 81, 79, 1, 0, 0,
 		0, 82, 85, 1, 0, 0, 0, 83, 81, 1, 0, 0, 0, 83, 84, 1, 0, 0, 0, 84, 86,
 		1, 0, 0, 0, 85, 83, 1, 0, 0, 0, 86, 88, 5, 5, 0, 0, 87, 67, 1, 0, 0, 0,
 		87, 77, 1, 0, 0, 0, 88, 11, 1, 0, 0, 0, 7, 20, 28, 44, 65, 73, 83, 87,
@@ -131,17 +132,18 @@ const (
 	RuleParserONE               = 10
 	RuleParserALL               = 11
 	RuleParserOF                = 12
-	RuleParserGTE               = 13
-	RuleParserLTE               = 14
-	RuleParserEQ                = 15
-	RuleParserGT                = 16
-	RuleParserLT                = 17
-	RuleParserBOOLEAN           = 18
-	RuleParserRESERVED_VARIABLE = 19
-	RuleParserVARIABLE          = 20
-	RuleParserSTRING            = 21
-	RuleParserNUMBER            = 22
-	RuleParserWS                = 23
+	RuleParserSEGMENT           = 13
+	RuleParserGTE               = 14
+	RuleParserLTE               = 15
+	RuleParserEQ                = 16
+	RuleParserGT                = 17
+	RuleParserLT                = 18
+	RuleParserBOOLEAN           = 19
+	RuleParserRESERVED_VARIABLE = 20
+	RuleParserVARIABLE          = 21
+	RuleParserSTRING            = 22
+	RuleParserNUMBER            = 23
+	RuleParserWS                = 24
 )
 
 // RuleParser rules.
@@ -805,8 +807,8 @@ func (s *SegmentExpressionContext) IN() antlr.TerminalNode {
 	return s.GetToken(RuleParserIN, 0)
 }
 
-func (s *SegmentExpressionContext) VARIABLE() antlr.TerminalNode {
-	return s.GetToken(RuleParserVARIABLE, 0)
+func (s *SegmentExpressionContext) SEGMENT() antlr.TerminalNode {
+	return s.GetToken(RuleParserSEGMENT, 0)
 }
 
 func (s *SegmentExpressionContext) STRING() antlr.TerminalNode {
@@ -1030,7 +1032,7 @@ func (p *RuleParser) Unary_expr() (localctx IUnary_exprContext) {
 		}
 		{
 			p.SetState(41)
-			p.Match(RuleParserVARIABLE)
+			p.Match(RuleParserSEGMENT)
 			if p.HasError() {
 				// Recognition error - abort rule
 				goto errorExit
@@ -1468,7 +1470,7 @@ func (p *RuleParser) Comparison() (localctx IComparisonContext) {
 			p.SetState(47)
 			_la = p.GetTokenStream().LA(1)
 
-			if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&253952) != 0) {
+			if !((int64(_la) & ^0x3f) == 0 && ((int64(1)<<_la)&507904) != 0) {
 				p.GetErrorHandler().RecoverInline(p)
 			} else {
 				p.GetErrorHandler().ReportMatch(p)

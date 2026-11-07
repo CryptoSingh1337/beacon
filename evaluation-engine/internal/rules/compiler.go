@@ -41,6 +41,18 @@ func CompileRule(rule Rule) (*CompiledRule, error) {
 		return nil, err
 	}
 	compiledRule.expression = expression
+	compiledRule.segments = expression.Segments()
+	return compiledRule, nil
+}
+
+func CompileSegment(segment Segment) (*CompiledRule, error) {
+	compiledRule, err := CompileRule(Rule{Id: segment.Id, Expression: segment.Expression, Version: segment.Version})
+	if err != nil {
+		return nil, err
+	}
+	if len(compiledRule.segments) > 0 {
+		return nil, fmt.Errorf("%w: %s: a segment can't refer to another segment", ErrUnknownSegment, compiledRule.segments[0])
+	}
 	return compiledRule, nil
 }
 
@@ -159,9 +171,6 @@ func buildUnary(ctx ruleparser.IUnary_exprContext) (node, error) {
 }
 
 func buildSegment(ctx *ruleparser.SegmentExpressionContext) (node, error) {
-	if word := ctx.VARIABLE().GetText(); word != "segment" {
-		return nil, fmt.Errorf("in must be followed by segment, one of or all of, not %s", word)
-	}
 	token := ctx.STRING().GetSymbol()
 	if strings.Contains(token.GetText(), `\`) {
 		return nil, fmt.Errorf("segment key %s can't contain escapes", token.GetText())

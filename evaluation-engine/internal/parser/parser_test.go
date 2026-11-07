@@ -137,7 +137,7 @@ func unaryShape(ctx parser.IUnary_exprContext) string {
 	case *parser.ParenthesizedExpressionContext:
 		return orShape(c.Or_expr())
 	case *parser.SegmentExpressionContext:
-		return "[in " + c.VARIABLE().GetText() + " " + c.STRING().GetText() + "]"
+		return "[in " + c.SEGMENT().GetText() + " " + c.STRING().GetText() + "]"
 	case *parser.ComparisonExpressionContext:
 		return comparisonShape(c.Comparison())
 	default:
@@ -238,8 +238,7 @@ var validExpressions = []struct {
 
 	{"segment/alone", `in segment "beta-riders"`},
 	{"segment/with logic", `in segment "a" and x > 1 or not(in segment "b")`},
-	{"segment/any word parses", `in other "x"`},
-	{"segment/identifier named segment", `segment == "gold" and Rider.segment > 1 and segment.tier < 2`},
+	{"segment/keyword prefix", `segments == "gold" and Rider.segmentId > 1`},
 
 	{"logical/and", `a > 1 and b < 2`},
 	{"logical/or", `a > 1 or b < 2`},
@@ -362,6 +361,9 @@ var invalidExpressions = []struct {
 	{"identifier/keyword of", `of < 2`, syntactic},
 	{"identifier/keyword true", `true > 1`, syntactic},
 	{"identifier/keyword false", `false == "x"`, syntactic},
+	{"identifier/keyword segment", `segment == "x"`, syntactic},
+	{"identifier/segment as last part", `Rider.segment > 1`, syntactic},
+	{"identifier/segment as first part", `segment.tier < 2`, syntactic},
 	{"identifier/keyword as first segment", `and.value > 1`, syntactic},
 	{"identifier/keyword as middle segment", `Rider.not.value > 1`, syntactic},
 	{"identifier/keyword as last segment", `Rider.or == "x"`, syntactic},
@@ -408,6 +410,8 @@ var invalidExpressions = []struct {
 	{"segment/number key", `in segment 1`, syntactic},
 	{"segment/compared", `in segment "x" == true`, syntactic},
 	{"segment/with identifier", `x in segment "x"`, syntactic},
+	{"segment/other word", `in other "x"`, syntactic},
+	{"segment/path word", `in Rider.segment "x"`, syntactic},
 
 	{"logical/trailing and", `a > 1 and`, syntactic},
 	{"logical/leading and", `and a > 1`, syntactic},
@@ -669,7 +673,8 @@ func TestLexerTokens(t *testing.T) {
 		{"in one of keywords", `in one of`, "IN ONE OF"},
 		{"in one of vs identifiers", `inner oneway often in.x one.x of.x`, "VARIABLE VARIABLE VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE"},
 		{"in one of are case sensitive", `IN One oF`, "VARIABLE VARIABLE VARIABLE"},
-		{"segment is an identifier", `in segment "x" segment.x Rider.segment`, "IN VARIABLE STRING VARIABLE VARIABLE"},
+		{"in segment keywords", `in segment "x"`, "IN SEGMENT STRING"},
+		{"segment vs identifiers", `segments segment.x Rider.segment Rider.segments`, "VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE VARIABLE"},
 		{"array", `[1, "a"]`, "'[' NUMBER ',' STRING ']'"},
 		{"booleans", `true false`, "BOOLEAN BOOLEAN"},
 		{"booleans vs identifiers", `trueish falsey true.x Rider.false Rider.falsey`, "VARIABLE VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE VARIABLE"},

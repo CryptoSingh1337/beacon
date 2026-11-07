@@ -61,23 +61,7 @@ func (n notNode) evaluate(in scope) (bool, error) {
 }
 
 func (n segmentNode) evaluate(in scope) (bool, error) {
-	var segment *CompiledRule
-	var err error
-	if in.segments != nil {
-		segment, err = in.segments(n.key)
-	}
-	if err != nil {
-		return false, fmt.Errorf("segment %q: %w", n.key, err)
-	}
-	if segment == nil {
-		return false, fmt.Errorf("%w: %s", ErrUnknownSegment, n.key)
-	}
-	result, err := segment.Evaluate(in.data, nil)
-	if err != nil {
-		return false, fmt.Errorf("segment %q: %w", n.key, err)
-	}
-	slog.Debug("segment", "key", n.key, "result", result)
-	return result, nil
+	return in.segments.evaluate(n.key, in.data)
 }
 
 func (n numberComparison) evaluate(in scope) (bool, error) {

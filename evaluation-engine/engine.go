@@ -1,38 +1,31 @@
 package evaluation_engine
 
 import (
-	"container/list"
-	"sync"
-
 	"github.com/CryptoSingh1337/beacon/evaluation-engine/internal/rules"
 )
 
 type EvaluationEngine struct {
-	mu               sync.Mutex
-	maxCompiledRules int
-	cache            map[string]*list.Element
-	recent           *list.List
+	compiledRules    *compiledCache
+	compiledSegments *compiledCache
 }
 
 func NewEngine(maxCompiledRules int) *EvaluationEngine {
 	return &EvaluationEngine{
-		maxCompiledRules: maxCompiledRules,
-		cache:            make(map[string]*list.Element),
-		recent:           list.New(),
+		compiledRules:    newCompiledCache(maxCompiledRules),
+		compiledSegments: newCompiledCache(maxCompiledRules),
 	}
 }
 
 func (engine *EvaluationEngine) Evaluate(list []Rule, segments []Segment, data map[string]any) Evaluation {
 	evaluation := Evaluation{Rules: make([]RuleResult, 0, len(list))}
-	var lookup rules.SegmentLookup
-	if len(segments) > 0 {
-		lookup = engine.segmentLookup(segments)
-	}
+	loaded := engine.loadSegments(segments)
 	for _, rule := range list {
-		compiledRule, err := engine.compile(rule)
+		compiledRule, err := engine.compiledRules.compile(rule.Id, rule.Version, func() (*rules.CompiledRule, error) {
+			return rules.CompileRule(rule)
+		})
 		result := RuleResult{Id: rule.Id, Err: err}
 		if err == nil {
-			result.Matched, result.Err = compiledRule.Evaluate(data, lookup)
+			result.Matched, result.Err = compiledRule.Evaluate(data, loaded)
 		}
 		evaluation.Rules = append(evaluation.Rules, result)
 		if result.Matched {
@@ -68,63 +61,19 @@ func (engine *EvaluationEngine) Rollout(rollout Rollout, data map[string]any) Ro
 	return rules.EvaluateRollout(rollout, data)
 }
 
-func (engine *EvaluationEngine) segmentLookup(segments []Segment) rules.SegmentLookup {
-	byKey := make(map[string]Segment, len(segments))
+func (engine *EvaluationEngine) loadSegments(segments []Segment) *rules.SegmentSet {
+	if len(segments) == 0 {
+		return nil
+	}
+	loaded := rules.NewSegmentSet()
 	for _, segment := range segments {
-		if _, taken := byKey[segment.Key]; !taken {
-			byKey[segment.Key] = segment
+		if loaded.Has(segment.Key) {
+			continue
 		}
+		compiled, err := engine.compiledSegments.compile(segment.Id, segment.Version, func() (*rules.CompiledRule, error) {
+			return rules.CompileSegment(segment)
+		})
+		loaded.Add(segment.Key, compiled, err)
 	}
-	return func(key string) (*rules.CompiledRule, error) {
-		segment, ok := byKey[key]
-		if !ok {
-			return nil, nil
-		}
-		return engine.compile(Rule{Id: segment.Id, Expression: segment.Expression, Version: segment.Version})
-	}
-}
-
-func (engine *EvaluationEngine) compile(rule Rule) (*rules.CompiledRule, error) {
-	if rule.Id == "" {
-		return rules.CompileRule(rule)
-	}
-	if cached := engine.cached(rule); cached != nil {
-		return cached, nil
-	}
-	compiledRule, err := rules.CompileRule(rule)
-	if err != nil {
-		return nil, err
-	}
-	engine.keep(compiledRule)
-	return compiledRule, nil
-}
-
-func (engine *EvaluationEngine) cached(rule Rule) *rules.CompiledRule {
-	engine.mu.Lock()
-	defer engine.mu.Unlock()
-	element, ok := engine.cache[rule.Id]
-	if !ok {
-		return nil
-	}
-	compiledRule := element.Value.(*rules.CompiledRule)
-	if compiledRule.Version() != rule.Version {
-		return nil
-	}
-	engine.recent.MoveToFront(element)
-	return compiledRule
-}
-
-func (engine *EvaluationEngine) keep(compiledRule *rules.CompiledRule) {
-	engine.mu.Lock()
-	defer engine.mu.Unlock()
-	if element, ok := engine.cache[compiledRule.Id()]; ok {
-		element.Value = compiledRule
-		engine.recent.MoveToFront(element)
-	} else {
-		engine.cache[compiledRule.Id()] = engine.recent.PushFront(compiledRule)
-	}
-	if engine.recent.Len() > engine.maxCompiledRules {
-		oldest := engine.recent.Remove(engine.recent.Back()).(*rules.CompiledRule)
-		delete(engine.cache, oldest.Id())
-	}
+	return loaded
 }

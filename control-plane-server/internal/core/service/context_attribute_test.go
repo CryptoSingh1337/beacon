@@ -187,6 +187,7 @@ func TestCreateContextAttribute_Invalid(t *testing.T) {
 		{"reserved word true", createAttributeCommand("true", domain.AttributeBoolean)},
 		{"reserved word false", createAttributeCommand("false", domain.AttributeBoolean)},
 		{"reserved word as a later part", createAttributeCommand("Rider.in", domain.AttributeString)},
+		{"reserved word segment", createAttributeCommand("Rider.segment", domain.AttributeString)},
 		{"reserved word as a first part", createAttributeCommand("true.city", domain.AttributeString)},
 		{"unknown type", createAttributeCommand("Rider.city", "DATE")},
 		{"list identifier", identifier},

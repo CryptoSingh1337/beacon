@@ -30,6 +30,7 @@ type CompiledRule struct {
 	id         string
 	expression *Expression
 	version    uint64
+	segments   []string
 }
 
 type Evaluation struct {
@@ -76,9 +77,12 @@ func (compiledRule *CompiledRule) Version() uint64 {
 	return compiledRule.version
 }
 
-func (compiledRule *CompiledRule) Evaluate(data map[string]any, segments SegmentLookup) (bool, error) {
+func (compiledRule *CompiledRule) Evaluate(data map[string]any, segments *SegmentSet) (bool, error) {
 	if compiledRule.expression == nil {
 		return true, nil
+	}
+	if err := segments.check(compiledRule.segments); err != nil {
+		return false, err
 	}
 	return compiledRule.expression.evaluate(scope{data: data, segments: segments})
 }

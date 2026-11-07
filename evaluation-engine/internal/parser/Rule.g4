@@ -15,7 +15,7 @@ and_expr
 unary_expr
     : NOT '(' or_expr ')'                               # NotExpression
     | '(' or_expr ')'                                   # ParenthesizedExpression
-    | IN VARIABLE STRING                                # SegmentExpression
+    | IN SEGMENT STRING                                 # SegmentExpression
     | comparison                                        # ComparisonExpression
     ;
 
@@ -41,6 +41,8 @@ ONE : 'one';
 ALL : 'all';
 OF  : 'of';
 
+SEGMENT : 'segment';
+
 GTE : '>=';
 LTE : '<=';
 EQ  : '==';
@@ -53,14 +55,14 @@ BOOLEAN
     ;
 
 RESERVED_VARIABLE
-    : (SEGMENT '.')* RESERVED_WORD ('.' SEGMENT)*
+    : (PART '.')* RESERVED_WORD ('.' PART)*
     ;
 
 VARIABLE
-    : SEGMENT ('.' SEGMENT)*
+    : PART ('.' PART)*
     ;
 
-fragment SEGMENT
+fragment PART
     : [a-zA-Z] [a-zA-Z0-9]*
     ;
 
@@ -72,6 +74,7 @@ fragment RESERVED_WORD
     | ONE
     | ALL
     | OF
+    | SEGMENT
     | BOOLEAN
     ;
 
