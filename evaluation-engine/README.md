@@ -124,8 +124,8 @@ evaluation := engine.Evaluate([]evalengine.Rule{
 
 - A reference is true when the segment's expression matches the same data. A segment with an empty `Expression`
   matches everyone, like a rule.
-- A compiled rule holds only the key. A segment is looked up and compiled when a rule first refers to it in a call,
-  so changing a segment's `Expression` and `Version` changes every rule that uses it without recompiling those rules.
+- A compiled rule holds only the key. A segment is looked up and compiled when a rule refers to it, so changing a
+  segment's `Expression` and `Version` changes every rule that uses it without recompiling those rules.
 - If two segments in a call share a `Key`, the first one wins.
 - A key that isn't in the call's segments fails that rule with `ErrUnknownSegment`. A segment's own failure fails the
   rule with an error that starts `segment "beta-riders": ` and wraps the segment's sentinel.

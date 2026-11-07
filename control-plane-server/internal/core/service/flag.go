@@ -40,8 +40,8 @@ func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRe
 }
 
 func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
-	if len(command.Key) > maxKeyLength || !keyPattern.MatchString(command.Key) {
-		return domain.Flag{}, fmt.Errorf("%w: key must use only a-z, 0-9, _ and - and be at most %d characters", domain.ErrInvalidInput, maxKeyLength)
+	if err := validateKey(command.Key); err != nil {
+		return domain.Flag{}, err
 	}
 	if !slices.Contains(flagTypes, command.Type) {
 		return domain.Flag{}, fmt.Errorf("%w: type must be BOOLEAN, STRING, NUMBER or JSON", domain.ErrInvalidInput)
@@ -107,7 +107,7 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 	if err != nil {
 		return domain.FlagTest{}, err
 	}
-	keys, _, err := s.segmentKeys(ctx, flag.Rules)
+	keys, _, err := segmentKeys(ctx, s.engine, flag.Rules)
 	if err != nil {
 		return domain.FlagTest{}, err
 	}
@@ -608,7 +608,7 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 }
 
 func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64, rules []domain.FlagRule) error {
-	keys, positions, err := s.segmentKeys(ctx, rules)
+	keys, positions, err := segmentKeys(ctx, s.engine, rules)
 	if err != nil || len(keys) == 0 {
 		return err
 	}
@@ -624,14 +624,14 @@ func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64,
 	return nil
 }
 
-func (s *FlagDomainService) segmentKeys(ctx context.Context, rules []domain.FlagRule) ([]string, map[string]int, error) {
+func segmentKeys(ctx context.Context, engine port.EvaluationEngine, rules []domain.FlagRule) ([]string, map[string]int, error) {
 	var keys []string
 	positions := map[string]int{}
 	for i, rule := range rules {
 		if rule.Expression == nil {
 			continue
 		}
-		used, err := s.engine.Segments(ctx, *rule.Expression)
+		used, err := engine.Segments(ctx, *rule.Expression)
 		if errors.Is(err, domain.ErrInvalidRule) {
 			continue
 		}

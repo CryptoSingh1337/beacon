@@ -180,6 +180,13 @@ func newKey() string {
 	return base64.RawURLEncoding.EncodeToString(id[:])
 }
 
+func validateKey(key string) error {
+	if len(key) > maxKeyLength || !keyPattern.MatchString(key) {
+		return fmt.Errorf("%w: key must use only a-z, 0-9, _ and - and be at most %d characters", domain.ErrInvalidInput, maxKeyLength)
+	}
+	return nil
+}
+
 func validateName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {

@@ -155,18 +155,9 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	environmentKeys := make(map[uint64]string, len(environments))
-	environmentIds := make([]uint64, 0, len(environments))
-	for _, environment := range environments {
-		err := decide(query.Access, domain.EnvironmentRead, domain.EnvironmentResource(query.Access.ProjectKey, environment.Key))
-		if errors.Is(err, domain.ErrForbidden) {
-			continue
-		}
-		if err != nil {
-			return domain.Page[domain.FlagRef]{}, err
-		}
-		environmentKeys[environment.Id] = environment.Key
-		environmentIds = append(environmentIds, environment.Id)
+	environmentIds, environmentKeys, err := readableEnvironments(query.Access, environments)
+	if err != nil {
+		return domain.Page[domain.FlagRef]{}, err
 	}
 	if len(environmentIds) == 0 {
 		return domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}, nil

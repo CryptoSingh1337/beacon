@@ -29,8 +29,8 @@ func (s *SegmentDomainService) List(ctx context.Context, query domain.ListSegmen
 }
 
 func (s *SegmentDomainService) Create(ctx context.Context, command domain.CreateSegmentCommand) (domain.Segment, error) {
-	if len(command.Key) > maxKeyLength || !keyPattern.MatchString(command.Key) {
-		return domain.Segment{}, fmt.Errorf("%w: key must use only a-z, 0-9, _ and - and be at most %d characters", domain.ErrInvalidInput, maxKeyLength)
+	if err := validateKey(command.Key); err != nil {
+		return domain.Segment{}, err
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
@@ -97,7 +97,7 @@ func (s *SegmentDomainService) Delete(ctx context.Context, command domain.Delete
 		environmentIds = append(environmentIds, environment.Id)
 	}
 	page := domain.PageRequest{Limit: domain.MaxPageLimit}
-	for len(environmentIds) > 0 {
+	for {
 		flags, err := s.flags.FindBySegmentText(ctx, environmentIds, segmentText(segment.Key), page)
 		if err != nil {
 			return domain.Segment{}, err
@@ -128,18 +128,9 @@ func (s *SegmentDomainService) ListFlags(ctx context.Context, query domain.ListS
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	environmentKeys := make(map[uint64]string, len(environments))
-	environmentIds := make([]uint64, 0, len(environments))
-	for _, environment := range environments {
-		err := decide(query.Access, domain.EnvironmentRead, domain.EnvironmentResource(query.Access.ProjectKey, environment.Key))
-		if errors.Is(err, domain.ErrForbidden) {
-			continue
-		}
-		if err != nil {
-			return domain.Page[domain.FlagRef]{}, err
-		}
-		environmentKeys[environment.Id] = environment.Key
-		environmentIds = append(environmentIds, environment.Id)
+	environmentIds, environmentKeys, err := readableEnvironments(query.Access, environments)
+	if err != nil {
+		return domain.Page[domain.FlagRef]{}, err
 	}
 	if len(environmentIds) == 0 {
 		return domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}, nil
@@ -177,22 +168,8 @@ func (s *SegmentDomainService) validateExpression(ctx context.Context, expressio
 }
 
 func (s *SegmentDomainService) usesSegment(ctx context.Context, flag domain.Flag, key string) (bool, error) {
-	for _, rule := range flag.Rules {
-		if rule.Expression == nil {
-			continue
-		}
-		keys, err := s.engine.Segments(ctx, *rule.Expression)
-		if errors.Is(err, domain.ErrInvalidRule) {
-			continue
-		}
-		if err != nil {
-			return false, err
-		}
-		if slices.Contains(keys, key) {
-			return true, nil
-		}
-	}
-	return false, nil
+	keys, _, err := segmentKeys(ctx, s.engine, flag.Rules)
+	return slices.Contains(keys, key), err
 }
 
 func segmentText(key string) string {

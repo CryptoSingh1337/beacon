@@ -68,25 +68,19 @@ func (engine *EvaluationEngine) Rollout(rollout Rollout, data map[string]any) Ro
 	return rules.EvaluateRollout(rollout, data)
 }
 
-type compiledSegment struct {
-	rule *rules.CompiledRule
-	err  error
-}
-
 func (engine *EvaluationEngine) segmentLookup(segments []Segment) rules.SegmentLookup {
-	compiled := make(map[string]compiledSegment, len(segments))
+	byKey := make(map[string]Segment, len(segments))
+	for _, segment := range segments {
+		if _, taken := byKey[segment.Key]; !taken {
+			byKey[segment.Key] = segment
+		}
+	}
 	return func(key string) (*rules.CompiledRule, error) {
-		if found, ok := compiled[key]; ok {
-			return found.rule, found.err
+		segment, ok := byKey[key]
+		if !ok {
+			return nil, nil
 		}
-		for _, segment := range segments {
-			if segment.Key == key {
-				rule, err := engine.compile(Rule{Id: segment.Id, Expression: segment.Expression, Version: segment.Version})
-				compiled[key] = compiledSegment{rule: rule, err: err}
-				return rule, err
-			}
-		}
-		return nil, nil
+		return engine.compile(Rule{Id: segment.Id, Expression: segment.Expression, Version: segment.Version})
 	}
 }
 

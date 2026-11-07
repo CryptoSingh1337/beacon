@@ -62,11 +62,12 @@ func (n notNode) evaluate(in scope) (bool, error) {
 
 func (n segmentNode) evaluate(in scope) (bool, error) {
 	var segment *CompiledRule
+	var err error
 	if in.segments != nil {
-		var err error
-		if segment, err = in.segments(n.key); err != nil {
-			return false, fmt.Errorf("segment %q: %w", n.key, err)
-		}
+		segment, err = in.segments(n.key)
+	}
+	if err != nil {
+		return false, fmt.Errorf("segment %q: %w", n.key, err)
 	}
 	if segment == nil {
 		return false, fmt.Errorf("%w: %s", ErrUnknownSegment, n.key)
