@@ -51,14 +51,16 @@ const nextItem = milestones[0]!.items[0]
 
 const goExample = `import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 
-engine := evalengine.NewEngine()
+engine := evalengine.New(1000)
 
-ok, err := engine.Evaluate(
-\t\`Rider.city == "Bangalore" and Rider.age > 20\`,
-\tmap[string]any{
+evaluation := engine.Evaluate(evalengine.Input{
+\tRules: []evalengine.Rule{
+\t\t{Id: "bangalore", Expression: \`Rider.city == "Bangalore" and Rider.age > 20\`},
+\t},
+\tData: map[string]any{
 \t\t"Rider": map[string]any{"city": "Bangalore", "age": 40},
 \t},
-)`
+})`
 
 const curlExample = `curl -X POST localhost:8080/evaluate \\
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \\
@@ -92,11 +94,11 @@ $ ${curlExample}
   language: 'go' as const,
   code: goExample,
   copy: goExample,
-  note: 'ok == true, err == nil',
+  note: 'evaluation.Matched == true, evaluation.RuleId == "bangalore"',
   steps: [
-    { title: 'Import the engine', text: 'The package is `evaluation_engine`, so import it under a short alias.' },
-    { title: 'Create an engine', text: '`NewEngine` takes no options.' },
-    { title: 'Evaluate a rule', text: '`Evaluate` checks the rule against your data. Syntax errors, missing fields and type mismatches come back as `err`.' }
+    { title: 'Import the engine', text: 'The package is `evalengine`, which the import path doesn\'t end in, so import it under that name.' },
+    { title: 'Create an engine', text: '`New(1000)` keeps up to 1,000 compiled rules and reuses them across calls.' },
+    { title: 'Evaluate the rules', text: '`Evaluate` runs the rules in order against your data, and the first match wins. A rule that fails, such as one naming a missing field, doesn\'t match, and its error is in `evaluation.Rules`.' }
   ]
 }]
 
