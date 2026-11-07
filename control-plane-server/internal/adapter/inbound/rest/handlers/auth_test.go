@@ -78,6 +78,14 @@ func (s *stubAuth) VerifyAccessToken(_ context.Context, _ domain.VerifyAccessTok
 	return domain.User{}, s.err
 }
 
+func (s *stubAuth) VerifyApiKey(_ context.Context, _ domain.VerifyApiKeyQuery) (domain.AuthenticatedApiKey, error) {
+	return domain.AuthenticatedApiKey{}, s.err
+}
+
+func (s *stubAuth) VerifyUserApiKey(_ context.Context, _ domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error) {
+	return domain.User{}, domain.UserApiKey{}, s.err
+}
+
 func (s *stubAuth) VerifyEmail(_ context.Context, command domain.VerifyEmailCommand) (domain.User, error) {
 	s.called, s.verify = true, command
 	if s.err != nil {

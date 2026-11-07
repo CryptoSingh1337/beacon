@@ -155,13 +155,14 @@ entity Project {
     updatedAt Instant
 }
 
-/** Personal keys have no stored scopes; future authentication uses the owner's current permissions. Authentication is not implemented yet. */
+/** Personal keys have no stored scopes: a key authenticates as its user, with the user's current access, on every route except the account routes. */
 entity UserApiKey {
     id Long
     userId Long required
     name String required
     keyHash String required unique
     keyPrefix String required
+    /** Updated at most once a minute per key, not on every request; doesn't change updatedAt. */
     lastUsedAt Instant
     expiresAt Instant
     isDeleted Boolean required
@@ -175,7 +176,7 @@ entity ApiKey {
     keyHash String required unique
     keyPrefix String required
     projectId Long required
-    /** Updated at most once a minute per key, not on every request. */
+    /** Updated at most once a minute per key, not on every request; doesn't change updatedAt. */
     lastUsedAt Instant
     expiresAt Instant
     isDeleted Boolean required
@@ -447,6 +448,8 @@ entity AuditEvent {
     targetId Long required
     /** A snapshot taken when the event is written: the user's name for members, the email for invitations, the key for flags, the path for attributes, otherwise the name. */
     targetName String required
+    /** The project API key that made the change, if one did; createdBy is then the key's creator. */
+    apiKeyId Long
     createdBy Long required
     createdAt Instant required
 }
@@ -499,4 +502,5 @@ relationship OneToMany {
     Organization{id} to AuditEvent{organizationId}
     Project{id} to AuditEvent{projectId}
     Environment{id} to AuditEvent{environmentId}
+    ApiKey{id} to AuditEvent{apiKeyId}
 }

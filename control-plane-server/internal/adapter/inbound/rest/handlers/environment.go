@@ -46,7 +46,7 @@ func NewEnvironmentHandler(environments port.EnvironmentService) *EnvironmentHan
 }
 
 func (h *EnvironmentHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (h *EnvironmentHandler) Create(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
 	}
 
-	command := domain.CreateEnvironmentCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, Description: req.Description}
+	command := domain.CreateEnvironmentCommand{UserId: userId, ProjectId: project.Id, Name: req.Name, Description: req.Description}
 	environment, err := h.environments.CreateEnvironment(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -99,7 +99,7 @@ func (h *EnvironmentHandler) List(c *echo.Context) error {
 }
 
 func (h *EnvironmentHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (h *EnvironmentHandler) Update(c *echo.Context) error {
 	}
 
 	command := domain.UpdateEnvironmentCommand{
-		UserId:        user.Id,
+		UserId:        userId,
 		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		Version:       req.Version,
@@ -136,7 +136,7 @@ func (h *EnvironmentHandler) Update(c *echo.Context) error {
 }
 
 func (h *EnvironmentHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func (h *EnvironmentHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteEnvironmentCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id}
+	command := domain.DeleteEnvironmentCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id}
 	if err := h.environments.DeleteEnvironment(c.Request().Context(), command); err != nil {
 		return err
 	}

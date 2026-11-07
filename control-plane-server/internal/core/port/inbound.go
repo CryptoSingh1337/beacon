@@ -40,6 +40,8 @@ type AuthService interface {
 	SignInWithCode(ctx context.Context, command domain.SignInWithCodeCommand) (string, string, error)
 	RefreshToken(ctx context.Context, query domain.RefreshTokenQuery) (string, string, error)
 	VerifyAccessToken(ctx context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error)
+	VerifyApiKey(ctx context.Context, query domain.VerifyApiKeyQuery) (domain.AuthenticatedApiKey, error)
+	VerifyUserApiKey(ctx context.Context, query domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error)
 	VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error)
 	ForgotPassword(ctx context.Context, command domain.ForgotPasswordCommand) error
 	ResetPassword(ctx context.Context, command domain.ResetPasswordCommand) (domain.User, error)

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -117,5 +118,67 @@ func TestApiKeyRepository(t *testing.T) {
 	}
 	if listed, err := items(apiKeys.FindByProject(ctx, search.Id, firstPage)); err != nil || len(listed) != 1 {
 		t.Fatalf("FindByProject of another project = %+v, %v, want its key kept", listed, err)
+	}
+}
+
+func TestApiKeyRepository_FindByHashAndMarkUsed(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	apiKeys := NewApiKeyRepository(pool)
+	expiresAt := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+	created, err := apiKeys.Create(ctx, domain.ApiKey{Name: "ci", KeyHash: "hashci01", KeyPrefix: "bcn_hash", ProjectId: checkout.Id, ExpiresAt: &expiresAt, CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	for _, action := range []string{domain.ProjectRead, domain.EnvironmentRead} {
+		if _, err := apiKeys.AddScope(ctx, domain.ApiKeyScope{ApiKeyId: created.Id, ActionId: actionId(t, pool, action), CreatedBy: alice.Id, CreatedAt: time.Now().UTC()}); err != nil {
+			t.Fatalf("AddScope %s: %v", action, err)
+		}
+	}
+
+	want := domain.AuthenticatedApiKey{Id: created.Id, ProjectId: checkout.Id, ProjectKey: checkout.Key, Scopes: []string{domain.EnvironmentRead, domain.ProjectRead}, CreatedBy: alice.Id, ExpiresAt: &expiresAt}
+	found, err := apiKeys.FindByHash(ctx, "hashci01")
+	if err != nil || found.ExpiresAt == nil || !found.ExpiresAt.Equal(expiresAt) {
+		t.Fatalf("FindByHash = %+v, %v, want it expiring at %v", found, err, expiresAt)
+	}
+	found.ExpiresAt = want.ExpiresAt
+	if !reflect.DeepEqual(found, want) {
+		t.Fatalf("FindByHash = %+v, want %+v", found, want)
+	}
+	if _, err := apiKeys.FindByHash(ctx, "missing"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByHash of an unknown hash err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	usedAt := time.Now().UTC().Truncate(time.Microsecond)
+	uses := []struct {
+		name   string
+		usedAt time.Time
+		want   time.Time
+	}{
+		{"first use", usedAt, usedAt},
+		{"30 seconds later", usedAt.Add(30 * time.Second), usedAt},
+		{"a minute later", usedAt.Add(time.Minute), usedAt.Add(time.Minute)},
+	}
+	for _, use := range uses {
+		if err := apiKeys.MarkUsed(ctx, created.Id, use.usedAt, use.usedAt.Add(-time.Minute)); err != nil {
+			t.Fatalf("MarkUsed %s: %v", use.name, err)
+		}
+		found, err := apiKeys.FindByHash(ctx, "hashci01")
+		if err != nil || found.LastUsedAt == nil || !found.LastUsedAt.Equal(use.want) {
+			t.Fatalf("last_used_at after %s = %v, %v, want %v", use.name, found.LastUsedAt, err, use.want)
+		}
+	}
+	var updatedAt *time.Time
+	if err := pool.QueryRow(ctx, `SELECT updated_at FROM api_keys WHERE id = $1`, created.Id).Scan(&updatedAt); err != nil || updatedAt != nil {
+		t.Fatalf("updated_at = %v, %v, want it untouched by use", updatedAt, err)
+	}
+
+	if _, err := apiKeys.Delete(ctx, checkout.Id, created.Id, alice.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if found, err := apiKeys.FindByHash(ctx, "hashci01"); err != nil || !found.IsDeleted {
+		t.Fatalf("FindByHash of a revoked key = %+v, %v, want it found as deleted", found, err)
 	}
 }

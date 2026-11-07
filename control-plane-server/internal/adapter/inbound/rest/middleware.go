@@ -3,10 +3,12 @@ package rest
 import (
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 
 	echojwt "github.com/labstack/echo-jwt/v5"
 	"github.com/labstack/echo/v5"
@@ -123,7 +125,26 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 			return slices.Contains(publicPaths, c.Request().URL.Path)
 		},
 		ParseTokenFunc: func(c *echo.Context, token string) (any, error) {
-			user, err := auth.VerifyAccessToken(c.Request().Context(), domain.VerifyAccessTokenQuery{AccessToken: token})
+			ctx := c.Request().Context()
+			switch {
+			case strings.HasPrefix(token, domain.UserApiKeyPrefix):
+				user, apiKey, err := auth.VerifyUserApiKey(ctx, domain.VerifyApiKeyQuery{Key: token})
+				if err != nil {
+					return nil, err
+				}
+				c.Set(handlers.UserApiKeyContextKey, apiKey)
+				withLogAttrs(c, "user_id", user.Id, "user_api_key_id", apiKey.Id)
+				return user, nil
+			case strings.HasPrefix(token, domain.ApiKeyPrefix):
+				apiKey, err := auth.VerifyApiKey(ctx, domain.VerifyApiKeyQuery{Key: token})
+				if err != nil {
+					return nil, err
+				}
+				c.SetRequest(c.Request().WithContext(domain.WithApiKeyId(ctx, apiKey.Id)))
+				withLogAttrs(c, "api_key_id", apiKey.Id)
+				return apiKey, nil
+			}
+			user, err := auth.VerifyAccessToken(ctx, domain.VerifyAccessTokenQuery{AccessToken: token})
 			if err != nil {
 				return nil, err
 			}
@@ -139,22 +160,39 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 	})
 }
 
+func SessionOnly(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		_, projectKey := handlers.ContextApiKey(c)
+		_, personalKey := handlers.ContextUserApiKey(c)
+		if projectKey || personalKey {
+			return fmt.Errorf("%w: this route needs a signed-in session", domain.ErrForbidden)
+		}
+		return next(c)
+	}
+}
+
 func RequirePermission(authz port.AuthorizationService, action string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			withLogAttrs(c, "action", action)
-			user, err := handlers.ContextUser(c)
-			if err != nil {
-				return err
-			}
-			var environmentId uint64
-			if c.Param("environmentId") != "" {
-				if environmentId, err = handlers.IdParam(c, "environmentId"); err != nil {
+			query := domain.GetTargetQuery{ProjectKey: c.Param("projectKey")}
+			if apiKey, ok := handlers.ContextApiKey(c); ok {
+				query.ApiKey = &apiKey
+			} else {
+				user, err := handlers.ContextUser(c)
+				if err != nil {
 					return err
 				}
+				query.UserId = user.Id
+			}
+			if c.Param("environmentId") != "" {
+				environmentId, err := handlers.IdParam(c, "environmentId")
+				if err != nil {
+					return err
+				}
+				query.EnvironmentId = environmentId
 			}
 
-			query := domain.GetTargetQuery{UserId: user.Id, ProjectKey: c.Param("projectKey"), EnvironmentId: environmentId}
 			target, err := authz.GetTarget(c.Request().Context(), query)
 			if err != nil {
 				return err

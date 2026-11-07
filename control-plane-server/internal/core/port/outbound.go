@@ -190,6 +190,7 @@ type AccessRepository interface {
 	FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error)
 	FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error)
+	FindProjectTarget(ctx context.Context, projectKey string, environmentId uint64) (domain.Target, error)
 	FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindMembers(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Member], error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
@@ -250,6 +251,8 @@ type ApiKeyRepository interface {
 	AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error)
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ScopedApiKey], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error)
+	FindByHash(ctx context.Context, keyHash string) (domain.AuthenticatedApiKey, error)
+	MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
@@ -257,6 +260,8 @@ type ApiKeyRepository interface {
 type UserApiKeyRepository interface {
 	Create(ctx context.Context, apiKey domain.UserApiKey) (domain.UserApiKey, error)
 	FindByUser(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.UserApiKey], error)
+	FindByHash(ctx context.Context, keyHash string) (domain.UserApiKey, error)
+	MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error
 	Delete(ctx context.Context, userId uint64, id uint64) (domain.UserApiKey, error)
 	DeleteByUser(ctx context.Context, userId uint64) error
 }

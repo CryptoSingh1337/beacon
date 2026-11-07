@@ -12,18 +12,20 @@ import (
 )
 
 type AuthApplicationService struct {
-	auth       *service.AuthDomainService
-	totp       *service.TotpDomainService
-	audit      *service.AuditDomainService
-	transactor port.Transactor
-	tokens     port.TokenIssuer
-	verifier   port.IdentityVerifier
-	mailer     port.Mailer
-	tasks      port.TaskExecutor
+	auth        *service.AuthDomainService
+	totp        *service.TotpDomainService
+	audit       *service.AuditDomainService
+	apiKeys     *service.ApiKeyDomainService
+	userApiKeys *service.UserApiKeyDomainService
+	transactor  port.Transactor
+	tokens      port.TokenIssuer
+	verifier    port.IdentityVerifier
+	mailer      port.Mailer
+	tasks       port.TaskExecutor
 }
 
-func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer, tasks port.TaskExecutor) *AuthApplicationService {
-	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer, tasks: tasks}
+func NewAuthApplicationService(auth *service.AuthDomainService, totp *service.TotpDomainService, audit *service.AuditDomainService, apiKeys *service.ApiKeyDomainService, userApiKeys *service.UserApiKeyDomainService, transactor port.Transactor, tokens port.TokenIssuer, verifier port.IdentityVerifier, mailer port.Mailer, tasks port.TaskExecutor) *AuthApplicationService {
+	return &AuthApplicationService{auth: auth, totp: totp, audit: audit, apiKeys: apiKeys, userApiKeys: userApiKeys, transactor: transactor, tokens: tokens, verifier: verifier, mailer: mailer, tasks: tasks}
 }
 
 func (s *AuthApplicationService) SignUp(ctx context.Context, command domain.SignUpCommand) (domain.User, error) {
@@ -149,6 +151,22 @@ func (s *AuthApplicationService) VerifyAccessToken(ctx context.Context, query do
 		return domain.User{}, err
 	}
 	return s.tokenUser(ctx, s.auth.GetActiveUser, userId, version)
+}
+
+func (s *AuthApplicationService) VerifyApiKey(ctx context.Context, query domain.VerifyApiKeyQuery) (domain.AuthenticatedApiKey, error) {
+	return s.apiKeys.Authenticate(ctx, query.Key)
+}
+
+func (s *AuthApplicationService) VerifyUserApiKey(ctx context.Context, query domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error) {
+	apiKey, err := s.userApiKeys.Authenticate(ctx, query.Key)
+	if err != nil {
+		return domain.User{}, domain.UserApiKey{}, err
+	}
+	user, err := s.auth.GetActiveUser(ctx, apiKey.UserId)
+	if err != nil {
+		return domain.User{}, domain.UserApiKey{}, err
+	}
+	return user, apiKey, nil
 }
 
 func (s *AuthApplicationService) VerifyEmail(ctx context.Context, command domain.VerifyEmailCommand) (domain.User, error) {

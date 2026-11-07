@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -35,6 +36,22 @@ func (r *UserApiKeyRepository) FindByUser(ctx context.Context, userId uint64, pa
 		WHERE user_id = $1 AND id > $2 AND NOT is_deleted
 		ORDER BY id
 		LIMIT $3`, userId,
+	)
+}
+
+func (r *UserApiKeyRepository) FindByHash(ctx context.Context, keyHash string) (domain.UserApiKey, error) {
+	return queryOne(ctx, r.pool, toUserApiKeyDomain, `
+		SELECT `+userApiKeyColumns+` FROM user_api_keys
+		WHERE key_hash = $1`,
+		keyHash,
+	)
+}
+
+func (r *UserApiKeyRepository) MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error {
+	return exec(ctx, r.pool, `
+		UPDATE user_api_keys SET last_used_at = $2
+		WHERE id = $1 AND (last_used_at IS NULL OR last_used_at <= $3)`,
+		id, usedAt, lastUsedBefore,
 	)
 }
 

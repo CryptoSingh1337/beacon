@@ -80,7 +80,7 @@ func (h *RoleHandler) List(c *echo.Context) error {
 }
 
 func (h *RoleHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (h *RoleHandler) Create(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.CreateRoleCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
+	command := domain.CreateRoleCommand{UserId: userId, ProjectId: project.Id, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
 	role, err := h.roles.CreateRole(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func (h *RoleHandler) Create(c *echo.Context) error {
 }
 
 func (h *RoleHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (h *RoleHandler) Update(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.UpdateRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId, Version: req.Version, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
+	command := domain.UpdateRoleCommand{UserId: userId, ProjectId: project.Id, RoleId: roleId, Version: req.Version, Name: req.Name, Description: req.Description, PolicyIds: req.PolicyIds}
 	role, err := h.roles.UpdateRole(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func (h *RoleHandler) Update(c *echo.Context) error {
 }
 
 func (h *RoleHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (h *RoleHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteRoleCommand{UserId: user.Id, ProjectId: project.Id, RoleId: roleId}
+	command := domain.DeleteRoleCommand{UserId: userId, ProjectId: project.Id, RoleId: roleId}
 	if err := h.roles.DeleteRole(c.Request().Context(), command); err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -362,6 +363,88 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 				if rec.Code != want {
 					t.Fatalf("version %q = %d, %s; want %d", version, rec.Code, rec.Body.String(), want)
 				}
+			}
+		})
+	}
+}
+
+func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
+	routes := []struct{ method, path string }{
+		{http.MethodPost, "/change-password"},
+		{http.MethodPost, "/sign-out-all"},
+		{http.MethodPut, "/me"},
+		{http.MethodGet, "/me/totp"},
+		{http.MethodPost, "/me/totp/setup"},
+		{http.MethodPost, "/me/totp/enable"},
+		{http.MethodPost, "/me/totp/disable"},
+		{http.MethodGet, "/me/deletion"},
+		{http.MethodDelete, "/me"},
+		{http.MethodPost, "/me/api-keys"},
+		{http.MethodGet, "/me/api-keys"},
+		{http.MethodDelete, "/me/api-keys/7"},
+	}
+	for _, credential := range []struct {
+		name       string
+		middleware echo.MiddlewareFunc
+	}{{"personal key", withUserApiKey}, {"project key", withProjectApiKey}} {
+		for _, route := range routes {
+			t.Run(credential.name+" "+route.method+" "+route.path, func(t *testing.T) {
+				e := echo.New()
+				e.HTTPErrorHandler = handlers.ErrorHandler
+				e.Use(credential.middleware)
+				RegisterRoutes(e, port.Services{}, "X-API-Version")
+
+				req := httptest.NewRequest(route.method, route.path, nil)
+				req.Header.Set("X-API-Version", "1.0")
+				rec := httptest.NewRecorder()
+				e.ServeHTTP(rec, req)
+				if rec.Code != http.StatusForbidden || rec.Body.String() != `{"error":{"message":"permission denied: this route needs a signed-in session"}}`+"\n" {
+					t.Fatalf("status = %d, body = %s, want 403 asking for a session", rec.Code, rec.Body.String())
+				}
+			})
+		}
+	}
+}
+
+func TestRegisterRoutes_PersonalKeyReadsTheUser(t *testing.T) {
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(withUserApiKey)
+	RegisterRoutes(e, port.Services{}, "X-API-Version")
+
+	req := httptest.NewRequest(http.MethodGet, "/me", nil)
+	req.Header.Set("X-API-Version", "1.0")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s, want 200", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRegisterRoutes_ProjectKeyOnlyInProjects(t *testing.T) {
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/me"},
+		{http.MethodGet, "/projects"},
+		{http.MethodGet, "/projects/access"},
+		{http.MethodPost, "/organizations"},
+		{http.MethodGet, "/organizations/acme"},
+		{http.MethodPost, "/accept-invitation"},
+		{http.MethodDelete, "/projects/checkout/members/me"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			authorization := &stubAuthorization{}
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(withProjectApiKey)
+			RegisterRoutes(e, port.Services{AuthorizationService: authorization, OrganizationService: &stubOrganizations{}}, "X-API-Version")
+
+			req := httptest.NewRequest(route.method, route.path, strings.NewReader(`{}`))
+			req.Header.Set("X-API-Version", "1.0")
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden || rec.Body.String() != `{"error":{"message":"permission denied: project API keys can't call this route"}}`+"\n" {
+				t.Fatalf("status = %d, body = %s, want 403 for a project key", rec.Code, rec.Body.String())
 			}
 		})
 	}

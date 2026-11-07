@@ -75,3 +75,41 @@ func TestUserApiKeyRepository(t *testing.T) {
 		t.Fatalf("Bob's keys after DeleteByUser = %+v, %v, want his key kept", keys, err)
 	}
 }
+
+func TestUserApiKeyRepository_FindByHashAndMarkUsed(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	apiKeys := NewUserApiKeyRepository(pool)
+	created, err := apiKeys.Create(ctx, domain.UserApiKey{UserId: alice.Id, Name: "ci", KeyHash: "alice-hash", KeyPrefix: "bcn_u_abcd", CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if found, err := apiKeys.FindByHash(ctx, "alice-hash"); err != nil || found.Id != created.Id || found.UserId != alice.Id || found.IsDeleted {
+		t.Fatalf("FindByHash = %+v, %v, want Alice's key", found, err)
+	}
+	if _, err := apiKeys.FindByHash(ctx, "missing"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindByHash of an unknown hash err = %v, want %v", err, domain.ErrNotFound)
+	}
+
+	usedAt := time.Now().UTC().Truncate(time.Microsecond)
+	for _, use := range []struct {
+		usedAt time.Time
+		want   time.Time
+	}{{usedAt, usedAt}, {usedAt.Add(30 * time.Second), usedAt}, {usedAt.Add(time.Minute), usedAt.Add(time.Minute)}} {
+		if err := apiKeys.MarkUsed(ctx, created.Id, use.usedAt, use.usedAt.Add(-time.Minute)); err != nil {
+			t.Fatalf("MarkUsed: %v", err)
+		}
+		found, err := apiKeys.FindByHash(ctx, "alice-hash")
+		if err != nil || found.LastUsedAt == nil || !found.LastUsedAt.Equal(use.want) || found.UpdatedAt != nil {
+			t.Fatalf("after a use at %v: %+v, %v, want last_used_at %v and no updated_at", use.usedAt, found, err, use.want)
+		}
+	}
+
+	if _, err := apiKeys.Delete(ctx, alice.Id, created.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if found, err := apiKeys.FindByHash(ctx, "alice-hash"); err != nil || !found.IsDeleted {
+		t.Fatalf("FindByHash of a revoked key = %+v, %v, want it found as deleted", found, err)
+	}
+}

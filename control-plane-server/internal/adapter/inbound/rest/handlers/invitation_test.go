@@ -75,7 +75,7 @@ func serveInvitations[T any](t *testing.T, invitations *stubInvitations, method 
 	t.Helper()
 	h := NewInvitationHandler(invitations)
 	e := echo.New()
-	e.POST("/projects/:projectKey/invitations", h.Create, signedIn, inProject)
+	e.POST("/projects/:projectKey/invitations", h.Create, signedIn, inProject, withAccess(inviterAccess))
 	e.GET("/projects/:projectKey/invitations", h.List, signedIn, inProject)
 	e.GET("/projects/:projectKey/invitations/roles", h.ListRoles, withAccess(inviterAccess))
 	e.DELETE("/projects/:projectKey/invitations/:invitationId", h.Delete, signedIn, inProject)
@@ -98,8 +98,8 @@ func TestCreateInvitation(t *testing.T) {
 			if status != http.StatusCreated {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
 			}
-			want := domain.InviteMemberCommand{UserId: 1, ProjectId: 5, Email: "bob@example.com", RoleId: 2}
-			if invitations.invite != want {
+			want := domain.InviteMemberCommand{UserId: 1, ProjectId: 5, Access: inviterAccess, Email: "bob@example.com", RoleId: 2}
+			if !reflect.DeepEqual(invitations.invite, want) {
 				t.Fatalf("command = %+v, want %+v", invitations.invite, want)
 			}
 			if res.Data["id"] != float64(7) || res.Data["email"] != "bob@example.com" || res.Data["role_id"] != float64(2) || res.Data["role"] != domain.EditorRole || res.Data["invited_by"] != "Alice" {

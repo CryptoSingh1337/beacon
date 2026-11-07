@@ -47,11 +47,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if len(roles) == 0 {
 		return domain.PendingInvitation{}, "", fmt.Errorf("%w: unknown role %d", domain.ErrInvalidInput, command.RoleId)
 	}
-	inviter, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
-	if err != nil {
-		return domain.PendingInvitation{}, "", err
-	}
-	if err := s.checkGrantable(ctx, inviter, roles[0].Id); err != nil {
+	if err := s.checkGrantable(ctx, command.Access, roles[0].Id); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
 	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {

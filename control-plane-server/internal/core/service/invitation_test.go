@@ -151,7 +151,7 @@ func TestInvite(t *testing.T) {
 			f.access.addMember(6, 9, editorRoleId)
 			f.addInvitation(domain.Invitation{Id: 1, ProjectId: 5, Email: "bob@example.com", TokenHash: "old"})
 
-			invitation, token, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: " Bob@Example.com ", RoleId: tt.roleId})
+			invitation, token, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Access: f.access.accesses[5], Email: " Bob@Example.com ", RoleId: tt.roleId})
 			if err != nil {
 				t.Fatalf("Invite: %v", err)
 			}
@@ -169,13 +169,35 @@ func TestInvite(t *testing.T) {
 	}
 }
 
-func TestInvite_OwnerChecksTheInviter(t *testing.T) {
+func TestInvite_ChecksTheCommandAccess(t *testing.T) {
 	f := newInvitationFixture()
-	if _, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: "carol@example.com", RoleId: ownerRoleId}); err != nil {
+	if _, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Access: f.access.accesses[5], Email: "carol@example.com", RoleId: ownerRoleId}); err != nil {
 		t.Fatalf("Invite: %v", err)
 	}
-	if f.access.accessArgs != [2]uint64{3, 5} {
-		t.Fatalf("FindAccess args = %v, want user 3, project 5", f.access.accessArgs)
+	if f.access.accessArgs != [2]uint64{} {
+		t.Fatalf("FindProjectAccess args = %v, want the command's access used instead", f.access.accessArgs)
+	}
+}
+
+func TestInvite_WithAnApiKey(t *testing.T) {
+	keyAccess := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 5, ProjectKey: "k5", Scopes: []string{domain.MemberInvite, domain.ProjectRead, domain.EnvironmentRead}})
+	tests := []struct {
+		name   string
+		roleId uint64
+		want   error
+	}{
+		{"a role its scopes cover", viewerRoleId, nil},
+		{"a role granting more", editorRoleId, domain.ErrForbidden},
+		{"the owner role", ownerRoleId, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newInvitationFixture()
+			command := domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Access: keyAccess, Email: "carol@example.com", RoleId: tt.roleId}
+			if _, _, err := f.svc.Invite(context.Background(), command); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
 	}
 }
 
@@ -202,7 +224,7 @@ func TestInvite_Invalid(t *testing.T) {
 			if tt.member {
 				f.access.addMember(5, 9, viewerRoleId)
 			}
-			_, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: tt.email, RoleId: tt.roleId})
+			_, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Access: f.access.accesses[5], Email: tt.email, RoleId: tt.roleId})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -240,7 +262,7 @@ func TestInvite_RoleWithinTheInviterAccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newInvitationFixture()
 			f.access.accesses[5] = domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: tt.documents}
-			_, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: "carol@example.com", RoleId: tt.roleId})
+			_, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Access: f.access.accesses[5], Email: "carol@example.com", RoleId: tt.roleId})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -282,7 +304,7 @@ func TestListInvitationRoles(t *testing.T) {
 			}
 
 			for _, roleId := range visible {
-				command := domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Email: fmt.Sprintf("invitee-%d@example.com", roleId), RoleId: roleId}
+				command := domain.InviteMemberCommand{UserId: 3, ProjectId: 5, Access: f.access.accesses[5], Email: fmt.Sprintf("invitee-%d@example.com", roleId), RoleId: roleId}
 				_, _, err := f.svc.Invite(context.Background(), command)
 				if (err == nil) != slices.Contains(ids, roleId) {
 					t.Fatalf("Invite with role %d = %v, but ListRoles listed %v", roleId, err, ids)

@@ -329,6 +329,51 @@ func TestAccessRepository_FindTarget(t *testing.T) {
 	}
 }
 
+func TestAccessRepository_FindProjectTarget(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	gone := newProject(t, pool, alice.Id, "Gone")
+	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	staging := newEnvironment(t, pool, alice.Id, checkout.Id, "staging")
+	elsewhere := newEnvironment(t, pool, alice.Id, search.Id, "production")
+	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, staging.Id, alice.Id); err != nil {
+		t.Fatalf("Delete environment: %v", err)
+	}
+	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
+		t.Fatalf("Delete project: %v", err)
+	}
+	access := NewAccessRepository(pool)
+
+	noAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Roles: []string{}, Documents: []domain.PolicyDocument{}}
+	want := domain.Target{Project: checkout, Environment: &production, Access: noAccess}
+	if got, err := access.FindProjectTarget(ctx, checkout.Key, production.Id); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindProjectTarget in an environment = %+v, %v, want %+v", got, err, want)
+	}
+	want = domain.Target{Project: checkout, Access: noAccess}
+	if got, err := access.FindProjectTarget(ctx, checkout.Key, 0); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindProjectTarget without an environment = %+v, %v, want %+v", got, err, want)
+	}
+
+	missing := []struct {
+		name          string
+		projectKey    string
+		environmentId uint64
+	}{
+		{"an unknown key", "checkout", 0},
+		{"a deleted project", gone.Key, 0},
+		{"a deleted environment", checkout.Key, staging.Id},
+		{"another project's environment", checkout.Key, elsewhere.Id},
+	}
+	for _, tt := range missing {
+		if got, err := access.FindProjectTarget(ctx, tt.projectKey, tt.environmentId); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("FindProjectTarget of %s = %+v, %v, want %v", tt.name, got, err, domain.ErrNotFound)
+		}
+	}
+}
+
 func sameMembers(got []domain.Member, want []domain.Member) bool {
 	got = slices.Clone(got)
 	for i := range got {

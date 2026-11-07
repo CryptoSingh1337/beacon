@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -67,6 +68,30 @@ func (r *ApiKeyRepository) FindById(ctx context.Context, projectId uint64, id ui
 	return queryOne(ctx, r.pool, toScopedApiKeyDomain, scopedApiKeySelect+`
 		AND k.id = $2`,
 		projectId, id,
+	)
+}
+
+func (r *ApiKeyRepository) FindByHash(ctx context.Context, keyHash string) (domain.AuthenticatedApiKey, error) {
+	return queryOne(ctx, r.pool, toAuthenticatedApiKeyDomain, `
+		SELECT k.id, k.project_id, p.key AS project_key, k.created_by, k.last_used_at, k.expires_at, k.is_deleted,
+			(
+				SELECT COALESCE(json_agg(a.name ORDER BY a.name), '[]')
+				FROM api_key_scopes s
+				JOIN actions a ON a.id = s.action_id AND NOT a.is_deleted
+				WHERE s.api_key_id = k.id AND NOT s.is_deleted
+			) AS scopes
+		FROM api_keys k
+		JOIN projects p ON p.id = k.project_id
+		WHERE k.key_hash = $1`,
+		keyHash,
+	)
+}
+
+func (r *ApiKeyRepository) MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error {
+	return exec(ctx, r.pool, `
+		UPDATE api_keys SET last_used_at = $2
+		WHERE id = $1 AND (last_used_at IS NULL OR last_used_at <= $3)`,
+		id, usedAt, lastUsedBefore,
 	)
 }
 

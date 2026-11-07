@@ -839,8 +839,9 @@ request shows a retry action inside the section, leaving the rest of the modal u
 - The secret is shown once with a copy button; only **Done** closes the secret display. It isn't stored in the query
   cache or session.
 - **Revoke** asks for confirmation and removes the key from the list. Keys have no edit action.
-- The section and creation modal state that key authentication isn't available yet. These keys cannot be used for API
-  requests. See the server's [personal API keys](../control-plane-server/README.md#personal-api-keys) contract.
+- Known gap: the section and creation modal say key authentication isn't available, though the server accepts these
+  keys (see [API key authentication](../control-plane-server/README.md#api-key-authentication)). `FEAT-002`'s client
+  round replaces that copy.
 
 ## Audit log
 

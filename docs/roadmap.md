@@ -14,12 +14,12 @@ on the hosted Free plan and run Enterprise on their own infrastructure.
 
 ### FEAT-002 · API key authentication
 
-**Area:** server · **Status:** Planned · **Added:** 2026-10-27
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-27
 
 - **Goal:** Services and scripts call Beacon with a project or personal API key instead of a user session.
-- **Scope:** Accept a key on requests, refuse expired and revoked ones, limit a project key to its scoped actions, and
-  update `last_used_at` at most once a minute.
-- **Open questions:** Which header carries the key, which routes accept one, and what a personal key may do.
+- **Scope:** Accept a key in `Authorization: Bearer`, refuse expired and revoked ones, limit a project key to its
+  scoped actions in its project and a personal key to its user's routes outside the account, record the key on audit
+  events, and update `last_used_at` at most once a minute.
 
 ### FEAT-019 · MCP server
 

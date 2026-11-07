@@ -15,6 +15,15 @@ type fakeApiKeys struct {
 	apiKeys         map[uint64]domain.ApiKey
 	scopes          []domain.ApiKeyScope
 	deletedProjects []uint64
+	byHash          map[string]domain.AuthenticatedApiKey
+	marked          []markedUse
+	markErr         error
+}
+
+type markedUse struct {
+	id             uint64
+	usedAt         time.Time
+	lastUsedBefore time.Time
 }
 
 func (f *fakeApiKeys) Create(_ context.Context, apiKey domain.ApiKey) (domain.ApiKey, error) {
@@ -41,6 +50,19 @@ func (f *fakeApiKeys) FindById(_ context.Context, projectId uint64, id uint64) (
 	return domain.ScopedApiKey{Id: apiKey.Id, ProjectId: apiKey.ProjectId, Name: apiKey.Name, KeyPrefix: apiKey.KeyPrefix, ExpiresAt: apiKey.ExpiresAt}, nil
 }
 
+func (f *fakeApiKeys) FindByHash(_ context.Context, keyHash string) (domain.AuthenticatedApiKey, error) {
+	apiKey, ok := f.byHash[keyHash]
+	if !ok {
+		return domain.AuthenticatedApiKey{}, domain.ErrNotFound
+	}
+	return apiKey, nil
+}
+
+func (f *fakeApiKeys) MarkUsed(_ context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error {
+	f.marked = append(f.marked, markedUse{id: id, usedAt: usedAt, lastUsedBefore: lastUsedBefore})
+	return f.markErr
+}
+
 func (f *fakeApiKeys) Delete(_ context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error) {
 	apiKey, ok := f.apiKeys[id]
 	if !ok || apiKey.IsDeleted || apiKey.ProjectId != projectId {
@@ -59,14 +81,14 @@ func (f *fakeApiKeys) DeleteByProject(_ context.Context, projectId uint64, _ uin
 type apiKeyFixture struct {
 	svc          *ApiKeyDomainService
 	apiKeys      *fakeApiKeys
-	access       *fakeAccess
+	access       domain.Access
 	environments *fakeEnvironments
 }
 
 func newApiKeyFixture(documents ...domain.PolicyDocument) apiKeyFixture {
 	f := apiKeyFixture{
-		apiKeys: &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
-		access:  &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, Documents: documents}}},
+		apiKeys: &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}, byHash: map[string]domain.AuthenticatedApiKey{}},
+		access:  domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: documents},
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{
 			1: {Id: 1, ProjectId: 5, Key: "production"},
 			2: {Id: 2, ProjectId: 5, Key: "staging"},
@@ -81,7 +103,7 @@ func newApiKeyFixture(documents ...domain.PolicyDocument) apiKeyFixture {
 		{Id: 15, Name: domain.FlagUpdate},
 		{Id: 16, Name: domain.FlagDelete},
 	}
-	f.svc = NewApiKeyDomainService(f.apiKeys, f.access, actions, f.environments)
+	f.svc = NewApiKeyDomainService(f.apiKeys, actions, f.environments)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -89,7 +111,7 @@ func newApiKeyFixture(documents ...domain.PolicyDocument) apiKeyFixture {
 func TestCreateApiKey(t *testing.T) {
 	f := newApiKeyFixture(editorDocument())
 	expiresAt := now.Add(24 * time.Hour)
-	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: "  checkout-api ", ActionIds: []uint64{4, 1, 15}, ExpiresAt: &expiresAt}
+	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: f.access, Name: "  checkout-api ", ActionIds: []uint64{4, 1, 15}, ExpiresAt: &expiresAt}
 
 	apiKey, key, err := f.svc.Create(context.Background(), command)
 	if err != nil {
@@ -115,9 +137,6 @@ func TestCreateApiKey(t *testing.T) {
 	if !slices.Equal(scopes, []uint64{4, 1, 15}) {
 		t.Fatalf("scopes = %v, want [4 1 15]", scopes)
 	}
-	if f.access.accessArgs != [2]uint64{3, 5} {
-		t.Fatalf("access loaded for %v, want user 3 on project 5", f.access.accessArgs)
-	}
 }
 
 func TestCreateApiKey_Rejected(t *testing.T) {
@@ -141,7 +160,7 @@ func TestCreateApiKey_Rejected(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newApiKeyFixture(editorDocument())
-			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: tt.keyName, ActionIds: tt.actionIds, ExpiresAt: tt.expiresAt}
+			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: f.access, Name: tt.keyName, ActionIds: tt.actionIds, ExpiresAt: tt.expiresAt}
 			_, _, err := f.svc.Create(context.Background(), command)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -176,7 +195,7 @@ func TestCreateApiKey_EnvironmentScopes(t *testing.T) {
 				delete(f.environments.environments, 1)
 				delete(f.environments.environments, 2)
 			}
-			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: "ci", ActionIds: []uint64{15}}
+			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: f.access, Name: "ci", ActionIds: []uint64{15}}
 			_, _, err := f.svc.Create(context.Background(), command)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -185,12 +204,81 @@ func TestCreateApiKey_EnvironmentScopes(t *testing.T) {
 	}
 }
 
-func TestCreateApiKey_NotAMember(t *testing.T) {
+func TestCreateApiKey_WithAnApiKey(t *testing.T) {
+	keyAccess := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 5, ProjectKey: "k5", Scopes: []string{domain.ProjectRead, domain.EnvironmentRead}})
+	tests := []struct {
+		name      string
+		actionIds []uint64
+		want      error
+	}{
+		{"within its scopes", []uint64{1, 13}, nil},
+		{"a project action outside them", []uint64{1, 2}, domain.ErrForbidden},
+		{"an environment action outside them", []uint64{13, 15}, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newApiKeyFixture(fullDocument())
+			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: keyAccess, Name: "ci", ActionIds: tt.actionIds}
+			if _, _, err := f.svc.Create(context.Background(), command); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAuthenticateApiKey(t *testing.T) {
+	key := "bcn_k3vqzbxr7y2mabcdefghijklmn"
+	recently := now.Add(-30 * time.Second)
+	aMinuteAgo := now.Add(-time.Minute)
+	past := now.Add(-time.Second)
+	later := now.Add(time.Hour)
+	tests := []struct {
+		name   string
+		apiKey *domain.AuthenticatedApiKey
+		want   string
+		marked bool
+	}{
+		{"never used", &domain.AuthenticatedApiKey{Id: 12, ProjectKey: "k5"}, "", true},
+		{"used within a minute", &domain.AuthenticatedApiKey{Id: 12, ProjectKey: "k5", LastUsedAt: &recently}, "", false},
+		{"used a minute ago", &domain.AuthenticatedApiKey{Id: 12, ProjectKey: "k5", LastUsedAt: &aMinuteAgo}, "", true},
+		{"expiring later", &domain.AuthenticatedApiKey{Id: 12, ProjectKey: "k5", ExpiresAt: &later}, "", true},
+		{"unknown", nil, "invalid or expired token: unknown API key", false},
+		{"revoked", &domain.AuthenticatedApiKey{Id: 12, IsDeleted: true}, "invalid or expired token: API key was revoked", false},
+		{"expired", &domain.AuthenticatedApiKey{Id: 12, ExpiresAt: &past}, "invalid or expired token: API key is expired", false},
+		{"expiring now", &domain.AuthenticatedApiKey{Id: 12, ExpiresAt: &now}, "invalid or expired token: API key is expired", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newApiKeyFixture()
+			if tt.apiKey != nil {
+				f.apiKeys.byHash[hashToken(key)] = *tt.apiKey
+			}
+			got, err := f.svc.Authenticate(context.Background(), key)
+			if tt.want != "" {
+				if !errors.Is(err, domain.ErrInvalidToken) || err.Error() != tt.want {
+					t.Fatalf("err = %v, want %q", err, tt.want)
+				}
+			} else if err != nil || got.Id != 12 {
+				t.Fatalf("Authenticate = %+v, %v, want key 12", got, err)
+			}
+			want := []markedUse(nil)
+			if tt.marked {
+				want = []markedUse{{id: 12, usedAt: now, lastUsedBefore: now.Add(-time.Minute)}}
+			}
+			if !slices.Equal(f.apiKeys.marked, want) {
+				t.Fatalf("marked = %+v, want %+v", f.apiKeys.marked, want)
+			}
+		})
+	}
+}
+
+func TestAuthenticateApiKey_MarkFails(t *testing.T) {
 	f := newApiKeyFixture()
-	f.access.accesses = nil
-	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Name: "ci", ActionIds: []uint64{1}}
-	if _, _, err := f.svc.Create(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("err = %v, want %v", err, domain.ErrNotFound)
+	key := "bcn_k3vqzbxr7y2mabcdefghijklmn"
+	f.apiKeys.byHash[hashToken(key)] = domain.AuthenticatedApiKey{Id: 12}
+	f.apiKeys.markErr = errors.New("connection reset")
+	if got, err := f.svc.Authenticate(context.Background(), key); err != nil || got.Id != 12 {
+		t.Fatalf("Authenticate = %+v, %v, want key 12 despite the failed mark", got, err)
 	}
 }
 

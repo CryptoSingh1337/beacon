@@ -97,6 +97,15 @@ func (f *fakeAccess) FindTarget(_ context.Context, userId uint64, projectKey str
 	return target, nil
 }
 
+func (f *fakeAccess) FindProjectTarget(_ context.Context, projectKey string, environmentId uint64) (domain.Target, error) {
+	f.targetQuery = domain.GetTargetQuery{ProjectKey: projectKey, EnvironmentId: environmentId}
+	target, ok := f.targets[projectKey]
+	if !ok {
+		return domain.Target{}, domain.ErrNotFound
+	}
+	return domain.Target{Project: target.Project, Environment: target.Environment}, nil
+}
+
 func (f *fakeAccess) FindMembers(context.Context, uint64, domain.PageRequest) (domain.Page[domain.Member], error) {
 	return domain.Page[domain.Member]{}, nil
 }
@@ -236,6 +245,65 @@ func TestGetTarget(t *testing.T) {
 
 	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{UserId: 1, ProjectKey: "missing"}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("GetTarget of an unknown project err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestGetTarget_ApiKey(t *testing.T) {
+	checkout := domain.Target{
+		Project:     domain.Project{Id: 2, Key: "checkout"},
+		Environment: &domain.Environment{Id: 9, ProjectId: 2, Key: "production"},
+		Access:      domain.Access{ProjectId: 2, ProjectKey: "checkout", Owner: true},
+	}
+	access := &fakeAccess{targets: map[string]domain.Target{"checkout": checkout, "billing": {Project: domain.Project{Id: 3, Key: "billing"}}}}
+	svc := NewAuthorizationDomainService(access, fakeActions{}, newFakeOrganizations())
+	apiKey := domain.AuthenticatedApiKey{Id: 12, ProjectId: 2, ProjectKey: "checkout", Scopes: []string{domain.EnvironmentRead, domain.FlagUpdate}, CreatedBy: 3}
+
+	got, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{ApiKey: &apiKey, ProjectKey: "checkout", EnvironmentId: 9})
+	if err != nil {
+		t.Fatalf("GetTarget: %v", err)
+	}
+	if access.targetQuery != (domain.GetTargetQuery{ProjectKey: "checkout", EnvironmentId: 9}) {
+		t.Fatalf("FindProjectTarget args = %+v, want checkout and environment 9", access.targetQuery)
+	}
+	want := domain.Access{
+		ProjectId:  2,
+		ProjectKey: "checkout",
+		Roles:      []string{},
+		Documents:  []domain.PolicyDocument{document(domain.Statement{Effect: domain.ALLOW, Actions: []string{domain.EnvironmentRead, domain.FlagUpdate}, Resources: []string{"project/checkout"}})},
+		ApiKeyId:   12,
+	}
+	if !reflect.DeepEqual(got.Project, checkout.Project) || !reflect.DeepEqual(got.Environment, checkout.Environment) || !reflect.DeepEqual(got.Access, want) {
+		t.Fatalf("GetTarget = %+v, want the project, environment and the key's access %+v", got, want)
+	}
+
+	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{ApiKey: &apiKey, ProjectKey: "billing"}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("GetTarget of another project err = %v, want %v", err, domain.ErrNotFound)
+	}
+	missing := apiKey
+	missing.ProjectKey = "missing"
+	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{ApiKey: &missing, ProjectKey: "missing"}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("GetTarget of a missing project err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestApiKeyAccess(t *testing.T) {
+	access := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 2, ProjectKey: "checkout", Scopes: []string{domain.EnvironmentRead, domain.ProjectRead}})
+	tests := []struct {
+		action   string
+		resource string
+		want     error
+	}{
+		{domain.ProjectRead, "project/checkout", nil},
+		{domain.EnvironmentRead, "project/checkout/environment/production", nil},
+		{domain.EnvironmentRead, "project/checkout/environment/*", nil},
+		{domain.FlagUpdate, "project/checkout/environment/production", domain.ErrForbidden},
+		{domain.ProjectRead, "project/billing", domain.ErrForbidden},
+		{domain.RoleManage, "project/checkout", domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		if err := decide(access, tt.action, tt.resource); !errors.Is(err, tt.want) {
+			t.Errorf("decide(%s, %s) = %v, want %v", tt.action, tt.resource, err, tt.want)
+		}
 	}
 }
 

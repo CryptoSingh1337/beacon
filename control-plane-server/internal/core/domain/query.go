@@ -27,6 +27,10 @@ type VerifyAccessTokenQuery struct {
 	AccessToken string
 }
 
+type VerifyApiKeyQuery struct {
+	Key string
+}
+
 type EvaluateQuery struct {
 	Rule string
 	Data map[string]any
@@ -34,6 +38,7 @@ type EvaluateQuery struct {
 
 type GetTargetQuery struct {
 	UserId        uint64
+	ApiKey        *AuthenticatedApiKey
 	ProjectKey    string
 	EnvironmentId uint64
 }

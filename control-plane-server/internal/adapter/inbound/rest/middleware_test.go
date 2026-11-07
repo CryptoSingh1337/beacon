@@ -18,6 +18,7 @@ import (
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 )
 
@@ -305,6 +306,178 @@ func TestRequireOrganizationPermission(t *testing.T) {
 			}
 			if !slices.Equal(authorization.orgQueries, tt.want) {
 				t.Fatalf("queries = %+v, want %+v", authorization.orgQueries, tt.want)
+			}
+		})
+	}
+}
+
+var projectApiKey = domain.AuthenticatedApiKey{Id: 12, ProjectId: 5, ProjectKey: "checkout", Scopes: []string{domain.EnvironmentUpdate}, CreatedBy: 3}
+
+func withProjectApiKey(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Set("user", projectApiKey)
+		return next(c)
+	}
+}
+
+func withUserApiKey(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Set("user", domain.User{Id: 3})
+		c.Set(handlers.UserApiKeyContextKey, domain.UserApiKey{Id: 7, UserId: 3})
+		return next(c)
+	}
+}
+
+type stubAuthService struct {
+	port.AuthService
+	err      error
+	tokens   []string
+	keys     []string
+	userKeys []string
+}
+
+func (s *stubAuthService) VerifyAccessToken(_ context.Context, query domain.VerifyAccessTokenQuery) (domain.User, error) {
+	s.tokens = append(s.tokens, query.AccessToken)
+	return domain.User{Id: 3}, s.err
+}
+
+func (s *stubAuthService) VerifyApiKey(_ context.Context, query domain.VerifyApiKeyQuery) (domain.AuthenticatedApiKey, error) {
+	s.keys = append(s.keys, query.Key)
+	return projectApiKey, s.err
+}
+
+func (s *stubAuthService) VerifyUserApiKey(_ context.Context, query domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error) {
+	s.userKeys = append(s.userKeys, query.Key)
+	return domain.User{Id: 3}, domain.UserApiKey{Id: 7, UserId: 3}, s.err
+}
+
+func TestAuthMiddleware(t *testing.T) {
+	whoami := func(c *echo.Context) error {
+		userId, err := handlers.ContextUserId(c)
+		if err != nil {
+			return err
+		}
+		_, projectKey := handlers.ContextApiKey(c)
+		_, personalKey := handlers.ContextUserApiKey(c)
+		apiKeyId := "none"
+		if id := domain.ApiKeyIdFrom(c.Request().Context()); id != nil {
+			apiKeyId = fmt.Sprint(*id)
+		}
+		return c.String(http.StatusOK, fmt.Sprintf("user %d, project key %t, personal key %t, audit key %s", userId, projectKey, personalKey, apiKeyId))
+	}
+	me := func(c *echo.Context) error {
+		user, err := handlers.ContextUser(c)
+		if err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, fmt.Sprint(user.Id))
+	}
+	tests := []struct {
+		name     string
+		path     string
+		header   string
+		err      error
+		status   int
+		body     string
+		tokens   []string
+		keys     []string
+		userKeys []string
+	}{
+		{"access token", "/whoami", "Bearer eyJhbGci", nil, http.StatusOK, "user 3, project key false, personal key false, audit key none", []string{"eyJhbGci"}, nil, nil},
+		{"personal key", "/whoami", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "user 3, project key false, personal key true, audit key none", nil, nil, []string{"bcn_u_k3vqzbxr"}},
+		{"project key", "/whoami", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 3, project key true, personal key false, audit key 12", nil, []string{"bcn_k3vqzbxr"}, nil},
+		{"project key on a user route", "/me", "Bearer bcn_k3vqzbxr", nil, http.StatusForbidden, `{"error":{"message":"permission denied: project API keys can't call this route"}}` + "\n", nil, []string{"bcn_k3vqzbxr"}, nil},
+		{"personal key on a user route", "/me", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "3", nil, nil, []string{"bcn_u_k3vqzbxr"}},
+		{"revoked key", "/whoami", "Bearer bcn_k3vqzbxr", fmt.Errorf("%w: API key was revoked", domain.ErrInvalidToken), http.StatusUnauthorized, `{"error":{"message":"invalid or expired token: API key was revoked"}}` + "\n", nil, []string{"bcn_k3vqzbxr"}, nil},
+		{"no credentials", "/whoami", "", nil, http.StatusUnauthorized, "", nil, nil, nil},
+		{"public path", "/healthz", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 0, project key false, personal key false, audit key none", nil, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auth := &stubAuthService{err: tt.err}
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(AuthMiddleware(auth, []string{"/healthz"}))
+			e.GET("/whoami", whoami)
+			e.GET("/me", me)
+			e.GET("/healthz", func(c *echo.Context) error {
+				return c.String(http.StatusOK, "user 0, project key false, personal key false, audit key none")
+			})
+
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			if tt.header != "" {
+				req.Header.Set("Authorization", tt.header)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tt.status, rec.Body.String())
+			}
+			if tt.body != "" && rec.Body.String() != tt.body {
+				t.Fatalf("body = %q, want %q", rec.Body.String(), tt.body)
+			}
+			if !slices.Equal(auth.tokens, tt.tokens) || !slices.Equal(auth.keys, tt.keys) || !slices.Equal(auth.userKeys, tt.userKeys) {
+				t.Fatalf("verified tokens %v, project keys %v, personal keys %v; want %v, %v, %v", auth.tokens, auth.keys, auth.userKeys, tt.tokens, tt.keys, tt.userKeys)
+			}
+		})
+	}
+}
+
+func TestRequirePermission_ApiKey(t *testing.T) {
+	authorization := &stubAuthorization{}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(withProjectApiKey)
+	e.GET("/projects/:projectKey/environments/:environmentId", func(c *echo.Context) error {
+		userId, err := handlers.ContextUserId(c)
+		if err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, fmt.Sprint(userId))
+	}, RequirePermission(authorization, domain.EnvironmentUpdate))
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/projects/checkout/environments/9", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "3" {
+		t.Fatalf("status = %d, body = %s, want 200 acting as the key's creator, user 3", rec.Code, rec.Body.String())
+	}
+	if len(authorization.targets) != 1 {
+		t.Fatalf("looked up targets %+v, want one", authorization.targets)
+	}
+	query := authorization.targets[0]
+	if query.UserId != 0 || query.ApiKey == nil || !reflect.DeepEqual(*query.ApiKey, projectApiKey) || query.ProjectKey != "checkout" || query.EnvironmentId != 9 {
+		t.Fatalf("target query = %+v, want the key, project checkout and environment 9", query)
+	}
+	want := []domain.AuthorizeQuery{{Access: domain.Access{ProjectId: 5, ProjectKey: "checkout"}, Action: domain.EnvironmentUpdate, Resource: "project/checkout/environment/production"}}
+	if !reflect.DeepEqual(authorization.queries, want) {
+		t.Fatalf("queries = %+v, want %+v", authorization.queries, want)
+	}
+}
+
+func TestSessionOnly(t *testing.T) {
+	tests := []struct {
+		name       string
+		credential echo.MiddlewareFunc
+		status     int
+	}{
+		{"session", signedIn, http.StatusOK},
+		{"personal key", withUserApiKey, http.StatusForbidden},
+		{"project key", withProjectApiKey, http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(tt.credential)
+			e.POST("/change-password", func(c *echo.Context) error { return c.NoContent(http.StatusOK) }, SessionOnly)
+
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/change-password", nil))
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tt.status, rec.Body.String())
+			}
+			if tt.status == http.StatusForbidden && rec.Body.String() != `{"error":{"message":"permission denied: this route needs a signed-in session"}}`+"\n" {
+				t.Fatalf("body = %s, want the session message", rec.Body.String())
 			}
 		})
 	}

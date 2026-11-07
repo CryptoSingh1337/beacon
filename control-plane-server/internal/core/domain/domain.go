@@ -135,6 +135,11 @@ const (
 )
 
 const (
+	ApiKeyPrefix     = "bcn_"
+	UserApiKeyPrefix = "bcn_u_"
+)
+
+const (
 	ProjectRead           = "project:read"
 	ProjectUpdate         = "project:update"
 	ProjectDelete         = "project:delete"
@@ -415,6 +420,7 @@ type Access struct {
 	Owner      bool
 	Roles      []string
 	Documents  []PolicyDocument
+	ApiKeyId   uint64
 }
 
 type Target struct {
@@ -820,6 +826,17 @@ type Scope struct {
 	Action   string
 }
 
+type AuthenticatedApiKey struct {
+	Id         uint64
+	ProjectId  uint64
+	ProjectKey string
+	Scopes     []string
+	CreatedBy  uint64
+	LastUsedAt *time.Time
+	ExpiresAt  *time.Time
+	IsDeleted  bool
+}
+
 type AuditEvent struct {
 	Id             uint64
 	OrganizationId *uint64
@@ -828,6 +845,7 @@ type AuditEvent struct {
 	Type           AuditEventType
 	TargetId       uint64
 	TargetName     string
+	ApiKeyId       *uint64
 	CreatedBy      uint64
 	CreatedAt      time.Time
 }
@@ -838,8 +856,14 @@ type AuditEventWithActor struct {
 	TargetId    uint64
 	TargetName  string
 	Actor       AuditActor
+	ApiKey      *AuditApiKey
 	Environment *AuditEnvironment
 	CreatedAt   time.Time
+}
+
+type AuditApiKey struct {
+	Id   uint64
+	Name string
 }
 
 type AuditActor struct {

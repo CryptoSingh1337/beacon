@@ -202,6 +202,7 @@ type DeleteFlagCommand struct {
 type InviteMemberCommand struct {
 	UserId    uint64
 	ProjectId uint64
+	Access    Access
 	Email     string
 	RoleId    uint64
 }
@@ -245,6 +246,7 @@ type RemoveMemberPolicyCommand struct {
 type RemoveMemberCommand struct {
 	UserId    uint64
 	ProjectId uint64
+	Access    Access
 	MemberId  uint64
 }
 
@@ -340,6 +342,7 @@ type CreateApiKeyCommand struct {
 	UserId     uint64
 	ProjectId  uint64
 	ProjectKey string
+	Access     Access
 	Name       string
 	ActionIds  []uint64
 	ExpiresAt  *time.Time

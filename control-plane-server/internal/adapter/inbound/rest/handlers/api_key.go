@@ -52,11 +52,15 @@ func NewApiKeyHandler(apiKeys port.ApiKeyService) *ApiKeyHandler {
 }
 
 func (h *ApiKeyHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
 	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	access, err := ContextAccess(c)
 	if err != nil {
 		return err
 	}
@@ -71,7 +75,7 @@ func (h *ApiKeyHandler) Create(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.CreateApiKeyCommand{UserId: user.Id, ProjectId: project.Id, ProjectKey: project.Key, Name: req.Name, ActionIds: req.ActionIds, ExpiresAt: req.ExpiresAt}
+	command := domain.CreateApiKeyCommand{UserId: userId, ProjectId: project.Id, ProjectKey: project.Key, Access: access, Name: req.Name, ActionIds: req.ActionIds, ExpiresAt: req.ExpiresAt}
 	apiKey, key, err := h.apiKeys.CreateApiKey(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -108,7 +112,7 @@ func (h *ApiKeyHandler) List(c *echo.Context) error {
 }
 
 func (h *ApiKeyHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -121,7 +125,7 @@ func (h *ApiKeyHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.RevokeApiKeyCommand{UserId: user.Id, ProjectId: project.Id, ApiKeyId: apiKeyId}
+	command := domain.RevokeApiKeyCommand{UserId: userId, ProjectId: project.Id, ApiKeyId: apiKeyId}
 	if err := h.apiKeys.RevokeApiKey(c.Request().Context(), command); err != nil {
 		return err
 	}

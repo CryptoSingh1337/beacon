@@ -78,7 +78,7 @@ func (h *MemberHandler) List(c *echo.Context) error {
 }
 
 func (h *MemberHandler) SetRoles(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func (h *MemberHandler) SetRoles(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.SetMemberRolesCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId, Version: req.Version, RoleIds: req.RoleIds}
+	command := domain.SetMemberRolesCommand{UserId: userId, ProjectId: project.Id, MemberId: memberId, Version: req.Version, RoleIds: req.RoleIds}
 	member, err := h.members.SetMemberRoles(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -111,7 +111,7 @@ func (h *MemberHandler) SetRoles(c *echo.Context) error {
 }
 
 func (h *MemberHandler) SetPolicy(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func (h *MemberHandler) SetPolicy(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.SetMemberPolicyCommand{UserId: user.Id, ProjectId: project.Id, ProjectKey: project.Key, MemberId: memberId, Version: req.Version, Document: document}
+	command := domain.SetMemberPolicyCommand{UserId: userId, ProjectId: project.Id, ProjectKey: project.Key, MemberId: memberId, Version: req.Version, Document: document}
 	member, err := h.members.SetMemberPolicy(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -145,7 +145,7 @@ func (h *MemberHandler) SetPolicy(c *echo.Context) error {
 }
 
 func (h *MemberHandler) RemovePolicy(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func (h *MemberHandler) RemovePolicy(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.RemoveMemberPolicyCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId}
+	command := domain.RemoveMemberPolicyCommand{UserId: userId, ProjectId: project.Id, MemberId: memberId}
 	member, err := h.members.RemoveMemberPolicy(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -168,11 +168,15 @@ func (h *MemberHandler) RemovePolicy(c *echo.Context) error {
 }
 
 func (h *MemberHandler) Remove(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
 	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	access, err := ContextAccess(c)
 	if err != nil {
 		return err
 	}
@@ -181,7 +185,7 @@ func (h *MemberHandler) Remove(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.RemoveMemberCommand{UserId: user.Id, ProjectId: project.Id, MemberId: memberId}
+	command := domain.RemoveMemberCommand{UserId: userId, ProjectId: project.Id, Access: access, MemberId: memberId}
 	if err := h.members.RemoveMember(c.Request().Context(), command); err != nil {
 		return err
 	}

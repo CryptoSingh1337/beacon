@@ -49,6 +49,13 @@ const accessSelect = `
 	LEFT JOIN project_members pm ON pm.project_id = pr.id AND pm.user_id = $1 AND NOT pm.is_deleted
 	WHERE NOT pr.is_deleted AND (pm.id IS NOT NULL OR om.role IN ($3, $4))`
 
+const targetColumns = `pr.id AS project_id, pr.key AS project_key, pr.name AS project_name,
+	pr.description AS project_description, pr.organization_id, pr.created_by AS project_created_by,
+	pr.updated_by AS project_updated_by, pr.created_at AS project_created_at, pr.updated_at AS project_updated_at,
+	e.id AS environment_id, e.key AS environment_key, e.name AS environment_name,
+	e.description AS environment_description, e.version AS environment_version, e.created_by AS environment_created_by,
+	e.updated_by AS environment_updated_by, e.created_at AS environment_created_at, e.updated_at AS environment_updated_at`
+
 type AccessRepository struct {
 	pool *pgxpool.Pool
 }
@@ -74,19 +81,22 @@ func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64,
 
 func (r *AccessRepository) FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error) {
 	return queryOne(ctx, r.pool, toTargetDomain, `
-		SELECT pr.id AS project_id, pr.key AS project_key, pr.name AS project_name, pr.description AS project_description,
-			pr.organization_id, pr.created_by AS project_created_by, pr.updated_by AS project_updated_by,
-			pr.created_at AS project_created_at, pr.updated_at AS project_updated_at,
-			e.id AS environment_id, e.key AS environment_key, e.name AS environment_name,
-			e.description AS environment_description, e.version AS environment_version, e.created_by AS environment_created_by,
-			e.updated_by AS environment_updated_by, e.created_at AS environment_created_at,
-			e.updated_at AS environment_updated_at,
-			a.owner, a.roles, a.documents, a.policy
+		SELECT `+targetColumns+`, a.owner, a.roles, a.documents, a.policy
 		FROM (`+accessSelect+` AND pr.key = $5) a
 		JOIN projects pr ON pr.id = a.project_id
 		LEFT JOIN environments e ON e.project_id = pr.id AND e.id = $6 AND NOT e.is_deleted
 		WHERE $6 = 0 OR e.id IS NOT NULL`,
 		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectKey, environmentId,
+	)
+}
+
+func (r *AccessRepository) FindProjectTarget(ctx context.Context, projectKey string, environmentId uint64) (domain.Target, error) {
+	return queryOne(ctx, r.pool, toTargetDomain, `
+		SELECT `+targetColumns+`, FALSE AS owner, '[]'::json AS roles, '[]'::jsonb AS documents, NULL::jsonb AS policy
+		FROM projects pr
+		LEFT JOIN environments e ON e.project_id = pr.id AND e.id = $2 AND NOT e.is_deleted
+		WHERE pr.key = $1 AND NOT pr.is_deleted AND ($2 = 0 OR e.id IS NOT NULL)`,
+		projectKey, environmentId,
 	)
 }
 

@@ -99,7 +99,6 @@ func New(deps Dependencies) Services {
 		),
 		ApiKey: NewApiKeyDomainService(
 			deps.Repositories.ApiKeyRepository,
-			deps.Repositories.AccessRepository,
 			deps.Repositories.ActionRepository,
 			deps.Repositories.EnvironmentRepository,
 		),

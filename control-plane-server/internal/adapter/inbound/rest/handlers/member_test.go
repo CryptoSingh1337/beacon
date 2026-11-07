@@ -80,7 +80,7 @@ func serveMembers[T any](t *testing.T, members *stubMembers, method string, path
 	e.PUT("/projects/:projectKey/members/:userId/roles", h.SetRoles, signedIn, inProject)
 	e.PUT("/projects/:projectKey/members/:userId/policy", h.SetPolicy, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/members/:userId/policy", h.RemovePolicy, signedIn, inProject)
-	e.DELETE("/projects/:projectKey/members/:userId", h.Remove, signedIn, inProject)
+	e.DELETE("/projects/:projectKey/members/:userId", h.Remove, signedIn, inProject, withAccess(ownerAccess))
 	e.DELETE("/projects/:projectKey/members/me", h.Leave, signedIn)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
@@ -179,7 +179,7 @@ func TestRemoveMember(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if members.remove != (domain.RemoveMemberCommand{UserId: 1, ProjectId: 5, MemberId: 9}) {
+	if !reflect.DeepEqual(members.remove, domain.RemoveMemberCommand{UserId: 1, ProjectId: 5, Access: ownerAccess, MemberId: 9}) {
 		t.Fatalf("command = %+v", members.remove)
 	}
 	if res.Data != nil || res.Error != nil {

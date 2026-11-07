@@ -127,11 +127,12 @@ Conventions that hold for every route:
 - An id in a path or query, such as `:flagId` or `source_environment_id`, is an integer from 1 to 9223372036854775807
   (`BIGINT`'s maximum, checked in `parseId`); anything else answers `400 invalid <name>`. An id in a body, such as
   `role_id` or `flag_ids`, above that maximum answers the same (`checkBodyIds`).
-- Routes need `Authorization: Bearer <access token>` unless they are in `api.whitelisted_path`.
-- `401` means "your session is over" to clients. Other failures, such as a wrong current password or a bad invitation,
-  answer `400`, `403` or `404` instead.
+- Routes need `Authorization: Bearer <access token>`, or an [API key](#api-key-authentication) in its place, unless
+  they are in `api.whitelisted_path`.
+- `401` means "your session or key is over" to clients. Other failures, such as a wrong current password or a bad
+  invitation, answer `400`, `403` or `404` instead.
 - A rejected token's message gives the reason after `invalid or expired token: `, such as `token is expired`,
-  `unknown signing key` or `token was revoked`.
+  `unknown signing key`, `token was revoked` or `API key was revoked`.
 - Emails are sent after the database work commits, and the request waits for them, except
   [forgot password](#password-reset-change-and-sign-out-everywhere)'s. A failed send is logged and the request still
   succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`), and
@@ -257,6 +258,41 @@ To rotate without signing anyone out:
 
 1. Put the new secret first and keep the old one after it, for example `API_JWT_ACCESS_TOKEN_SECRETS=new,old`.
 2. Once that type's `exp` has passed, every old token has expired, so remove the old secret.
+
+#### API key authentication
+
+A [personal](#personal-api-keys) or [project](#api-keys) API key goes where the access token would:
+
+```sh
+curl localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
+  -H 'X-API-Version: 1.0' -H 'Authorization: Bearer bcn_k3vqzbxr7y2mabcdefghijklmn'
+```
+
+| Status | When                                                                                                                                                                                                                                                                                                          |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `401`  | No key has the secret (`unknown API key`), the key was revoked, by itself or with its project or account (`API key was revoked`), it is past `expires_at` (`API key is expired`), or a personal key's user no longer exists                                                                                   |
+| `403`  | Any key on an account route (`this route needs a signed-in session`), a project key on a route outside its project's `can(...)` routes (`project API keys can't call this route`), a project key without the route's action (`permission denied: <action>`), or a personal key's user is locked or unverified |
+| `404`  | A project key on another project's routes, as for a non-member                                                                                                                                                                                                                                                |
+
+- `AuthMiddleware` in `rest/middleware.go` tells credentials apart by prefix: `bcn_u_` is a personal key, any other
+  `bcn_` a project key, and anything else an access token. A key is looked up by the SHA-256 of its secret, revoked
+  keys included, so the `401` can say why.
+- The account routes refuse every key through `SessionOnly`: `POST /change-password`, `POST /sign-out-all`,
+  `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me` and the `/me/api-keys` routes.
+- **A personal key** acts as its user on every other route, with their current access, and passes the same checks
+  as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
+  account revokes it. It skips the TOTP step, since only a signed-in session can create one.
+- **A project key** works only on its own project's [guarded routes](#how-a-route-is-guarded) whose action is one of
+  its scopes. `GET /actions` needs no user, so it answers too.
+- A project key's access is one `ALLOW` of its scopes on `project/<key>` (`apiKeyAccess` in
+  `internal/core/service/authorization.go`), never an owner's. `GET .../access` returns it, and every check inside a
+  service uses it: creating a key allows only the key's own scopes, inviting allows only roles they cover, and removing
+  an owner is refused, even the key's creator.
+- A project key acts as its creator: `created_by` and `updated_by` get the creator's id, and audit events also record
+  the key (see [Audit log](#audit-log)). A key keeps working after its creator leaves; owners revoke it.
+- `last_used_at` is written at most once a minute per key (`apiKeyUseInterval` in `internal/core/service/api_key.go`),
+  by a conditional `UPDATE` (`MarkUsed`), so parallel requests write it once. It doesn't change `updated_at`. A failed
+  write is logged at `WARN` and the request goes on.
 
 #### Email verification
 
@@ -1072,8 +1108,9 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
 
 ### Personal API keys
 
-Personal API keys belong to a user, not a project. Every signed-in user can manage their own keys without a project
-permission. API key authentication is not implemented: these routes manage keys for future automation only.
+Personal API keys belong to a user, not a project, and let scripts and tools call Beacon as that user (see
+[API key authentication](#api-key-authentication)). Every signed-in user can manage their own keys without a project
+permission; a key can't manage keys.
 
 | Route                           | Body                 | Action | Success                                                              |
 |---------------------------------|----------------------|--------|----------------------------------------------------------------------|
@@ -1092,15 +1129,15 @@ permission. API key authentication is not implemented: these routes manage keys 
   server stores its SHA-256; `key_prefix` is its first 10 characters.
 - Ownership comes from the access token, never from a request field. Listing and revocation are restricted to that
   user; revoking soft-deletes the key. Project owners cannot manage another user's personal keys.
-- Personal keys have no stored scopes. The intended authentication model uses the owner's current roles and policies
-  per request, not a snapshot of their access at creation.
-- Neither personal nor project keys authenticate requests; routes still require access tokens. `last_used_at` stays
-  `null`. Password changes and signing out everywhere end sessions without revoking stored personal keys;
+- Personal keys have no stored scopes: each request uses the owner's current roles and policies, not a snapshot of
+  their access at creation.
+- Password changes and signing out everywhere end sessions without revoking personal keys;
   [deleting the account](#account-deletion) revokes them.
 
 ### API keys
 
-A project's API keys are for services. Each key is scoped to the actions it may use.
+A project's API keys are for services. Each key is scoped to the actions it may use in its project (see
+[API key authentication](#api-key-authentication)).
 
 | Route                                             | Body                             | Action           | Success                                                       |
 |---------------------------------------------------|----------------------------------|------------------|---------------------------------------------------------------|
@@ -1117,7 +1154,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 | Status | When                                                                                                                                                                   |
 |--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `400`  | Invalid JSON, `name` or `action_ids` missing, `name` over 255 characters, an unknown or repeated action id, an `expires_at` not in the future, or a non-numeric key id |
-| `403`  | The user isn't allowed the route's action, or on create one of the actions asked for (`permission denied: <action>`)                                                   |
+| `403`  | The caller isn't allowed the route's action, or on create one of the actions asked for (`permission denied: <action>`)                                                 |
 | `404`  | The user isn't a member of the project, or the key doesn't exist, is revoked or belongs to another project                                                             |
 
 - A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
@@ -1129,9 +1166,10 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 - The creator must be allowed every scope everywhere in the project, decided as for a request (see
   [Authorization](#authorization)), so a key can't do more than its creator. A project action is checked on
   `project/<key>`; an environment action on `project/<key>/environment/*`, which only a statement covering every
-  environment allows, and on each current environment, so a `DENY` on one environment also refuses it.
+  environment allows, and on each current environment, so a `DENY` on one environment also refuses it. A key that
+  creates a key is checked against its own scopes, and its creator becomes the new key's `created_by`.
 - Scopes are fixed. To change them, revoke the key and create another. Revoking soft-deletes the key.
-- Nothing authenticates with a key: routes take only access tokens, and `last_used_at` stays `null`.
+- `last_used_at` is the key's last request, to the minute (see [API key authentication](#api-key-authentication)).
 
 ### Audit log
 
@@ -1146,6 +1184,7 @@ who did what to which thing, and when, in the same transaction as the change. A 
 ```json
 {"data": {"items": [{"id": 41, "type": "flag.enabled",
   "actor": {"user_id": 3, "name": "Asha", "email": "asha@example.com", "image": "https://..."},
+  "api_key": {"id": 12, "name": "checkout-service"},
   "target": {"id": 7, "name": "new-checkout"},
   "environment": {"id": 2, "key": "production", "name": "Production"},
   "created_at": "2026-11-04T14:02:11Z"}], "next_cursor": 40}}
@@ -1159,7 +1198,9 @@ who did what to which thing, and when, in the same transaction as the change. A 
 - Project owners can read the project's log. The built-in `EDITOR` and `VIEWER` roles can't; a policy can grant
   `project_audit_log:read`.
 - An organization's `OWNER` and `ADMIN` can read its log; a `MEMBER` gets `403`.
-- `actor` is the user who made the change.
+- `actor` is the user who made the change. For a change made with a [project API key](#api-key-authentication), it is
+  the key's creator and `api_key` names the key; otherwise `api_key` is `null`. A personal key's changes show as its
+  user's, like a session's.
 - `target.name` is taken when the event is written: the user's name for members, the email for invitations, the key
   for flags, the path for attributes, and the name otherwise. A rename shows on the events after it.
 - `environment` is the flag's environment on flag events and `null` on the others.
@@ -1222,6 +1263,8 @@ the next request without signing in again.
   statements reachable from the user's membership in that project. A project's policies may name only that project.
 - **Organizations**: an `OWNER` or `ADMIN` of the project's organization is an owner of the project without being its
   member. Organization routes use [fixed roles](#organization-roles) instead of policies.
+- **API keys**: a personal key is decided as its user; a project key as one `ALLOW` of its scopes in its own project
+  (see [API key authentication](#api-key-authentication)).
 
 | Built-in role | Built-in policy | Grants                                                                                                                                                                        |
 |---------------|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -1310,9 +1353,13 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
   (`AccessRepository.FindTarget`) it loads the project by `:projectKey`, on a route with `:environmentId` the
   environment within that project, and the user's access to the project. It answers `404` before authorizing if the
   project or environment is missing or the user isn't a project member or an `OWNER` or `ADMIN` of its organization.
+- With a [project API key](#api-key-authentication) it loads the project and environment instead with
+  `AccessRepository.FindProjectTarget`, after checking `:projectKey` is the key's project, and takes the key's
+  scopes as the access.
 - It builds the resource from their keys and decides with `AuthorizationService.Authorize`. It puts the project, the
   environment and the access in the request context. Handlers read them with `ContextProject`, `ContextEnvironment`
-  and `ContextAccess`, and work with the numeric ids.
+  and `ContextAccess`, take the acting user's id from `ContextUserId` (a project key's creator), and work with the
+  numeric ids. `ContextUser` refuses a project key, so every route that needs the user does too.
 - Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
   its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise. The exception is
   `DELETE /projects/:projectKey/members/me`, which needs only membership, so any member can leave.
@@ -1358,8 +1405,9 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
   the decoder's reason, though the response says only `invalid request body`. A panic logs its value as `error` and its
   stack on the lines below.
 - **Request attributes.** Every line logged during a request carries what is known about it: `request_id` (the
-  `X-Request-Id` header), `user_id` once the access token is verified, and on guarded routes the `action` and the
-  `resource` it was authorized on. Code adds them to the context with `logging.With`, and `logging.ContextHandler`
+  `X-Request-Id` header), `user_id` once the access token or personal key is verified, `user_api_key_id` for a
+  personal key, `api_key_id` for a project key, and on guarded routes the `action` and the `resource` it was authorized
+  on. Code adds them to the context with `logging.With`, and `logging.ContextHandler`
   appends them, so a line logged with `slog.*Context(ctx, ...)` gets them.
 - **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
   by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins

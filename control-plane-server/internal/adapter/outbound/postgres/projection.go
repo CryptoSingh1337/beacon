@@ -108,6 +108,17 @@ type ScopeProjection struct {
 	Action   string `json:"action"`
 }
 
+type AuthenticatedApiKeyProjection struct {
+	Id         uint64     `db:"id"`
+	ProjectId  uint64     `db:"project_id"`
+	ProjectKey string     `db:"project_key"`
+	Scopes     []string   `db:"scopes"`
+	CreatedBy  uint64     `db:"created_by"`
+	LastUsedAt *time.Time `db:"last_used_at"`
+	ExpiresAt  *time.Time `db:"expires_at"`
+	IsDeleted  bool       `db:"is_deleted"`
+}
+
 type OrganizationWithRoleProjection struct {
 	MemberId  uint64                  `db:"member_id"`
 	Id        uint64                  `db:"id"`
@@ -163,6 +174,8 @@ type AuditEventWithActorProjection struct {
 	ActorName       string                `db:"actor_name"`
 	ActorEmail      string                `db:"actor_email"`
 	ActorImage      string                `db:"actor_image"`
+	ApiKeyId        *uint64               `db:"api_key_id"`
+	ApiKeyName      *string               `db:"api_key_name"`
 	EnvironmentId   *uint64               `db:"environment_id"`
 	EnvironmentKey  *string               `db:"environment_key"`
 	EnvironmentName *string               `db:"environment_name"`

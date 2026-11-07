@@ -169,7 +169,7 @@ func NewFlagHandler(flags port.FlagService) *FlagHandler {
 }
 
 func (h *FlagHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	}
 
 	command := domain.CreateFlagCommand{
-		UserId:        user.Id,
+		UserId:        userId,
 		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		Key:           req.Key,
@@ -316,7 +316,7 @@ func (h *FlagHandler) Test(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -345,7 +345,7 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	}
 
 	command := domain.UpdateFlagCommand{
-		UserId:        user.Id,
+		UserId:        userId,
 		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		FlagId:        flagId,
@@ -398,7 +398,7 @@ func (h *FlagHandler) ListVersions(c *echo.Context) error {
 }
 
 func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -427,7 +427,7 @@ func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
 	}
 
 	command := domain.RestoreFlagVersionCommand{
-		UserId:         user.Id,
+		UserId:         userId,
 		ProjectId:      project.Id,
 		EnvironmentId:  environment.Id,
 		FlagId:         flagId,
@@ -443,7 +443,7 @@ func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Patch(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -467,7 +467,7 @@ func (h *FlagHandler) Patch(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "enabled, tags or temporary is required")
 	}
 	command := domain.PatchFlagCommand{
-		UserId:        user.Id,
+		UserId:        userId,
 		ProjectId:     project.Id,
 		EnvironmentId: environment.Id,
 		FlagId:        flagId,
@@ -481,7 +481,7 @@ func (h *FlagHandler) Patch(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Archive(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -504,7 +504,7 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.ArchiveFlagsCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
+	command := domain.ArchiveFlagsCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
 	if err := h.flags.ArchiveFlags(c.Request().Context(), command); err != nil {
 		return err
 	}
@@ -513,7 +513,7 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Unarchive(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -536,7 +536,7 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.UnarchiveFlagsCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
+	command := domain.UnarchiveFlagsCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
 	if err := h.flags.UnarchiveFlags(c.Request().Context(), command); err != nil {
 		return err
 	}
@@ -603,7 +603,7 @@ func (h *FlagHandler) Compare(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Promote(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -634,7 +634,7 @@ func (h *FlagHandler) Promote(c *echo.Context) error {
 	}
 
 	command := domain.PromoteFlagsCommand{
-		UserId:              user.Id,
+		UserId:              userId,
 		Access:              access,
 		EnvironmentId:       environment.Id,
 		SourceEnvironmentId: req.SourceEnvironmentId,
@@ -653,7 +653,7 @@ func (h *FlagHandler) Promote(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -670,7 +670,7 @@ func (h *FlagHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteFlagCommand{UserId: user.Id, ProjectId: project.Id, EnvironmentId: environment.Id, FlagId: flagId}
+	command := domain.DeleteFlagCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagId: flagId}
 	if err := h.flags.DeleteFlag(c.Request().Context(), command); err != nil {
 		return err
 	}

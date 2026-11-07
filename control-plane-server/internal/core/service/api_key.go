@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -12,20 +14,21 @@ import (
 )
 
 const (
-	apiKeyPrefix       = "bcn_"
 	apiKeyPrefixLength = 8
+	apiKeyUseInterval  = time.Minute
 )
+
+var errUnknownApiKey = fmt.Errorf("%w: unknown API key", domain.ErrInvalidToken)
 
 type ApiKeyDomainService struct {
 	apiKeys      port.ApiKeyRepository
-	access       port.AccessRepository
 	actions      port.ActionRepository
 	environments port.EnvironmentRepository
 	now          func() time.Time
 }
 
-func NewApiKeyDomainService(apiKeys port.ApiKeyRepository, access port.AccessRepository, actions port.ActionRepository, environments port.EnvironmentRepository) *ApiKeyDomainService {
-	return &ApiKeyDomainService{apiKeys: apiKeys, access: access, actions: actions, environments: environments, now: time.Now}
+func NewApiKeyDomainService(apiKeys port.ApiKeyRepository, actions port.ActionRepository, environments port.EnvironmentRepository) *ApiKeyDomainService {
+	return &ApiKeyDomainService{apiKeys: apiKeys, actions: actions, environments: environments, now: time.Now}
 }
 
 func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error) {
@@ -40,7 +43,7 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 	if err := s.checkScopes(ctx, command); err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
-	key := apiKeyPrefix + strings.ToLower(rand.Text())
+	key := domain.ApiKeyPrefix + strings.ToLower(rand.Text())
 	apiKey, err := s.apiKeys.Create(ctx, domain.ApiKey{
 		Name:      name,
 		KeyHash:   hashToken(key),
@@ -79,6 +82,40 @@ func (s *ApiKeyDomainService) Revoke(ctx context.Context, command domain.RevokeA
 	return s.apiKeys.Delete(ctx, command.ProjectId, command.ApiKeyId, command.UserId)
 }
 
+func (s *ApiKeyDomainService) Authenticate(ctx context.Context, key string) (domain.AuthenticatedApiKey, error) {
+	apiKey, err := s.apiKeys.FindByHash(ctx, hashToken(key))
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.AuthenticatedApiKey{}, errUnknownApiKey
+	}
+	if err != nil {
+		return domain.AuthenticatedApiKey{}, err
+	}
+	now := s.now()
+	if err := checkApiKey(apiKey.IsDeleted, apiKey.ExpiresAt, now); err != nil {
+		return domain.AuthenticatedApiKey{}, err
+	}
+	if !usedRecently(apiKey.LastUsedAt, now) {
+		if err := s.apiKeys.MarkUsed(ctx, apiKey.Id, now, now.Add(-apiKeyUseInterval)); err != nil {
+			slog.WarnContext(ctx, "Failed to record API key use", "api_key_id", apiKey.Id, "error", err)
+		}
+	}
+	return apiKey, nil
+}
+
+func checkApiKey(isDeleted bool, expiresAt *time.Time, now time.Time) error {
+	if isDeleted {
+		return fmt.Errorf("%w: API key was revoked", domain.ErrInvalidToken)
+	}
+	if expiresAt != nil && !expiresAt.After(now) {
+		return fmt.Errorf("%w: API key is expired", domain.ErrInvalidToken)
+	}
+	return nil
+}
+
+func usedRecently(lastUsedAt *time.Time, now time.Time) bool {
+	return lastUsedAt != nil && lastUsedAt.After(now.Add(-apiKeyUseInterval))
+}
+
 func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.CreateApiKeyCommand) error {
 	if err := checkIds(command.ActionIds, "action"); err != nil {
 		return err
@@ -97,10 +134,6 @@ func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.Cr
 		return err
 	}
 
-	access, err := s.access.FindProjectAccess(ctx, command.UserId, command.ProjectId)
-	if err != nil {
-		return err
-	}
 	environments, err := s.environments.FindByProject(ctx, command.ProjectId)
 	if err != nil {
 		return err
@@ -108,7 +141,7 @@ func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.Cr
 	for _, actionId := range command.ActionIds {
 		action := names[actionId]
 		for _, resource := range actionResources(command.ProjectKey, action, environments) {
-			if err := decide(access, action, resource); err != nil {
+			if err := decide(command.Access, action, resource); err != nil {
 				return err
 			}
 		}

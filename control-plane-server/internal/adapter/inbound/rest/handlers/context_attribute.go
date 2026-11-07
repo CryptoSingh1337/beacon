@@ -126,7 +126,7 @@ func (h *ContextAttributeHandler) List(c *echo.Context) error {
 }
 
 func (h *ContextAttributeHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (h *ContextAttributeHandler) Create(c *echo.Context) error {
 	}
 
 	command := domain.CreateContextAttributeCommand{
-		UserId:        user.Id,
+		UserId:        userId,
 		ProjectId:     project.Id,
 		Path:          req.Path,
 		Type:          domain.ContextAttributeType(req.Type),
@@ -160,7 +160,7 @@ func (h *ContextAttributeHandler) Create(c *echo.Context) error {
 }
 
 func (h *ContextAttributeHandler) Import(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func (h *ContextAttributeHandler) Import(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "sample is required")
 	}
 
-	command := domain.ImportContextAttributesCommand{UserId: user.Id, ProjectId: project.Id, Sample: req.Sample}
+	command := domain.ImportContextAttributesCommand{UserId: userId, ProjectId: project.Id, Sample: req.Sample}
 	result, err := h.attributes.ImportContextAttributes(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -229,7 +229,7 @@ func (h *ContextAttributeHandler) Check(c *echo.Context) error {
 }
 
 func (h *ContextAttributeHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -250,7 +250,7 @@ func (h *ContextAttributeHandler) Update(c *echo.Context) error {
 	}
 
 	command := domain.UpdateContextAttributeCommand{
-		UserId:        user.Id,
+		UserId:        userId,
 		ProjectId:     project.Id,
 		AttributeId:   attributeId,
 		Version:       req.Version,
@@ -268,7 +268,7 @@ func (h *ContextAttributeHandler) Update(c *echo.Context) error {
 }
 
 func (h *ContextAttributeHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func (h *ContextAttributeHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteContextAttributeCommand{UserId: user.Id, ProjectId: project.Id, AttributeId: attributeId}
+	command := domain.DeleteContextAttributeCommand{UserId: userId, ProjectId: project.Id, AttributeId: attributeId}
 	if err := h.attributes.DeleteContextAttribute(c.Request().Context(), command); err != nil {
 		return err
 	}

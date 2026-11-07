@@ -88,7 +88,7 @@ func (h *PolicyHandler) List(c *echo.Context) error {
 }
 
 func (h *PolicyHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func (h *PolicyHandler) Create(c *echo.Context) error {
 	}
 
 	command := domain.CreatePolicyCommand{
-		UserId:      user.Id,
+		UserId:      userId,
 		ProjectId:   project.Id,
 		ProjectKey:  project.Key,
 		Name:        req.Name,
@@ -125,7 +125,7 @@ func (h *PolicyHandler) Create(c *echo.Context) error {
 }
 
 func (h *PolicyHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func (h *PolicyHandler) Update(c *echo.Context) error {
 	}
 
 	command := domain.UpdatePolicyCommand{
-		UserId:      user.Id,
+		UserId:      userId,
 		ProjectId:   project.Id,
 		ProjectKey:  project.Key,
 		PolicyId:    policyId,
@@ -168,7 +168,7 @@ func (h *PolicyHandler) Update(c *echo.Context) error {
 }
 
 func (h *PolicyHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func (h *PolicyHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeletePolicyCommand{UserId: user.Id, ProjectId: project.Id, PolicyId: policyId}
+	command := domain.DeletePolicyCommand{UserId: userId, ProjectId: project.Id, PolicyId: policyId}
 	if err := h.policies.DeletePolicy(c.Request().Context(), command); err != nil {
 		return err
 	}

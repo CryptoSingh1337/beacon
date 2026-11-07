@@ -93,7 +93,7 @@ func (h *RolloutStrategyHandler) List(c *echo.Context) error {
 }
 
 func (h *RolloutStrategyHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (h *RolloutStrategyHandler) Create(c *echo.Context) error {
 	}
 
 	command := domain.CreateRolloutStrategyCommand{
-		UserId:      user.Id,
+		UserId:      userId,
 		ProjectId:   project.Id,
 		Name:        req.Name,
 		Description: req.Description,
@@ -130,7 +130,7 @@ func (h *RolloutStrategyHandler) Create(c *echo.Context) error {
 }
 
 func (h *RolloutStrategyHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (h *RolloutStrategyHandler) Update(c *echo.Context) error {
 	}
 
 	command := domain.UpdateRolloutStrategyCommand{
-		UserId:      user.Id,
+		UserId:      userId,
 		ProjectId:   project.Id,
 		StrategyId:  strategyId,
 		Version:     req.Version,
@@ -173,7 +173,7 @@ func (h *RolloutStrategyHandler) Update(c *echo.Context) error {
 }
 
 func (h *RolloutStrategyHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -186,7 +186,7 @@ func (h *RolloutStrategyHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteRolloutStrategyCommand{UserId: user.Id, ProjectId: project.Id, StrategyId: strategyId}
+	command := domain.DeleteRolloutStrategyCommand{UserId: userId, ProjectId: project.Id, StrategyId: strategyId}
 	if err := h.strategies.DeleteRolloutStrategy(c.Request().Context(), command); err != nil {
 		return err
 	}

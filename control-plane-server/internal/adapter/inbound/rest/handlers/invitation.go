@@ -54,11 +54,15 @@ func NewInvitationHandler(invitations port.InvitationService) *InvitationHandler
 }
 
 func (h *InvitationHandler) Create(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
 	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	access, err := ContextAccess(c)
 	if err != nil {
 		return err
 	}
@@ -73,7 +77,7 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.InviteMemberCommand{UserId: user.Id, ProjectId: project.Id, Email: req.Email, RoleId: req.RoleId}
+	command := domain.InviteMemberCommand{UserId: userId, ProjectId: project.Id, Access: access, Email: req.Email, RoleId: req.RoleId}
 	invitation, emailSent, err := h.invitations.InviteMember(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -137,7 +141,7 @@ func (h *InvitationHandler) ListRoles(c *echo.Context) error {
 }
 
 func (h *InvitationHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -150,7 +154,7 @@ func (h *InvitationHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.RevokeInvitationCommand{UserId: user.Id, ProjectId: project.Id, InvitationId: invitationId}
+	command := domain.RevokeInvitationCommand{UserId: userId, ProjectId: project.Id, InvitationId: invitationId}
 	if err := h.invitations.RevokeInvitation(c.Request().Context(), command); err != nil {
 		return err
 	}

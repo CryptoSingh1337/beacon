@@ -22,12 +22,16 @@ func TestAuditEventRepository(t *testing.T) {
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	search := newProject(t, pool, alice.Id, "Search")
 	production := newEnvironment(t, pool, alice.Id, checkout.Id, "production")
+	apiKey, err := NewApiKeyRepository(pool).Create(ctx, domain.ApiKey{Name: "checkout-service", KeyHash: "hashcs01", KeyPrefix: "bcn_hash", ProjectId: checkout.Id, CreatedBy: bob.Id, CreatedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatalf("Create API key: %v", err)
+	}
 	audit := NewAuditEventRepository(pool)
 
 	events := []domain.AuditEvent{
 		{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: 20, TargetName: "Release manager", CreatedBy: alice.Id},
 		{ProjectId: &search.Id, Type: domain.AuditRoleCreated, TargetId: 21, TargetName: "Auditor", CreatedBy: alice.Id},
-		{ProjectId: &checkout.Id, EnvironmentId: &production.Id, Type: domain.AuditFlagEnabled, TargetId: 7, TargetName: "new-checkout", CreatedBy: bob.Id},
+		{ProjectId: &checkout.Id, EnvironmentId: &production.Id, Type: domain.AuditFlagEnabled, TargetId: 7, TargetName: "new-checkout", ApiKeyId: &apiKey.Id, CreatedBy: bob.Id},
 	}
 	start := time.Now()
 	for _, event := range events {
@@ -50,6 +54,7 @@ func TestAuditEventRepository(t *testing.T) {
 		TargetId:    7,
 		TargetName:  "new-checkout",
 		Actor:       domain.AuditActor{UserId: bob.Id, Name: "Bob", Email: "bob@example.com", Image: "https://example.com/bob.png"},
+		ApiKey:      &domain.AuditApiKey{Id: apiKey.Id, Name: "checkout-service"},
 		Environment: &domain.AuditEnvironment{Id: production.Id, Key: "production", Name: "production"},
 		CreatedAt:   enabled.CreatedAt,
 	}
@@ -59,7 +64,7 @@ func TestAuditEventRepository(t *testing.T) {
 	if enabled.CreatedAt.Before(start.Add(-time.Minute)) || enabled.CreatedAt.After(time.Now().Add(time.Minute)) {
 		t.Fatalf("created_at = %v, want about now", enabled.CreatedAt)
 	}
-	if created.Id != 1 || created.Type != domain.AuditRoleCreated || created.TargetName != "Release manager" || created.Actor.UserId != alice.Id || created.Environment != nil {
+	if created.Id != 1 || created.Type != domain.AuditRoleCreated || created.TargetName != "Release manager" || created.Actor.UserId != alice.Id || created.ApiKey != nil || created.Environment != nil {
 		t.Fatalf("oldest = %+v, want alice's role.created with no environment", created)
 	}
 

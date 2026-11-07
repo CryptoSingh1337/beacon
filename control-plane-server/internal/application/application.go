@@ -21,6 +21,8 @@ func New(deps Dependencies) port.Services {
 			deps.DomainServices.Auth,
 			deps.DomainServices.Totp,
 			deps.DomainServices.Audit,
+			deps.DomainServices.ApiKey,
+			deps.DomainServices.UserApiKey,
 			deps.Transactor,
 			deps.TokenIssuer,
 			deps.IdentityVerifier,

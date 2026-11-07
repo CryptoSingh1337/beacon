@@ -835,6 +835,19 @@ func toScopedApiKeyDomain(p ScopedApiKeyProjection) domain.ScopedApiKey {
 	}
 }
 
+func toAuthenticatedApiKeyDomain(p AuthenticatedApiKeyProjection) domain.AuthenticatedApiKey {
+	return domain.AuthenticatedApiKey{
+		Id:         p.Id,
+		ProjectId:  p.ProjectId,
+		ProjectKey: p.ProjectKey,
+		Scopes:     p.Scopes,
+		CreatedBy:  p.CreatedBy,
+		LastUsedAt: p.LastUsedAt,
+		ExpiresAt:  p.ExpiresAt,
+		IsDeleted:  p.IsDeleted,
+	}
+}
+
 func toOrganizationDomain(e OrganizationEntity) domain.Organization {
 	return domain.Organization{
 		Id:        e.Id,
@@ -977,6 +990,7 @@ func toAuditEventEntity(d domain.AuditEvent) AuditEventEntity {
 		Type:           d.Type,
 		TargetId:       d.TargetId,
 		TargetName:     d.TargetName,
+		ApiKeyId:       d.ApiKeyId,
 		CreatedBy:      d.CreatedBy,
 		CreatedAt:      d.CreatedAt,
 	}
@@ -995,6 +1009,9 @@ func toAuditEventWithActorDomain(p AuditEventWithActorProjection) domain.AuditEv
 			Image:  p.ActorImage,
 		},
 		CreatedAt: p.CreatedAt,
+	}
+	if p.ApiKeyId != nil {
+		event.ApiKey = &domain.AuditApiKey{Id: *p.ApiKeyId, Name: *p.ApiKeyName}
 	}
 	if p.EnvironmentId != nil {
 		event.Environment = &domain.AuditEnvironment{Id: *p.EnvironmentId, Key: *p.EnvironmentKey, Name: *p.EnvironmentName}

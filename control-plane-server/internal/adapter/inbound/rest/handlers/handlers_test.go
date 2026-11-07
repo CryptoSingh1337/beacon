@@ -60,6 +60,8 @@ func inEnvironment(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
+var ownerAccess = domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true, Roles: []string{domain.OwnerRole}}
+
 func withAccess(access domain.Access) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

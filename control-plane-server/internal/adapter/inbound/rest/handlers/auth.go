@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
+
+const UserApiKeyContextKey = "user_api_key"
 
 type SignUpRequest struct {
 	Name     string `json:"name"`
@@ -273,11 +276,31 @@ func (h *AuthHandler) SignOutAll(c *echo.Context) error {
 }
 
 func ContextUser(c *echo.Context) (domain.User, error) {
-	user, ok := c.Get("user").(domain.User)
-	if !ok {
-		return domain.User{}, domain.ErrInvalidToken
+	switch principal := c.Get("user").(type) {
+	case domain.User:
+		return principal, nil
+	case domain.AuthenticatedApiKey:
+		return domain.User{}, fmt.Errorf("%w: project API keys can't call this route", domain.ErrForbidden)
 	}
-	return user, nil
+	return domain.User{}, domain.ErrInvalidToken
+}
+
+func ContextUserId(c *echo.Context) (uint64, error) {
+	if apiKey, ok := ContextApiKey(c); ok {
+		return apiKey.CreatedBy, nil
+	}
+	user, err := ContextUser(c)
+	return user.Id, err
+}
+
+func ContextApiKey(c *echo.Context) (domain.AuthenticatedApiKey, bool) {
+	apiKey, ok := c.Get("user").(domain.AuthenticatedApiKey)
+	return apiKey, ok
+}
+
+func ContextUserApiKey(c *echo.Context) (domain.UserApiKey, bool) {
+	apiKey, ok := c.Get(UserApiKeyContextKey).(domain.UserApiKey)
+	return apiKey, ok
 }
 
 func tokenResponse(c *echo.Context, access string, refresh string, err error) error {

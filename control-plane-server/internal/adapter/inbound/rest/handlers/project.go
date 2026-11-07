@@ -138,7 +138,7 @@ func (h *ProjectHandler) Get(c *echo.Context) error {
 }
 
 func (h *ProjectHandler) Update(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func (h *ProjectHandler) Update(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "name is required")
 	}
 
-	command := domain.UpdateProjectCommand{UserId: user.Id, ProjectId: project.Id, Name: req.Name, Description: req.Description}
+	command := domain.UpdateProjectCommand{UserId: userId, ProjectId: project.Id, Name: req.Name, Description: req.Description}
 	project, err = h.projects.UpdateProject(c.Request().Context(), command)
 	if err != nil {
 		return err
@@ -164,7 +164,7 @@ func (h *ProjectHandler) Update(c *echo.Context) error {
 }
 
 func (h *ProjectHandler) Delete(c *echo.Context) error {
-	user, err := ContextUser(c)
+	userId, err := ContextUserId(c)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ func (h *ProjectHandler) Delete(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.DeleteProjectCommand{UserId: user.Id, ProjectId: project.Id}
+	command := domain.DeleteProjectCommand{UserId: userId, ProjectId: project.Id}
 	if err := h.projects.DeleteProject(c.Request().Context(), command); err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,21 @@ type fakeUserApiKeys struct {
 	listedUserId uint64
 	revoked      [2]uint64
 	revokedAll   uint64
+	marked       []markedUse
+}
+
+func (f *fakeUserApiKeys) FindByHash(_ context.Context, keyHash string) (domain.UserApiKey, error) {
+	for _, apiKey := range f.apiKeys {
+		if apiKey.KeyHash == keyHash {
+			return apiKey, nil
+		}
+	}
+	return domain.UserApiKey{}, domain.ErrNotFound
+}
+
+func (f *fakeUserApiKeys) MarkUsed(_ context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error {
+	f.marked = append(f.marked, markedUse{id: id, usedAt: usedAt, lastUsedBefore: lastUsedBefore})
+	return f.err
 }
 
 func (f *fakeUserApiKeys) Create(_ context.Context, apiKey domain.UserApiKey) (domain.UserApiKey, error) {
@@ -116,5 +132,50 @@ func TestRevokeAllUserApiKeys(t *testing.T) {
 	svc := NewUserApiKeyDomainService(repo)
 	if err := svc.RevokeAll(context.Background(), 3); err != nil || repo.revokedAll != 3 {
 		t.Fatalf("RevokeAll err = %v, user = %d, want user 3's keys revoked", err, repo.revokedAll)
+	}
+}
+
+func TestAuthenticateUserApiKey(t *testing.T) {
+	key := "bcn_u_k3vqzbxr7y2mabcdefghijklmn"
+	recently := now.Add(-30 * time.Second)
+	past := now.Add(-time.Second)
+	tests := []struct {
+		name   string
+		apiKey *domain.UserApiKey
+		want   string
+		marked bool
+	}{
+		{"never used", &domain.UserApiKey{Id: 7, UserId: 3}, "", true},
+		{"used within a minute", &domain.UserApiKey{Id: 7, UserId: 3, LastUsedAt: &recently}, "", false},
+		{"unknown", nil, "invalid or expired token: unknown API key", false},
+		{"revoked", &domain.UserApiKey{Id: 7, UserId: 3, IsDeleted: true}, "invalid or expired token: API key was revoked", false},
+		{"expired", &domain.UserApiKey{Id: 7, UserId: 3, ExpiresAt: &past}, "invalid or expired token: API key is expired", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &fakeUserApiKeys{}
+			if tt.apiKey != nil {
+				stored := *tt.apiKey
+				stored.KeyHash = hashToken(key)
+				repo.apiKeys = []domain.UserApiKey{stored}
+			}
+			svc := NewUserApiKeyDomainService(repo)
+			svc.now = func() time.Time { return now }
+			got, err := svc.Authenticate(context.Background(), key)
+			if tt.want != "" {
+				if !errors.Is(err, domain.ErrInvalidToken) || err.Error() != tt.want {
+					t.Fatalf("err = %v, want %q", err, tt.want)
+				}
+			} else if err != nil || got.Id != 7 || got.UserId != 3 {
+				t.Fatalf("Authenticate = %+v, %v, want key 7 of user 3", got, err)
+			}
+			want := []markedUse(nil)
+			if tt.marked {
+				want = []markedUse{{id: 7, usedAt: now, lastUsedBefore: now.Add(-time.Minute)}}
+			}
+			if !slices.Equal(repo.marked, want) {
+				t.Fatalf("marked = %+v, want %+v", repo.marked, want)
+			}
+		})
 	}
 }
