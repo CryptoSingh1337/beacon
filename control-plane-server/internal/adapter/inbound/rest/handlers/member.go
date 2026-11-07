@@ -176,16 +176,13 @@ func (h *MemberHandler) Remove(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	access, err := ContextAccess(c)
-	if err != nil {
-		return err
-	}
 	memberId, err := IdParam(c, "userId")
 	if err != nil {
 		return err
 	}
 
-	command := domain.RemoveMemberCommand{UserId: userId, ProjectId: project.Id, Access: access, MemberId: memberId}
+	_, byApiKey := ContextApiKey(c)
+	command := domain.RemoveMemberCommand{UserId: userId, ProjectId: project.Id, MemberId: memberId, ByApiKey: byApiKey}
 	if err := h.members.RemoveMember(c.Request().Context(), command); err != nil {
 		return err
 	}

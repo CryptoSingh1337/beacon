@@ -277,8 +277,10 @@ curl localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
 - `AuthMiddleware` in `rest/middleware.go` tells credentials apart by prefix: `bcn_u_` is a personal key, any other
   `bcn_` a project key, and anything else an access token. A key is looked up by the SHA-256 of its secret, revoked
   keys included, so the `401` can say why.
-- The account routes refuse every key through `SessionOnly`: `POST /change-password`, `POST /sign-out-all`,
-  `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me` and the `/me/api-keys` routes.
+- The account routes need an access token (`SessionOnly`), so they refuse every key: `POST /change-password`,
+  `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me` and the `/me/api-keys`
+  routes. `TestRegisterRoutes_AccountRoutesNeedASession` fails for a route outside projects and organizations that
+  doesn't say whether it needs one.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.

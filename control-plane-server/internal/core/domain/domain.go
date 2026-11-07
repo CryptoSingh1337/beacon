@@ -420,7 +420,6 @@ type Access struct {
 	Owner      bool
 	Roles      []string
 	Documents  []PolicyDocument
-	ApiKeyId   uint64
 }
 
 type Target struct {

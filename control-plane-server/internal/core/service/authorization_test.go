@@ -268,9 +268,7 @@ func TestGetTarget_ApiKey(t *testing.T) {
 	want := domain.Access{
 		ProjectId:  2,
 		ProjectKey: "checkout",
-		Roles:      []string{},
 		Documents:  []domain.PolicyDocument{document(domain.Statement{Effect: domain.ALLOW, Actions: []string{domain.EnvironmentRead, domain.FlagUpdate}, Resources: []string{"project/checkout"}})},
-		ApiKeyId:   12,
 	}
 	if !reflect.DeepEqual(got.Project, checkout.Project) || !reflect.DeepEqual(got.Environment, checkout.Environment) || !reflect.DeepEqual(got.Access, want) {
 		t.Fatalf("GetTarget = %+v, want the project, environment and the key's access %+v", got, want)

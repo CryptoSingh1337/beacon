@@ -29,7 +29,7 @@ func (s *InvitationApplicationService) InviteMember(ctx context.Context, command
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditInvitationCreated, invitation.Id, invitation.Email, command.UserId)
+		return s.audit.RecordProjectEvent(ctx, command.Access.ProjectId, domain.AuditInvitationCreated, invitation.Id, invitation.Email, command.UserId)
 	})
 	if err != nil {
 		return domain.PendingInvitation{}, false, err

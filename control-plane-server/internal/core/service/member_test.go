@@ -42,11 +42,6 @@ func member(userId uint64, roleIds ...uint64) membership {
 	return membership{userId: userId, roleIds: roleIds}
 }
 
-func (f memberFixture) accessOf(userId uint64) domain.Access {
-	access, _ := f.access.FindProjectAccess(context.Background(), userId, 5)
-	return access
-}
-
 func (f memberFixture) rolesOf(t *testing.T, userId uint64) []uint64 {
 	t.Helper()
 	stored, err := f.access.FindProjectMember(context.Background(), 5, userId)
@@ -229,7 +224,7 @@ func TestRemoveMember(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.memberships...)
-			removed, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: tt.userId, ProjectId: 5, Access: f.accessOf(tt.userId), MemberId: tt.memberId})
+			removed, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: tt.userId, ProjectId: 5, MemberId: tt.memberId})
 			if err != nil || removed.UserId != tt.memberId {
 				t.Fatalf("Remove = %+v, %v, want the removed member", removed, err)
 			}
@@ -243,7 +238,7 @@ func TestRemoveMember(t *testing.T) {
 func TestRemoveMember_ByOrganizationAdmin(t *testing.T) {
 	f := newMemberFixture(member(3, ownerRoleId), member(9, ownerRoleId))
 	f.access.accesses = map[uint64]domain.Access{5: {ProjectId: 5, Owner: true}}
-	if _, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: 4, ProjectId: 5, Access: domain.Access{ProjectId: 5, Owner: true}, MemberId: 9}); err != nil {
+	if _, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: 4, ProjectId: 5, MemberId: 9}); err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
 	if want := [][3]uint64{{5, 9, 4}}; !slices.Equal(f.access.deletedMembers, want) {
@@ -270,7 +265,7 @@ func TestRemoveMember_Rejected(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.memberships...)
 			f.access.rolesAfterLock = tt.promoted
-			_, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: tt.userId, ProjectId: 5, Access: f.accessOf(tt.userId), MemberId: tt.memberId})
+			_, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: tt.userId, ProjectId: 5, MemberId: tt.memberId})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -281,16 +276,7 @@ func TestRemoveMember_Rejected(t *testing.T) {
 	}
 }
 
-func TestRemoveMember_OwnerDemotedSinceTheGuard(t *testing.T) {
-	f := newMemberFixture(member(3, editorRoleId), member(4, ownerRoleId), member(9, ownerRoleId))
-	command := domain.RemoveMemberCommand{UserId: 3, ProjectId: 5, Access: domain.Access{ProjectId: 5, Owner: true}, MemberId: 9}
-	if _, err := f.svc.Remove(context.Background(), command); !errors.Is(err, domain.ErrForbidden) {
-		t.Fatalf("err = %v, want %v from the access read under the lock", err, domain.ErrForbidden)
-	}
-}
-
 func TestRemoveMember_WithAnApiKey(t *testing.T) {
-	keyAccess := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 5, ProjectKey: "checkout", Scopes: []string{domain.MemberRemove}, CreatedBy: 3})
 	tests := []struct {
 		name     string
 		memberId uint64
@@ -303,7 +289,7 @@ func TestRemoveMember_WithAnApiKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(member(3, ownerRoleId), member(4, ownerRoleId), member(9, viewerRoleId))
-			_, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: 3, ProjectId: 5, Access: keyAccess, MemberId: tt.memberId})
+			_, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: 3, ProjectId: 5, MemberId: tt.memberId, ByApiKey: true})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

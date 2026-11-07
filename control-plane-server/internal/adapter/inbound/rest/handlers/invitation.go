@@ -58,10 +58,6 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	project, err := ContextProject(c)
-	if err != nil {
-		return err
-	}
 	access, err := ContextAccess(c)
 	if err != nil {
 		return err
@@ -77,7 +73,7 @@ func (h *InvitationHandler) Create(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.InviteMemberCommand{UserId: userId, ProjectId: project.Id, Access: access, Email: req.Email, RoleId: req.RoleId}
+	command := domain.InviteMemberCommand{UserId: userId, Access: access, Email: req.Email, RoleId: req.RoleId}
 	invitation, emailSent, err := h.invitations.InviteMember(c.Request().Context(), command)
 	if err != nil {
 		return err

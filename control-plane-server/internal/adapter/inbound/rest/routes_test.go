@@ -350,6 +350,12 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			e := echo.New()
 			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+				return func(c *echo.Context) error {
+					c.Set(sessionKey, true)
+					return next(c)
+				}
+			})
 			RegisterRoutes(e, port.Services{}, "X-API-Version")
 			for _, version := range []string{"", "1.0"} {
 				req := httptest.NewRequest(route.method, route.path, nil)
@@ -369,40 +375,68 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 }
 
 func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
-	routes := []struct{ method, path string }{
-		{http.MethodPost, "/change-password"},
-		{http.MethodPost, "/sign-out-all"},
-		{http.MethodPut, "/me"},
-		{http.MethodGet, "/me/totp"},
-		{http.MethodPost, "/me/totp/setup"},
-		{http.MethodPost, "/me/totp/enable"},
-		{http.MethodPost, "/me/totp/disable"},
-		{http.MethodGet, "/me/deletion"},
-		{http.MethodDelete, "/me"},
-		{http.MethodPost, "/me/api-keys"},
-		{http.MethodGet, "/me/api-keys"},
-		{http.MethodDelete, "/me/api-keys/7"},
+	sessionOnly := map[string]bool{
+		"GET /healthz":                         false,
+		"POST /evaluate":                       false,
+		"POST /sign-up":                        false,
+		"POST /sign-in":                        false,
+		"POST /sign-in/google":                 false,
+		"POST /sign-in/mfa":                    false,
+		"POST /refresh-token":                  false,
+		"POST /verify-email":                   false,
+		"POST /forgot-password":                false,
+		"POST /reset-password":                 false,
+		"POST /change-password":                true,
+		"POST /sign-out-all":                   true,
+		"GET /me":                              false,
+		"PUT /me":                              true,
+		"GET /me/totp":                         true,
+		"POST /me/totp/setup":                  true,
+		"POST /me/totp/enable":                 true,
+		"POST /me/totp/disable":                true,
+		"GET /me/deletion":                     true,
+		"DELETE /me":                           true,
+		"POST /me/api-keys":                    true,
+		"GET /me/api-keys":                     true,
+		"DELETE /me/api-keys/:apiKeyId":        true,
+		"POST /organizations":                  false,
+		"GET /organizations":                   false,
+		"POST /accept-organization-invitation": false,
+		"GET /projects":                        false,
+		"GET /projects/access":                 false,
+		"GET /actions":                         false,
+		"POST /accept-invitation":              false,
 	}
-	for _, credential := range []struct {
-		name       string
-		middleware echo.MiddlewareFunc
-	}{{"personal key", withUserApiKey}, {"project key", withProjectApiKey}} {
-		for _, route := range routes {
-			t.Run(credential.name+" "+route.method+" "+route.path, func(t *testing.T) {
+	routes := echo.New()
+	RegisterRoutes(routes, port.Services{}, "X-API-Version")
+	for _, route := range routes.Router().Routes() {
+		name := route.Method + " " + route.Path
+		if slices.Contains(route.Parameters, "projectKey") || slices.Contains(route.Parameters, "orgKey") {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			needsSession, ok := sessionOnly[name]
+			if !ok {
+				t.Fatalf("no session rule listed for %s", name)
+			}
+			if !needsSession {
+				return
+			}
+			for _, credential := range []echo.MiddlewareFunc{withUserApiKey, withProjectApiKey} {
 				e := echo.New()
 				e.HTTPErrorHandler = handlers.ErrorHandler
-				e.Use(credential.middleware)
+				e.Use(credential)
 				RegisterRoutes(e, port.Services{}, "X-API-Version")
 
-				req := httptest.NewRequest(route.method, route.path, nil)
+				req := httptest.NewRequest(route.Method, route.Reverse(7), nil)
 				req.Header.Set("X-API-Version", "1.0")
 				rec := httptest.NewRecorder()
 				e.ServeHTTP(rec, req)
 				if rec.Code != http.StatusForbidden || rec.Body.String() != `{"error":{"message":"permission denied: this route needs a signed-in session"}}`+"\n" {
 					t.Fatalf("status = %d, body = %s, want 403 asking for a session", rec.Code, rec.Body.String())
 				}
-			})
-		}
+			}
+		})
 	}
 }
 

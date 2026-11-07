@@ -28,12 +28,12 @@ func (s *ApiKeyApplicationService) CreateApiKey(ctx context.Context, command dom
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditApiKeyCreated, apiKey.Id, apiKey.Name, command.UserId)
+		return s.audit.RecordProjectEvent(ctx, command.Access.ProjectId, domain.AuditApiKeyCreated, apiKey.Id, apiKey.Name, command.UserId)
 	})
 	if err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
-	slog.InfoContext(ctx, "Created API key", "project_id", command.ProjectId, "api_key_id", apiKey.Id, "action_ids", command.ActionIds)
+	slog.InfoContext(ctx, "Created API key", "project_id", command.Access.ProjectId, "api_key_id", apiKey.Id, "action_ids", command.ActionIds)
 	return apiKey, key, nil
 }
 

@@ -93,6 +93,7 @@ func (s *stubOrganizations) DeleteOrganization(_ context.Context, _ domain.Delet
 func signedIn(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		c.Set("user", domain.User{Id: 3})
+		c.Set(sessionKey, true)
 		return next(c)
 	}
 }
@@ -323,7 +324,6 @@ func withProjectApiKey(next echo.HandlerFunc) echo.HandlerFunc {
 func withUserApiKey(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		c.Set("user", domain.User{Id: 3})
-		c.Set(handlers.UserApiKeyContextKey, domain.UserApiKey{Id: 7, UserId: 3})
 		return next(c)
 	}
 }
@@ -358,12 +358,12 @@ func TestAuthMiddleware(t *testing.T) {
 			return err
 		}
 		_, projectKey := handlers.ContextApiKey(c)
-		_, personalKey := handlers.ContextUserApiKey(c)
+		session, _ := c.Get(sessionKey).(bool)
 		apiKeyId := "none"
 		if id := domain.ApiKeyIdFrom(c.Request().Context()); id != nil {
 			apiKeyId = fmt.Sprint(*id)
 		}
-		return c.String(http.StatusOK, fmt.Sprintf("user %d, project key %t, personal key %t, audit key %s", userId, projectKey, personalKey, apiKeyId))
+		return c.String(http.StatusOK, fmt.Sprintf("user %d, project key %t, session %t, audit key %s", userId, projectKey, session, apiKeyId))
 	}
 	me := func(c *echo.Context) error {
 		user, err := handlers.ContextUser(c)
@@ -383,14 +383,14 @@ func TestAuthMiddleware(t *testing.T) {
 		keys     []string
 		userKeys []string
 	}{
-		{"access token", "/whoami", "Bearer eyJhbGci", nil, http.StatusOK, "user 3, project key false, personal key false, audit key none", []string{"eyJhbGci"}, nil, nil},
-		{"personal key", "/whoami", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "user 3, project key false, personal key true, audit key none", nil, nil, []string{"bcn_u_k3vqzbxr"}},
-		{"project key", "/whoami", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 3, project key true, personal key false, audit key 12", nil, []string{"bcn_k3vqzbxr"}, nil},
+		{"access token", "/whoami", "Bearer eyJhbGci", nil, http.StatusOK, "user 3, project key false, session true, audit key none", []string{"eyJhbGci"}, nil, nil},
+		{"personal key", "/whoami", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "user 3, project key false, session false, audit key none", nil, nil, []string{"bcn_u_k3vqzbxr"}},
+		{"project key", "/whoami", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 3, project key true, session false, audit key 12", nil, []string{"bcn_k3vqzbxr"}, nil},
 		{"project key on a user route", "/me", "Bearer bcn_k3vqzbxr", nil, http.StatusForbidden, `{"error":{"message":"permission denied: project API keys can't call this route"}}` + "\n", nil, []string{"bcn_k3vqzbxr"}, nil},
 		{"personal key on a user route", "/me", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "3", nil, nil, []string{"bcn_u_k3vqzbxr"}},
 		{"revoked key", "/whoami", "Bearer bcn_k3vqzbxr", fmt.Errorf("%w: API key was revoked", domain.ErrInvalidToken), http.StatusUnauthorized, `{"error":{"message":"invalid or expired token: API key was revoked"}}` + "\n", nil, []string{"bcn_k3vqzbxr"}, nil},
 		{"no credentials", "/whoami", "", nil, http.StatusUnauthorized, "", nil, nil, nil},
-		{"public path", "/healthz", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 0, project key false, personal key false, audit key none", nil, nil, nil},
+		{"public path", "/healthz", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "", nil, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -401,7 +401,7 @@ func TestAuthMiddleware(t *testing.T) {
 			e.GET("/whoami", whoami)
 			e.GET("/me", me)
 			e.GET("/healthz", func(c *echo.Context) error {
-				return c.String(http.StatusOK, "user 0, project key false, personal key false, audit key none")
+				return c.NoContent(http.StatusOK)
 			})
 
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)

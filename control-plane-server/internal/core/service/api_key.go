@@ -48,7 +48,7 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 		Name:      name,
 		KeyHash:   hashToken(key),
 		KeyPrefix: key[:apiKeyPrefixLength],
-		ProjectId: command.ProjectId,
+		ProjectId: command.Access.ProjectId,
 		ExpiresAt: command.ExpiresAt,
 		CreatedBy: command.UserId,
 		CreatedAt: now,
@@ -67,7 +67,7 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 			return domain.ScopedApiKey{}, "", err
 		}
 	}
-	scoped, err := s.apiKeys.FindById(ctx, command.ProjectId, apiKey.Id)
+	scoped, err := s.apiKeys.FindById(ctx, command.Access.ProjectId, apiKey.Id)
 	if err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
@@ -134,13 +134,13 @@ func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.Cr
 		return err
 	}
 
-	environments, err := s.environments.FindByProject(ctx, command.ProjectId)
+	environments, err := s.environments.FindByProject(ctx, command.Access.ProjectId)
 	if err != nil {
 		return err
 	}
 	for _, actionId := range command.ActionIds {
 		action := names[actionId]
-		for _, resource := range actionResources(command.ProjectKey, action, environments) {
+		for _, resource := range actionResources(command.Access.ProjectKey, action, environments) {
 			if err := decide(command.Access, action, resource); err != nil {
 				return err
 			}

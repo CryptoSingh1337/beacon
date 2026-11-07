@@ -11,8 +11,6 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-const UserApiKeyContextKey = "user_api_key"
-
 type SignUpRequest struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
@@ -295,11 +293,6 @@ func ContextUserId(c *echo.Context) (uint64, error) {
 
 func ContextApiKey(c *echo.Context) (domain.AuthenticatedApiKey, bool) {
 	apiKey, ok := c.Get("user").(domain.AuthenticatedApiKey)
-	return apiKey, ok
-}
-
-func ContextUserApiKey(c *echo.Context) (domain.UserApiKey, bool) {
-	apiKey, ok := c.Get(UserApiKeyContextKey).(domain.UserApiKey)
 	return apiKey, ok
 }
 

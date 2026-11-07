@@ -23,7 +23,7 @@ func NewAuthorizationDomainService(access port.AccessRepository, actions port.Ac
 
 func (s *AuthorizationDomainService) GetTarget(ctx context.Context, query domain.GetTargetQuery) (domain.Target, error) {
 	if query.ApiKey != nil {
-		return s.getApiKeyTarget(ctx, *query.ApiKey, query)
+		return s.getApiKeyTarget(ctx, query)
 	}
 	target, err := s.access.FindTarget(ctx, query.UserId, query.ProjectKey, query.EnvironmentId)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -32,8 +32,8 @@ func (s *AuthorizationDomainService) GetTarget(ctx context.Context, query domain
 	return target, err
 }
 
-func (s *AuthorizationDomainService) getApiKeyTarget(ctx context.Context, apiKey domain.AuthenticatedApiKey, query domain.GetTargetQuery) (domain.Target, error) {
-	if query.ProjectKey != apiKey.ProjectKey {
+func (s *AuthorizationDomainService) getApiKeyTarget(ctx context.Context, query domain.GetTargetQuery) (domain.Target, error) {
+	if query.ProjectKey != query.ApiKey.ProjectKey {
 		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "API key belongs to another project")
 		return domain.Target{}, domain.ErrNotFound
 	}
@@ -44,7 +44,7 @@ func (s *AuthorizationDomainService) getApiKeyTarget(ctx context.Context, apiKey
 	if err != nil {
 		return domain.Target{}, err
 	}
-	target.Access = apiKeyAccess(apiKey)
+	target.Access = apiKeyAccess(*query.ApiKey)
 	return target, nil
 }
 
@@ -53,9 +53,7 @@ func apiKeyAccess(apiKey domain.AuthenticatedApiKey) domain.Access {
 	return domain.Access{
 		ProjectId:  apiKey.ProjectId,
 		ProjectKey: apiKey.ProjectKey,
-		Roles:      []string{},
 		Documents:  []domain.PolicyDocument{{Schema: domain.PolicySchema, Statements: []domain.Statement{statement}}},
-		ApiKeyId:   apiKey.Id,
 	}
 }
 

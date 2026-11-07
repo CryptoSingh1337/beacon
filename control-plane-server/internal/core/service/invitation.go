@@ -40,7 +40,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	roles, err := s.roles.FindByIdsForShare(ctx, command.ProjectId, []uint64{command.RoleId})
+	roles, err := s.roles.FindByIdsForShare(ctx, command.Access.ProjectId, []uint64{command.RoleId})
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
@@ -50,20 +50,20 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err := s.checkGrantable(ctx, command.Access, roles[0].Id); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	if err := s.checkNotMember(ctx, command.ProjectId, email); err != nil {
+	if err := s.checkNotMember(ctx, command.Access.ProjectId, email); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.ProjectId, email, command.UserId)
+	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.Access.ProjectId, email, command.UserId)
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
 	if len(revoked) > 0 {
-		slog.InfoContext(ctx, "Revoking earlier pending invitation", "project_id", command.ProjectId, "invitation_ids", revoked)
+		slog.InfoContext(ctx, "Revoking earlier pending invitation", "project_id", command.Access.ProjectId, "invitation_ids", revoked)
 	}
 	token := rand.Text()
 	now := s.now()
 	invitation, err := s.invitations.Create(ctx, domain.Invitation{
-		ProjectId: command.ProjectId,
+		ProjectId: command.Access.ProjectId,
 		Email:     email,
 		RoleId:    command.RoleId,
 		TokenHash: hashToken(token),

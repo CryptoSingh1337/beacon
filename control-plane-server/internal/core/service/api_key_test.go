@@ -111,7 +111,7 @@ func newApiKeyFixture(documents ...domain.PolicyDocument) apiKeyFixture {
 func TestCreateApiKey(t *testing.T) {
 	f := newApiKeyFixture(editorDocument())
 	expiresAt := now.Add(24 * time.Hour)
-	command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: f.access, Name: "  checkout-api ", ActionIds: []uint64{4, 1, 15}, ExpiresAt: &expiresAt}
+	command := domain.CreateApiKeyCommand{UserId: 3, Access: f.access, Name: "  checkout-api ", ActionIds: []uint64{4, 1, 15}, ExpiresAt: &expiresAt}
 
 	apiKey, key, err := f.svc.Create(context.Background(), command)
 	if err != nil {
@@ -160,7 +160,7 @@ func TestCreateApiKey_Rejected(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newApiKeyFixture(editorDocument())
-			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: f.access, Name: tt.keyName, ActionIds: tt.actionIds, ExpiresAt: tt.expiresAt}
+			command := domain.CreateApiKeyCommand{UserId: 3, Access: f.access, Name: tt.keyName, ActionIds: tt.actionIds, ExpiresAt: tt.expiresAt}
 			_, _, err := f.svc.Create(context.Background(), command)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -195,7 +195,7 @@ func TestCreateApiKey_EnvironmentScopes(t *testing.T) {
 				delete(f.environments.environments, 1)
 				delete(f.environments.environments, 2)
 			}
-			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: f.access, Name: "ci", ActionIds: []uint64{15}}
+			command := domain.CreateApiKeyCommand{UserId: 3, Access: f.access, Name: "ci", ActionIds: []uint64{15}}
 			_, _, err := f.svc.Create(context.Background(), command)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -218,7 +218,7 @@ func TestCreateApiKey_WithAnApiKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newApiKeyFixture(fullDocument())
-			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", Access: keyAccess, Name: "ci", ActionIds: tt.actionIds}
+			command := domain.CreateApiKeyCommand{UserId: 3, Access: keyAccess, Name: "ci", ActionIds: tt.actionIds}
 			if _, _, err := f.svc.Create(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

@@ -200,11 +200,10 @@ type DeleteFlagCommand struct {
 }
 
 type InviteMemberCommand struct {
-	UserId    uint64
-	ProjectId uint64
-	Access    Access
-	Email     string
-	RoleId    uint64
+	UserId uint64
+	Access Access
+	Email  string
+	RoleId uint64
 }
 
 type RevokeInvitationCommand struct {
@@ -246,8 +245,8 @@ type RemoveMemberPolicyCommand struct {
 type RemoveMemberCommand struct {
 	UserId    uint64
 	ProjectId uint64
-	Access    Access
 	MemberId  uint64
+	ByApiKey  bool
 }
 
 type LeaveProjectCommand struct {
@@ -339,13 +338,11 @@ type DeleteRoleCommand struct {
 }
 
 type CreateApiKeyCommand struct {
-	UserId     uint64
-	ProjectId  uint64
-	ProjectKey string
-	Access     Access
-	Name       string
-	ActionIds  []uint64
-	ExpiresAt  *time.Time
+	UserId    uint64
+	Access    Access
+	Name      string
+	ActionIds []uint64
+	ExpiresAt *time.Time
 }
 
 type RevokeApiKeyCommand struct {

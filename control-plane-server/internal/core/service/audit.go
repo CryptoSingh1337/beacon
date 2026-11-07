@@ -24,33 +24,36 @@ func (s *AuditDomainService) ListOrganizationEvents(ctx context.Context, query d
 }
 
 func (s *AuditDomainService) RecordOrganizationEvent(ctx context.Context, organizationId uint64, eventType domain.AuditEventType, targetId uint64, targetName string, userId uint64) error {
-	return s.events.Create(ctx, domain.AuditEvent{OrganizationId: &organizationId, Type: eventType, TargetId: targetId, TargetName: targetName, ApiKeyId: domain.ApiKeyIdFrom(ctx), CreatedBy: userId})
+	return s.record(ctx, domain.AuditEvent{OrganizationId: &organizationId, Type: eventType, TargetId: targetId, TargetName: targetName, CreatedBy: userId})
 }
 
 func (s *AuditDomainService) RecordProjectLifecycleEvent(ctx context.Context, eventType domain.AuditEventType, project domain.Project, userId uint64) error {
-	return s.events.Create(ctx, domain.AuditEvent{
+	return s.record(ctx, domain.AuditEvent{
 		OrganizationId: &project.OrganizationId,
 		ProjectId:      &project.Id,
 		Type:           eventType,
 		TargetId:       project.Id,
 		TargetName:     project.Name,
-		ApiKeyId:       domain.ApiKeyIdFrom(ctx),
 		CreatedBy:      userId,
 	})
 }
 
 func (s *AuditDomainService) RecordProjectEvent(ctx context.Context, projectId uint64, eventType domain.AuditEventType, targetId uint64, targetName string, userId uint64) error {
-	return s.events.Create(ctx, domain.AuditEvent{ProjectId: &projectId, Type: eventType, TargetId: targetId, TargetName: targetName, ApiKeyId: domain.ApiKeyIdFrom(ctx), CreatedBy: userId})
+	return s.record(ctx, domain.AuditEvent{ProjectId: &projectId, Type: eventType, TargetId: targetId, TargetName: targetName, CreatedBy: userId})
 }
 
 func (s *AuditDomainService) RecordFlagEvent(ctx context.Context, projectId uint64, eventType domain.AuditEventType, flag domain.Flag, userId uint64) error {
-	return s.events.Create(ctx, domain.AuditEvent{
+	return s.record(ctx, domain.AuditEvent{
 		ProjectId:     &projectId,
 		EnvironmentId: &flag.EnvironmentId,
 		Type:          eventType,
 		TargetId:      flag.Id,
 		TargetName:    flag.Key,
-		ApiKeyId:      domain.ApiKeyIdFrom(ctx),
 		CreatedBy:     userId,
 	})
+}
+
+func (s *AuditDomainService) record(ctx context.Context, event domain.AuditEvent) error {
+	event.ApiKeyId = domain.ApiKeyIdFrom(ctx)
+	return s.events.Create(ctx, event)
 }

@@ -24,6 +24,7 @@ import (
 const (
 	clientIpHeader    = "X-Beacon-Client-Ip"
 	proxySecretHeader = "X-Beacon-Proxy-Secret"
+	sessionKey        = "session"
 )
 
 func ClientIpExtractor(proxySecret string) echo.IPExtractor {
@@ -132,7 +133,6 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 				if err != nil {
 					return nil, err
 				}
-				c.Set(handlers.UserApiKeyContextKey, apiKey)
 				withLogAttrs(c, "user_id", user.Id, "user_api_key_id", apiKey.Id)
 				return user, nil
 			case strings.HasPrefix(token, domain.ApiKeyPrefix):
@@ -148,6 +148,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 			if err != nil {
 				return nil, err
 			}
+			c.Set(sessionKey, true)
 			withLogAttrs(c, "user_id", user.Id)
 			return user, nil
 		},
@@ -162,9 +163,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string) echo.Middleware
 
 func SessionOnly(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		_, projectKey := handlers.ContextApiKey(c)
-		_, personalKey := handlers.ContextUserApiKey(c)
-		if projectKey || personalKey {
+		if session, _ := c.Get(sessionKey).(bool); !session {
 			return fmt.Errorf("%w: this route needs a signed-in session", domain.ErrForbidden)
 		}
 		return next(c)
