@@ -73,11 +73,11 @@ func nestingDepth(tokens *antlr.CommonTokenStream) int {
 	tokens.Fill()
 	depth, deepest := 0, 0
 	for _, token := range tokens.GetAllTokens() {
-		switch token.GetText() {
-		case "(":
+		switch token.GetTokenType() {
+		case ruleparser.RuleLexerLPAREN:
 			depth++
 			deepest = max(deepest, depth)
-		case ")":
+		case ruleparser.RuleLexerRPAREN:
 			depth--
 		}
 	}
@@ -85,12 +85,12 @@ func nestingDepth(tokens *antlr.CommonTokenStream) int {
 }
 
 func buildOr(ctx ruleparser.IOr_exprContext) (node, error) {
-	or, ok := ctx.(*ruleparser.OrExpressionContext)
-	if !ok {
+	children := ctx.AllAnd_expr()
+	if len(children) == 0 {
 		return nil, fmt.Errorf("unsupported expression %T", ctx)
 	}
-	operands := make([]node, 0, len(or.AllAnd_expr()))
-	for _, child := range or.AllAnd_expr() {
+	operands := make([]node, 0, len(children))
+	for _, child := range children {
 		operand, err := buildAnd(child)
 		if err != nil {
 			return nil, err
@@ -104,12 +104,12 @@ func buildOr(ctx ruleparser.IOr_exprContext) (node, error) {
 }
 
 func buildAnd(ctx ruleparser.IAnd_exprContext) (node, error) {
-	and, ok := ctx.(*ruleparser.AndExpressionContext)
-	if !ok {
+	children := ctx.AllUnary_expr()
+	if len(children) == 0 {
 		return nil, fmt.Errorf("unsupported expression %T", ctx)
 	}
-	operands := make([]node, 0, len(and.AllUnary_expr()))
-	for _, child := range and.AllUnary_expr() {
+	operands := make([]node, 0, len(children))
+	for _, child := range children {
 		operand, err := buildUnary(child)
 		if err != nil {
 			return nil, err
@@ -134,8 +134,8 @@ func buildUnary(ctx ruleparser.IUnary_exprContext) (node, error) {
 		return buildOr(unary.Or_expr())
 	case *ruleparser.SegmentExpressionContext:
 		return buildSegment(unary)
-	case *ruleparser.ComparisonExpressionContext:
-		return buildComparison(unary.Comparison())
+	case *ruleparser.ComparisonContext:
+		return buildComparison(unary)
 	default:
 		return nil, fmt.Errorf("unsupported expression %T", ctx)
 	}
@@ -153,29 +153,24 @@ func buildSegment(ctx *ruleparser.SegmentExpressionContext) (node, error) {
 	return segmentNode{key: key}, nil
 }
 
-func buildComparison(ctx ruleparser.IComparisonContext) (node, error) {
-	switch comparison := ctx.(type) {
-	case *ruleparser.NumberComparisonContext:
-		return buildNumberComparison(comparison)
-	case *ruleparser.StringComparisonContext:
-		value, err := stringLiteral(comparison.STRING().GetSymbol())
+func buildComparison(ctx *ruleparser.ComparisonContext) (node, error) {
+	path := ctx.VARIABLE().GetText()
+	switch {
+	case ctx.GetQuantifier() != nil:
+		return buildList(path, ctx.ALL() != nil, ctx.List())
+	case ctx.STRING() != nil:
+		value, err := stringLiteral(ctx.STRING().GetSymbol())
 		if err != nil {
 			return nil, err
 		}
-		return stringComparison{path: comparison.VARIABLE().GetText(), value: value}, nil
-	case *ruleparser.BooleanComparisonContext:
-		return booleanComparison{path: comparison.VARIABLE().GetText(), value: comparison.BOOLEAN().GetText() == "true"}, nil
-	case *ruleparser.InOneOfComparisonContext:
-		return buildInOneOf(comparison.VARIABLE().GetText(), comparison.Array_value())
-	case *ruleparser.InAllOfComparisonContext:
-		return buildInAllOf(comparison.VARIABLE().GetText(), comparison.Array_value())
-	default:
-		return nil, fmt.Errorf("unsupported comparison %T", ctx)
+		return stringComparison{path: path, value: value}, nil
+	case ctx.BOOLEAN() != nil:
+		return booleanComparison{path: path, value: ctx.BOOLEAN().GetText() == "true"}, nil
 	}
+	return buildNumberComparison(path, ctx)
 }
 
-func buildNumberComparison(ctx *ruleparser.NumberComparisonContext) (node, error) {
-	path := ctx.VARIABLE().GetText()
+func buildNumberComparison(path string, ctx *ruleparser.ComparisonContext) (node, error) {
 	var operator string
 	switch {
 	case ctx.GT() != nil:
@@ -198,42 +193,28 @@ func buildNumberComparison(ctx *ruleparser.NumberComparisonContext) (node, error
 	return numberComparison{path: path, operator: operator, value: value}, nil
 }
 
-func buildInOneOf(path string, ctx ruleparser.IArray_valueContext) (node, error) {
-	switch array := ctx.(type) {
-	case *ruleparser.NumberArrayContext:
-		values, err := numberLiterals(array.GetValues())
+func buildList(path string, all bool, list ruleparser.IListContext) (node, error) {
+	if numbers := list.GetNumbers(); len(numbers) > 0 {
+		values, err := numberLiterals(numbers)
 		if err != nil {
 			return nil, err
+		}
+		if all {
+			return numberAllOf{path: path, values: values}, nil
 		}
 		return numberOneOf{path: path, values: values, set: setOf(values)}, nil
-	case *ruleparser.StringArrayContext:
-		values, err := stringLiterals(array.GetValues())
+	}
+	if texts := list.GetStrings(); len(texts) > 0 {
+		values, err := stringLiterals(texts)
 		if err != nil {
 			return nil, err
+		}
+		if all {
+			return stringAllOf{path: path, values: values}, nil
 		}
 		return stringOneOf{path: path, values: values, set: setOf(values)}, nil
-	default:
-		return nil, fmt.Errorf("unsupported array for %q", path)
 	}
-}
-
-func buildInAllOf(path string, ctx ruleparser.IArray_valueContext) (node, error) {
-	switch array := ctx.(type) {
-	case *ruleparser.NumberArrayContext:
-		values, err := numberLiterals(array.GetValues())
-		if err != nil {
-			return nil, err
-		}
-		return numberAllOf{path: path, values: values}, nil
-	case *ruleparser.StringArrayContext:
-		values, err := stringLiterals(array.GetValues())
-		if err != nil {
-			return nil, err
-		}
-		return stringAllOf{path: path, values: values}, nil
-	default:
-		return nil, fmt.Errorf("unsupported array for %q", path)
-	}
+	return nil, fmt.Errorf("unsupported array for %q", path)
 }
 
 func numberLiteral(token antlr.Token) (float64, error) {

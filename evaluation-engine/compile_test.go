@@ -107,19 +107,15 @@ func TestCompile_InvalidLiteral(t *testing.T) {
 	}
 }
 
-func parsedComparison(t *testing.T, expression string) ruleparser.IComparisonContext {
+func parsedComparison(t *testing.T, expression string) *ruleparser.ComparisonContext {
 	t.Helper()
 	lexer := ruleparser.NewRuleLexer(antlr.NewInputStream(expression))
 	root := ruleparser.NewRuleParser(antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)).Root()
-	or := root.Or_expr().(*ruleparser.OrExpressionContext)
-	and := or.And_expr(0).(*ruleparser.AndExpressionContext)
-	return and.Unary_expr(0).(*ruleparser.ComparisonExpressionContext).Comparison()
+	return root.Or_expr().And_expr(0).Unary_expr(0).(*ruleparser.ComparisonContext)
 }
 
 func TestBuild_UnsupportedContext(t *testing.T) {
-	number := parsedComparison(t, `Rider.age > 1`).(*ruleparser.NumberComparisonContext)
-	oneOf := parsedComparison(t, `Rider.age in one of [40]`).(*ruleparser.InOneOfComparisonContext)
-	allOf := parsedComparison(t, `Rider.slots in all of [9]`).(*ruleparser.InAllOfComparisonContext)
+	number := parsedComparison(t, `Rider.age > 1`)
 
 	tests := []struct {
 		name  string
@@ -128,24 +124,14 @@ func TestBuild_UnsupportedContext(t *testing.T) {
 		{"or", func() (node, error) { return buildOr(ruleparser.NewEmptyOr_exprContext()) }},
 		{"and", func() (node, error) { return buildAnd(ruleparser.NewEmptyAnd_exprContext()) }},
 		{"unary", func() (node, error) { return buildUnary(ruleparser.NewEmptyUnary_exprContext()) }},
-		{"comparison", func() (node, error) { return buildComparison(ruleparser.NewEmptyComparisonContext()) }},
 		{"number without an operator", func() (node, error) {
-			ctx := ruleparser.NewNumberComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
+			ctx := ruleparser.NewComparisonContext(nil, ruleparser.NewEmptyUnary_exprContext())
 			ctx.AddTokenNode(number.VARIABLE().GetSymbol())
 			ctx.AddTokenNode(number.NUMBER().GetSymbol())
 			return buildComparison(ctx)
 		}},
-		{"in one of without numbers or strings", func() (node, error) {
-			ctx := ruleparser.NewInOneOfComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
-			ctx.AddTokenNode(oneOf.VARIABLE().GetSymbol())
-			ctx.AddChild(ruleparser.NewEmptyArray_valueContext())
-			return buildComparison(ctx)
-		}},
-		{"in all of without numbers or strings", func() (node, error) {
-			ctx := ruleparser.NewInAllOfComparisonContext(nil, ruleparser.NewEmptyComparisonContext())
-			ctx.AddTokenNode(allOf.VARIABLE().GetSymbol())
-			ctx.AddChild(ruleparser.NewEmptyArray_valueContext())
-			return buildComparison(ctx)
+		{"list without numbers or strings", func() (node, error) {
+			return buildList("Rider.age", false, ruleparser.NewEmptyListContext())
 		}},
 	}
 	for _, tt := range tests {

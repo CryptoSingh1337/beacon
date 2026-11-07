@@ -11,11 +11,11 @@ func (v *BaseRuleVisitor) VisitRoot(ctx *RootContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseRuleVisitor) VisitOrExpression(ctx *OrExpressionContext) interface{} {
+func (v *BaseRuleVisitor) VisitOr_expr(ctx *Or_exprContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseRuleVisitor) VisitAndExpression(ctx *AndExpressionContext) interface{} {
+func (v *BaseRuleVisitor) VisitAnd_expr(ctx *And_exprContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
@@ -31,34 +31,10 @@ func (v *BaseRuleVisitor) VisitSegmentExpression(ctx *SegmentExpressionContext) 
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseRuleVisitor) VisitComparisonExpression(ctx *ComparisonExpressionContext) interface{} {
+func (v *BaseRuleVisitor) VisitComparison(ctx *ComparisonContext) interface{} {
 	return v.VisitChildren(ctx)
 }
 
-func (v *BaseRuleVisitor) VisitNumberComparison(ctx *NumberComparisonContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitStringComparison(ctx *StringComparisonContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitBooleanComparison(ctx *BooleanComparisonContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitInOneOfComparison(ctx *InOneOfComparisonContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitInAllOfComparison(ctx *InAllOfComparisonContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitNumberArray(ctx *NumberArrayContext) interface{} {
-	return v.VisitChildren(ctx)
-}
-
-func (v *BaseRuleVisitor) VisitStringArray(ctx *StringArrayContext) interface{} {
+func (v *BaseRuleVisitor) VisitList(ctx *ListContext) interface{} {
 	return v.VisitChildren(ctx)
 }

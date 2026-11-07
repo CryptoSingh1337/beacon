@@ -10,11 +10,11 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#root.
 	VisitRoot(ctx *RootContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#OrExpression.
-	VisitOrExpression(ctx *OrExpressionContext) interface{}
+	// Visit a parse tree produced by RuleParser#or_expr.
+	VisitOr_expr(ctx *Or_exprContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#AndExpression.
-	VisitAndExpression(ctx *AndExpressionContext) interface{}
+	// Visit a parse tree produced by RuleParser#and_expr.
+	VisitAnd_expr(ctx *And_exprContext) interface{}
 
 	// Visit a parse tree produced by RuleParser#NotExpression.
 	VisitNotExpression(ctx *NotExpressionContext) interface{}
@@ -25,27 +25,9 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#SegmentExpression.
 	VisitSegmentExpression(ctx *SegmentExpressionContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#ComparisonExpression.
-	VisitComparisonExpression(ctx *ComparisonExpressionContext) interface{}
+	// Visit a parse tree produced by RuleParser#Comparison.
+	VisitComparison(ctx *ComparisonContext) interface{}
 
-	// Visit a parse tree produced by RuleParser#NumberComparison.
-	VisitNumberComparison(ctx *NumberComparisonContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#StringComparison.
-	VisitStringComparison(ctx *StringComparisonContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#BooleanComparison.
-	VisitBooleanComparison(ctx *BooleanComparisonContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#InOneOfComparison.
-	VisitInOneOfComparison(ctx *InOneOfComparisonContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#InAllOfComparison.
-	VisitInAllOfComparison(ctx *InAllOfComparisonContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#NumberArray.
-	VisitNumberArray(ctx *NumberArrayContext) interface{}
-
-	// Visit a parse tree produced by RuleParser#StringArray.
-	VisitStringArray(ctx *StringArrayContext) interface{}
+	// Visit a parse tree produced by RuleParser#list.
+	VisitList(ctx *ListContext) interface{}
 }

@@ -225,7 +225,10 @@ A rule is at most 16 KiB (`maxExpressionLength`) and nests parentheses, `not(...
 rule can exhaust the parser's stack. Depth counts the lexer's tokens, so parentheses inside a string don't count.
 
 The full grammar is in [`internal/parser/Rule.g4`](internal/parser/Rule.g4). Test cases for every operator, including
-error cases, are in [`expression_test.go`](expression_test.go).
+error cases, are in [`expression_test.go`](expression_test.go). Every choice in the grammar is made from the next token
+alone (LL(1)), so the parser never runs ANTLR's slower adaptive prediction. Keep it that way when extending it: factor
+out a shared prefix the way the comparison alternative of `unary_expr` does, and leave single-alternative rules
+unlabeled, since a label makes the parser allocate a second context per rule.
 
 ## Logging
 

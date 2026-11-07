@@ -26,17 +26,17 @@ func (s *BaseRuleListener) EnterRoot(ctx *RootContext) {}
 // ExitRoot is called when production root is exited.
 func (s *BaseRuleListener) ExitRoot(ctx *RootContext) {}
 
-// EnterOrExpression is called when production OrExpression is entered.
-func (s *BaseRuleListener) EnterOrExpression(ctx *OrExpressionContext) {}
+// EnterOr_expr is called when production or_expr is entered.
+func (s *BaseRuleListener) EnterOr_expr(ctx *Or_exprContext) {}
 
-// ExitOrExpression is called when production OrExpression is exited.
-func (s *BaseRuleListener) ExitOrExpression(ctx *OrExpressionContext) {}
+// ExitOr_expr is called when production or_expr is exited.
+func (s *BaseRuleListener) ExitOr_expr(ctx *Or_exprContext) {}
 
-// EnterAndExpression is called when production AndExpression is entered.
-func (s *BaseRuleListener) EnterAndExpression(ctx *AndExpressionContext) {}
+// EnterAnd_expr is called when production and_expr is entered.
+func (s *BaseRuleListener) EnterAnd_expr(ctx *And_exprContext) {}
 
-// ExitAndExpression is called when production AndExpression is exited.
-func (s *BaseRuleListener) ExitAndExpression(ctx *AndExpressionContext) {}
+// ExitAnd_expr is called when production and_expr is exited.
+func (s *BaseRuleListener) ExitAnd_expr(ctx *And_exprContext) {}
 
 // EnterNotExpression is called when production NotExpression is entered.
 func (s *BaseRuleListener) EnterNotExpression(ctx *NotExpressionContext) {}
@@ -56,50 +56,14 @@ func (s *BaseRuleListener) EnterSegmentExpression(ctx *SegmentExpressionContext)
 // ExitSegmentExpression is called when production SegmentExpression is exited.
 func (s *BaseRuleListener) ExitSegmentExpression(ctx *SegmentExpressionContext) {}
 
-// EnterComparisonExpression is called when production ComparisonExpression is entered.
-func (s *BaseRuleListener) EnterComparisonExpression(ctx *ComparisonExpressionContext) {}
+// EnterComparison is called when production Comparison is entered.
+func (s *BaseRuleListener) EnterComparison(ctx *ComparisonContext) {}
 
-// ExitComparisonExpression is called when production ComparisonExpression is exited.
-func (s *BaseRuleListener) ExitComparisonExpression(ctx *ComparisonExpressionContext) {}
+// ExitComparison is called when production Comparison is exited.
+func (s *BaseRuleListener) ExitComparison(ctx *ComparisonContext) {}
 
-// EnterNumberComparison is called when production NumberComparison is entered.
-func (s *BaseRuleListener) EnterNumberComparison(ctx *NumberComparisonContext) {}
+// EnterList is called when production list is entered.
+func (s *BaseRuleListener) EnterList(ctx *ListContext) {}
 
-// ExitNumberComparison is called when production NumberComparison is exited.
-func (s *BaseRuleListener) ExitNumberComparison(ctx *NumberComparisonContext) {}
-
-// EnterStringComparison is called when production StringComparison is entered.
-func (s *BaseRuleListener) EnterStringComparison(ctx *StringComparisonContext) {}
-
-// ExitStringComparison is called when production StringComparison is exited.
-func (s *BaseRuleListener) ExitStringComparison(ctx *StringComparisonContext) {}
-
-// EnterBooleanComparison is called when production BooleanComparison is entered.
-func (s *BaseRuleListener) EnterBooleanComparison(ctx *BooleanComparisonContext) {}
-
-// ExitBooleanComparison is called when production BooleanComparison is exited.
-func (s *BaseRuleListener) ExitBooleanComparison(ctx *BooleanComparisonContext) {}
-
-// EnterInOneOfComparison is called when production InOneOfComparison is entered.
-func (s *BaseRuleListener) EnterInOneOfComparison(ctx *InOneOfComparisonContext) {}
-
-// ExitInOneOfComparison is called when production InOneOfComparison is exited.
-func (s *BaseRuleListener) ExitInOneOfComparison(ctx *InOneOfComparisonContext) {}
-
-// EnterInAllOfComparison is called when production InAllOfComparison is entered.
-func (s *BaseRuleListener) EnterInAllOfComparison(ctx *InAllOfComparisonContext) {}
-
-// ExitInAllOfComparison is called when production InAllOfComparison is exited.
-func (s *BaseRuleListener) ExitInAllOfComparison(ctx *InAllOfComparisonContext) {}
-
-// EnterNumberArray is called when production NumberArray is entered.
-func (s *BaseRuleListener) EnterNumberArray(ctx *NumberArrayContext) {}
-
-// ExitNumberArray is called when production NumberArray is exited.
-func (s *BaseRuleListener) ExitNumberArray(ctx *NumberArrayContext) {}
-
-// EnterStringArray is called when production StringArray is entered.
-func (s *BaseRuleListener) EnterStringArray(ctx *StringArrayContext) {}
-
-// ExitStringArray is called when production StringArray is exited.
-func (s *BaseRuleListener) ExitStringArray(ctx *StringArrayContext) {}
+// ExitList is called when production list is exited.
+func (s *BaseRuleListener) ExitList(ctx *ListContext) {}

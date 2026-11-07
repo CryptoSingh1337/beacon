@@ -43,19 +43,21 @@ func rulelexerLexerInit() {
 		"DEFAULT_MODE",
 	}
 	staticData.LiteralNames = []string{
-		"", "'('", "')'", "'['", "','", "']'", "'and'", "'or'", "'not'", "'in'",
+		"", "'('", "')'", "'['", "']'", "','", "'and'", "'or'", "'not'", "'in'",
 		"'one'", "'all'", "'of'", "'segment'", "'>='", "'<='", "'=='", "'>'",
 		"'<'",
 	}
 	staticData.SymbolicNames = []string{
-		"", "", "", "", "", "", "AND", "OR", "NOT", "IN", "ONE", "ALL", "OF",
-		"SEGMENT", "GTE", "LTE", "EQ", "GT", "LT", "BOOLEAN", "RESERVED_VARIABLE",
-		"VARIABLE", "STRING", "NUMBER", "WS",
+		"", "LPAREN", "RPAREN", "LBRACKET", "RBRACKET", "COMMA", "AND", "OR",
+		"NOT", "IN", "ONE", "ALL", "OF", "SEGMENT", "GTE", "LTE", "EQ", "GT",
+		"LT", "BOOLEAN", "RESERVED_VARIABLE", "VARIABLE", "STRING", "NUMBER",
+		"WS",
 	}
 	staticData.RuleNames = []string{
-		"T__0", "T__1", "T__2", "T__3", "T__4", "AND", "OR", "NOT", "IN", "ONE",
-		"ALL", "OF", "SEGMENT", "GTE", "LTE", "EQ", "GT", "LT", "BOOLEAN", "RESERVED_VARIABLE",
-		"VARIABLE", "PART", "RESERVED_WORD", "STRING", "NUMBER", "WS",
+		"LPAREN", "RPAREN", "LBRACKET", "RBRACKET", "COMMA", "AND", "OR", "NOT",
+		"IN", "ONE", "ALL", "OF", "SEGMENT", "GTE", "LTE", "EQ", "GT", "LT",
+		"BOOLEAN", "RESERVED_VARIABLE", "VARIABLE", "PART", "RESERVED_WORD",
+		"STRING", "NUMBER", "WS",
 	}
 	staticData.PredictionContextCache = antlr.NewPredictionContextCache()
 	staticData.serializedATN = []int32{
@@ -99,7 +101,7 @@ func rulelexerLexerInit() {
 		1, 0, 0, 0, 45, 160, 1, 0, 0, 0, 47, 162, 1, 0, 0, 0, 49, 174, 1, 0, 0,
 		0, 51, 190, 1, 0, 0, 0, 53, 54, 5, 40, 0, 0, 54, 2, 1, 0, 0, 0, 55, 56,
 		5, 41, 0, 0, 56, 4, 1, 0, 0, 0, 57, 58, 5, 91, 0, 0, 58, 6, 1, 0, 0, 0,
-		59, 60, 5, 44, 0, 0, 60, 8, 1, 0, 0, 0, 61, 62, 5, 93, 0, 0, 62, 10, 1,
+		59, 60, 5, 93, 0, 0, 60, 8, 1, 0, 0, 0, 61, 62, 5, 44, 0, 0, 62, 10, 1,
 		0, 0, 0, 63, 64, 5, 97, 0, 0, 64, 65, 5, 110, 0, 0, 65, 66, 5, 100, 0,
 		0, 66, 12, 1, 0, 0, 0, 67, 68, 5, 111, 0, 0, 68, 69, 5, 114, 0, 0, 69,
 		14, 1, 0, 0, 0, 70, 71, 5, 110, 0, 0, 71, 72, 5, 111, 0, 0, 72, 73, 5,
@@ -189,11 +191,11 @@ func NewRuleLexer(input antlr.CharStream) *RuleLexer {
 
 // RuleLexer tokens.
 const (
-	RuleLexerT__0              = 1
-	RuleLexerT__1              = 2
-	RuleLexerT__2              = 3
-	RuleLexerT__3              = 4
-	RuleLexerT__4              = 5
+	RuleLexerLPAREN            = 1
+	RuleLexerRPAREN            = 2
+	RuleLexerLBRACKET          = 3
+	RuleLexerRBRACKET          = 4
+	RuleLexerCOMMA             = 5
 	RuleLexerAND               = 6
 	RuleLexerOR                = 7
 	RuleLexerNOT               = 8

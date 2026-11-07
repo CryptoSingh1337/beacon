@@ -5,32 +5,32 @@ root
     ;
 
 or_expr
-    : and_expr (OR and_expr)*                           # OrExpression
+    : and_expr (OR and_expr)*
     ;
 
 and_expr
-    : unary_expr (AND unary_expr)*                      # AndExpression
+    : unary_expr (AND unary_expr)*
     ;
 
 unary_expr
-    : NOT '(' or_expr ')'                               # NotExpression
-    | '(' or_expr ')'                                   # ParenthesizedExpression
-    | IN SEGMENT STRING                                 # SegmentExpression
-    | comparison                                        # ComparisonExpression
+    : NOT LPAREN or_expr RPAREN                                 # NotExpression
+    | LPAREN or_expr RPAREN                                     # ParenthesizedExpression
+    | IN SEGMENT STRING                                         # SegmentExpression
+    | VARIABLE ( operator=(GT | LT | GTE | LTE) NUMBER
+               | EQ literal=(NUMBER | STRING | BOOLEAN)
+               | IN quantifier=(ONE | ALL) OF list )            # Comparison
     ;
 
-comparison
-    : VARIABLE (GT | LT | EQ | GTE | LTE) NUMBER        # NumberComparison
-    | VARIABLE EQ STRING                                # StringComparison
-    | VARIABLE EQ BOOLEAN                               # BooleanComparison
-    | VARIABLE IN ONE OF array_value                    # InOneOfComparison
-    | VARIABLE IN ALL OF array_value                    # InAllOfComparison
+list
+    : LBRACKET ( numbers+=NUMBER (COMMA numbers+=NUMBER)*
+               | strings+=STRING (COMMA strings+=STRING)* ) RBRACKET
     ;
 
-array_value
-    : '[' values+=NUMBER (',' values+=NUMBER)* ']'      # NumberArray
-    | '[' values+=STRING (',' values+=STRING)* ']'      # StringArray
-    ;
+LPAREN   : '(';
+RPAREN   : ')';
+LBRACKET : '[';
+RBRACKET : ']';
+COMMA    : ',';
 
 AND : 'and';
 OR  : 'or';

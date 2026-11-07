@@ -10,11 +10,11 @@ type RuleListener interface {
 	// EnterRoot is called when entering the root production.
 	EnterRoot(c *RootContext)
 
-	// EnterOrExpression is called when entering the OrExpression production.
-	EnterOrExpression(c *OrExpressionContext)
+	// EnterOr_expr is called when entering the or_expr production.
+	EnterOr_expr(c *Or_exprContext)
 
-	// EnterAndExpression is called when entering the AndExpression production.
-	EnterAndExpression(c *AndExpressionContext)
+	// EnterAnd_expr is called when entering the and_expr production.
+	EnterAnd_expr(c *And_exprContext)
 
 	// EnterNotExpression is called when entering the NotExpression production.
 	EnterNotExpression(c *NotExpressionContext)
@@ -25,38 +25,20 @@ type RuleListener interface {
 	// EnterSegmentExpression is called when entering the SegmentExpression production.
 	EnterSegmentExpression(c *SegmentExpressionContext)
 
-	// EnterComparisonExpression is called when entering the ComparisonExpression production.
-	EnterComparisonExpression(c *ComparisonExpressionContext)
+	// EnterComparison is called when entering the Comparison production.
+	EnterComparison(c *ComparisonContext)
 
-	// EnterNumberComparison is called when entering the NumberComparison production.
-	EnterNumberComparison(c *NumberComparisonContext)
-
-	// EnterStringComparison is called when entering the StringComparison production.
-	EnterStringComparison(c *StringComparisonContext)
-
-	// EnterBooleanComparison is called when entering the BooleanComparison production.
-	EnterBooleanComparison(c *BooleanComparisonContext)
-
-	// EnterInOneOfComparison is called when entering the InOneOfComparison production.
-	EnterInOneOfComparison(c *InOneOfComparisonContext)
-
-	// EnterInAllOfComparison is called when entering the InAllOfComparison production.
-	EnterInAllOfComparison(c *InAllOfComparisonContext)
-
-	// EnterNumberArray is called when entering the NumberArray production.
-	EnterNumberArray(c *NumberArrayContext)
-
-	// EnterStringArray is called when entering the StringArray production.
-	EnterStringArray(c *StringArrayContext)
+	// EnterList is called when entering the list production.
+	EnterList(c *ListContext)
 
 	// ExitRoot is called when exiting the root production.
 	ExitRoot(c *RootContext)
 
-	// ExitOrExpression is called when exiting the OrExpression production.
-	ExitOrExpression(c *OrExpressionContext)
+	// ExitOr_expr is called when exiting the or_expr production.
+	ExitOr_expr(c *Or_exprContext)
 
-	// ExitAndExpression is called when exiting the AndExpression production.
-	ExitAndExpression(c *AndExpressionContext)
+	// ExitAnd_expr is called when exiting the and_expr production.
+	ExitAnd_expr(c *And_exprContext)
 
 	// ExitNotExpression is called when exiting the NotExpression production.
 	ExitNotExpression(c *NotExpressionContext)
@@ -67,27 +49,9 @@ type RuleListener interface {
 	// ExitSegmentExpression is called when exiting the SegmentExpression production.
 	ExitSegmentExpression(c *SegmentExpressionContext)
 
-	// ExitComparisonExpression is called when exiting the ComparisonExpression production.
-	ExitComparisonExpression(c *ComparisonExpressionContext)
+	// ExitComparison is called when exiting the Comparison production.
+	ExitComparison(c *ComparisonContext)
 
-	// ExitNumberComparison is called when exiting the NumberComparison production.
-	ExitNumberComparison(c *NumberComparisonContext)
-
-	// ExitStringComparison is called when exiting the StringComparison production.
-	ExitStringComparison(c *StringComparisonContext)
-
-	// ExitBooleanComparison is called when exiting the BooleanComparison production.
-	ExitBooleanComparison(c *BooleanComparisonContext)
-
-	// ExitInOneOfComparison is called when exiting the InOneOfComparison production.
-	ExitInOneOfComparison(c *InOneOfComparisonContext)
-
-	// ExitInAllOfComparison is called when exiting the InAllOfComparison production.
-	ExitInAllOfComparison(c *InAllOfComparisonContext)
-
-	// ExitNumberArray is called when exiting the NumberArray production.
-	ExitNumberArray(c *NumberArrayContext)
-
-	// ExitStringArray is called when exiting the StringArray production.
-	ExitStringArray(c *StringArrayContext)
+	// ExitList is called when exiting the list production.
+	ExitList(c *ListContext)
 }

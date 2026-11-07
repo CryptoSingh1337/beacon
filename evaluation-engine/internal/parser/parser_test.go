@@ -112,22 +112,12 @@ func shape(root parser.IRootContext) string {
 	return orShape(root.Or_expr())
 }
 
-// orTerms and andTerms unwrap the labeled alternatives; or_expr and and_expr
-// each have a single alternative, so the assertion always holds on a valid tree.
-func orTerms(ctx parser.IOr_exprContext) []parser.IAnd_exprContext {
-	return ctx.(*parser.OrExpressionContext).AllAnd_expr()
-}
-
-func andTerms(ctx parser.IAnd_exprContext) []parser.IUnary_exprContext {
-	return ctx.(*parser.AndExpressionContext).AllUnary_expr()
-}
-
 func orShape(ctx parser.IOr_exprContext) string {
-	return group("or", orTerms(ctx), andShape)
+	return group("or", ctx.AllAnd_expr(), andShape)
 }
 
 func andShape(ctx parser.IAnd_exprContext) string {
-	return group("and", andTerms(ctx), unaryShape)
+	return group("and", ctx.AllUnary_expr(), unaryShape)
 }
 
 func unaryShape(ctx parser.IUnary_exprContext) string {
@@ -138,14 +128,14 @@ func unaryShape(ctx parser.IUnary_exprContext) string {
 		return orShape(c.Or_expr())
 	case *parser.SegmentExpressionContext:
 		return "[in " + c.SEGMENT().GetText() + " " + c.STRING().GetText() + "]"
-	case *parser.ComparisonExpressionContext:
-		return comparisonShape(c.Comparison())
+	case *parser.ComparisonContext:
+		return comparisonShape(c)
 	default:
 		panic(fmt.Sprintf("unexpected unary_expr alternative %T", ctx))
 	}
 }
 
-func comparisonShape(ctx parser.IComparisonContext) string {
+func comparisonShape(ctx *parser.ComparisonContext) string {
 	parts := make([]string, 0, ctx.GetChildCount())
 	for _, child := range ctx.GetChildren() {
 		parts = append(parts, child.(antlr.ParseTree).GetText())
@@ -559,24 +549,20 @@ func TestComparisonOperands(t *testing.T) {
 			if r.errorKind() != none {
 				t.Fatalf("%q failed to parse:\n%s", tc.expr, r.errorReport())
 			}
-			unary := andTerms(orTerms(r.tree.Or_expr())[0])[0]
-			cmp := unary.(*parser.ComparisonExpressionContext).Comparison()
+			cmp := r.tree.Or_expr().And_expr(0).Unary_expr(0).(*parser.ComparisonContext)
 
 			if got := cmp.GetChild(1).(antlr.TerminalNode).GetSymbol().GetTokenType(); got != tc.wantOp {
 				t.Errorf("operator token: got %d, want %d", got, tc.wantOp)
 			}
 
-			var kind, ident, value string
-			switch c := cmp.(type) {
-			case *parser.NumberComparisonContext:
-				kind, ident, value = "number", c.VARIABLE().GetText(), c.NUMBER().GetText()
-			case *parser.StringComparisonContext:
-				kind, ident, value = "string", c.VARIABLE().GetText(), c.STRING().GetText()
-			case *parser.BooleanComparisonContext:
-				kind, ident, value = "boolean", c.VARIABLE().GetText(), c.BOOLEAN().GetText()
-			default:
-				t.Fatalf("unexpected comparison alternative %T", cmp)
+			kind, literal := "number", cmp.NUMBER()
+			switch {
+			case cmp.STRING() != nil:
+				kind, literal = "string", cmp.STRING()
+			case cmp.BOOLEAN() != nil:
+				kind, literal = "boolean", cmp.BOOLEAN()
 			}
+			ident, value := cmp.VARIABLE().GetText(), literal.GetText()
 
 			if kind != tc.wantKind {
 				t.Fatalf("expected a %s comparison, got a %s comparison", tc.wantKind, kind)
@@ -612,26 +598,18 @@ func TestInOneOfOperands(t *testing.T) {
 			if r.errorKind() != none {
 				t.Fatalf("%q failed to parse:\n%s", tc.expr, r.errorReport())
 			}
-			unary := andTerms(orTerms(r.tree.Or_expr())[0])[0]
-			cmp, ok := unary.(*parser.ComparisonExpressionContext).Comparison().(*parser.InOneOfComparisonContext)
-			if !ok {
-				t.Fatalf("expected an in one of comparison, got %T", unary)
+			cmp := r.tree.Or_expr().And_expr(0).Unary_expr(0).(*parser.ComparisonContext)
+			if cmp.ONE() == nil {
+				t.Fatalf("expected an in one of comparison, got %q", cmp.GetText())
 			}
 
-			var tokens []antlr.Token
-			switch a := cmp.Array_value().(type) {
-			case *parser.StringArrayContext:
-				if !tc.wantString {
-					t.Fatalf("expected a number array, got a string array")
-				}
-				tokens = a.GetValues()
-			case *parser.NumberArrayContext:
-				if tc.wantString {
-					t.Fatalf("expected a string array, got a number array")
-				}
-				tokens = a.GetValues()
-			default:
-				t.Fatalf("unexpected array alternative %T", a)
+			list := cmp.List()
+			tokens, other := list.GetNumbers(), list.GetStrings()
+			if tc.wantString {
+				tokens, other = other, tokens
+			}
+			if len(tokens) == 0 || len(other) > 0 {
+				t.Fatalf("list %q holds the wrong type", list.GetText())
 			}
 
 			values := make([]string, len(tokens))
@@ -669,13 +647,13 @@ func TestLexerTokens(t *testing.T) {
 		{"escaped quote stays in string", `"a\"b"`, "STRING"},
 		{"escaped backslash ends string", `"\\" x`, "STRING VARIABLE"},
 		{"adjacent strings", `"a""b"`, "STRING STRING"},
-		{"parens", `(not)`, "'(' NOT ')'"},
+		{"parens", `(not)`, "LPAREN NOT RPAREN"},
 		{"in one of keywords", `in one of`, "IN ONE OF"},
 		{"in one of vs identifiers", `inner oneway often in.x one.x of.x`, "VARIABLE VARIABLE VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE"},
 		{"in one of are case sensitive", `IN One oF`, "VARIABLE VARIABLE VARIABLE"},
 		{"in segment keywords", `in segment "x"`, "IN SEGMENT STRING"},
 		{"segment vs identifiers", `segments segment.x Rider.segment Rider.segments`, "VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE VARIABLE"},
-		{"array", `[1, "a"]`, "'[' NUMBER ',' STRING ']'"},
+		{"array", `[1, "a"]`, "LBRACKET NUMBER COMMA STRING RBRACKET"},
 		{"booleans", `true false`, "BOOLEAN BOOLEAN"},
 		{"booleans vs identifiers", `trueish falsey true.x Rider.false Rider.falsey`, "VARIABLE VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE VARIABLE"},
 		{"booleans are case sensitive", `True FALSE Rider.True`, "VARIABLE VARIABLE VARIABLE"},
@@ -734,7 +712,7 @@ func TestParseStress(t *testing.T) {
 
 	t.Run("and chain keeps every term", func(t *testing.T) {
 		r := parse(repeatJoin("a > 1", " and ", terms))
-		if got := len(andTerms(orTerms(r.tree.Or_expr())[0])); got != terms {
+		if got := len(r.tree.Or_expr().And_expr(0).AllUnary_expr()); got != terms {
 			t.Fatalf("got %d terms, want %d", got, terms)
 		}
 	})
