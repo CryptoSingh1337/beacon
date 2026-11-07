@@ -31,7 +31,7 @@ function onSubmit(event: FormSubmitEvent<UserApiKeyInput>) {
 <template>
   <UModal
     :title="created ? 'Copy your API key' : 'New personal API key'"
-    :description="created ? 'Store it somewhere safe, like your automation\'s secrets.' : 'When authentication is available, this key will have your current permissions. You can\'t use it for requests yet.'"
+    :description="created ? 'Store it somewhere safe, like your automation\'s secrets.' : 'It acts as you, with your current permissions, everywhere except your account settings.'"
     :dismissible="!created"
     :close="!created"
   >
@@ -51,7 +51,7 @@ function onSubmit(event: FormSubmitEvent<UserApiKeyInput>) {
           block
         />
         <p class="text-sm text-muted">
-          API key authentication isn't available yet. This key can't authenticate requests.
+          Send it on each request as <code class="whitespace-nowrap font-mono text-highlighted">Authorization: Bearer &lt;key&gt;</code>.
         </p>
       </div>
 

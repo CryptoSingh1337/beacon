@@ -12,15 +12,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
 on the hosted Free plan and run Enterprise on their own infrastructure.
 
-### FEAT-002 · API key authentication
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-10-27
-
-- **Goal:** Services and scripts call Beacon with a project or personal API key instead of a user session.
-- **Scope:** Accept a key in `Authorization: Bearer`, refuse expired and revoked ones, limit a project key to its
-  scoped actions in its project and a personal key to its user's routes outside the account, record the key on audit
-  events, and update `last_used_at` at most once a minute.
-
 ### FEAT-019 · MCP server
 
 **Area:** server · **Status:** Planned · **Added:** 2026-10-29
@@ -192,6 +183,7 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-002 | API key authentication                | 2026-11-07 |
 | FEAT-028 | Account deletion                      | 2026-11-05 |
 | FEAT-030 | Organization audit trail              | 2026-11-05 |
 | FEAT-012 | Project audit trail                   | 2026-11-05 |

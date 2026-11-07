@@ -74,6 +74,9 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
           :value="created.key"
           block
         />
+        <p class="text-sm text-muted">
+          Send it on each request as <code class="whitespace-nowrap font-mono text-highlighted">Authorization: Bearer &lt;key&gt;</code>.
+        </p>
       </div>
 
       <UForm

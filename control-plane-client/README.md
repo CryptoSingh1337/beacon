@@ -822,8 +822,9 @@ expired ones marked "Expired". Scopes and secrets follow the server's
 - **New API key** (`app/components/api-key/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or
   none) and at least one action, grouped by resource. It lists only the actions the user may grant, checked as the
   server does: a project action on the project, and an environment action on every environment, both `*` and each one.
-- After creating, the modal shows the secret once with a copy button. Only "Done" closes it, not Escape or a click
-  outside, so the secret isn't lost by accident.
+- After creating, the modal shows the secret once with a copy button, and how to send it
+  (`Authorization: Bearer <key>`; see [API key authentication](../control-plane-server/README.md#api-key-authentication)).
+  Only "Done" closes it, not Escape or a click outside, so the secret isn't lost by accident.
 - **Revoke** asks for confirmation. Keys have no edit action.
 
 Without `api_key:read`, the page skips the API keys request and says the user can't see the keys.
@@ -831,17 +832,17 @@ Without `api_key:read`, the page skips the API keys request and says the user ca
 ### Personal API keys
 
 The account modal's **API keys** section (`app/components/user/UserApiKeys.vue`) is available to every signed-in
-user. It lists only their own keys, with the prefix, creation date and expiry, and marks expired keys. A failed list
-request shows a retry action inside the section, leaving the rest of the modal usable.
+user. It lists only their own keys, with the prefix, creation date, last use ("Never used" until then) and expiry,
+and marks expired keys. A failed list request shows a retry action inside the section, leaving the rest of the modal
+usable.
 
+- A personal key acts as the user, with their current permissions, everywhere except the account settings (see
+  [API key authentication](../control-plane-server/README.md#api-key-authentication)).
 - **New API key** (`app/components/user/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or
-  none). There is no permission picker: personal keys are intended to use the user's current permissions.
-- The secret is shown once with a copy button; only **Done** closes the secret display. It isn't stored in the query
-  cache or session.
+  none). There is no permission picker, since the key uses the user's current permissions.
+- The secret is shown once with a copy button and how to send it; only **Done** closes the secret display. It isn't
+  stored in the query cache or session.
 - **Revoke** asks for confirmation and removes the key from the list. Keys have no edit action.
-- Known gap: the section and creation modal say key authentication isn't available, though the server accepts these
-  keys (see [API key authentication](../control-plane-server/README.md#api-key-authentication)). `FEAT-002`'s client
-  round replaces that copy.
 
 ## Audit log
 
@@ -850,7 +851,8 @@ Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. Both r
 `app/components/audit/`: an untitled section with the table and its `ListMore`.
 
 - Each row shows when, who (name, email and picture), and the change as a sentence, such as "Turned on
-  `new-checkout`" or "Changed Ravi's roles". The project's log adds an Environment column for flag events, hidden on
+  `new-checkout`" or "Changed Ravi's roles". A change made with a project API key adds "via" and the key's name, in a
+  mono badge, after its creator. The project's log adds an Environment column for flag events, hidden on
   small screens.
 - `auditChange` in `app/utils/audit.ts` maps each event type to its sentence, with the target's name set in
   `font-mono` for flag keys and attribute paths. An unknown type shows as a mono badge before the target's name.

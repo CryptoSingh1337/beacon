@@ -7,6 +7,10 @@ export interface AuditEvent {
     email: string
     image: string
   }
+  api_key: {
+    id: number
+    name: string
+  } | null
   target: {
     id: number
     name: string

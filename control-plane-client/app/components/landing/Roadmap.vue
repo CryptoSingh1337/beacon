@@ -16,6 +16,7 @@ const today = [
   'Account deletion',
   'Two-factor authentication',
   'Project and personal API keys',
+  'API key authentication',
   'Project and organization audit trails'
 ]
 
@@ -24,7 +25,6 @@ const milestones = [{
   title: 'Teams, automation and plans',
   goal: 'Scripts and AI tools work with Beacon, larger teams get finer access and approvals, and Enterprise runs self-hosted.',
   items: [
-    'API key authentication',
     'MCP server for AI tools',
     'Segments',
     'Change requests and approvals',

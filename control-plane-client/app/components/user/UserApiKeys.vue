@@ -39,15 +39,9 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
 <template>
   <section class="flex flex-col gap-4">
     <p class="text-sm text-muted">
-      Keys for your own automation, with your current permissions once authentication is available.
+      Keys for your scripts and tools. A key acts as you, with your current permissions, everywhere except your account
+      settings.
     </p>
-
-    <UAlert
-      title="API key authentication is coming later"
-      description="You can create and revoke keys now, but they can't authenticate requests yet."
-      icon="i-lucide-info"
-      variant="subtle"
-    />
 
     <UButton
       label="New API key"
@@ -98,6 +92,13 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
                 date-style="medium"
               />
             </span>
+            <span v-if="apiKey.last_used_at">
+              Last used <NuxtTime
+                :datetime="apiKey.last_used_at"
+                date-style="medium"
+              />
+            </span>
+            <span v-else>Never used</span>
             <span v-if="!apiKey.expires_at">Never expires</span>
             <UBadge
               v-else-if="isExpired(apiKey.expires_at)"
@@ -131,7 +132,7 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
     <UEmpty
       v-else-if="!error"
       title="No personal API keys yet"
-      description="Create a key for your future automation. Only you can manage your keys."
+      description="Create a key for your scripts and tools. Only you can manage your keys."
     />
 
     <ListMore

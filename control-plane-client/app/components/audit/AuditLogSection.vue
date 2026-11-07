@@ -52,11 +52,21 @@ const virtualize = {
       </template>
 
       <template #actor-cell="{ row }">
-        <UUser
-          :name="row.original.actor.name"
-          :description="row.original.actor.email"
-          :avatar="{ src: row.original.actor.image, alt: row.original.actor.name }"
-        />
+        <div class="flex items-center gap-2">
+          <UUser
+            :name="row.original.actor.name"
+            :description="row.original.actor.email"
+            :avatar="{ src: row.original.actor.image, alt: row.original.actor.name }"
+          />
+          <template v-if="row.original.api_key">
+            <span class="text-muted">via</span>
+            <UBadge
+              :label="row.original.api_key.name"
+              icon="i-lucide-key-round"
+              class="font-mono"
+            />
+          </template>
+        </div>
       </template>
 
       <template #change-cell="{ row: { original: { change, target, type } } }">
