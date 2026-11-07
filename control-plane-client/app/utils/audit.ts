@@ -26,6 +26,9 @@ const auditTemplates: Record<string, string> = {
   'rollout_strategy.created': 'Created the rollout strategy {target}',
   'rollout_strategy.updated': 'Edited the rollout strategy {target}',
   'rollout_strategy.deleted': 'Deleted the rollout strategy {target}',
+  'segment.created': 'Created the segment {target}',
+  'segment.updated': 'Edited the segment {target}',
+  'segment.deleted': 'Deleted the segment {target}',
   'flag.created': 'Created the flag {target}',
   'flag.updated': 'Edited the flag {target}',
   'flag.restored': 'Restored a version of {target}',
@@ -52,5 +55,5 @@ export function auditChange(type: string) {
     return undefined
   }
   const [before = '', after] = template.split('{target}')
-  return { before, after, mono: type.startsWith('flag.') || type.startsWith('attribute.') }
+  return { before, after, mono: type.startsWith('flag.') || type.startsWith('attribute.') || type.startsWith('segment.') }
 }

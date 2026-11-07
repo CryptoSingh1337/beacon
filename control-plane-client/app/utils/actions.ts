@@ -5,7 +5,8 @@ const actionGroupLabels: Record<string, string> = {
   member: 'Members',
   api_key: 'API keys',
   attribute: 'Attributes',
-  rollout_strategy: 'Rollout strategies'
+  rollout_strategy: 'Rollout strategies',
+  segment: 'Segments'
 }
 
 export function groupActions<T extends { name: string }>(actions: T[]) {

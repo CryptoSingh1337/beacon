@@ -348,6 +348,17 @@ export const ruleCheckSchema = z.object({
 
 export const flagTestFormSchema = z.object({ data: jsonRecordText })
 
+export const segmentSchema = z.object({
+  key: flagKey,
+  name,
+  description,
+  expression: requiredString('Rule')
+})
+
+export const segmentUpdateSchema = segmentSchema
+  .omit({ key: true })
+  .extend({ version: id })
+
 const flagValueSchemas = {
   BOOLEAN: z.enum(['true', 'false']).transform(value => value === 'true'),
   STRING: z.string(),
@@ -413,6 +424,8 @@ export type AttributeUpdateInput = z.output<typeof attributeUpdateSchema>
 export type AttributeImportInput = z.output<typeof attributeImportSchema>
 export type AttributeImportFormInput = z.output<typeof attributeImportFormSchema>
 export type AttributeType = AttributeInput['type']
+export type SegmentInput = z.output<typeof segmentSchema>
+export type SegmentUpdateInput = z.output<typeof segmentUpdateSchema>
 export type FlagType = FlagInput['type']
 export type FlagValue = z.output<typeof flagRuleSchema>['value']
 export type Statement = z.output<typeof statementSchema>
@@ -425,6 +438,7 @@ export type Action = 'project:read' | 'project:update' | 'project:delete'
   | 'api_key:read' | 'api_key:create' | 'api_key:revoke'
   | 'attribute:manage'
   | 'rollout_strategy:manage'
+  | 'segment:manage'
   | 'project_audit_log:read'
 
 export interface Project {
@@ -574,7 +588,7 @@ export interface AttributeImport {
   skipped: SkippedAttribute[]
 }
 
-export interface AttributeFlag {
+export interface FlagRef {
   id: number
   key: string
   name: string
@@ -582,7 +596,19 @@ export interface AttributeFlag {
   environment_key: string
 }
 
-export type RuleWarningCode = 'UNKNOWN_ATTRIBUTE' | 'WRONG_TYPE' | 'UNEXPECTED_VALUE'
+export interface Segment {
+  id: number
+  project_id: number
+  key: string
+  name: string
+  description: string | null
+  expression: string
+  version: number
+  created_at: string
+  updated_at: string | null
+}
+
+export type RuleWarningCode = 'UNKNOWN_ATTRIBUTE' | 'WRONG_TYPE' | 'UNEXPECTED_VALUE' | 'UNKNOWN_SEGMENT'
 
 export interface RuleWarning {
   code: RuleWarningCode

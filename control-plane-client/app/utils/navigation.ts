@@ -27,6 +27,7 @@ export function projectSectionGroups(projectKey: string, openSettings: () => voi
         { label: 'Flags', icon: 'i-lucide-flag', to: `${base}/flags`, kbds: ['g', 'f'] },
         { label: 'Environments', icon: 'i-lucide-layers', to: `${base}/environments`, kbds: ['g', 'e'] },
         { label: 'Attributes', icon: 'i-lucide-braces', to: `${base}/attributes`, kbds: ['g', 't'] },
+        { label: 'Segments', icon: 'i-lucide-target', to: `${base}/segments`, kbds: ['g', 'n'] },
         { label: 'Rollout strategies', icon: 'i-lucide-trending-up', to: `${base}/rollout-strategies`, kbds: ['g', 'l'] }
       ]
     },

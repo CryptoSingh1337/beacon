@@ -12,17 +12,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
 on the hosted Free plan and run Enterprise on their own infrastructure.
 
-### FEAT-021 · Segments
-
-**Area:** engine, server, client · **Status:** In progress · **Added:** 2026-10-29
-
-- **Goal:** Users define an audience such as "Beta riders" once and target it from any flag, so changing it changes
-  every flag that uses it.
-- **Scope:** Named segments with a rule expression, managed in the project and shared by its environments, rules that
-  refer to one with `in segment "<key>"`, flag evaluation that resolves them, and no deleting a segment a flag uses.
-- **Out of scope:** ID lists on a segment, and segments that refer to other segments.
-- **Depends on:** `FEAT-014`, `FEAT-015`.
-
 ### FEAT-019 · MCP server
 
 **Area:** server · **Status:** Planned · **Added:** 2026-10-29
@@ -182,6 +171,7 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-021 | Segments                              | 2026-11-07 |
 | FEAT-002 | API key authentication                | 2026-11-07 |
 | FEAT-028 | Account deletion                      | 2026-11-05 |
 | FEAT-030 | Organization audit trail              | 2026-11-05 |

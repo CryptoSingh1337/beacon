@@ -1,11 +1,11 @@
 <script setup lang="ts">
-const { rule, checks } = defineProps<{
-  rule: FlagRuleState
+const { expression, checks } = defineProps<{
+  expression: string
   checks?: Map<string, RuleCheck>
 }>()
 
 const problems = computed(() => {
-  const check = checks?.get(rule.expression.trim())
+  const check = checks?.get(expression.trim())
   return [
     ...check?.error ? [{ icon: 'i-lucide-circle-x', color: 'text-error', message: check.error }] : [],
     ...check?.warnings.map(warning => ({ icon: 'i-lucide-triangle-alert', color: 'text-warning', message: warning.message })) ?? []

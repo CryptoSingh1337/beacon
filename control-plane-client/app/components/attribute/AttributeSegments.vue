@@ -8,47 +8,36 @@ const emit = defineEmits<{
   open: []
 }>()
 
-const { attributeFlagsQuery } = useAttributes()
-const { environmentsQuery } = useEnvironments()
-const { data: environments } = useQuery(environmentsQuery(projectKey))
-const { data, error, isLoading, hasNextPage, loadNextPage, refetch } = useInfiniteQuery(attributeFlagsQuery(projectKey, attribute.id))
-const flags = computed(() => data.value?.pages.flatMap(page => page.items) ?? [])
-
-function environmentName(flag: AttributeFlag) {
-  return environments.value?.find(environment => environment.id === flag.environment_id)?.name ?? flag.environment_key
-}
+const { attributeSegmentsQuery } = useAttributes()
+const { data, error, isLoading, hasNextPage, loadNextPage, refetch } = useInfiniteQuery(attributeSegmentsQuery(projectKey, attribute.id))
+const segments = computed(() => data.value?.pages.flatMap(page => page.items) ?? [])
 </script>
 
 <template>
   <div class="flex flex-col gap-1.5">
     <ul
-      v-if="flags.length"
+      v-if="segments.length"
       class="divide-y divide-default overflow-hidden rounded-md border border-default"
     >
       <li
-        v-for="flag in flags"
-        :key="flag.id"
+        v-for="segment in segments"
+        :key="segment.id"
         class="flex items-center justify-between gap-3 px-3 py-2"
       >
         <ULink
-          :to="{ path: `/projects/${projectKey}/flags/${flag.id}`, query: { environment: flag.environment_key } }"
+          :to="{ path: `/projects/${projectKey}/segments`, query: { segment: segment.key } }"
           class="truncate font-medium text-highlighted hover:underline"
           @click="emit('open')"
         >
-          {{ flag.name }}
+          {{ segment.name }}
         </ULink>
-        <UBadge
-          :label="environmentName(flag)"
-          icon="i-lucide-layers"
-          variant="outline"
-          class="shrink-0"
-        />
+        <span class="shrink-0 font-mono text-xs text-muted">{{ segment.key }}</span>
       </li>
     </ul>
 
     <UAlert
       v-else-if="error && !data"
-      title="Couldn't load the flags that use it"
+      title="Couldn't load the segments that use it"
       color="error"
       variant="subtle"
       :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refetch() }]"
@@ -68,7 +57,7 @@ function environmentName(flag: AttributeFlag) {
       v-else-if="!hasNextPage"
       class="text-highlighted"
     >
-      No flag rules use it.
+      No segments use it.
     </p>
 
     <ListMore
@@ -76,9 +65,5 @@ function environmentName(flag: AttributeFlag) {
       :loading="isLoading"
       @load="loadNextPage()"
     />
-
-    <p class="text-xs text-muted">
-      Only environments you can see are listed.
-    </p>
   </div>
 </template>

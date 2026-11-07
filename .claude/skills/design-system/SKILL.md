@@ -391,7 +391,8 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
   confirm button repeats the verb ("Delete environment"), and with `confirmText` the user types a value first. Its
   default slot fills the body, such as the flags an attribute's deletion affects; a component wrapping it is opened
   with `useOverlay`, which passes props but not slots. A change that matters but can be undone, such as restoring a
-  flag version, confirms with `confirmColor="primary"` instead of the red button.
+  flag version, confirms with `confirmColor="primary"` instead of the red button. An action the server would refuse
+  sets `confirmDisabled` and says why in the description, such as deleting a segment that flags still use.
 - **A confirmation with its own form or data**, such as deleting the account (`AccountDeletionModal.vue`), which lists
   what goes with it and asks for a TOTP code, is its own modal laid out like `ConfirmModal`: the question as the title,
   the typed value labelled "Type … to confirm" in mono, the form fields after it, and the solid error button in the
@@ -444,7 +445,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `app/components/CopyableKey.vue`   | Mono key with a copy button; `block` fills the width                          |
 | `app/components/ListMore.vue`      | Loads the next page of an infinite list when it scrolls into view             |
 | `app/components/BeaconPulse.vue`   | The beacon mark with radiating rings, for waiting states                      |
-| `app/components/ConfirmModal.vue`  | Confirms an action; with `confirmText`, the user types a value first          |
+| `app/components/ConfirmModal.vue`  | Confirms an action; `confirmText` asks for a typed value; `confirmDisabled`   |
 | `app/components/BadgeSummary.vue`  | A list of badges in a table cell: two, then `+N` with the rest in a tooltip   |
 | `app/components/DateTimeInput.vue` | Date and time input with a calendar and a clear button; `v-model` is ISO 8601 |
 | `app/utils/avatar.ts`              | `tileAvatar`, the initials tile for a project or organization                 |

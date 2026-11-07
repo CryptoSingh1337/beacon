@@ -60,8 +60,20 @@ export function attributeFlagsKey(projectKey: string, attributeId: number) {
   return ['attribute-flags', projectKey, attributeId]
 }
 
+export function attributeSegmentsKey(projectKey: string, attributeId: number) {
+  return ['attribute-segments', projectKey, attributeId]
+}
+
 export function ruleChecksKey(projectKey: string, expressions: string[]) {
   return [...attributesKey(projectKey), 'check', expressions]
+}
+
+export function segmentsKey(projectKey: string) {
+  return ['segments', projectKey]
+}
+
+export function segmentFlagsKey(projectKey: string, segmentId: number) {
+  return ['segment-flags', projectKey, segmentId]
 }
 
 export function rolloutStrategiesKey(projectKey: string) {

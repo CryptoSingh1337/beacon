@@ -456,9 +456,12 @@ func TestCheckRules(t *testing.T) {
 		uses(`boolean`, domain.RuleAttribute{Path: "Rider.active", Type: domain.AttributeBoolean, Values: []any{true}}),
 		uses(`boolean on a string`, city(domain.AttributeBoolean, true)),
 		uses(`string on a boolean`, domain.RuleAttribute{Path: "Rider.active", Type: domain.AttributeString, Values: []any{"true"}}),
+		uses(`in segment "staff" or in segment "nobody" or in segment "nobody" or in segment "elsewhere"`),
 		"  ",
 		`Rider.age >`,
 	}
+	f.segment(5, "staff", `Rider.active == true`)
+	f.segment(6, "elsewhere", `Rider.active == true`)
 	checks, err := f.svc.Check(context.Background(), domain.CheckRulesQuery{ProjectId: 5, Expressions: expressions})
 	if err != nil {
 		t.Fatalf("Check: %v", err)
@@ -471,6 +474,10 @@ func TestCheckRules(t *testing.T) {
 		{},
 		{{Code: domain.RuleWarningWrongType, Path: "Rider.city", Message: "Rider.city is a STRING, but the rule compares it as a BOOLEAN"}},
 		{{Code: domain.RuleWarningWrongType, Path: "Rider.active", Message: "Rider.active is a BOOLEAN, but the rule compares it as a STRING"}},
+		{
+			{Code: domain.RuleWarningUnknownSegment, Path: "nobody", Message: `"nobody" isn't a segment`},
+			{Code: domain.RuleWarningUnknownSegment, Path: "elsewhere", Message: `"elsewhere" isn't a segment`},
+		},
 		{},
 		{},
 	}

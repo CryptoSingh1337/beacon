@@ -8,6 +8,8 @@ const { projectKey, attribute, canEdit } = defineProps<{
 const emit = defineEmits<{
   close: [action?: 'edit']
 }>()
+
+const { attributeFlagsQuery } = useAttributes()
 </script>
 
 <template>
@@ -64,10 +66,23 @@ const emit = defineEmits<{
 
         <div class="sm:col-span-2">
           <dt class="font-medium text-default">
-            Used by
+            Used by flags
           </dt>
           <dd class="mt-1">
-            <AttributeFlags
+            <FlagUsage
+              :project-key="projectKey"
+              :query="attributeFlagsQuery(projectKey, attribute.id)"
+              @open="emit('close')"
+            />
+          </dd>
+        </div>
+
+        <div class="sm:col-span-2">
+          <dt class="font-medium text-default">
+            Used by segments
+          </dt>
+          <dd class="mt-1">
+            <AttributeSegments
               :project-key="projectKey"
               :attribute="attribute"
               @open="emit('close')"

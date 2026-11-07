@@ -922,9 +922,12 @@ each with the declared attributes. It saves nothing.
 | `UNKNOWN_ATTRIBUTE` | The rule names a path the project doesn't declare                                                    |
 | `WRONG_TYPE`        | The comparison expects another type than the attribute's, such as `Rider.age == "40"` for a `NUMBER` |
 | `UNEXPECTED_VALUE`  | A string the rule compares with isn't one of the attribute's `allowed_values`                        |
+| `UNKNOWN_SEGMENT`   | The rule refers to a key that isn't one of the project's [segments](#segments)                       |
 
 - Each result has `error` and `warnings`. A blank expression has neither. A malformed one, or one past the engine's
   size limits, has `error` set and no warnings.
+- A warning is `{code, path, message}`. `path` is the attribute's path, or the segment's key for `UNKNOWN_SEGMENT`.
+  The keys of every expression are looked up together (`SegmentRepository.FindByKeys`).
 - An attribute of the wrong type gets no `UNEXPECTED_VALUE` warning, and a warning repeated in one rule is listed once.
 
 #### Flags using an attribute

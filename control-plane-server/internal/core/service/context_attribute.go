@@ -208,21 +208,39 @@ func (s *ContextAttributeDomainService) Check(ctx context.Context, query domain.
 	for _, attribute := range attributes {
 		declared[attribute.Path] = attribute
 	}
-	checks := make([]domain.RuleCheck, 0, len(query.Expressions))
-	for _, expression := range query.Expressions {
-		check := domain.RuleCheck{Warnings: []domain.RuleWarning{}}
-		if trimmed := strings.TrimSpace(expression); trimmed != "" {
-			inspection, err := s.engine.Inspect(ctx, trimmed)
-			switch {
-			case errors.Is(err, domain.ErrInvalidRule):
-				check.Err = err
-			case err != nil:
-				return nil, err
-			default:
-				check.Warnings = ruleWarnings(inspection.Attributes, declared)
-			}
+	checks := make([]domain.RuleCheck, len(query.Expressions))
+	inspections := map[int]domain.RuleInspection{}
+	var keys []string
+	for i, expression := range query.Expressions {
+		checks[i].Warnings = []domain.RuleWarning{}
+		trimmed := strings.TrimSpace(expression)
+		if trimmed == "" {
+			continue
 		}
-		checks = append(checks, check)
+		inspection, err := s.engine.Inspect(ctx, trimmed)
+		switch {
+		case errors.Is(err, domain.ErrInvalidRule):
+			checks[i].Err = err
+		case err != nil:
+			return nil, err
+		default:
+			inspections[i] = inspection
+			keys = append(keys, inspection.Segments...)
+		}
+	}
+	segments := map[string]bool{}
+	if len(keys) > 0 {
+		slices.Sort(keys)
+		found, err := s.segments.FindByKeys(ctx, query.ProjectId, slices.Compact(keys))
+		if err != nil {
+			return nil, err
+		}
+		for _, segment := range found {
+			segments[segment.Key] = true
+		}
+	}
+	for i, inspection := range inspections {
+		checks[i].Warnings = ruleWarnings(inspection, declared, segments)
 	}
 	return checks, nil
 }
@@ -299,7 +317,7 @@ func comparesPath(inspection domain.RuleInspection, path string) bool {
 	return slices.ContainsFunc(inspection.Attributes, func(attribute domain.RuleAttribute) bool { return attribute.Path == path })
 }
 
-func ruleWarnings(used []domain.RuleAttribute, declared map[string]domain.ContextAttribute) []domain.RuleWarning {
+func ruleWarnings(inspection domain.RuleInspection, declared map[string]domain.ContextAttribute, segments map[string]bool) []domain.RuleWarning {
 	warnings := []domain.RuleWarning{}
 	add := func(code domain.RuleWarningCode, path string, message string) {
 		warning := domain.RuleWarning{Code: code, Path: path, Message: message}
@@ -307,7 +325,7 @@ func ruleWarnings(used []domain.RuleAttribute, declared map[string]domain.Contex
 			warnings = append(warnings, warning)
 		}
 	}
-	for _, use := range used {
+	for _, use := range inspection.Attributes {
 		attribute, ok := declared[use.Path]
 		switch {
 		case !ok:
@@ -320,6 +338,11 @@ func ruleWarnings(used []domain.RuleAttribute, declared map[string]domain.Contex
 					add(domain.RuleWarningUnexpectedValue, use.Path, fmt.Sprintf("%q isn't an allowed value of %s", text, use.Path))
 				}
 			}
+		}
+	}
+	for _, key := range inspection.Segments {
+		if !segments[key] {
+			add(domain.RuleWarningUnknownSegment, key, fmt.Sprintf("%q isn't a segment", key))
 		}
 	}
 	return warnings

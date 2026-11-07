@@ -12,7 +12,16 @@ export function useAttributes() {
       key: attributeFlagsKey(projectKey, attributeId),
       query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/attributes/${attributeId}/flags`, { query: { cursor: pageParam } }),
       initialPageParam: 0,
-      getNextPageParam: (page: Page<AttributeFlag>) => page.next_cursor
+      getNextPageParam: (page: Page<FlagRef>) => page.next_cursor
+    }
+  }
+
+  function attributeSegmentsQuery(projectKey: string, attributeId: number) {
+    return {
+      key: attributeSegmentsKey(projectKey, attributeId),
+      query: ({ pageParam }: { pageParam: number }) => requestFetch(`/api/projects/${projectKey}/attributes/${attributeId}/segments`, { query: { cursor: pageParam } }),
+      initialPageParam: 0,
+      getNextPageParam: (page: Page<Segment>) => page.next_cursor
     }
   }
 
@@ -43,5 +52,5 @@ export function useAttributes() {
     return requestFetch(`/api/projects/${projectKey}/attributes/${attributeId}`, { method: 'DELETE', headers })
   }
 
-  return { attributesQuery, attributeFlagsQuery, ruleChecksQuery, createAttribute, importAttributes, updateAttribute, deleteAttribute }
+  return { attributesQuery, attributeFlagsQuery, attributeSegmentsQuery, ruleChecksQuery, createAttribute, importAttributes, updateAttribute, deleteAttribute }
 }

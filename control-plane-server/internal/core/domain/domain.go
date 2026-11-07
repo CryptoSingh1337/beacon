@@ -61,6 +61,7 @@ const (
 	RuleWarningUnknownAttribute RuleWarningCode = "UNKNOWN_ATTRIBUTE"
 	RuleWarningWrongType        RuleWarningCode = "WRONG_TYPE"
 	RuleWarningUnexpectedValue  RuleWarningCode = "UNEXPECTED_VALUE"
+	RuleWarningUnknownSegment   RuleWarningCode = "UNKNOWN_SEGMENT"
 )
 
 type RolloutStrategyType string

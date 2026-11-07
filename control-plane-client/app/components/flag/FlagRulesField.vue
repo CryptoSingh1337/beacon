@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui'
 import { refDebounced } from '@vueuse/core'
 
 const { projectKey, type, max, disabled = false, eagerValidation = false } = defineProps<{
@@ -10,14 +9,13 @@ const { projectKey, type, max, disabled = false, eagerValidation = false } = def
   eagerValidation?: boolean
 }>()
 
-type TextareaInstance = { textareaRef: HTMLTextAreaElement | null } | null
-
 const rules = defineModel<FlagRuleState[]>({ required: true })
 
 const placeholder = 'Rider.city == "BANGALORE" and Rider.age > 20'
 
-const { attributesQuery, ruleChecksQuery } = useAttributes()
-const { data: attributes } = useQuery(attributesQuery(projectKey))
+const { ruleChecksQuery } = useAttributes()
+const { segmentsQuery } = useSegments()
+const { data: segments } = useQuery(segmentsQuery(projectKey))
 
 const expressions = computed(() => [...new Set(rules.value.map(rule => rule.expression.trim()).filter(Boolean))].sort())
 const checkedExpressions = refDebounced(expressions, 400)
@@ -25,27 +23,6 @@ const { data: checks } = useQuery(() => ({
   ...ruleChecksQuery(projectKey, checkedExpressions.value),
   placeholderData: previous => previous
 }))
-
-const attributeGroups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
-  const groups = new Map<string, CommandPaletteItem[]>()
-  for (const attribute of attributes.value ?? []) {
-    const group = attribute.path.split('.')[0]!
-    groups.set(group, [...groups.get(group) ?? [], { label: attribute.path, suffix: attributeTypeLabel(attribute.type) }])
-  }
-  return [...groups].map(([id, items]) => ({ id, label: id, items }))
-})
-
-const textareas: Record<string, TextareaInstance> = {}
-
-async function insertAttribute(rule: FlagRuleState, path: string) {
-  const textarea = textareas[rule.uid]?.textareaRef
-  const start = textarea?.selectionStart ?? rule.expression.length
-  const end = textarea?.selectionEnd ?? rule.expression.length
-  rule.expression = rule.expression.slice(0, start) + path + rule.expression.slice(end)
-  await nextTick()
-  textarea?.focus()
-  textarea?.setSelectionRange(start + path.length, start + path.length)
-}
 
 function move(index: number, offset: number) {
   const [rule] = rules.value.splice(index, 1)
@@ -84,60 +61,18 @@ function move(index: number, offset: number) {
                 :name="`rules.${index}.expression`"
                 :eager-validation="eagerValidation"
               >
-                <UTextarea
-                  :ref="textarea => { textareas[rule.uid] = textarea as TextareaInstance }"
+                <RuleInput
                   v-model="rule.expression"
+                  :project-key="projectKey"
+                  :label="`Rule ${index + 1}`"
                   :placeholder="placeholder"
-                  :aria-label="`Rule ${index + 1}`"
-                  :rows="1"
-                  autoresize
-                  class="w-full"
-                  spellcheck="false"
-                  :ui="{ base: 'font-mono', trailing: 'inset-y-1 pe-1' }"
-                >
-                  <template
-                    v-if="!disabled"
-                    #trailing
-                  >
-                    <UPopover :content="{ align: 'end', onCloseAutoFocus: event => event.preventDefault() }">
-                      <UButton
-                        icon="i-lucide-braces"
-                        :aria-label="`Insert an attribute into rule ${index + 1}`"
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                      />
-
-                      <template #content="{ close }">
-                        <UCommandPalette
-                          :groups="attributeGroups"
-                          placeholder="Search attributes"
-                          class="h-72 w-72"
-                          @update:model-value="item => { close(); insertAttribute(rule, item.label ?? '') }"
-                        >
-                          <template #empty="{ searchTerm }">
-                            <p v-if="searchTerm">
-                              No attribute matches.
-                            </p>
-                            <p v-else>
-                              No attributes yet.
-                              <ULink
-                                :to="`/projects/${projectKey}/attributes`"
-                                class="text-primary hover:underline"
-                              >
-                                Declare them
-                              </ULink>
-                            </p>
-                          </template>
-                        </UCommandPalette>
-                      </template>
-                    </UPopover>
-                  </template>
-                </UTextarea>
+                  :segments="segments ?? []"
+                  :disabled="disabled"
+                />
               </UFormField>
 
-              <FlagRuleChecks
-                :rule="rule"
+              <RuleChecks
+                :expression="rule.expression"
                 :checks="checks"
               />
             </div>

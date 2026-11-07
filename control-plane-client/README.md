@@ -2,7 +2,7 @@
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
 login and password reset, and a signed-in app for organizations, projects, flags, environments, context attributes,
-rollout strategies, members, invitations, roles and policies, API keys and the user's account.
+segments, rollout strategies, members, invitations, roles and policies, API keys and the user's account.
 
 ## Quick start
 
@@ -207,9 +207,9 @@ The **top bar**, from left to right:
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
-- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes, Rollout
-  strategies; Team: Members & invitations, Access, Audit log; Connect: API keys; then Settings) and show under their
-  group names.
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes, Segments,
+  Rollout strategies; Team: Members & invitations, Access, Audit log; Connect: API keys; then Settings) and show under
+  their group names.
 - **Organization sections** come from `organizationSections` (Projects, Members & invitations, Audit log, Settings)
   and show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
@@ -231,14 +231,14 @@ While the sidebar is open, the top bar's logo block is as wide as it (`14rem`, l
 divider after the logo lines up with the sidebar's edge. The block reads the sidebar's `data-collapsed` with
 `group-has-*`, so SSR renders the right width without waiting for the sidebar's state.
 
-| Shortcut                    | Does                                                                                |
-|-----------------------------|-------------------------------------------------------------------------------------|
-| Ctrl K / ⌘K                 | Open search                                                                         |
-| `[`                         | Collapse or expand the sidebar                                                      |
-| `g` `a`                     | Open the account modal                                                              |
-| `g` `p`, `m`, `u`, `s`      | On an organization page: its Projects, Members & invitations, Audit log or Settings |
-| `g` `o`, `f`, `e`, `t`, `l` | The project's Overview, Flags, Environments, Attributes or Rollout strategies       |
-| `g` `m`, `r`, `u`, `k`, `s` | The project's Members & invitations, Access, Audit log, API keys or Settings        |
+| Shortcut                         | Does                                                                                    |
+|----------------------------------|-----------------------------------------------------------------------------------------|
+| Ctrl K / ⌘K                      | Open search                                                                             |
+| `[`                              | Collapse or expand the sidebar                                                          |
+| `g` `a`                          | Open the account modal                                                                  |
+| `g` `p`, `m`, `u`, `s`           | On an organization page: its Projects, Members & invitations, Audit log or Settings     |
+| `g` `o`, `f`, `e`, `t`, `n`, `l` | The project's Overview, Flags, Environments, Attributes, Segments or Rollout strategies |
+| `g` `m`, `r`, `u`, `k`, `s`      | The project's Members & invitations, Access, Audit log, API keys or Settings            |
 
 Shortcuts don't fire while typing in a field.
 
@@ -337,8 +337,11 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                    | Pages of a flag's versions, newest first; a toggle leaves it            |
 | `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                              | One version and the one before it                                       |
 | `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies  | The project's context attributes                                        |
-| `['attribute-flags', :key, :id]`           | `AttributeFlags.vue`                                 | Pages of the flags whose rules use an attribute                         |
-| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`                                 | Rule checks for the listed expressions, in the browser only             |
+| `['attribute-flags', :key, :id]`           | `FlagUsage.vue` in the attribute modals              | Pages of the flags whose rules use an attribute                         |
+| `['attribute-segments', :key, :id]`        | `AttributeSegments.vue`                              | Pages of the segments whose expressions use an attribute                |
+| `['attributes', :key, 'check', …]`         | `FlagRulesField.vue`, `SegmentModal.vue`             | Rule checks for the listed expressions, in the browser only             |
+| `['segments', :key]`                       | `segments.vue`, `RuleInput.vue` on the flag page     | The project's segments                                                  |
+| `['segment-flags', :key, :id]`             | `FlagUsage.vue` in the segment modals                | Pages of the flags whose rules use a segment                            |
 | `['rollout-strategies', :key]`             | `rollout-strategies.vue`, `FlagForm.vue`             | The project's rollout strategies                                        |
 | `['members', :key]`                        | `app/pages/projects/[projectKey]/members.vue`        | Pages of the project's members, roles and inline policies               |
 | `['invitations', :key]`                    | `app/pages/projects/[projectKey]/members.vue`        | Pages of pending invitations, only with `member:invite`                 |
@@ -364,6 +367,9 @@ refetches the access.
 - **Queries count as used from `refresh()`.** Pinia Colada normally counts a component as using a query once it mounts,
   so with `gcTime: 0` a page awaiting several queries would drop the first to answer. The plugin in `colada.options.ts`
   tracks the component from the moment its setup calls `refresh()`.
+- **One set of options per key on screen.** The last `useQuery` for a key sets the options of its entry, so a component
+  that passes `enabled: false` for a key the page also reads stops invalidation from refetching it. Such a component
+  takes the data as a prop instead, as `RuleInput.vue` takes the segments from `FlagRulesField.vue`.
 - **SSR errors stay in the query.** `ssrCatchError` keeps a server-side failure in the query's state so the page
   decides what to show; `app/plugins/fetch-error.ts` carries fetch errors to the browser in the payload as `NuxtError`s.
 - **The layout loads the organizations and projects**, because it renders the switchers and Vue renders the layout
@@ -393,9 +399,9 @@ Beacon returns lists a page at a time (server's [Lists](../control-plane-server/
 from `shared/utils/pages.ts`. The flags list also passes its filters (`flagListQuerySchema`); the schemas drop any other
 query key.
 
-- **Lookups follow every page.** Organizations, projects, environments, attributes, rollout strategies, roles and
-  policies feed switchers, pickers and access checks, so their queries call `fetchAllPages` (`app/utils/pages.ts`),
-  which asks for 100 at a time until `next_cursor` is `null`, and return one array.
+- **Lookups follow every page.** Organizations, projects, environments, attributes, segments, rollout strategies,
+  roles and policies feed switchers, pickers and access checks, so their queries call `fetchAllPages`
+  (`app/utils/pages.ts`), which asks for 100 at a time until `next_cursor` is `null`, and return one array.
 - **Other lists are infinite.** Their composables return infinite query options (`initialPageParam: 0`,
   `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
   rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
@@ -484,6 +490,7 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Revoke an API key                          | `api_key:revoke`                                                  |
 | See the audit log                          | `project_audit_log:read`                                          |
 | New attribute, Import, Edit and Delete     | `attribute:manage`                                                |
+| New segment, Edit and Delete a segment     | `segment:manage`                                                  |
 | New strategy, Edit and Delete a strategy   | `rollout_strategy:manage`                                         |
 | Change a member's roles and inline policy  | An owner                                                          |
 | Create, edit and delete roles and policies | An owner                                                          |
@@ -565,12 +572,13 @@ flag, a `403`.
 - **Rules** (`FlagRulesField.vue`) are checked in order, and the first match decides. Each has a rule expression and a
   value, and moves up, down or out. The value input follows the type (`FlagValueInput.vue`): `true` or `false`, text,
   a number, or a JSON object or array, checked before sending.
-- **Attribute picker:** the `{}` button in a rule lists the project's [attributes](#attributes), grouped by first path
-  segment, and inserts the chosen path at the cursor. It's hidden without `flag:update`.
+- **Picker:** the `{}` button in a rule (`RuleInput.vue`) lists the project's [attributes](#attributes), grouped by
+  first path segment, then its [segments](#segments) by key and name. It inserts the chosen path, or
+  `in segment "<key>"`, at the cursor. It's hidden without `flag:update`.
 - **Rule checks:** 400 ms after typing stops, the rules' distinct, non-blank expressions go to Beacon's check route
   (`ruleChecksQuery` in `useAttributes`), and each rule lists its warnings (unknown attribute, wrong type, unexpected
-  value) and any syntax error under it. Results are matched to rules by expression, so reordering keeps them, and the
-  last results stay while the next check runs. They never block saving.
+  value, unknown segment) and any syntax error under it (`RuleChecks.vue`). Results are matched to rules by expression,
+  so reordering keeps them, and the last results stay while the next check runs. They never block saving.
 - Checks run in the browser only: the route is a `POST`, and server-rendered requests carry no CSRF token.
 - **Everyone else** serves either the default the service passes in code or a value. A value goes to Beacon as the
   catch-all rule, last with a `null` expression (`flagInput` in `app/utils/flags.ts`), and a stored catch-all opens
@@ -669,8 +677,11 @@ identifier mark, allowed values and description. Paths, types and limits follow 
 [Context attributes](../control-plane-server/README.md#context-attributes).
 
 - Allowed values show two badges and a `+N` for the rest (`BadgeSummary.vue`). **Clicking a row** opens
-  `AttributeDetailsModal.vue` with every field and **Used by**, the flags whose rules use it (`AttributeFlags.vue`),
-  each linking to its page. It covers only the environments the user can read, and says so.
+  `AttributeDetailsModal.vue` with every field and what uses the attribute:
+  - **Used by flags** (`FlagUsage.vue`) lists the flags whose rules use it, directly or through a segment, each linking
+    to its page. It covers only the environments the user can read, and says so.
+  - **Used by segments** (`AttributeSegments.vue`) lists the segments whose expressions use it, each linking to
+    `/segments?segment=<key>`, which opens that segment.
 - **New attribute** and **Edit** (`AttributeModal.vue`) take a type, allowed values (strings and string lists only)
   with `UInputTags`, an identifier mark (strings and numbers only) and a description; the path is set on create only.
   Changing the type clears what it can't have. Validation mirrors the server's path pattern, reserved words and limits.
@@ -678,9 +689,37 @@ identifier mark, allowed values and description. Paths, types and limits follow 
   refetches. A taken or overlapping path shows Beacon's `409` as a toast and keeps the modal open.
 - **Import** (`AttributeImportModal.vue`) takes a JSON object and shows what Beacon added, with types, and what it
   skipped, with Beacon's reason, until "Done".
-- **Delete** opens `AttributeDeleteModal.vue`, which lists the flags using the attribute before confirming. Their
-  rules keep working, and their checks warn about it afterwards.
+- **Delete** opens `AttributeDeleteModal.vue`, which lists the flags and segments using the attribute before
+  confirming. Their rules keep working, and their checks warn about it afterwards.
 - Without `attribute:manage` the page is read-only: no Import, New attribute or ⋯ menu, and details have no Edit.
+
+## Segments
+
+`/projects/:projectKey/segments` lists the project's segments, the audiences that flag rules in any environment refer to
+with `in segment "<key>"`, with each name, key, description and last change. The rules are in the server's
+[Segments](../control-plane-server/README.md#segments).
+
+- **Clicking a row**, or Edit in its ⋯ menu, opens `SegmentModal.vue`.
+  - It holds the name, the key, the rule (`RuleInput.vue`, attributes only, since segments can't nest) with its checks
+    as on the [flag page](#flag-page), a description, and **Used by** (`FlagUsage.vue`): the flags whose rules use the
+    segment, in the environments the user can read.
+  - Without `segment:manage` it's read-only with a lock note.
+- **The open segment lives in `?segment=<key>`.**
+  - A row click sets it with `router.replace`, and a watcher on the query and the list opens the modal once the page
+    has mounted, so a link or a reload opens it too.
+  - Closing clears it. Following a Used by link leaves it, so clearing doesn't cancel the navigation.
+  - An unknown key opens nothing.
+- **New segment** takes a name, a key filled from the name until edited (`segmentKeyFromName` in
+  `app/utils/segments.ts`, so "Beta riders" becomes `beta-riders`), the rule and a description. The key can't change
+  later.
+- Editing sends the `version` it read. If the segment changed since, a toast says so, the modal closes and the list
+  refetches. A taken key, or a rule that refers to another segment, shows Beacon's message as a toast and keeps the
+  modal open.
+- **Delete** opens `SegmentDeleteModal.vue`, which lists the flags using the segment.
+  - Delete stays disabled while the list loads, and while it lists any flag, when it also says to remove the segment
+    from their rules first.
+  - A flag in an environment the user can't read isn't listed, so Beacon's `409` shows as a toast.
+- With no segments, the empty state offers New segment, or says who can add one.
 
 ## Rollout strategies
 
@@ -855,7 +894,8 @@ Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. Both r
   mono badge, after its creator. The project's log adds an Environment column for flag events, hidden on
   small screens.
 - `auditChange` in `app/utils/audit.ts` maps each event type to its sentence, with the target's name set in
-  `font-mono` for flag keys and attribute paths. An unknown type shows as a mono badge before the target's name.
+  `font-mono` for flag keys, attribute paths and segment keys. An unknown type shows as a mono badge before the
+  target's name.
 - The target's name is the one it had when the change was made, so a renamed target shows its old name on older rows.
 - Rows have no click or ⋯ menu: the row is the whole event. Older changes load as the table scrolls (`ListMore`), and
   the rows are virtualized, like the flags list.
@@ -900,5 +940,8 @@ instead, so `landing/Hero.vue` is `<LandingHero>`.
 | `app/utils/attributes.ts`                         | Attribute type items and labels, what each type allows, `sampleData`                |
 | `app/utils/rollouts.ts`                           | Rollout labels, form state and input, step offsets, the share served now            |
 | `app/components/rollout/RolloutField.vue`         | The rollout editor: split by, percentage or steps, and a ramp's start               |
+| `app/components/rule/RuleInput.vue`               | A rule's textarea with the `{}` picker; pass `segments` to list them too            |
+| `app/components/rule/RuleChecks.vue`              | An expression's syntax error and warnings from a rule check                         |
+| `app/components/flag/FlagUsage.vue`               | The flags an infinite query lists, linking to each; for Used by                     |
 | `app/components/policy/PolicyStatementsField.vue` | The [statement builder](#statement-builder)                                         |
 | `shared/utils/projects.ts`                        | `roleLabel`, the Title Case label of a built-in role                                |
