@@ -33,7 +33,7 @@ func TestEvaluationEngine_Evaluate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := NewEngine(100).Evaluate(tt.rules, data)
+			got := NewEngine(100).Evaluate(tt.rules, nil, data)
 			if got.RuleId != tt.want || got.Matched != (tt.want != "") {
 				t.Fatalf("matched = %v, rule = %q, want %q", got.Matched, got.RuleId, tt.want)
 			}
@@ -65,7 +65,7 @@ func TestEvaluationEngine_EvaluateCachesRulesByIdAndVersion(t *testing.T) {
 		{"no id is never cached", Rule{Expression: `Rider.age > 20`}, true},
 	}
 	for _, step := range steps {
-		if got := engine.Evaluate([]Rule{step.rule}, data).Matched; got != step.want {
+		if got := engine.Evaluate([]Rule{step.rule}, nil, data).Matched; got != step.want {
 			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
 		}
 	}
@@ -87,7 +87,7 @@ func TestEvaluationEngine_EvaluateDropsLeastRecentlyUsedRules(t *testing.T) {
 		{"b is compiled again", Rule{Id: "b", Expression: `Rider.age > 20`, Version: 1}, true},
 	}
 	for _, step := range steps {
-		if got := engine.Evaluate([]Rule{step.rule}, data).Matched; got != step.want {
+		if got := engine.Evaluate([]Rule{step.rule}, nil, data).Matched; got != step.want {
 			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
 		}
 	}
@@ -97,8 +97,8 @@ func TestEvaluationEngine_EvaluateDropsLeastRecentlyUsedRules(t *testing.T) {
 
 	for _, maxCompiledRules := range []int{0, -1} {
 		none := NewEngine(maxCompiledRules)
-		none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 50`, Version: 1}}, data)
-		if !none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 20`, Version: 1}}, data).Matched || none.recent.Len() != 0 {
+		none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 50`, Version: 1}}, nil, data)
+		if !none.Evaluate([]Rule{{Id: "a", Expression: `Rider.age > 20`, Version: 1}}, nil, data).Matched || none.recent.Len() != 0 {
 			t.Fatalf("NewEngine(%d) kept a compiled rule", maxCompiledRules)
 		}
 	}
@@ -112,7 +112,7 @@ func TestEvaluationEngine_EvaluateConcurrently(t *testing.T) {
 		wg.Go(func() {
 			for version := range uint64(50) {
 				rule := Rule{Id: fmt.Sprintf("rule-%d", version%5), Expression: `Rider.age > 20`, Version: version + uint64(i)}
-				if !engine.Evaluate([]Rule{rule}, data).Matched {
+				if !engine.Evaluate([]Rule{rule}, nil, data).Matched {
 					t.Error("rule didn't match")
 					return
 				}
@@ -120,6 +120,89 @@ func TestEvaluationEngine_EvaluateConcurrently(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestEvaluationEngine_EvaluateSegments(t *testing.T) {
+	data := map[string]any{"Rider": map[string]any{"age": 40, "city": "Pune"}}
+	segments := []Segment{
+		{Id: "s1", Key: "pune", Expression: `Rider.city == "Pune"`, Version: 1},
+		{Id: "s2", Key: "seniors", Expression: `Rider.age > 60`, Version: 1},
+		{Id: "s3", Key: "pune", Expression: `Rider.city == "Delhi"`, Version: 1},
+		{Id: "s4", Key: "plan", Expression: `Rider.plan == "pro"`, Version: 1},
+	}
+	tests := []struct {
+		name    string
+		rules   []Rule
+		want    string
+		results []bool
+		errs    map[string]error
+	}{
+		{"segment matches", []Rule{{Id: "a", Expression: `in segment "seniors"`}, {Id: "b", Expression: `in segment "pune" and Rider.age > 20`}}, "b", []bool{false, true}, nil},
+		{"first segment with a key wins", []Rule{{Id: "a", Expression: `in segment "pune"`}}, "a", []bool{true}, nil},
+		{"unknown segment doesn't match", []Rule{{Id: "a", Expression: `in segment "vip"`}, {Id: "b", Expression: ""}}, "b", []bool{false, true}, map[string]error{"a": ErrUnknownSegment}},
+		{"segment error doesn't match", []Rule{{Id: "a", Expression: `in segment "plan"`}, {Id: "b", Expression: `not(in segment "seniors")`}}, "b", []bool{false, true}, map[string]error{"a": ErrUnknownIdentifier}},
+		{"segment used twice", []Rule{{Id: "a", Expression: `in segment "seniors" or not(in segment "seniors") and in segment "pune"`}}, "a", []bool{true}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := NewEngine(100).Evaluate(tt.rules, segments, data)
+			if got.RuleId != tt.want || got.Matched != (tt.want != "") {
+				t.Fatalf("matched = %v, rule = %q, want %q", got.Matched, got.RuleId, tt.want)
+			}
+			if len(got.Rules) != len(tt.results) {
+				t.Fatalf("rules = %+v, want %d results", got.Rules, len(tt.results))
+			}
+			for i, result := range got.Rules {
+				want := tt.errs[result.Id]
+				if result.Matched != tt.results[i] || !errors.Is(result.Err, want) {
+					t.Fatalf("rule %d = %+v, want matched %v err %v", i+1, result, tt.results[i], want)
+				}
+			}
+		})
+	}
+
+	broken := NewEngine(100).Evaluate([]Rule{{Id: "a", Expression: `in segment "bad"`}}, []Segment{{Id: "s", Key: "bad", Expression: `Rider.age >`}}, data)
+	if err := broken.Rules[0].Err; !errors.Is(err, ErrSyntax) || !strings.HasPrefix(err.Error(), `segment "bad": `) {
+		t.Fatalf("segment syntax error = %v, want %v naming the segment", err, ErrSyntax)
+	}
+}
+
+func TestEvaluationEngine_EvaluateCachesSegmentsByIdAndVersion(t *testing.T) {
+	engine := NewEngine(100)
+	data := map[string]any{"Rider": map[string]any{"age": 40}}
+	rules := []Rule{{Id: "rule", Expression: `in segment "adults"`, Version: 1}}
+	steps := []struct {
+		name    string
+		segment Segment
+		want    bool
+	}{
+		{"compiled", Segment{Id: "s", Key: "adults", Expression: `Rider.age > 50`, Version: 1}, false},
+		{"same version is cached", Segment{Id: "s", Key: "adults", Expression: `Rider.age > 20`, Version: 1}, false},
+		{"new version is picked up while the rule stays cached", Segment{Id: "s", Key: "adults", Expression: `Rider.age > 20`, Version: 2}, true},
+		{"no id is compiled", Segment{Key: "adults", Expression: `Rider.age > 50`}, false},
+		{"no id is never cached", Segment{Key: "adults", Expression: `Rider.age > 20`}, true},
+	}
+	for _, step := range steps {
+		if got := engine.Evaluate(rules, []Segment{step.segment}, data).Matched; got != step.want {
+			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
+		}
+	}
+	if engine.recent.Len() != 2 {
+		t.Fatalf("kept %d compiled rules, want the rule and one segment", engine.recent.Len())
+	}
+}
+
+func TestEvaluationEngine_Segments(t *testing.T) {
+	engine := NewEngine(100)
+	got, err := engine.Segments(`in segment "beta" and Rider.age > 20 or not(in segment "staff")`)
+	if err != nil || !reflect.DeepEqual(got, []string{"beta", "staff"}) {
+		t.Fatalf("Segments = %q, %v, want [beta staff]", got, err)
+	}
+	for _, expression := range []string{``, `in segment "a\"b"`, `in other "x"`} {
+		if _, err := engine.Segments(expression); !errors.Is(err, ErrSyntax) {
+			t.Fatalf("Segments(%q) err = %v, want %v", expression, err, ErrSyntax)
+		}
+	}
 }
 
 func TestEvaluationEngine_Validate(t *testing.T) {
@@ -167,7 +250,7 @@ func BenchmarkEvaluationEngine_Evaluate(b *testing.B) {
 	rules := []Rule{{Id: "a", Expression: `(Rider.age > 20 or Rider.age < 18) and Rider.active == true`}}
 	b.ReportAllocs()
 	for b.Loop() {
-		if !engine.Evaluate(rules, data).Matched {
+		if !engine.Evaluate(rules, nil, data).Matched {
 			b.Fatal("expected rule a to match")
 		}
 	}
@@ -191,7 +274,7 @@ func TestEvaluationEngine_Rollout(t *testing.T) {
 
 func TestEvaluationEngine_RejectsRulesTooDeepToParse(t *testing.T) {
 	rule := strings.Repeat("(", 1000) + `Rider.age > 20` + strings.Repeat(")", 1000)
-	if err := NewEngine(100).Evaluate([]Rule{{Id: "a", Expression: rule}}, map[string]any{}).Rules[0].Err; !errors.Is(err, ErrSyntax) {
+	if err := NewEngine(100).Evaluate([]Rule{{Id: "a", Expression: rule}}, nil, map[string]any{}).Rules[0].Err; !errors.Is(err, ErrSyntax) {
 		t.Fatalf("err = %v, want %v", err, ErrSyntax)
 	}
 }

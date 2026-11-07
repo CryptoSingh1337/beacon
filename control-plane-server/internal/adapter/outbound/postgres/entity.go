@@ -313,6 +313,21 @@ type RolloutStrategyEntity struct {
 	UpdatedAt   *time.Time                 `db:"updated_at"`
 }
 
+type SegmentEntity struct {
+	Id          uint64     `db:"id"`
+	ProjectId   uint64     `db:"project_id"`
+	Key         string     `db:"key"`
+	Name        string     `db:"name"`
+	Description *string    `db:"description"`
+	Expression  string     `db:"expression"`
+	Version     uint64     `db:"version"`
+	IsDeleted   bool       `db:"is_deleted"`
+	CreatedBy   uint64     `db:"created_by"`
+	UpdatedBy   *uint64    `db:"updated_by"`
+	CreatedAt   time.Time  `db:"created_at"`
+	UpdatedAt   *time.Time `db:"updated_at"`
+}
+
 type UserApiKeyEntity struct {
 	Id         uint64     `db:"id"`
 	UserId     uint64     `db:"user_id"`

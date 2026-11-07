@@ -1,8 +1,8 @@
 # Control plane server
 
 The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per
-organization and project, stores users, organizations, projects, environments, flags, context attributes, API keys
-and an [audit log](#audit-log) in PostgreSQL, and evaluates rules with the
+organization and project, stores users, organizations, projects, environments, flags, context attributes, segments,
+API keys and an [audit log](#audit-log) in PostgreSQL, and evaluates rules with the
 [evaluation engine](../evaluation-engine/README.md).
 
 ## Quick start
@@ -170,8 +170,8 @@ curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 - Paging is by keyset, so a row added or deleted between two requests never shifts the rest into a repeat or a gap.
 - `GET /projects` and `GET /organizations/:orgKey/projects` drop the projects the user can't read after reading a page,
   so a page can hold fewer than `limit` items, even none, while `next_cursor` is set. Only `null` means the end.
-  `GET .../attributes/:attributeId/flags` does the same with the flags it reads (see
-  [Flags using an attribute](#flags-using-an-attribute)).
+  `GET .../attributes/:attributeId/flags` and `GET .../segments/:segmentId/flags` do the same with the flags they read
+  (see [Flags using an attribute](#flags-using-an-attribute) and [Flags using a segment](#flags-using-a-segment)).
 
 ### Evaluate
 
@@ -187,18 +187,20 @@ curl -X POST localhost:8080/evaluate \
 {"data": {"result": true}}
 ```
 
-| Status | When                                                                                                      |
-|--------|-----------------------------------------------------------------------------------------------------------|
-| `200`  | Evaluated; `data.result` holds the outcome                                                                |
-| `400`  | Invalid JSON, `rule` is missing, or the rule has a syntax error or is past the engine's size limits       |
-| `422`  | An identifier is missing from `data`, or a value has the wrong type                                       |
-| `429`  | More than 60 requests in a minute from one IP (`rate limit exceeded`), with `Retry-After`                 |
+| Status | When                                                                                                                        |
+|--------|-----------------------------------------------------------------------------------------------------------------------------|
+| `200`  | Evaluated; `data.result` holds the outcome                                                                                  |
+| `400`  | Invalid JSON, `rule` is missing, the rule has a syntax error or is past the engine's size limits, or it refers to a segment |
+| `422`  | An identifier is missing from `data`, or a value has the wrong type                                                         |
+| `429`  | More than 60 requests in a minute from one IP (`rate limit exceeded`), with `Retry-After`                                   |
 
 - It needs no access token, so each IP gets 60 requests a minute (`evaluateRequestsPerMinute` in
   `internal/adapter/inbound/rest/routes.go`), counted apart from the [auth routes' limit](#sign-in-protection) and in
   memory like it.
 - A rule is at most 16 KiB and nests parentheses at most 64 deep (see the engine's
   [rule language](../evaluation-engine/README.md#rule-language)); past either, it answers `400` before it is parsed.
+- No project is involved, so there are no [segments](#segments): a rule with `in segment` answers
+  `400 invalid input: segments can't be used here`, even when the data would decide it without the segment.
 
 ### Authentication
 
@@ -565,8 +567,8 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
 - An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any authorization.
 - Deletes are soft. Deleting a project also deletes its environments, flags, context attributes, rollout strategies,
-  pending invitations, API keys, members, and its own roles and policies. Deleting an environment deletes its flags and
-  frees its key;
+  segments, pending invitations, API keys, members, and its own roles and policies. Deleting an environment deletes its
+  flags and frees its key;
   statements naming the key stay, so an environment created later with that key falls under them.
 
 ### Flags
@@ -597,12 +599,12 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
        "rules": [{"expression": "Rider.age > 20", "value": true}, {"value": false}]}'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; one of `enabled`, `tags` and `temporary` on PATCH; `data` on test; `version` on restore; `flag_ids` on archive and unarchive), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, an invalid or repeated tag, more than 20 tags, an invalid [`rollout`](#rollouts), `archived` other than `true` or `false`, more than 100 `flag_ids`, a repeated flag id or one not in the environment, or a non-numeric id |
-| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `404`  | The user isn't a member of the project, or the environment, flag or version doesn't exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `409`  | The environment already has a flag with that key, `version` isn't the flag's current one (`flag was changed since you read it`), a flag to archive is on (`flag <key> is on: turn it off before archiving it`), or a PUT, PATCH or restore names an archived flag (`flag is archived`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Status | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name`, `type` on create; `version`, `name`, `rules`, `starts_at` on update; one of `enabled`, `tags` and `temporary` on PATCH; `data` on test; `version` on restore; `flag_ids` on archive and unarchive), a rule without `value`, an invalid key, an unknown type, a rule value of another type, a rule with a syntax error, a rule naming a segment the project doesn't have, a rule without an expression before the last, an unknown or repeated rule `id`, more than 50 rules, `ends_at` not after `starts_at`, `name` over 255 characters, an invalid or repeated tag, more than 20 tags, an invalid [`rollout`](#rollouts), `archived` other than `true` or `false`, more than 100 `flag_ids`, a repeated flag id or one not in the environment, or a non-numeric id |
+| `403`  | The user isn't allowed the route's action in the environment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `404`  | The user isn't a member of the project, or the environment, flag or version doesn't exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `409`  | The environment already has a flag with that key, `version` isn't the flag's current one (`flag was changed since you read it`), a flag to archive is on (`flag <key> is on: turn it off before archiving it`), or a PUT, PATCH or restore names an archived flag (`flag is archived`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 - A flag is `{id, environment_id, key, name, description, type, enabled, tags, temporary, rules, rollout, starts_at,
   ends_at, archived_at, last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so
@@ -621,6 +623,10 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   `"expression": null`; only the last rule may leave it out.
 - Saving doesn't compare rules with the project's [context attributes](#context-attributes);
   `POST .../attributes/check` reports mismatches as warnings.
+- A rule can refer to the project's [segments](#segments) with `in segment "<key>"`. Saving checks that each key names
+  one of them, or answers `400 rule N: invalid input: unknown segment "vip"`. It reads them `FOR SHARE` in the save's
+  transaction (`SegmentRepository.FindByKeysForShare`), so a segment can't be deleted while a save that uses it is in
+  flight.
 - A rule sent without `id` gets a new one. Send a rule's `id` back to keep it across edits; an `id` that isn't one of
   the flag's current rules, or that appears twice, answers `400`.
 - A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
@@ -751,6 +757,11 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   is picked up on the next test. The engine adapter passes each rule's id as `<flagId>/<ruleId>`
   (`EvaluateRules` in `internal/adapter/outbound/evaluationengine`), because [promotion](#promoting-flags) gives
   flags in different environments the same rule ids.
+- Rules are evaluated with the project's current [segments](#segments), the ones they name
+  (`SegmentRepository.FindByKeys`). Each segment is compiled once per its id and `version`, passed as `segment/<id>`,
+  so a segment edit shows on the next test without a new flag version.
+- A rule whose segment doesn't fit `data` fails like any other, with an `error` such as
+  `data does not fit rule: segment "beta-riders": unknown identifier: Rider.age`.
 - It changes nothing: `version`, `updated_at` and `last_evaluated_at` stay as they were.
 
 #### Version history
@@ -774,8 +785,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - A restore writes version `:version`'s fields as the flag's next version, keeping its rule ids, and answers with the
   flag. The body's `version` is the flag's current one, as on PUT, so restoring over a newer edit answers `409`.
   `enabled` stays as it is.
-- A restore validates the version's rules and rollout as a PUT does, so one the engine rejects answers `400`. A version
-  the flag doesn't have answers `404`.
+- A restore validates the version's rules and rollout as a PUT does, so one the engine rejects, or one naming a deleted
+  [segment](#segments), answers `400`. A version the flag doesn't have answers `404`.
 - Versions are never changed or deleted. They stay when the flag is deleted, but its routes answer `404`.
 - A flag created before migration `000018` starts its history at the version it had when the migration ran.
 
@@ -865,8 +876,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
 
 - An attribute is `{id, project_id, path, type, description, allowed_values, identifier, version, created_at,
   updated_at}`.
-- `path` is an identifier as rules write it: dot-separated segments of letters and digits, each starting with a
-  letter, at most 255 characters. No segment can be one of the rule language's
+- `path` is an identifier as rules write it: dot-separated parts of letters and digits, each starting with a
+  letter, at most 255 characters. No part can be one of the rule language's
   [reserved words](../evaluation-engine/README.md#rule-language), such as `in` or `true`. It is case-sensitive like rule
   lookups, set on create and never changes.
 - No path is a dotted prefix of another in the project, so `Rider` and `Rider.city` can't both be declared: one would
@@ -878,7 +889,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
 - `identifier` marks an attribute that identifies a subject, which [rollouts](#rollouts) split subjects by; only
   `STRING` and `NUMBER` attributes can have it.
 - A project has at most 500 attributes (`maxContextAttributes` in `internal/core/service/context_attribute.go`).
-- The list is ordered by `path` byte by byte, so capitals sort first and paths sharing a first segment stay together.
+- The list is ordered by `path` byte by byte, so capitals sort first and paths sharing a first part stay together.
 - PUT replaces `type`, `description`, `allowed_values` and `identifier`, and must send the `version` it read. Each PUT
   adds 1 in the same conditional `UPDATE` (`ContextAttributeRepository.Update`), like flags.
 - Deletes are soft and free the path.
@@ -895,7 +906,7 @@ the rest. It answers `200` even when it adds nothing.
   result.
 - A string becomes `STRING`, a number `NUMBER` and a boolean `BOOLEAN`. A non-empty array of only strings becomes
   `STRING_LIST`, and one of only numbers `NUMBER_LIST`.
-- Skipped, with a reason: `null`, empty or mixed arrays and arrays of objects, keys that aren't valid segments, paths
+- Skipped, with a reason: `null`, empty or mixed arrays and arrays of objects, keys that aren't valid parts, paths
   over 255 characters or that use a reserved word, paths already declared or overlapping a declared one, and anything
   past 500 attributes.
 
@@ -924,6 +935,8 @@ each with the declared attributes. It saves nothing.
 - A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the path's
   text in a rule's expression or as a rollout's attribute (`FlagRepository.FindByAttributeText`), then confirmed with
   the engine's `Attributes`, which drops a rule naming `Rider.cityCode` when the path is `Rider.city`.
+- A flag that compares the path only inside a [segment](#segments) it refers to isn't listed, and neither is the
+  segment.
 
 ### Rollout strategies
 
@@ -964,6 +977,66 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/rollout-strategies \
 - PUT must send the `version` it read. Each PUT adds 1 in the same conditional `UPDATE`
   (`RolloutStrategyRepository.Update`), like [policies](#policies).
 - Deletes are soft and free the name. Flags keep their copies.
+
+### Segments
+
+A project keeps segments: named audiences, such as "Beta riders", that rules in any of its environments refer to with
+`in segment "<key>"` (see the engine's [segments](../evaluation-engine/README.md#segments)). Changing a segment changes
+every flag that uses it.
+
+| Route                                                 | Body                                       | Action           | Success                                                    |
+|-------------------------------------------------------|--------------------------------------------|------------------|------------------------------------------------------------|
+| `GET /projects/:projectKey/segments`                  |                                            | `project:read`   | `200` with a page of the segments, by `id`                 |
+| `POST /projects/:projectKey/segments`                 | `{key, name, description, expression}`     | `segment:manage` | `201` with the segment                                     |
+| `PUT /projects/:projectKey/segments/:segmentId`       | `{version, name, description, expression}` | `segment:manage` | `200` with the segment                                     |
+| `DELETE /projects/:projectKey/segments/:segmentId`    |                                            | `segment:manage` | `200` with no data                                         |
+| `GET /projects/:projectKey/segments/:segmentId/flags` |                                            | `project:read`   | `200` with a page of the flags whose rules use the segment |
+
+```sh
+curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/segments \
+  -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -d '{"key": "beta-riders", "name": "Beta riders", "expression": "Rider.city == \"Pune\" and Rider.beta == true"}'
+```
+
+| Status | When                                                                                                                                                                                                                                                                                                                                                                |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, a missing field (`key`, `name` and `expression` on create; `version`, `name` and `expression` on PUT), an invalid key, `name` over 255 characters, a blank expression, one with a syntax error or past the engine's size limits (`invalid rule: ...`), one that refers to a segment (`a segment can't refer to another segment`), or a non-numeric id |
+| `403`  | The user isn't allowed the route's action                                                                                                                                                                                                                                                                                                                           |
+| `404`  | The user isn't a member of the project, or the segment doesn't exist or belongs to another project                                                                                                                                                                                                                                                                  |
+| `409`  | The project already has a segment with the key, `version` isn't the segment's current one (`segment was changed since you read it`), or a delete names a segment a flag uses (`segment is used by a flag: remove it from the flag's rules first`)                                                                                                                   |
+
+- A segment is `{id, project_id, key, name, description, expression, version, created_at, updated_at}`.
+- `key` is what rules write: `a-z 0-9 _ -`, at most 64 characters, unique within the project. It is set on create and
+  never changes, so renaming a segment never breaks a rule.
+- `expression` is a [rule](../evaluation-engine/README.md#rule-language), trimmed, and can't refer to another segment,
+  so segments never nest. `POST .../attributes/check` checks it against the [context attributes](#context-attributes)
+  like any rule.
+- PUT must send the `version` it read. Each PUT adds 1 in the same conditional `UPDATE` (`SegmentRepository.Update`).
+  Flags pick the change up on their next evaluation; their own `version` and [history](#version-history) don't change.
+- Deletes are soft and free the key.
+
+#### Deleting a segment
+
+A segment can't be deleted while a flag's rules refer to it, so no rule can start failing because its segment is gone.
+
+- A flag counts in every environment of the project, archived or not, whatever the caller may read; a deleted flag and
+  a flag's [versions](#version-history) don't. The `409` names no flag, since it may be in an environment the caller
+  can't read. `GET .../segments/:segmentId/flags` lists the ones they can.
+- The delete locks the segment (`SegmentRepository.LockById`, `FOR UPDATE`) and then pages through the candidate flags
+  (`FlagRepository.FindBySegmentText`), confirming each with the engine's `Segments`.
+- A flag save reads the segments it names `FOR SHARE`, so the two wait for each other: a delete that comes second sees
+  the saved flag, and a save that comes second answers `400 unknown segment`.
+
+#### Flags using a segment
+
+`GET .../segments/:segmentId/flags` lists `{id, key, name, environment_id, environment_key}` for each flag, by `id`,
+with a rule that refers to the segment.
+
+- It covers only the environments where the user is allowed `environment:read`, archived flags included.
+- A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the quoted
+  key's text in a rule's expression (`FlagRepository.FindBySegmentText`), then confirmed with the engine's `Segments`,
+  which drops `in segment "beta-riders-2"` and `Rider.plan == "beta-riders"` for the key `beta-riders`. A key literal
+  can't contain escapes, so a reference always contains the quoted key.
 
 ### Invitations
 
@@ -1204,7 +1277,7 @@ who did what to which thing, and when, in the same transaction as the change. A 
   the key's creator and `api_key` names the key; otherwise `api_key` is `null`. A personal key's changes show as its
   user's, like a session's.
 - `target.name` is taken when the event is written: the user's name for members, the email for invitations, the key
-  for flags, the path for attributes, and the name otherwise. A rename shows on the events after it.
+  for flags and segments, the path for attributes, and the name otherwise. A rename shows on the events after it.
 - `environment` is the flag's environment on flag events and `null` on the others.
 - The list pages by `id`, newest first: `next_cursor` is the last id on the page.
 - Events are never changed or deleted. They stay after their target, environment, project or organization is deleted,
@@ -1227,6 +1300,7 @@ A project's log holds these events:
 | `api_key.created`, `api_key.revoked`                                               | The [API key](#api-keys) routes                                                                                     |
 | `attribute.created`, `attribute.updated`, `attribute.deleted`                      | The [context attribute](#context-attributes) routes; an import writes one `attribute.created` per attribute it adds |
 | `rollout_strategy.created`, `rollout_strategy.updated`, `rollout_strategy.deleted` | The [rollout strategy](#rollout-strategies) routes                                                                  |
+| `segment.created`, `segment.updated`, `segment.deleted`                            | The [segment](#segments) routes                                                                                     |
 | `flag.created`, `flag.updated`, `flag.restored`, `flag.deleted`                    | Flag create, PUT, restore and DELETE; a PATCH of `tags` or `temporary` is a `flag.updated`                          |
 | `flag.enabled`, `flag.disabled`                                                    | A PATCH of `enabled`. One that also sends `tags` or `temporary` writes a `flag.updated` too                         |
 | `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag it archives or unarchives; a flag already in that state gets none             |
@@ -1268,11 +1342,11 @@ the next request without signing in again.
 - **API keys**: a personal key is decided as its user; a project key as one `ALLOW` of its scopes in its own project
   (see [API key authentication](#api-key-authentication)).
 
-| Built-in role | Built-in policy | Grants                                                                                                                                                                        |
-|---------------|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `OWNER`       | Full access     | Everything, and owners skip evaluation altogether                                                                                                                             |
-| `EDITOR`      | Editor access   | `project:read`, `environment:create`, `environment:read`, `environment:update`, `flag:create`, `flag:update`, `attribute:manage` and `rollout_strategy:manage` on `project/*` |
-| `VIEWER`      | Viewer access   | `project:read` and `environment:read` on `project/*`                                                                                                                          |
+| Built-in role | Built-in policy | Grants                                                                                                                                                                                          |
+|---------------|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `OWNER`       | Full access     | Everything, and owners skip evaluation altogether                                                                                                                                               |
+| `EDITOR`      | Editor access   | `project:read`, `environment:create`, `environment:read`, `environment:update`, `flag:create`, `flag:update`, `attribute:manage`, `rollout_strategy:manage` and `segment:manage` on `project/*` |
+| `VIEWER`      | Viewer access   | `project:read` and `environment:read` on `project/*`                                                                                                                                            |
 
 A request is decided in this order (`decide` in `internal/core/service/policy.go`):
 
@@ -1290,10 +1364,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 `GET /actions` lists the actions policies can name, as `{id, name, description, resource_type}` by `id`.
 `resource_type` (`ActionResourceTypes` in `internal/core/domain/domain.go`) says what the action acts on:
 
-| Resource type | Actions                                                                                                                                                                                                                                 | Resource                                    |
-|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage`, `project_audit_log:read` | `project/<projectKey>`                      |
-| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                                             | `project/<projectKey>/environment/<envKey>` |
+| Resource type | Actions                                                                                                                                                                                                                                                   | Resource                                    |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
+| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage`, `segment:manage`, `project_audit_log:read` | `project/<projectKey>`                      |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                                                               | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
@@ -1333,7 +1407,8 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 ```json
 {"data": {"project_id": 1, "owner": false, "roles": ["EDITOR"], "statements": [
   {"effect": "ALLOW", "actions": ["project:read", "environment:create", "environment:read", "environment:update",
-    "flag:create", "flag:update", "attribute:manage", "rollout_strategy:manage"], "resources": ["project/*"]}]}}
+    "flag:create", "flag:update", "attribute:manage", "rollout_strategy:manage", "segment:manage"],
+   "resources": ["project/*"]}]}}
 ```
 
 - `owner` is `true` when the user holds `OWNER` or is an `OWNER` or `ADMIN` of the project's organization; an owner may

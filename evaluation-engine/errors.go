@@ -6,4 +6,5 @@ var (
 	ErrSyntax            = rules.ErrSyntax
 	ErrUnknownIdentifier = rules.ErrUnknownIdentifier
 	ErrTypeMismatch      = rules.ErrTypeMismatch
+	ErrUnknownSegment    = rules.ErrUnknownSegment
 )

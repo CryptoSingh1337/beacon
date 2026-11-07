@@ -22,6 +22,9 @@ type RuleVisitor interface {
 	// Visit a parse tree produced by RuleParser#ParenthesizedExpression.
 	VisitParenthesizedExpression(ctx *ParenthesizedExpressionContext) interface{}
 
+	// Visit a parse tree produced by RuleParser#SegmentExpression.
+	VisitSegmentExpression(ctx *SegmentExpressionContext) interface{}
+
 	// Visit a parse tree produced by RuleParser#ComparisonExpression.
 	VisitComparisonExpression(ctx *ComparisonExpressionContext) interface{}
 

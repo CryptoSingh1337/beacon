@@ -230,6 +230,7 @@ type projectFixture struct {
 	apiKeys      *fakeApiKeys
 	attributes   *fakeContextAttributes
 	strategies   *fakeRolloutStrategies
+	segments     *fakeSegments
 }
 
 func newProjectFixture(roles *fakeRoles) projectFixture {
@@ -244,8 +245,9 @@ func newProjectFixture(roles *fakeRoles) projectFixture {
 		apiKeys:      &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
 		attributes:   &fakeContextAttributes{attributes: map[uint64]domain.ContextAttribute{}},
 		strategies:   &fakeRolloutStrategies{strategies: map[uint64]domain.RolloutStrategy{}},
+		segments:     segmentsOf(),
 	}
-	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys, f.attributes, f.strategies)
+	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys, f.attributes, f.strategies, f.segments)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -391,6 +393,7 @@ func TestDeleteProject(t *testing.T) {
 		"flags":       f.flags.deletedProjects,
 		"attributes":  f.attributes.deletedProjects,
 		"strategies":  f.strategies.deletedProjects,
+		"segments":    f.segments.deletedProjects,
 	}
 	for kind, projects := range deleted {
 		if !slices.Equal(projects, []uint64{project.Id}) {

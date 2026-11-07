@@ -27,6 +27,10 @@ func (v *BaseRuleVisitor) VisitParenthesizedExpression(ctx *ParenthesizedExpress
 	return v.VisitChildren(ctx)
 }
 
+func (v *BaseRuleVisitor) VisitSegmentExpression(ctx *SegmentExpressionContext) interface{} {
+	return v.VisitChildren(ctx)
+}
+
 func (v *BaseRuleVisitor) VisitComparisonExpression(ctx *ComparisonExpressionContext) interface{} {
 	return v.VisitChildren(ctx)
 }

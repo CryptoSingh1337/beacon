@@ -79,6 +79,7 @@ type GetFlagQuery struct {
 }
 
 type TestFlagQuery struct {
+	ProjectId     uint64
 	EnvironmentId uint64
 	FlagId        uint64
 	Data          map[string]any
@@ -193,4 +194,15 @@ type ListOrganizationMembersQuery struct {
 type ListOrganizationInvitationsQuery struct {
 	OrganizationId uint64
 	Page           PageRequest
+}
+
+type ListSegmentsQuery struct {
+	ProjectId uint64
+	Page      PageRequest
+}
+
+type ListSegmentFlagsQuery struct {
+	Access    Access
+	SegmentId uint64
+	Page      PageRequest
 }

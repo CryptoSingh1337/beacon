@@ -25,7 +25,7 @@ const (
 var (
 	contextAttributeTypes = []domain.ContextAttributeType{domain.AttributeNumber, domain.AttributeString, domain.AttributeBoolean, domain.AttributeNumberList, domain.AttributeStringList}
 	pathPattern           = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$`)
-	segmentPattern        = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*$`)
+	partPattern           = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*$`)
 	reservedWords         = []string{"and", "or", "not", "in", "one", "all", "of", "true", "false"}
 )
 
@@ -306,11 +306,11 @@ func pathProblem(path string) string {
 	case len(path) > maxPathLength:
 		return fmt.Sprintf("path must be at most %d characters", maxPathLength)
 	case !pathPattern.MatchString(path):
-		return "path must be dot-separated segments of letters and digits, each starting with a letter"
+		return "path must be dot-separated parts of letters and digits, each starting with a letter"
 	}
-	for segment := range strings.SplitSeq(path, ".") {
-		if slices.Contains(reservedWords, segment) {
-			return fmt.Sprintf("path %q uses the reserved word %q", path, segment)
+	for part := range strings.SplitSeq(path, ".") {
+		if slices.Contains(reservedWords, part) {
+			return fmt.Sprintf("path %q uses the reserved word %q", path, part)
 		}
 	}
 	return ""
@@ -338,8 +338,8 @@ func inferAttributes(prefix string, object map[string]any) []inferredAttribute {
 		if prefix != "" {
 			path = prefix + "." + key
 		}
-		if !segmentPattern.MatchString(key) {
-			found = append(found, inferredAttribute{path: path, reason: "each path segment must be letters and digits, starting with a letter"})
+		if !partPattern.MatchString(key) {
+			found = append(found, inferredAttribute{path: path, reason: "each path part must be letters and digits, starting with a letter"})
 			continue
 		}
 		if len(path) > maxPathLength {

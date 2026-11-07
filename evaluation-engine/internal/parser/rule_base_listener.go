@@ -50,6 +50,12 @@ func (s *BaseRuleListener) EnterParenthesizedExpression(ctx *ParenthesizedExpres
 // ExitParenthesizedExpression is called when production ParenthesizedExpression is exited.
 func (s *BaseRuleListener) ExitParenthesizedExpression(ctx *ParenthesizedExpressionContext) {}
 
+// EnterSegmentExpression is called when production SegmentExpression is entered.
+func (s *BaseRuleListener) EnterSegmentExpression(ctx *SegmentExpressionContext) {}
+
+// ExitSegmentExpression is called when production SegmentExpression is exited.
+func (s *BaseRuleListener) ExitSegmentExpression(ctx *SegmentExpressionContext) {}
+
 // EnterComparisonExpression is called when production ComparisonExpression is entered.
 func (s *BaseRuleListener) EnterComparisonExpression(ctx *ComparisonExpressionContext) {}
 

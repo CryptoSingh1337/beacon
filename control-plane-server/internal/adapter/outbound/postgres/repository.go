@@ -27,6 +27,7 @@ func New(pool *pgxpool.Pool) port.Repositories {
 		OrganizationInvitationRepository: NewOrganizationInvitationRepository(pool),
 		ContextAttributeRepository:       NewContextAttributeRepository(pool),
 		RolloutStrategyRepository:        NewRolloutStrategyRepository(pool),
+		SegmentRepository:                NewSegmentRepository(pool),
 		AuditEventRepository:             NewAuditEventRepository(pool),
 	}
 }

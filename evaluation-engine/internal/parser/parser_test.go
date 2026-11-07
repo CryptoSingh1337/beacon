@@ -136,6 +136,8 @@ func unaryShape(ctx parser.IUnary_exprContext) string {
 		return "(not " + orShape(c.Or_expr()) + ")"
 	case *parser.ParenthesizedExpressionContext:
 		return orShape(c.Or_expr())
+	case *parser.SegmentExpressionContext:
+		return "[in " + c.VARIABLE().GetText() + " " + c.STRING().GetText() + "]"
 	case *parser.ComparisonExpressionContext:
 		return comparisonShape(c.Comparison())
 	default:
@@ -233,6 +235,11 @@ var validExpressions = []struct {
 	{"in one of/nested identifier", `Rider.address.city in one of ["BLR"]`},
 	{"in one of/with logic", `Rider.age > 18 and Rider.city in one of ["BLR"] or not(x in one of [1])`},
 	{"in one of/grouped", `(x in one of [1, 2])`},
+
+	{"segment/alone", `in segment "beta-riders"`},
+	{"segment/with logic", `in segment "a" and x > 1 or not(in segment "b")`},
+	{"segment/any word parses", `in other "x"`},
+	{"segment/identifier named segment", `segment == "gold" and Rider.segment > 1 and segment.tier < 2`},
 
 	{"logical/and", `a > 1 and b < 2`},
 	{"logical/or", `a > 1 or b < 2`},
@@ -396,6 +403,12 @@ var invalidExpressions = []struct {
 	{"in one of/chained comparison", `x in one of [1] > 0`, syntactic},
 	{"in one of/semicolon separator", `x in one of [1; 2]`, lexicalAndSyntactic},
 
+	{"segment/missing key", `in segment`, syntactic},
+	{"segment/bare key", `in segment beta`, syntactic},
+	{"segment/number key", `in segment 1`, syntactic},
+	{"segment/compared", `in segment "x" == true`, syntactic},
+	{"segment/with identifier", `x in segment "x"`, syntactic},
+
 	{"logical/trailing and", `a > 1 and`, syntactic},
 	{"logical/leading and", `and a > 1`, syntactic},
 	{"logical/trailing or", `a > 1 or`, syntactic},
@@ -492,6 +505,7 @@ func TestParseTreeShape(t *testing.T) {
 		{"in one of is one comparison", `x in one of [1, 2]`, `[x in one of [1,2]]`},
 		{"in one of inside and", `a > 1 and b in one of ["x", "y"]`, `(and [a > 1] [b in one of ["x","y"]])`},
 		{"in one of inside not", `not(a in one of [1])`, `(not [a in one of [1]])`},
+		{"segment reference", `in segment "x" and a > 1`, `(and [in segment "x"] [a > 1])`},
 		{
 			"realistic rule",
 			`Rider.city == "BLR" and (Rider.age >= 18 and Rider.age <= 60) or not(Rider.blocked == true)`,
@@ -655,6 +669,7 @@ func TestLexerTokens(t *testing.T) {
 		{"in one of keywords", `in one of`, "IN ONE OF"},
 		{"in one of vs identifiers", `inner oneway often in.x one.x of.x`, "VARIABLE VARIABLE VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE"},
 		{"in one of are case sensitive", `IN One oF`, "VARIABLE VARIABLE VARIABLE"},
+		{"segment is an identifier", `in segment "x" segment.x Rider.segment`, "IN VARIABLE STRING VARIABLE VARIABLE"},
 		{"array", `[1, "a"]`, "'[' NUMBER ',' STRING ']'"},
 		{"booleans", `true false`, "BOOLEAN BOOLEAN"},
 		{"booleans vs identifiers", `trueish falsey true.x Rider.false Rider.falsey`, "VARIABLE VARIABLE RESERVED_VARIABLE RESERVED_VARIABLE VARIABLE"},

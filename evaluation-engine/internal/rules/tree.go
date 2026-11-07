@@ -1,8 +1,15 @@
 package rules
 
 type node interface {
-	evaluate(data map[string]any) (bool, error)
+	evaluate(in scope) (bool, error)
 }
+
+type scope struct {
+	data     map[string]any
+	segments SegmentLookup
+}
+
+type SegmentLookup func(key string) (*CompiledRule, error)
 
 type orNode struct {
 	operands []node
@@ -14,6 +21,10 @@ type andNode struct {
 
 type notNode struct {
 	operand node
+}
+
+type segmentNode struct {
+	key string
 }
 
 type numberComparison struct {

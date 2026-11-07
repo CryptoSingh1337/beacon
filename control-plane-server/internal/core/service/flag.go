@@ -30,12 +30,13 @@ type FlagDomainService struct {
 	versions     port.FlagVersionRepository
 	environments port.EnvironmentRepository
 	attributes   port.ContextAttributeRepository
+	segments     port.SegmentRepository
 	engine       port.EvaluationEngine
 	now          func() time.Time
 }
 
-func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRepository, environments port.EnvironmentRepository, attributes port.ContextAttributeRepository, engine port.EvaluationEngine) *FlagDomainService {
-	return &FlagDomainService{flags: flags, versions: versions, environments: environments, attributes: attributes, engine: engine, now: time.Now}
+func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRepository, environments port.EnvironmentRepository, attributes port.ContextAttributeRepository, segments port.SegmentRepository, engine port.EvaluationEngine) *FlagDomainService {
+	return &FlagDomainService{flags: flags, versions: versions, environments: environments, attributes: attributes, segments: segments, engine: engine, now: time.Now}
 }
 
 func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -81,6 +82,9 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, nil); err != nil {
 		return domain.Flag{}, err
 	}
+	if err := s.checkSegments(ctx, command.ProjectId, flag.Rules); err != nil {
+		return domain.Flag{}, err
+	}
 	return s.create(ctx, flag)
 }
 
@@ -103,7 +107,17 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 	if err != nil {
 		return domain.FlagTest{}, err
 	}
-	evaluation := s.engine.EvaluateRules(ctx, flag.Id, flag.Rules, flag.Version, query.Data)
+	keys, _, err := s.segmentKeys(ctx, flag.Rules)
+	if err != nil {
+		return domain.FlagTest{}, err
+	}
+	var segments []domain.Segment
+	if len(keys) > 0 {
+		if segments, err = s.segments.FindByKeys(ctx, query.ProjectId, keys); err != nil {
+			return domain.FlagTest{}, err
+		}
+	}
+	evaluation := s.engine.EvaluateRules(ctx, flag.Id, flag.Rules, flag.Version, segments, query.Data)
 	test := domain.FlagTest{RuleId: evaluation.RuleId, Rules: evaluation.Rules}
 	now := s.now()
 	if flag.Rollout != nil {
@@ -164,6 +178,9 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, stored.Rollout); err != nil {
 		return domain.Flag{}, err
 	}
+	if err := s.checkSegments(ctx, command.ProjectId, flag.Rules); err != nil {
+		return domain.Flag{}, err
+	}
 	return s.update(ctx, flag)
 }
 
@@ -213,6 +230,9 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 		return domain.Flag{}, err
 	}
 	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, stored.Rollout); err != nil {
+		return domain.Flag{}, err
+	}
+	if err := s.checkSegments(ctx, command.ProjectId, flag.Rules); err != nil {
 		return domain.Flag{}, err
 	}
 	return s.update(ctx, flag)
@@ -434,6 +454,9 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 		if err := validateFlagRollout(ctx, s.attributes, command.Access.ProjectId, flag.Rollout, to.Rollout); err != nil {
 			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
 		}
+		if err := s.checkSegments(ctx, command.Access.ProjectId, flag.Rules); err != nil {
+			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
+		}
 		promoted = append(promoted, flag)
 	}
 	written := make([]domain.Flag, 0, len(promoted))
@@ -582,6 +605,47 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 		validated = append(validated, domain.FlagRule{Id: rule.Id, Expression: expression, Value: value})
 	}
 	return validated, nil
+}
+
+func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64, rules []domain.FlagRule) error {
+	keys, positions, err := s.segmentKeys(ctx, rules)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	segments, err := s.segments.FindByKeysForShare(ctx, projectId, keys)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if !slices.ContainsFunc(segments, func(segment domain.Segment) bool { return segment.Key == key }) {
+			return fmt.Errorf("rule %d: %w: unknown segment %q", positions[key], domain.ErrInvalidInput, key)
+		}
+	}
+	return nil
+}
+
+func (s *FlagDomainService) segmentKeys(ctx context.Context, rules []domain.FlagRule) ([]string, map[string]int, error) {
+	var keys []string
+	positions := map[string]int{}
+	for i, rule := range rules {
+		if rule.Expression == nil {
+			continue
+		}
+		used, err := s.engine.Segments(ctx, *rule.Expression)
+		if errors.Is(err, domain.ErrInvalidRule) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, key := range used {
+			if _, seen := positions[key]; !seen {
+				positions[key] = i + 1
+				keys = append(keys, key)
+			}
+		}
+	}
+	return keys, positions, nil
 }
 
 func validateTags(tags []string) ([]string, error) {

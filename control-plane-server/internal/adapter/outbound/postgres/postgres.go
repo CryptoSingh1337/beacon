@@ -28,6 +28,7 @@ var uniqueErrors = map[string]error{
 	"organization_invitations_organization_id_email_key": domain.ErrInvitationPending,
 	"context_attributes_project_id_path_key":             domain.ErrAttributePathTaken,
 	"rollout_strategies_project_id_name_key":             domain.ErrRolloutStrategyNameTaken,
+	"segments_project_id_key_key":                        domain.ErrSegmentKeyTaken,
 }
 
 type txKey struct{}

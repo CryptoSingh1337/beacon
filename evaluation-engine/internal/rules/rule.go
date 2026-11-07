@@ -19,6 +19,13 @@ type Rule struct {
 	Version    uint64
 }
 
+type Segment struct {
+	Id         string
+	Key        string
+	Expression string
+	Version    uint64
+}
+
 type CompiledRule struct {
 	id         string
 	expression *Expression
@@ -38,9 +45,13 @@ type RuleResult struct {
 }
 
 func (r *Expression) Evaluate(data map[string]any) (bool, error) {
+	return r.evaluate(scope{data: data})
+}
+
+func (r *Expression) evaluate(in scope) (bool, error) {
 	slog.Debug("evaluating rule", "expression", r.expression)
 
-	value, err := r.root.evaluate(data)
+	value, err := r.root.evaluate(in)
 	if err != nil {
 		slog.Debug("rule evaluation failed",
 			"expression", r.expression,
@@ -65,9 +76,9 @@ func (compiledRule *CompiledRule) Version() uint64 {
 	return compiledRule.version
 }
 
-func (compiledRule *CompiledRule) Evaluate(data map[string]any) (bool, error) {
+func (compiledRule *CompiledRule) Evaluate(data map[string]any, segments SegmentLookup) (bool, error) {
 	if compiledRule.expression == nil {
 		return true, nil
 	}
-	return compiledRule.expression.Evaluate(data)
+	return compiledRule.expression.evaluate(scope{data: data, segments: segments})
 }

@@ -15,6 +15,7 @@ and_expr
 unary_expr
     : NOT '(' or_expr ')'                               # NotExpression
     | '(' or_expr ')'                                   # ParenthesizedExpression
+    | IN VARIABLE STRING                                # SegmentExpression
     | comparison                                        # ComparisonExpression
     ;
 

@@ -25,8 +25,8 @@ const milestones = [{
   title: 'Teams, automation and plans',
   goal: 'Scripts and AI tools work with Beacon, larger teams get finer access and approvals, and Enterprise runs self-hosted.',
   items: [
-    'MCP server for AI tools',
     'Segments',
+    'MCP server for AI tools',
     'Change requests and approvals',
     'Webhooks and Slack notifications',
     'Free plan limits',

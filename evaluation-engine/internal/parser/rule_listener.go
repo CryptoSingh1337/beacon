@@ -22,6 +22,9 @@ type RuleListener interface {
 	// EnterParenthesizedExpression is called when entering the ParenthesizedExpression production.
 	EnterParenthesizedExpression(c *ParenthesizedExpressionContext)
 
+	// EnterSegmentExpression is called when entering the SegmentExpression production.
+	EnterSegmentExpression(c *SegmentExpressionContext)
+
 	// EnterComparisonExpression is called when entering the ComparisonExpression production.
 	EnterComparisonExpression(c *ComparisonExpressionContext)
 
@@ -60,6 +63,9 @@ type RuleListener interface {
 
 	// ExitParenthesizedExpression is called when exiting the ParenthesizedExpression production.
 	ExitParenthesizedExpression(c *ParenthesizedExpressionContext)
+
+	// ExitSegmentExpression is called when exiting the SegmentExpression production.
+	ExitSegmentExpression(c *SegmentExpressionContext)
 
 	// ExitComparisonExpression is called when exiting the ComparisonExpression production.
 	ExitComparisonExpression(c *ComparisonExpressionContext)

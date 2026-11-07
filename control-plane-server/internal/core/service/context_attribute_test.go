@@ -150,7 +150,7 @@ func TestCreateContextAttribute(t *testing.T) {
 	command.AllowedValues = []string{}
 	attribute, err = f.svc.Create(context.Background(), command)
 	if err != nil || attribute.AllowedValues != nil {
-		t.Fatalf("Create = %+v, %v, want a segment starting with a reserved word allowed and no allowed values", attribute, err)
+		t.Fatalf("Create = %+v, %v, want a part starting with a reserved word allowed and no allowed values", attribute, err)
 	}
 
 	attribute, err = f.svc.Create(context.Background(), createAttributeCommand("Rider.active", domain.AttributeBoolean))
@@ -178,16 +178,16 @@ func TestCreateContextAttribute_Invalid(t *testing.T) {
 		command domain.CreateContextAttributeCommand
 	}{
 		{"empty path", createAttributeCommand("", domain.AttributeString)},
-		{"segment starts with a digit", createAttributeCommand("Rider.1city", domain.AttributeString)},
-		{"empty segment", createAttributeCommand("Rider..city", domain.AttributeString)},
+		{"part starts with a digit", createAttributeCommand("Rider.1city", domain.AttributeString)},
+		{"empty part", createAttributeCommand("Rider..city", domain.AttributeString)},
 		{"dash", createAttributeCommand("Rider.home-city", domain.AttributeString)},
 		{"trailing dot", createAttributeCommand("Rider.", domain.AttributeString)},
 		{"long path", createAttributeCommand("R"+strings.Repeat("a", maxPathLength), domain.AttributeString)},
 		{"reserved word", createAttributeCommand("in", domain.AttributeString)},
 		{"reserved word true", createAttributeCommand("true", domain.AttributeBoolean)},
 		{"reserved word false", createAttributeCommand("false", domain.AttributeBoolean)},
-		{"reserved word as a later segment", createAttributeCommand("Rider.in", domain.AttributeString)},
-		{"reserved word as a first segment", createAttributeCommand("true.city", domain.AttributeString)},
+		{"reserved word as a later part", createAttributeCommand("Rider.in", domain.AttributeString)},
+		{"reserved word as a first part", createAttributeCommand("true.city", domain.AttributeString)},
 		{"unknown type", createAttributeCommand("Rider.city", "DATE")},
 		{"list identifier", identifier},
 		{"boolean identifier", booleanIdentifier},

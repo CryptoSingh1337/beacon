@@ -441,3 +441,28 @@ type DeleteRolloutStrategyCommand struct {
 	ProjectId  uint64
 	StrategyId uint64
 }
+
+type CreateSegmentCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	Key         string
+	Name        string
+	Description *string
+	Expression  string
+}
+
+type UpdateSegmentCommand struct {
+	UserId      uint64
+	ProjectId   uint64
+	SegmentId   uint64
+	Version     uint64
+	Name        string
+	Description *string
+	Expression  string
+}
+
+type DeleteSegmentCommand struct {
+	UserId    uint64
+	ProjectId uint64
+	SegmentId uint64
+}

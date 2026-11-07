@@ -37,6 +37,7 @@ func statusFor(err error) int {
 		errors.Is(err, domain.ErrAttributePathTaken), errors.Is(err, domain.ErrAttributePathConflict),
 		errors.Is(err, domain.ErrAttributeChanged), errors.Is(err, domain.ErrTooManyAttributes),
 		errors.Is(err, domain.ErrRolloutStrategyNameTaken), errors.Is(err, domain.ErrRolloutStrategyChanged),
+		errors.Is(err, domain.ErrSegmentKeyTaken), errors.Is(err, domain.ErrSegmentChanged), errors.Is(err, domain.ErrSegmentInUse),
 		errors.Is(err, domain.ErrTotpEnabled), errors.Is(err, domain.ErrTotpDisabled),
 		errors.Is(err, domain.ErrIdentityLinked), errors.Is(err, domain.ErrAccountChanged):
 		return http.StatusConflict

@@ -101,7 +101,7 @@ func TestEvaluateRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := New(evalengine.NewEngine(100)).EvaluateRules(context.Background(), 7, tt.rules, 1, data)
+			got := New(evalengine.NewEngine(100)).EvaluateRules(context.Background(), 7, tt.rules, 1, nil, data)
 			if got.RuleId != tt.want || len(got.Rules) != len(tt.results) {
 				t.Fatalf("evaluation = %+v, want rule %q after %d results", got, tt.want, len(tt.results))
 			}
@@ -127,7 +127,7 @@ func TestEvaluateRules_CachesByVersion(t *testing.T) {
 		{`Rider.age > 20`, 2, "a"},
 	}
 	for _, step := range steps {
-		got := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(step.expression)}}, step.version, data)
+		got := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(step.expression)}}, step.version, nil, data)
 		if got.RuleId != step.want {
 			t.Fatalf("version %d, %s: rule = %q, want %q", step.version, step.expression, got.RuleId, step.want)
 		}
@@ -137,10 +137,44 @@ func TestEvaluateRules_CachesByVersion(t *testing.T) {
 func TestEvaluateRules_SharedRuleIdsPerFlag(t *testing.T) {
 	e := New(evalengine.NewEngine(100))
 	data := map[string]any{"Rider": map[string]any{"age": 40}}
-	staging := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}}, 3, data)
-	production := e.EvaluateRules(context.Background(), 12, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 20`)}}, 3, data)
+	staging := e.EvaluateRules(context.Background(), 7, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 50`)}}, 3, nil, data)
+	production := e.EvaluateRules(context.Background(), 12, []domain.FlagRule{{Id: "a", Expression: new(`Rider.age > 20`)}}, 3, nil, data)
 	if staging.RuleId != "" || production.RuleId != "a" || production.Rules[0].Id != "a" {
 		t.Fatalf("staging = %+v, production = %+v, want each flag's own rule evaluated", staging, production)
+	}
+}
+
+func TestEvaluateRules_Segments(t *testing.T) {
+	e := New(evalengine.NewEngine(100))
+	data := map[string]any{"Rider": map[string]any{"age": 40}}
+	rules := []domain.FlagRule{{Id: "a", Expression: new(`in segment "adults"`)}, {Id: "b", Expression: new(`in segment "staff"`)}, {Id: "c", Expression: new(`in segment "plan"`)}}
+	steps := []struct {
+		segment domain.Segment
+		want    string
+	}{
+		{domain.Segment{Id: 3, Key: "adults", Expression: `Rider.age > 50`, Version: 1}, ""},
+		{domain.Segment{Id: 3, Key: "adults", Expression: `Rider.age > 20`, Version: 2}, "a"},
+	}
+	for _, step := range steps {
+		segments := []domain.Segment{step.segment, {Id: 4, Key: "plan", Expression: `Rider.plan == "pro"`, Version: 1}}
+		got := e.EvaluateRules(context.Background(), 7, rules, 1, segments, data)
+		if got.RuleId != step.want {
+			t.Fatalf("segment version %d: rule = %q, want %q", step.segment.Version, got.RuleId, step.want)
+		}
+		if step.want == "" && (!errors.Is(got.Rules[1].Err, domain.ErrInvalidRule) || !errors.Is(got.Rules[2].Err, domain.ErrInvalidData)) {
+			t.Fatalf("rules = %+v, want an unknown segment and a segment that doesn't fit the data", got.Rules)
+		}
+	}
+}
+
+func TestSegments(t *testing.T) {
+	e := New(evalengine.NewEngine(100))
+	got, err := e.Segments(context.Background(), `in segment "beta" or not(in segment "staff")`)
+	if err != nil || !reflect.DeepEqual(got, []string{"beta", "staff"}) {
+		t.Fatalf("segments = %q, %v, want [beta staff]", got, err)
+	}
+	if _, err := e.Segments(context.Background(), `in segment "a\"b"`); !errors.Is(err, domain.ErrInvalidRule) {
+		t.Fatalf("err = %v, want %v", err, domain.ErrInvalidRule)
 	}
 }
 

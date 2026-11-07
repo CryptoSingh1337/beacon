@@ -32,11 +32,12 @@ type ProjectDomainService struct {
 	apiKeys      port.ApiKeyRepository
 	attributes   port.ContextAttributeRepository
 	strategies   port.RolloutStrategyRepository
+	segments     port.SegmentRepository
 	now          func() time.Time
 }
 
-func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, flags port.FlagRepository, roles port.RoleRepository, policies port.PolicyRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository, attributes port.ContextAttributeRepository, strategies port.RolloutStrategyRepository) *ProjectDomainService {
-	return &ProjectDomainService{projects: projects, environments: environments, flags: flags, roles: roles, policies: policies, access: access, invitations: invitations, apiKeys: apiKeys, attributes: attributes, strategies: strategies, now: time.Now}
+func NewProjectDomainService(projects port.ProjectRepository, environments port.EnvironmentRepository, flags port.FlagRepository, roles port.RoleRepository, policies port.PolicyRepository, access port.AccessRepository, invitations port.InvitationRepository, apiKeys port.ApiKeyRepository, attributes port.ContextAttributeRepository, strategies port.RolloutStrategyRepository, segments port.SegmentRepository) *ProjectDomainService {
+	return &ProjectDomainService{projects: projects, environments: environments, flags: flags, roles: roles, policies: policies, access: access, invitations: invitations, apiKeys: apiKeys, attributes: attributes, strategies: strategies, segments: segments, now: time.Now}
 }
 
 func (s *ProjectDomainService) Create(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
@@ -128,6 +129,9 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 		return domain.Project{}, err
 	}
 	if err := s.strategies.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
+		return domain.Project{}, err
+	}
+	if err := s.segments.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
 		return domain.Project{}, err
 	}
 	if err := s.flags.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {

@@ -98,6 +98,9 @@ const (
 	AuditRolloutStrategyCreated AuditEventType = "rollout_strategy.created"
 	AuditRolloutStrategyUpdated AuditEventType = "rollout_strategy.updated"
 	AuditRolloutStrategyDeleted AuditEventType = "rollout_strategy.deleted"
+	AuditSegmentCreated         AuditEventType = "segment.created"
+	AuditSegmentUpdated         AuditEventType = "segment.updated"
+	AuditSegmentDeleted         AuditEventType = "segment.deleted"
 	AuditFlagCreated            AuditEventType = "flag.created"
 	AuditFlagUpdated            AuditEventType = "flag.updated"
 	AuditFlagRestored           AuditEventType = "flag.restored"
@@ -157,6 +160,7 @@ const (
 	FlagDelete            = "flag:delete"
 	AttributeManage       = "attribute:manage"
 	RolloutStrategyManage = "rollout_strategy:manage"
+	SegmentManage         = "segment:manage"
 	ProjectAuditLogRead   = "project_audit_log:read"
 )
 
@@ -193,6 +197,7 @@ var ActionResourceTypes = map[string]ResourceType{
 	ApiKeyRevoke:          PROJECT,
 	AttributeManage:       PROJECT,
 	RolloutStrategyManage: PROJECT,
+	SegmentManage:         PROJECT,
 	ProjectAuditLogRead:   PROJECT,
 	EnvironmentRead:       ENVIRONMENT,
 	EnvironmentUpdate:     ENVIRONMENT,
@@ -763,6 +768,21 @@ type RolloutStrategy struct {
 	Description *string
 	Type        RolloutStrategyType
 	Config      RolloutConfig
+	Version     uint64
+	IsDeleted   bool
+	CreatedBy   uint64
+	UpdatedBy   *uint64
+	CreatedAt   time.Time
+	UpdatedAt   *time.Time
+}
+
+type Segment struct {
+	Id          uint64
+	ProjectId   uint64
+	Key         string
+	Name        string
+	Description *string
+	Expression  string
 	Version     uint64
 	IsDeleted   bool
 	CreatedBy   uint64

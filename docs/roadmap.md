@@ -12,6 +12,17 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
 on the hosted Free plan and run Enterprise on their own infrastructure.
 
+### FEAT-021 · Segments
+
+**Area:** engine, server, client · **Status:** In progress · **Added:** 2026-10-29
+
+- **Goal:** Users define an audience such as "Beta riders" once and target it from any flag, so changing it changes
+  every flag that uses it.
+- **Scope:** Named segments with a rule expression, managed in the project and shared by its environments, rules that
+  refer to one with `in segment "<key>"`, flag evaluation that resolves them, and no deleting a segment a flag uses.
+- **Out of scope:** ID lists on a segment, and segments that refer to other segments.
+- **Depends on:** `FEAT-014`, `FEAT-015`.
+
 ### FEAT-019 · MCP server
 
 **Area:** server · **Status:** Planned · **Added:** 2026-10-29
@@ -24,18 +35,6 @@ on the hosted Free plan and run Enterprise on their own infrastructure.
 - **Depends on:** `FEAT-002`.
 - **Open questions:** Whether it runs inside the control plane over HTTP or as its own binary over stdio, and whether it
   authenticates with a personal API key or OAuth.
-
-### FEAT-021 · Segments
-
-**Area:** engine, server, client · **Status:** Planned · **Added:** 2026-10-29
-
-- **Goal:** Users define an audience such as "Beta riders" once and target it from any flag, so changing it changes
-  every flag that uses it.
-- **Scope:** Named segments with a rule expression, managed in the project, rules that refer to a segment in the rule
-  language, and flag evaluation that resolves them.
-- **Depends on:** `FEAT-014`, `FEAT-015`.
-- **Open questions:** Whether segments belong to the project or to each environment, whether a segment can also hold a
-  list of IDs, and what happens to the flags using a segment when it is deleted.
 
 ### FEAT-023 · Change requests
 

@@ -20,7 +20,8 @@ The package name is `evaluation_engine`, so import it with a shorter alias:
 import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 ```
 
-`Evaluate` takes a list of `Rule`s and the data, and returns an `Evaluation`:
+`Evaluate` takes a list of `Rule`s, the [segments](#segments) they may refer to (or `nil`) and the data, and returns
+an `Evaluation`:
 
 ```go
 engine := evalengine.NewEngine(1000)
@@ -29,7 +30,7 @@ evaluation := engine.Evaluate([]evalengine.Rule{
 	{Id: "seniors", Expression: `Rider.age > 60`, Version: 3},
 	{Id: "bangalore", Expression: `Rider.city == "Bangalore"`, Version: 3},
 	{Id: "everyone", Expression: "", Version: 3},
-}, map[string]any{
+}, nil, map[string]any{
 	"Rider": map[string]any{"city": "Bangalore", "age": 40},
 })
 // evaluation.Matched == true, evaluation.RuleId == "bangalore"
@@ -55,7 +56,8 @@ calls:
 - A rule without an `Id` is compiled on every call and never kept, for one-off expressions such as `POST /evaluate`'s.
 - A rule that fails to compile isn't kept, so it is compiled again on the next call.
 - The engine keeps one compiled rule per `Id`, the latest version it saw, so an `Id` must be unique across every rule
-  one engine sees, not only within one call.
+  and segment one engine sees, not only within one call.
+- Segments are compiled and kept the same way, by their own `Id` and `Version`, and count toward the same limit.
 - `NewEngine(maxCompiledRules)` sets how many compiled rules the engine keeps. Past it, the rule used least recently is
   dropped and compiled again the next time it's evaluated; `0` keeps none.
 - Compiling parses the rule with ANTLR, then keeps only a small tree of the engine's own (`internal/rules/tree.go`).
@@ -97,11 +99,47 @@ attributes, err := engine.Attributes(`Rider.age > 20 and Rider.tags in all of ["
 
 - `Values` holds the literals compared against, as `float64`, `string` or `bool`, the types `encoding/json` decodes
   to. A literal that can't be parsed, such as `"\q"` or a number out of range, is left out.
+- A [segment](#segments) reference isn't a comparison, so it adds nothing.
 - Nothing is cached: each call compiles the expression again.
 
 The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested
 objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
 `encoding/json` produces.
+
+### Segments
+
+A segment is a named expression that rules refer to with `in segment "<key>"`, so one audience can be shared by many
+rules and changed in one place. `Evaluate` takes the segments of the call beside the rules:
+
+```go
+evaluation := engine.Evaluate([]evalengine.Rule{
+	{Id: "beta", Expression: `in segment "beta-riders" and Rider.age > 20`, Version: 3},
+}, []evalengine.Segment{
+	{Id: "segment/4", Key: "beta-riders", Expression: `Rider.beta == true`, Version: 2},
+}, map[string]any{
+	"Rider": map[string]any{"beta": true, "age": 40},
+})
+// evaluation.Matched == true, evaluation.RuleId == "beta"
+```
+
+- A reference is true when the segment's expression matches the same data. A segment with an empty `Expression`
+  matches everyone, like a rule.
+- A compiled rule holds only the key. A segment is looked up and compiled when a rule first refers to it in a call,
+  so changing a segment's `Expression` and `Version` changes every rule that uses it without recompiling those rules.
+- If two segments in a call share a `Key`, the first one wins.
+- A key that isn't in the call's segments fails that rule with `ErrUnknownSegment`. A segment's own failure fails the
+  rule with an error that starts `segment "beta-riders": ` and wraps the segment's sentinel.
+- A segment's expression sees no segments, so a reference inside one fails with `ErrUnknownSegment`: segments can't
+  nest.
+
+`Segments` compiles one expression, like `Validate`, and lists the keys it refers to, in order, one per reference:
+
+```go
+keys, err := engine.Segments(`in segment "beta-riders" or not(in segment "staff")`)
+// keys == []string{"beta-riders", "staff"}
+```
+
+Nothing is cached: each call compiles the expression again.
 
 ### Rollouts
 
@@ -126,14 +164,15 @@ result := engine.Rollout(evalengine.Rollout{Seed: "new-checkout", Attribute: "Ri
 
 ### Errors
 
-Errors come back on a rule's `RuleResult.Err` or a rollout's `RolloutResult.Err`, and `Validate` and `Attributes`
-return only `ErrSyntax`. Each wraps one of these sentinel errors, so check for them with `errors.Is`.
+Errors come back on a rule's `RuleResult.Err` or a rollout's `RolloutResult.Err`, and `Validate`, `Attributes` and
+`Segments` return only `ErrSyntax`. Each wraps one of these sentinel errors, so check for them with `errors.Is`.
 
 | Error                             | When                                                                                                                                                                                                                |
 |-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `evalengine.ErrSyntax`            | The expression doesn't match the grammar, has a number out of range or a string with an invalid escape, or is past a [size limit](#rule-language). The message says why, e.g. `line 1:11 missing NUMBER at '<EOF>'` |
 | `evalengine.ErrUnknownIdentifier` | An identifier is missing from the data                                                                                                                                                                              |
 | `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                                                                                                                  |
+| `evalengine.ErrUnknownSegment`    | A rule refers to a segment the call didn't pass, or a segment refers to another segment                                                                                                                             |
 
 A rule stops at its first error.
 
@@ -145,11 +184,12 @@ Rider.age > 20 and Rider.age < 60
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 Rider.city in one of ["BANGALORE", "DELHI"] and Rider.age in one of [18, 21]
 Rider.tags in all of ["vip", "new"]
+in segment "beta-riders" and not(Rider.plan == "free")
 ```
 
 | Element            | Syntax                                                           | Notes                                                                                                                                                                                                 |
 |--------------------|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Identifier         | `Rider.address.city`                                             | Dotted path into the data. Each segment starts with a letter and contains letters and digits only. Lookup is case-sensitive                                                                           |
+| Identifier         | `Rider.address.city`                                             | Dotted path into the data. Each part starts with a letter and contains letters and digits only. Lookup is case-sensitive                                                                              |
 | Number comparison  | `>`, `<`, `>=`, `<=`, `==` against a number (`20`, `-5`, `20.5`) | The value must be a Go `int`, `int32`, `int64`, `float32` or `float64`                                                                                                                                |
 | String comparison  | `==` against a double-quoted string                              | Escapes such as `\"` are supported. The value must be a `string`                                                                                                                                      |
 | Boolean comparison | `==` against `true` or `false`                                   | Lowercase only. The value must be a `bool`, so a string such as `"true"` does not match                                                                                                               |
@@ -157,11 +197,16 @@ Rider.tags in all of ["vip", "new"]
 | All of             | `in all of [...]` against a list of numbers or strings           | The value must be an array or slice. True when it contains every element, in any order; extra values are allowed. Elements are compared like `==`, and the list follows the same rules as `in one of` |
 | Logical operators  | `and`, `or`, `not(...)`                                          | Lowercase only. `not` always needs parentheses                                                                                                                                                        |
 | Grouping           | `( ... )`                                                        |                                                                                                                                                                                                       |
+| Segment            | `in segment "beta-riders"`                                       | True when the [segment](#segments)'s expression matches. The key is a double-quoted string without escapes. Works with `and`, `or` and `not(...)` like a comparison                                   |
 
-`and`, `or`, `not`, `in`, `one`, `all`, `of`, `true` and `false` are reserved, so no segment of an identifier can be
+`and`, `or`, `not`, `in`, `one`, `all`, `of`, `true` and `false` are reserved, so no part of an identifier can be
 one: `in.city` and `Rider.true` fail with `ErrSyntax` and a message such as `Rider.true uses a reserved word`. The
 grammar's `RESERVED_VARIABLE` token catches them. Longer words that start with one, such as `Rider.android` or
 `trueish`, are fine, and so is another case, such as `Rider.True`.
+
+`segment` isn't reserved: the grammar reads `in <identifier> "<key>"` and the compiler (`buildSegment` in
+`internal/rules/compiler.go`) refuses any word but `segment` with `ErrSyntax`, so `segment == "gold"` and
+`Rider.segment` stay ordinary identifiers.
 
 Precedence from highest to lowest is `not` and parentheses, then `and`, then `or`. `and` and `or` short-circuit, so
 in `Rider.age > 50 or Rider.missing > 1`, the right-hand side is never evaluated when the left-hand side is true.
@@ -186,14 +231,14 @@ The engine logs compilation and evaluation details, including each comparison, a
 
 ### Layout
 
-| Path                     | Description                                                                                                             |
-|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
-| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes`, `Rollout` and errors                             |
-| `input.go`, `output.go`  | `Rule` and `Rollout` in, `Evaluation`, `RuleResult`, `Attribute` and `RolloutResult` out, aliased from `internal/rules` |
-| `internal/rules/`        | The rule compiler, evaluator, attribute lister and rollout bucketing, and the compiled rules the engine keeps           |
-| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                                                   |
-| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                                                                 |
-| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                                                     |
+| Path                     | Description                                                                                                                        |
+|--------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes`, `Segments`, `Rollout` and errors                            |
+| `input.go`, `output.go`  | `Rule`, `Segment` and `Rollout` in, `Evaluation`, `RuleResult`, `Attribute` and `RolloutResult` out, aliased from `internal/rules` |
+| `internal/rules/`        | The rule compiler, evaluator, attribute and segment listers and rollout bucketing, and the compiled rules the engine keeps         |
+| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                                                              |
+| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                                                                            |
+| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                                                                |
 
 Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
 without affecting callers.

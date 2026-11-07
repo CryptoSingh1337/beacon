@@ -44,6 +44,32 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
+### ISS-072 · Landing page Go example shows an engine API that doesn't exist
+
+**Type:** Bug · **Area:** client/landing · **Severity:** Low · **Status:** Open · **Found:** 2026-11-07
+
+- **Problem:** The "Go library" snippet calls `evalengine.NewEngine()` and `ok, err := engine.Evaluate(rule, data)`,
+  and says `NewEngine` takes no options. `NewEngine` takes `maxCompiledRules`, and `Evaluate` takes rules, segments
+  and data and returns an `Evaluation`, so the snippet doesn't compile.
+- **Repro:** Open the landing page, pick "Go library" in the get-started section, and paste the snippet into a Go file.
+- **Where:** `goExample` and the `go` snippet's steps and note in
+  `control-plane-client/app/components/landing/Roadmap.vue`.
+- **Impact:** A visitor trying the engine as a library gets a compile error from the first example.
+- **Fix:** Rewrite the snippet from the engine README's Usage example.
+
+### ISS-073 · Attribute usage misses flags that use the attribute through a segment
+
+**Type:** Gap · **Area:** server/attributes · **Severity:** Low · **Status:** Open · **Found:** 2026-11-07
+
+- **Problem:** `GET .../attributes/:attributeId/flags` lists flags whose own rules or rollout name the path. A flag that
+  compares it only inside a segment it refers to isn't listed, and nothing lists the segments that compare it.
+- **Where:** `ContextAttributeDomainService.ListFlags` and `usesPath` in `internal/core/service/context_attribute.go`;
+  the client's attribute delete modal (`AttributeDeleteModal.vue`) shows that list.
+- **Impact:** Someone removing an attribute is told nothing uses it while segments, and the flags using them, still
+  do. Rules only get warnings, so evaluation is unaffected.
+- **Fix:** List the segments whose expressions compare the path, and the flags that refer to those segments.
+- **Notes:** Left out of `FEAT-021`.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

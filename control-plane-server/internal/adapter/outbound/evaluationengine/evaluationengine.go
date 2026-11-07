@@ -19,14 +19,14 @@ func New(engine *evalengine.EvaluationEngine) *Engine {
 }
 
 func (e *Engine) Evaluate(_ context.Context, rule string, data map[string]any) (bool, error) {
-	result := e.engine.Evaluate([]evalengine.Rule{{Expression: rule}}, data).Rules[0]
+	result := e.engine.Evaluate([]evalengine.Rule{{Expression: rule}}, nil, data).Rules[0]
 	if result.Err != nil {
 		return false, domainError(result.Err)
 	}
 	return result.Matched, nil
 }
 
-func (e *Engine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.FlagRule, version uint64, data map[string]any) domain.RuleEvaluation {
+func (e *Engine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.FlagRule, version uint64, segments []domain.Segment, data map[string]any) domain.RuleEvaluation {
 	prefix := fmt.Sprintf("%d/", flagId)
 	engineRules := make([]evalengine.Rule, 0, len(rules))
 	for _, rule := range rules {
@@ -36,7 +36,11 @@ func (e *Engine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.
 		}
 		engineRules = append(engineRules, engineRule)
 	}
-	evaluation := e.engine.Evaluate(engineRules, data)
+	engineSegments := make([]evalengine.Segment, 0, len(segments))
+	for _, segment := range segments {
+		engineSegments = append(engineSegments, evalengine.Segment{Id: fmt.Sprintf("segment/%d", segment.Id), Key: segment.Key, Expression: segment.Expression, Version: segment.Version})
+	}
+	evaluation := e.engine.Evaluate(engineRules, engineSegments, data)
 	results := make([]domain.RuleResult, 0, len(evaluation.Rules))
 	for _, result := range evaluation.Rules {
 		results = append(results, domain.RuleResult{Id: strings.TrimPrefix(result.Id, prefix), Matched: result.Matched, Err: domainError(result.Err)})
@@ -51,7 +55,7 @@ func (e *Engine) Rollout(_ context.Context, seed string, attribute string, perce
 
 func domainError(err error) error {
 	switch {
-	case errors.Is(err, evalengine.ErrSyntax):
+	case errors.Is(err, evalengine.ErrSyntax), errors.Is(err, evalengine.ErrUnknownSegment):
 		return fmt.Errorf("%w: %w", domain.ErrInvalidRule, err)
 	case errors.Is(err, evalengine.ErrUnknownIdentifier), errors.Is(err, evalengine.ErrTypeMismatch):
 		return fmt.Errorf("%w: %w", domain.ErrInvalidData, err)
@@ -76,4 +80,12 @@ func (e *Engine) Attributes(_ context.Context, rule string) ([]domain.RuleAttrib
 		result = append(result, domain.RuleAttribute{Path: attribute.Path, Type: domain.ContextAttributeType(attribute.Type), Values: attribute.Values})
 	}
 	return result, nil
+}
+
+func (e *Engine) Segments(_ context.Context, rule string) ([]string, error) {
+	segments, err := e.engine.Segments(rule)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidRule, err)
+	}
+	return segments, nil
 }

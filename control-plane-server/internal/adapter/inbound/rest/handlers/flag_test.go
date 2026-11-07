@@ -289,8 +289,8 @@ func TestTestFlag(t *testing.T) {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
 	rider, _ := flags.test.Data["Rider"].(map[string]any)
-	if flags.test.EnvironmentId != 4 || flags.test.FlagId != 9 || rider["age"] != float64(40) {
-		t.Fatalf("query = %+v, want environment 4, flag 9 and the data", flags.test)
+	if flags.test.ProjectId != 5 || flags.test.EnvironmentId != 4 || flags.test.FlagId != 9 || rider["age"] != float64(40) {
+		t.Fatalf("query = %+v, want project 5, environment 4, flag 9 and the data", flags.test)
 	}
 	value, _ := res.Data["value"].(map[string]any)
 	rules, _ := res.Data["rules"].([]any)

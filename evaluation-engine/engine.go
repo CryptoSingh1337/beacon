@@ -22,13 +22,17 @@ func NewEngine(maxCompiledRules int) *EvaluationEngine {
 	}
 }
 
-func (engine *EvaluationEngine) Evaluate(list []Rule, data map[string]any) Evaluation {
+func (engine *EvaluationEngine) Evaluate(list []Rule, segments []Segment, data map[string]any) Evaluation {
 	evaluation := Evaluation{Rules: make([]RuleResult, 0, len(list))}
+	var lookup rules.SegmentLookup
+	if len(segments) > 0 {
+		lookup = engine.segmentLookup(segments)
+	}
 	for _, rule := range list {
 		compiledRule, err := engine.compile(rule)
 		result := RuleResult{Id: rule.Id, Err: err}
 		if err == nil {
-			result.Matched, result.Err = compiledRule.Evaluate(data)
+			result.Matched, result.Err = compiledRule.Evaluate(data, lookup)
 		}
 		evaluation.Rules = append(evaluation.Rules, result)
 		if result.Matched {
@@ -52,8 +56,38 @@ func (engine *EvaluationEngine) Attributes(expression string) ([]Attribute, erro
 	return compiled.Attributes(), nil
 }
 
+func (engine *EvaluationEngine) Segments(expression string) ([]string, error) {
+	compiled, err := rules.Compile(expression)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.Segments(), nil
+}
+
 func (engine *EvaluationEngine) Rollout(rollout Rollout, data map[string]any) RolloutResult {
 	return rules.EvaluateRollout(rollout, data)
+}
+
+type compiledSegment struct {
+	rule *rules.CompiledRule
+	err  error
+}
+
+func (engine *EvaluationEngine) segmentLookup(segments []Segment) rules.SegmentLookup {
+	compiled := make(map[string]compiledSegment, len(segments))
+	return func(key string) (*rules.CompiledRule, error) {
+		if found, ok := compiled[key]; ok {
+			return found.rule, found.err
+		}
+		for _, segment := range segments {
+			if segment.Key == key {
+				rule, err := engine.compile(Rule{Id: segment.Id, Expression: segment.Expression, Version: segment.Version})
+				compiled[key] = compiledSegment{rule: rule, err: err}
+				return rule, err
+			}
+		}
+		return nil, nil
+	}
 }
 
 func (engine *EvaluationEngine) compile(rule Rule) (*rules.CompiledRule, error) {

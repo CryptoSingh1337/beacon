@@ -26,6 +26,7 @@ type Services struct {
 	OrganizationInvitationService OrganizationInvitationService
 	ContextAttributeService       ContextAttributeService
 	RolloutStrategyService        RolloutStrategyService
+	SegmentService                SegmentService
 	AuditService                  AuditService
 }
 
@@ -131,6 +132,14 @@ type RolloutStrategyService interface {
 	CreateRolloutStrategy(ctx context.Context, command domain.CreateRolloutStrategyCommand) (domain.RolloutStrategy, error)
 	UpdateRolloutStrategy(ctx context.Context, command domain.UpdateRolloutStrategyCommand) (domain.RolloutStrategy, error)
 	DeleteRolloutStrategy(ctx context.Context, command domain.DeleteRolloutStrategyCommand) error
+}
+
+type SegmentService interface {
+	ListSegments(ctx context.Context, query domain.ListSegmentsQuery) (domain.Page[domain.Segment], error)
+	CreateSegment(ctx context.Context, command domain.CreateSegmentCommand) (domain.Segment, error)
+	UpdateSegment(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error)
+	DeleteSegment(ctx context.Context, command domain.DeleteSegmentCommand) error
+	ListSegmentFlags(ctx context.Context, query domain.ListSegmentFlagsQuery) (domain.Page[domain.FlagRef], error)
 }
 
 type AuditService interface {

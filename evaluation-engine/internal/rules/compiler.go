@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/antlr4-go/antlr/v4"
 
@@ -148,11 +149,28 @@ func buildUnary(ctx ruleparser.IUnary_exprContext) (node, error) {
 		return notNode{operand: operand}, nil
 	case *ruleparser.ParenthesizedExpressionContext:
 		return buildOr(unary.Or_expr())
+	case *ruleparser.SegmentExpressionContext:
+		return buildSegment(unary)
 	case *ruleparser.ComparisonExpressionContext:
 		return buildComparison(unary.Comparison())
 	default:
 		return nil, fmt.Errorf("unsupported expression %T", ctx)
 	}
+}
+
+func buildSegment(ctx *ruleparser.SegmentExpressionContext) (node, error) {
+	if word := ctx.VARIABLE().GetText(); word != "segment" {
+		return nil, fmt.Errorf("in must be followed by segment, one of or all of, not %s", word)
+	}
+	token := ctx.STRING().GetSymbol()
+	if strings.Contains(token.GetText(), `\`) {
+		return nil, fmt.Errorf("segment key %s can't contain escapes", token.GetText())
+	}
+	key, err := stringLiteral(token)
+	if err != nil {
+		return nil, err
+	}
+	return segmentNode{key: key}, nil
 }
 
 func buildComparison(ctx ruleparser.IComparisonContext) (node, error) {

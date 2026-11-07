@@ -640,6 +640,40 @@ func toRolloutStrategyEntity(d domain.RolloutStrategy) RolloutStrategyEntity {
 	}
 }
 
+func toSegmentDomain(e SegmentEntity) domain.Segment {
+	return domain.Segment{
+		Id:          e.Id,
+		ProjectId:   e.ProjectId,
+		Key:         e.Key,
+		Name:        e.Name,
+		Description: e.Description,
+		Expression:  e.Expression,
+		Version:     e.Version,
+		IsDeleted:   e.IsDeleted,
+		CreatedBy:   e.CreatedBy,
+		UpdatedBy:   e.UpdatedBy,
+		CreatedAt:   e.CreatedAt,
+		UpdatedAt:   e.UpdatedAt,
+	}
+}
+
+func toSegmentEntity(d domain.Segment) SegmentEntity {
+	return SegmentEntity{
+		Id:          d.Id,
+		ProjectId:   d.ProjectId,
+		Key:         d.Key,
+		Name:        d.Name,
+		Description: d.Description,
+		Expression:  d.Expression,
+		Version:     d.Version,
+		IsDeleted:   d.IsDeleted,
+		CreatedBy:   d.CreatedBy,
+		UpdatedBy:   d.UpdatedBy,
+		CreatedAt:   d.CreatedAt,
+		UpdatedAt:   d.UpdatedAt,
+	}
+}
+
 func toUserApiKeyDomain(e UserApiKeyEntity) domain.UserApiKey {
 	return domain.UserApiKey{
 		Id:         e.Id,

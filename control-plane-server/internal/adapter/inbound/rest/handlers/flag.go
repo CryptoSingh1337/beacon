@@ -290,6 +290,10 @@ func (h *FlagHandler) Get(c *echo.Context) error {
 }
 
 func (h *FlagHandler) Test(c *echo.Context) error {
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
@@ -306,7 +310,7 @@ func (h *FlagHandler) Test(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "data is required")
 	}
 
-	query := domain.TestFlagQuery{EnvironmentId: environment.Id, FlagId: flagId, Data: req.Data}
+	query := domain.TestFlagQuery{ProjectId: project.Id, EnvironmentId: environment.Id, FlagId: flagId, Data: req.Data}
 	test, err := h.flags.TestFlag(c.Request().Context(), query)
 	if err != nil {
 		return err

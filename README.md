@@ -38,28 +38,29 @@ Rider.age > 20 and Rider.age < 60
 (Rider.age > 20 or Rider.age < 18) and Rider.active == true
 Rider.address.city == "BANGALORE" and not(Rider.gender == "MALE")
 Rider.city in one of ["BANGALORE", "DELHI"] and Rider.tags in all of ["vip", "new"]
+in segment "beta-riders" and Rider.age > 20
 ```
 
 Rules compare dotted paths against numbers, strings and booleans, test membership with `in one of` and `in all of`,
-and combine conditions with `and`, `or` and `not(...)`. See the
-[full language](evaluation-engine/README.md#rule-language).
+refer to a project's named segments with `in segment "<key>"`, and combine conditions with `and`, `or` and
+`not(...)`. See the [full language](evaluation-engine/README.md#rule-language).
 
 ## Status
 
-| Component                          | State                                                                                                                                                                                                               |
-|------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Rule language, compiler, evaluator | Done                                                                                                                                                                                                                |
-| Authentication                     | Done: email and password, Google, email verification, password reset, name and picture, TOTP two-factor sign-in, account deletion                                                                                   |
-| Projects and environments          | Done                                                                                                                                                                                                                |
-| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                                                                                                      |
-| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                                                                                                   |
-| API keys                           | Done: project keys limited to their scopes and personal keys acting as their user, with management, request authentication and last use                                                                             |
-| Web client                         | Auth, account, organizations, projects, flags with search, tags, archive, rollouts, testing, history and promotion, environments, attributes, rollout strategies, members, access, API keys, audit logs             |
-| Flag and rule management API       | Ordered targeting rules with their own values, schedules, testing, version history with restore, search, tags, archive, percentage and gradual rollouts from project strategies, and promotion between environments |
-| Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                                                                                                  |
-| Audit log                          | Done: who changed what in each project and organization, written with the change and kept forever                                                                                                                   |
-| Distribution plane                 | Planned on Centrifugo: SSE connections, broadcasting and reconnection, apart from the control plane                                                                                                                 |
-| Service SDK                        | Planned                                                                                                                                                                                                             |
+| Component                          | State                                                                                                                                                                                                                                                     |
+|------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Rule language, compiler, evaluator | Done                                                                                                                                                                                                                                                      |
+| Authentication                     | Done: email and password, Google, email verification, password reset, name and picture, TOTP two-factor sign-in, account deletion                                                                                                                         |
+| Projects and environments          | Done                                                                                                                                                                                                                                                      |
+| Authorization and members          | Done: roles, policies and inline policies per project, invitations, member API                                                                                                                                                                            |
+| Organizations                      | Done: roles, invitations, personal organizations, switcher and organization pages                                                                                                                                                                         |
+| API keys                           | Done: project keys limited to their scopes and personal keys acting as their user, with management, request authentication and last use                                                                                                                   |
+| Web client                         | Auth, account, organizations, projects, flags with search, tags, archive, rollouts, testing, history and promotion, environments, attributes, rollout strategies, members, access, API keys, audit logs                                                   |
+| Flag and rule management API       | Ordered targeting rules with their own values, schedules, testing, version history with restore, search, tags, archive, percentage and gradual rollouts from project strategies, promotion between environments, and project segments that rules refer to |
+| Context schema                     | Done: per-project attributes, import from sample JSON, rule checks that warn as you type, and the flags using each                                                                                                                                        |
+| Audit log                          | Done: who changed what in each project and organization, written with the change and kept forever                                                                                                                                                         |
+| Distribution plane                 | Planned on Centrifugo: SSE connections, broadcasting and reconnection, apart from the control plane                                                                                                                                                       |
+| Service SDK                        | Planned                                                                                                                                                                                                                                                   |
 
 ## Repository layout
 

@@ -29,9 +29,9 @@ func resolve(data map[string]any, path string) (any, error) {
 	return current, nil
 }
 
-func (n orNode) evaluate(data map[string]any) (bool, error) {
+func (n orNode) evaluate(in scope) (bool, error) {
 	for _, operand := range n.operands {
-		value, err := operand.evaluate(data)
+		value, err := operand.evaluate(in)
 		if err != nil {
 			return false, err
 		}
@@ -42,9 +42,9 @@ func (n orNode) evaluate(data map[string]any) (bool, error) {
 	return false, nil
 }
 
-func (n andNode) evaluate(data map[string]any) (bool, error) {
+func (n andNode) evaluate(in scope) (bool, error) {
 	for _, operand := range n.operands {
-		value, err := operand.evaluate(data)
+		value, err := operand.evaluate(in)
 		if err != nil || !value {
 			return false, err
 		}
@@ -52,16 +52,35 @@ func (n andNode) evaluate(data map[string]any) (bool, error) {
 	return true, nil
 }
 
-func (n notNode) evaluate(data map[string]any) (bool, error) {
-	value, err := n.operand.evaluate(data)
+func (n notNode) evaluate(in scope) (bool, error) {
+	value, err := n.operand.evaluate(in)
 	if err != nil {
 		return false, err
 	}
 	return !value, nil
 }
 
-func (n numberComparison) evaluate(data map[string]any) (bool, error) {
-	raw, err := resolve(data, n.path)
+func (n segmentNode) evaluate(in scope) (bool, error) {
+	var segment *CompiledRule
+	if in.segments != nil {
+		var err error
+		if segment, err = in.segments(n.key); err != nil {
+			return false, fmt.Errorf("segment %q: %w", n.key, err)
+		}
+	}
+	if segment == nil {
+		return false, fmt.Errorf("%w: %s", ErrUnknownSegment, n.key)
+	}
+	result, err := segment.Evaluate(in.data, nil)
+	if err != nil {
+		return false, fmt.Errorf("segment %q: %w", n.key, err)
+	}
+	slog.Debug("segment", "key", n.key, "result", result)
+	return result, nil
+}
+
+func (n numberComparison) evaluate(in scope) (bool, error) {
+	raw, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
@@ -95,8 +114,8 @@ func (n numberComparison) evaluate(data map[string]any) (bool, error) {
 	return result, nil
 }
 
-func (n stringComparison) evaluate(data map[string]any) (bool, error) {
-	actual, err := resolve(data, n.path)
+func (n stringComparison) evaluate(in scope) (bool, error) {
+	actual, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
@@ -119,8 +138,8 @@ func (n stringComparison) evaluate(data map[string]any) (bool, error) {
 	return result, nil
 }
 
-func (n booleanComparison) evaluate(data map[string]any) (bool, error) {
-	actual, err := resolve(data, n.path)
+func (n booleanComparison) evaluate(in scope) (bool, error) {
+	actual, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
@@ -143,8 +162,8 @@ func (n booleanComparison) evaluate(data map[string]any) (bool, error) {
 	return result, nil
 }
 
-func (n numberOneOf) evaluate(data map[string]any) (bool, error) {
-	raw, err := resolve(data, n.path)
+func (n numberOneOf) evaluate(in scope) (bool, error) {
+	raw, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
@@ -164,8 +183,8 @@ func (n numberOneOf) evaluate(data map[string]any) (bool, error) {
 	return result, nil
 }
 
-func (n stringOneOf) evaluate(data map[string]any) (bool, error) {
-	raw, err := resolve(data, n.path)
+func (n stringOneOf) evaluate(in scope) (bool, error) {
+	raw, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
@@ -188,8 +207,8 @@ func (n stringOneOf) evaluate(data map[string]any) (bool, error) {
 	return result, nil
 }
 
-func (n numberAllOf) evaluate(data map[string]any) (bool, error) {
-	raw, err := resolve(data, n.path)
+func (n numberAllOf) evaluate(in scope) (bool, error) {
+	raw, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
@@ -209,8 +228,8 @@ func (n numberAllOf) evaluate(data map[string]any) (bool, error) {
 	return result, nil
 }
 
-func (n stringAllOf) evaluate(data map[string]any) (bool, error) {
-	raw, err := resolve(data, n.path)
+func (n stringAllOf) evaluate(in scope) (bool, error) {
+	raw, err := resolve(in.data, n.path)
 	if err != nil {
 		return false, err
 	}
