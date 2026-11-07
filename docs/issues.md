@@ -49,13 +49,15 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 **Type:** Bug · **Area:** client/landing · **Severity:** Low · **Status:** Open · **Found:** 2026-11-07
 
 - **Problem:** The "Go library" snippet calls `evalengine.NewEngine()` and `ok, err := engine.Evaluate(rule, data)`,
-  and says `NewEngine` takes no options. `NewEngine` takes `maxCompiledRules`, and `Evaluate` takes rules, segments
-  and data and returns an `Evaluation`, so the snippet doesn't compile.
+  says `NewEngine` takes no options, and says the package is `evaluation_engine`. The package is `evalengine`, the
+  constructor is `New(maxCompiled)`, and `Evaluate` takes an `Input` (rules, segments, optional rollout, data) and
+  returns an `Evaluation`, so the snippet doesn't compile.
 - **Repro:** Open the landing page, pick "Go library" in the get-started section, and paste the snippet into a Go file.
 - **Where:** `goExample` and the `go` snippet's steps and note in
   `control-plane-client/app/components/landing/Roadmap.vue`.
 - **Impact:** A visitor trying the engine as a library gets a compile error from the first example.
-- **Fix:** Rewrite the snippet from the engine README's Usage example.
+- **Fix:** Rewrite the snippet and its steps from the engine README's Usage example (`evalengine.New(1000)`, then
+  `engine.Evaluate(evalengine.Input{...})`).
 
 ### ISS-073 · Attribute usage misses flags that use the attribute through a segment
 

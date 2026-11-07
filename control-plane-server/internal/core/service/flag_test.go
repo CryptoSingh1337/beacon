@@ -255,56 +255,37 @@ func (f *fakeFlagVersions) FindByVersion(_ context.Context, flagId uint64, versi
 }
 
 type fakeEngine struct {
-	validated  []string
+	inspected  []string
 	attributes map[string][]domain.RuleAttribute
 	evaluation domain.RuleEvaluation
-	flagId     uint64
-	evaluated  []domain.FlagRule
-	version    uint64
-	segments   []domain.Segment
-	data       map[string]any
+	input      *domain.EvaluationInput
 	rollout    domain.RolloutEvaluation
-	rolledOut  []any
 }
 
-func (f *fakeEngine) Evaluate(_ context.Context, _ string, _ map[string]any) (bool, error) {
-	return false, nil
-}
-
-func (f *fakeEngine) EvaluateRules(_ context.Context, flagId uint64, rules []domain.FlagRule, version uint64, segments []domain.Segment, data map[string]any) domain.RuleEvaluation {
-	f.flagId, f.evaluated, f.version, f.segments, f.data = flagId, rules, version, segments, data
-	return f.evaluation
-}
-
-func (f *fakeEngine) Rollout(_ context.Context, seed string, attribute string, percentage float64, _ map[string]any) domain.RolloutEvaluation {
-	f.rolledOut = []any{seed, attribute, percentage}
-	return f.rollout
-}
-
-func (f *fakeEngine) Validate(_ context.Context, rule string) error {
-	f.validated = append(f.validated, rule)
+func (f *fakeEngine) Inspect(_ context.Context, rule string) (domain.RuleInspection, error) {
+	f.inspected = append(f.inspected, rule)
 	if strings.HasSuffix(rule, ">") {
-		return domain.ErrInvalidRule
-	}
-	return nil
-}
-
-func (f *fakeEngine) Attributes(_ context.Context, rule string) ([]domain.RuleAttribute, error) {
-	if strings.HasSuffix(rule, ">") {
-		return nil, domain.ErrInvalidRule
-	}
-	return f.attributes[rule], nil
-}
-
-func (f *fakeEngine) Segments(_ context.Context, rule string) ([]string, error) {
-	if strings.HasSuffix(rule, ">") {
-		return nil, domain.ErrInvalidRule
+		return domain.RuleInspection{}, domain.ErrInvalidRule
 	}
 	keys := []string{}
 	for _, match := range segmentReference.FindAllStringSubmatch(rule, -1) {
 		keys = append(keys, match[1])
 	}
-	return keys, nil
+	return domain.RuleInspection{Attributes: f.attributes[rule], Segments: keys}, nil
+}
+
+func (f *fakeEngine) Evaluate(_ context.Context, input domain.EvaluationInput) domain.RuleEvaluation {
+	f.input = &input
+	evaluation := f.evaluation
+	if evaluation.Rules == nil {
+		for _, rule := range input.Rules {
+			evaluation.Rules = append(evaluation.Rules, domain.RuleResult{Id: rule.Id})
+		}
+	}
+	if input.Rollout != nil {
+		evaluation.Rollout = &f.rollout
+	}
+	return evaluation
 }
 
 var segmentReference = regexp.MustCompile(`in segment "([^"]*)"`)
@@ -368,8 +349,8 @@ func TestCreateFlag(t *testing.T) {
 			if len(flag.Rules) != 1 || flag.Rules[0].Value != tt.wantValue || flag.Rules[0].Expression != nil || flag.Rules[0].Id == "" {
 				t.Fatalf("rules = %+v, want one rule with an id, no expression and value %s", flag.Rules, tt.wantValue)
 			}
-			if flag.Version != 1 || !flag.StartsAt.Equal(now) || len(f.engine.validated) != 0 {
-				t.Fatalf("flag = %+v, validated = %v, want version 1 starting now with nothing validated", flag, f.engine.validated)
+			if flag.Version != 1 || !flag.StartsAt.Equal(now) || len(f.engine.inspected) != 0 {
+				t.Fatalf("flag = %+v, inspected = %v, want version 1 starting now with nothing inspected", flag, f.engine.inspected)
 			}
 		})
 	}
@@ -404,8 +385,8 @@ func TestCreateFlag_RulesAndSchedule(t *testing.T) {
 	if len(ids) != 3 || ids[""] {
 		t.Fatalf("rules = %+v, want three distinct ids", flag.Rules)
 	}
-	if len(f.engine.validated) != 2 || f.engine.validated[0] != `Rider.city == "Bangalore"` {
-		t.Fatalf("validated = %v, want the two trimmed expressions", f.engine.validated)
+	if len(f.engine.inspected) < 2 || !reflect.DeepEqual(f.engine.inspected[:2], []string{`Rider.city == "Bangalore"`, "Rider.age > 60"}) {
+		t.Fatalf("inspected = %v, want the two trimmed expressions checked first", f.engine.inspected)
 	}
 
 	command.Key, command.Rules = "untargeted", nil
@@ -1036,8 +1017,8 @@ func TestTestFlag(t *testing.T) {
 			if (test.Value == nil) != (tt.wantValue == nil) || (test.Value != nil && *test.Value != *tt.wantValue) {
 				t.Fatalf("value = %v, want %v", test.Value, tt.wantValue)
 			}
-			if f.engine.flagId != 9 || len(f.engine.evaluated) != len(rules) || f.engine.version != 3 || f.engine.data["Rider"] == nil {
-				t.Fatalf("engine got flag %d, rules %+v, version %d and data %v, want the flag's id, rules, version and the data", f.engine.flagId, f.engine.evaluated, f.engine.version, f.engine.data)
+			if input := f.engine.input; input == nil || !reflect.DeepEqual(input.Rules, rules) || input.Rollout != nil || input.Data["Rider"] == nil {
+				t.Fatalf("engine got %+v, want the flag's rules, no rollout and the data", f.engine.input)
 			}
 		})
 	}
@@ -1049,8 +1030,8 @@ func TestTestFlag_NotFound(t *testing.T) {
 	if _, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 5, FlagId: 9, Data: map[string]any{}}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Test in another environment err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if f.engine.evaluated != nil {
-		t.Fatalf("engine evaluated %+v, want nothing for a missing flag", f.engine.evaluated)
+	if f.engine.input != nil {
+		t.Fatalf("engine evaluated %+v, want nothing for a missing flag", f.engine.input)
 	}
 }
 
@@ -1221,8 +1202,8 @@ func TestTestFlag_Rollout(t *testing.T) {
 			if rollout == nil || rollout.Percentage != tt.wantPercentage || !reflect.DeepEqual(rollout.Evaluation, tt.evaluation) {
 				t.Fatalf("rollout = %+v, want %v%% with the engine's evaluation %+v", rollout, tt.wantPercentage, tt.evaluation)
 			}
-			if !reflect.DeepEqual(f.engine.rolledOut, []any{"dark", "Rider.id", tt.wantPercentage}) {
-				t.Fatalf("engine rolled out %v, want the flag key, the attribute and %v%%", f.engine.rolledOut, tt.wantPercentage)
+			if want := (domain.RolloutInput{Seed: "dark", Attribute: "Rider.id", Percentage: tt.wantPercentage}); f.engine.input.Rollout == nil || *f.engine.input.Rollout != want {
+				t.Fatalf("engine rolled out %+v, want %+v: the flag key, the attribute and the current percentage", f.engine.input.Rollout, want)
 			}
 		})
 	}
@@ -1232,8 +1213,8 @@ func TestTestFlag_NoRollout(t *testing.T) {
 	f := newFlagFixture()
 	f.flags.flags[9] = domain.Flag{Id: 9, EnvironmentId: 4, Key: "dark", Enabled: true, StartsAt: now, Version: 1}
 	test, err := f.svc.Test(context.Background(), domain.TestFlagQuery{EnvironmentId: 4, FlagId: 9, Data: map[string]any{}})
-	if err != nil || test.Rollout != nil || f.engine.rolledOut != nil {
-		t.Fatalf("test = %+v, %v, engine rolled out %v, want no rollout", test, err, f.engine.rolledOut)
+	if err != nil || test.Rollout != nil || f.engine.input.Rollout != nil {
+		t.Fatalf("test = %+v, %v, engine rolled out %+v, want no rollout", test, err, f.engine.input.Rollout)
 	}
 }
 
@@ -1519,12 +1500,12 @@ func TestTestFlag_Segments(t *testing.T) {
 	if _, err := f.svc.Test(context.Background(), domain.TestFlagQuery{ProjectId: 5, EnvironmentId: 4, FlagId: 9, Data: map[string]any{}}); err != nil {
 		t.Fatalf("Test: %v", err)
 	}
-	if len(f.engine.segments) != 1 || f.engine.segments[0].Key != "beta-riders" || f.engine.segments[0].Version != 2 {
-		t.Fatalf("engine got segments %+v, want the project's beta-riders only", f.engine.segments)
+	if segments := f.engine.input.Segments; len(segments) != 1 || segments[0].Id != 1 || segments[0].Key != "beta-riders" {
+		t.Fatalf("engine got segments %+v, want the project's beta-riders only", segments)
 	}
 
 	f.flags.flags[9] = domain.Flag{Id: 9, EnvironmentId: 4, Type: domain.BOOLEAN, Enabled: true, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, StartsAt: now, Version: 3}
-	if _, err := f.svc.Test(context.Background(), domain.TestFlagQuery{ProjectId: 5, EnvironmentId: 4, FlagId: 9, Data: map[string]any{}}); err != nil || f.engine.segments != nil {
-		t.Fatalf("Test = %v with segments %+v, want none loaded for rules without references", err, f.engine.segments)
+	if _, err := f.svc.Test(context.Background(), domain.TestFlagQuery{ProjectId: 5, EnvironmentId: 4, FlagId: 9, Data: map[string]any{}}); err != nil || f.engine.input.Segments != nil {
+		t.Fatalf("Test = %v with segments %+v, want none loaded for rules without references", err, f.engine.input.Segments)
 	}
 }

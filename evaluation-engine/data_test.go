@@ -1,4 +1,4 @@
-package rules
+package evalengine
 
 import (
 	"reflect"
@@ -97,9 +97,9 @@ func TestToFloat64(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := toFloat64(tt.value)
-			if err != nil {
-				t.Fatalf("toFloat64(%v): unexpected error: %v", tt.value, err)
+			got, ok := toFloat64(tt.value)
+			if !ok {
+				t.Fatalf("toFloat64(%v): not a number", tt.value)
 			}
 			if got != tt.want {
 				t.Fatalf("toFloat64(%v) = %v, want %v", tt.value, got, tt.want)
@@ -118,8 +118,8 @@ func TestToFloat64_Error(t *testing.T) {
 	}
 	for name, value := range invalid {
 		t.Run(name, func(t *testing.T) {
-			if got, err := toFloat64(value); err == nil {
-				t.Fatalf("toFloat64(%v) = %v, expected error", value, got)
+			if got, ok := toFloat64(value); ok {
+				t.Fatalf("toFloat64(%v) = %v, want not a number", value, got)
 			}
 		})
 	}

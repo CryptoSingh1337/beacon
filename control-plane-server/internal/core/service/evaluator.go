@@ -17,12 +17,13 @@ func NewEvaluatorDomainService(engine port.EvaluationEngine) *EvaluatorDomainSer
 }
 
 func (s *EvaluatorDomainService) Evaluate(ctx context.Context, query domain.EvaluateQuery) (bool, error) {
-	segments, err := s.engine.Segments(ctx, query.Rule)
+	inspection, err := s.engine.Inspect(ctx, query.Rule)
 	if err != nil {
 		return false, err
 	}
-	if len(segments) > 0 {
+	if len(inspection.Segments) > 0 {
 		return false, fmt.Errorf("%w: segments can't be used here", domain.ErrInvalidInput)
 	}
-	return s.engine.Evaluate(ctx, query.Rule, query.Data)
+	result := s.engine.Evaluate(ctx, domain.EvaluationInput{Rules: []domain.FlagRule{{Expression: &query.Rule}}, Data: query.Data}).Rules[0]
+	return result.Matched, result.Err
 }

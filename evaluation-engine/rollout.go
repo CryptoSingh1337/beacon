@@ -1,4 +1,4 @@
-package rules
+package evalengine
 
 import (
 	"crypto/sha256"
@@ -10,19 +10,7 @@ import (
 
 const rolloutBuckets = 10000
 
-type Rollout struct {
-	Seed       string
-	Attribute  string
-	Percentage float64
-}
-
-type RolloutResult struct {
-	Bucket   int
-	Included bool
-	Err      error
-}
-
-func EvaluateRollout(rollout Rollout, data map[string]any) RolloutResult {
+func evaluateRollout(rollout Rollout, data map[string]any) RolloutResult {
 	value, err := resolve(data, rollout.Attribute)
 	if err != nil {
 		return RolloutResult{Err: err}

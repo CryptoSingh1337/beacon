@@ -14,24 +14,28 @@ the same way.
 
 ## Usage
 
-The package name is `evaluation_engine`, so import it with a shorter alias:
+The package name is `evalengine`, which the import path doesn't end in, so import it under that name:
 
 ```go
 import evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 ```
 
-`Evaluate` takes a list of `Rule`s, the [segments](#segments) they may refer to (or `nil`) and the data, and returns
-an `Evaluation`:
+`New` creates an `Engine`, which has two methods: `Evaluate` runs a flag's rules, and its rollout, against data, and
+[`Inspect`](#inspecting-rules) checks one expression without data. `Evaluate` takes an `Input` of `Rule`s, the
+[segments](#segments) they may refer to, an optional [rollout](#rollouts) and the data, and returns an `Evaluation`:
 
 ```go
-engine := evalengine.NewEngine(1000)
+engine := evalengine.New(1000)
 
-evaluation := engine.Evaluate([]evalengine.Rule{
-	{Id: "seniors", Expression: `Rider.age > 60`, Version: 3},
-	{Id: "bangalore", Expression: `Rider.city == "Bangalore"`, Version: 3},
-	{Id: "everyone", Expression: "", Version: 3},
-}, nil, map[string]any{
-	"Rider": map[string]any{"city": "Bangalore", "age": 40},
+evaluation := engine.Evaluate(evalengine.Input{
+	Rules: []evalengine.Rule{
+		{Id: "seniors", Expression: `Rider.age > 60`},
+		{Id: "bangalore", Expression: `Rider.city == "Bangalore"`},
+		{Id: "everyone", Expression: ""},
+	},
+	Data: map[string]any{
+		"Rider": map[string]any{"city": "Bangalore", "age": 40},
+	},
 })
 // evaluation.Matched == true, evaluation.RuleId == "bangalore"
 // evaluation.Rules == []evalengine.RuleResult{{Id: "seniors"}, {Id: "bangalore", Matched: true}}
@@ -43,50 +47,51 @@ evaluation := engine.Evaluate([]evalengine.Rule{
 - A rule that fails, such as a malformed one or one naming an identifier the data doesn't have, doesn't match: its
   `RuleResult.Err` holds the error, and evaluation moves on to the next rule.
 - When no rule matches, `Matched` is `false` and `RuleId` is empty.
+- A rule's `Id` only names it in the result, so it can be empty and needn't be unique.
 - The result names the matching rule, not a value. The caller holds the values, checks whether the flag is on and
   inside its schedule, and decides what to serve.
 
+The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested
+objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
+`encoding/json` produces.
+
 ### Compiled rules
 
-The engine compiles each rule the first time it sees its `Id` and `Version`, and keeps the compiled rule for later
-calls:
+The engine compiles an expression the first time it sees its text, and keeps the compiled expression for later calls:
 
-- A rule is compiled again when its `Version` changes, so the caller must change `Version` whenever the `Expression`
-  does, such as by passing the flag's version.
-- A rule without an `Id` is compiled on every call and never kept, for one-off expressions such as `POST /evaluate`'s.
-- A rule that fails to compile isn't kept, so it is compiled again on the next call.
-- The engine keeps one compiled rule per `Id`, the latest version it saw, so an `Id` must be unique across every rule
-  one engine sees, not only within one call.
-- Segments are compiled and kept the same way, by their own `Id` and `Version`, in a cache of their own. A segment's
-  `Id` must be unique across segments, and can be the same as a rule's.
-- `NewEngine(maxCompiledRules)` sets how many compiled rules the engine keeps, and as many compiled segments. Past it,
-  the one used least recently is dropped and compiled again the next time it's needed; `0` keeps none.
-- Compiling parses the rule with ANTLR, then keeps only a small tree of the engine's own (`internal/rules/tree.go`).
+- The cache is keyed by the expression's text, so a changed expression is compiled again on its next use, and rules
+  with the same text, in any flag, share one compiled expression.
+- Rules, segments and `Inspect` share the one cache.
+- An empty expression matches everyone and is never compiled. An expression that fails to compile isn't kept, so it is
+  compiled again on the next call.
+- `New(maxCompiled)` sets how many compiled expressions the engine keeps. Past it, the one used least recently is
+  dropped and compiled again the next time it's needed; `0` or less keeps none.
+- Compiling parses the expression with ANTLR, then keeps only a small tree of the engine's own (`expression.go`).
   Every literal in it is already parsed and each `in one of` list is a set, so the parse tree is dropped. A compiled
-  rule takes roughly 350 bytes (`Rider.age > 20`) to 1.2 KB (a nested rule with two short lists), and each value of
-  an `in one of` list adds about 70 bytes, so 1,000 rules take about 0.4 to 1.2 MB, more with long lists.
+  expression takes roughly 350 bytes (`Rider.age > 20`) to 1.2 KB (a nested rule with two short lists), and each value
+  of an `in one of` list adds about 70 bytes, so 1,000 expressions take about 0.4 to 1.2 MB, more with long lists.
 - One engine is safe to use from many goroutines at once.
 
-`Validate` only compiles one expression, to check a rule's syntax without data, such as when a rule is saved:
+### Inspecting rules
+
+`Inspect` compiles one expression, to check a rule without data, such as when it is saved. It lists what the
+expression compares and the segments it refers to:
 
 ```go
-err := engine.Validate(`Rider.age >`)
-// errors.Is(err, evalengine.ErrSyntax) == true
-```
-
-`Attributes` compiles one expression, like `Validate`, and lists what it compares, so a caller can check a rule against
-the attributes it expects without data:
-
-```go
-attributes, err := engine.Attributes(`Rider.age > 20 and Rider.tags in all of ["vip", "new"]`)
-// attributes == []evalengine.Attribute{
+inspection, err := engine.Inspect(`Rider.age > 20 and Rider.tags in all of ["vip", "new"] or in segment "staff"`)
+// inspection.Attributes == []evalengine.Attribute{
 //     {Path: "Rider.age", Type: evalengine.AttributeNumber, Values: []any{20.0}},
 //     {Path: "Rider.tags", Type: evalengine.AttributeStringList, Values: []any{"vip", "new"}},
 // }
+// inspection.Segments == []string{"staff"}
+
+_, err = engine.Inspect(`Rider.age >`)
+// errors.Is(err, evalengine.ErrSyntax) == true
 ```
 
-- There is one `Attribute` per comparison, in the order they appear, so a path compared twice is listed twice.
-- `Type` is what the comparison expects the value to be:
+- An expression that doesn't compile, the empty one included, returns an error that wraps `ErrSyntax`.
+- `Attributes` holds one `Attribute` per comparison, in the order they appear, so a path compared twice is listed
+  twice. `Type` is what the comparison expects the value to be:
 
   | Comparison                                     | `Type`                |
   |------------------------------------------------|-----------------------|
@@ -99,35 +104,37 @@ attributes, err := engine.Attributes(`Rider.age > 20 and Rider.tags in all of ["
   | `in all of` a list of strings                  | `AttributeStringList` |
 
 - `Values` holds the literals compared against, as `float64`, `string` or `bool`, the types `encoding/json` decodes
-  to. A literal that can't be parsed, such as `"\q"` or a number out of range, is left out.
-- A [segment](#segments) reference isn't a comparison, so it adds nothing.
-- Nothing is cached: each call compiles the expression again.
-
-The data is a `map[string]any`, which is the shape `encoding/json` produces when it decodes a JSON object. Nested
-objects must be `map[string]any` as well. Arrays can be any Go slice or array, including the `[]any` that
-`encoding/json` produces.
+  to.
+- `Segments` holds the key of each [segment](#segments) reference, in order, one per reference. A reference isn't a
+  comparison, so it adds nothing to `Attributes`.
+- `Inspect` goes through the [cache](#compiled-rules), and each result is a copy, so changing it doesn't change the
+  compiled expression.
 
 ### Segments
 
 A segment is a named expression that rules refer to with `in segment "<key>"`, so one audience can be shared by many
-rules and changed in one place. `Evaluate` takes the segments of the call beside the rules:
+rules and changed in one place. `Input.Segments` holds the segments of the call:
 
 ```go
-evaluation := engine.Evaluate([]evalengine.Rule{
-	{Id: "beta", Expression: `in segment "beta-riders" and Rider.age > 20`, Version: 3},
-}, []evalengine.Segment{
-	{Id: "segment/4", Key: "beta-riders", Expression: `Rider.beta == true`, Version: 2},
-}, map[string]any{
-	"Rider": map[string]any{"beta": true, "age": 40},
+evaluation := engine.Evaluate(evalengine.Input{
+	Rules: []evalengine.Rule{
+		{Id: "beta", Expression: `in segment "beta-riders" and Rider.age > 20`},
+	},
+	Segments: []evalengine.Segment{
+		{Key: "beta-riders", Expression: `Rider.beta == true`},
+	},
+	Data: map[string]any{
+		"Rider": map[string]any{"beta": true, "age": 40},
+	},
 })
 // evaluation.Matched == true, evaluation.RuleId == "beta"
 ```
 
 - A reference is true when the segment's expression matches the same data. A segment with an empty `Expression`
   matches everyone, like a rule.
-- `Evaluate` compiles the call's segments first, and each reference runs its segment's compiled expression. A compiled
-  rule holds only the key, so changing a segment's `Expression` and `Version` changes every rule that uses it without
-  recompiling those rules.
+- `Evaluate` compiles the call's segments first, through the [cache](#compiled-rules), and each reference runs its
+  segment's compiled expression. A compiled rule holds only the key, so changing a segment's `Expression` changes every
+  rule that uses it without recompiling those rules.
 - If two segments in a call share a `Key`, the first one wins.
 - Before a rule runs, each key it refers to is checked against the call's segments, so these fail the rule whatever
   the data, even where `or` would skip the reference:
@@ -139,28 +146,23 @@ evaluation := engine.Evaluate([]evalengine.Rule{
 - Each segment runs at most once per call, however many rules and references use it.
 - A segment no rule refers to fails nothing, even if it doesn't compile.
 
-`Segments` compiles one expression, like `Validate`, and lists the keys it refers to, in order, one per reference:
-
-```go
-keys, err := engine.Segments(`in segment "beta-riders" or not(in segment "staff")`)
-// keys == []string{"beta-riders", "staff"}
-```
-
-Nothing is cached: each call compiles the expression again.
-
 ### Rollouts
 
-`Rollout` puts a subject in one of 10,000 buckets by the identifier at `Attribute` in the data, and says whether the
-bucket falls inside `Percentage`:
+`Input.Rollout` puts a subject in one of 10,000 buckets by the identifier at `Attribute` in the data, and
+`Evaluation.Rollout` says whether the bucket falls inside `Percentage`:
 
 ```go
-result := engine.Rollout(evalengine.Rollout{Seed: "new-checkout", Attribute: "Rider.id", Percentage: 25},
-	map[string]any{"Rider": map[string]any{"id": "r_81ac"}})
-// result == evalengine.RolloutResult{Bucket: 575, Included: true}
+evaluation := engine.Evaluate(evalengine.Input{
+	Rollout: &evalengine.Rollout{Seed: "new-checkout", Attribute: "Rider.id", Percentage: 25},
+	Data:    map[string]any{"Rider": map[string]any{"id": "r_81ac"}},
+})
+// *evaluation.Rollout == evalengine.RolloutResult{Bucket: 575, Included: true}
 ```
 
+- `Evaluation.Rollout` is `nil` when `Input.Rollout` is. The rollout is worked out whether or not a rule matches, and
+  the caller decides how the two combine.
 - `Bucket` runs from 0 to 9999: the first 8 bytes of the SHA-256 of `Seed + ":" + identifier`, as a big-endian
-  `uint64`, modulo 10,000 (`rolloutBuckets` in `internal/rules/rollout.go`). A subject is `Included` when
+  `uint64`, modulo 10,000 (`rolloutBuckets` in `rollout.go`). A subject is `Included` when
   `Bucket < round(Percentage × 100)`, so `Percentage` has two decimals of precision.
 - The same seed and identifier always give the same bucket, and another seed, such as another flag's key, gives an
   unrelated one. Raising `Percentage` only adds subjects.
@@ -171,8 +173,8 @@ result := engine.Rollout(evalengine.Rollout{Seed: "new-checkout", Attribute: "Ri
 
 ### Errors
 
-Errors come back on a rule's `RuleResult.Err` or a rollout's `RolloutResult.Err`, and `Validate`, `Attributes` and
-`Segments` return only `ErrSyntax`. Each wraps one of these sentinel errors, so check for them with `errors.Is`.
+Errors come back on a rule's `RuleResult.Err` or on `Evaluation.Rollout.Err`, and `Inspect` returns only `ErrSyntax`.
+Each wraps one of these sentinel errors, so check for them with `errors.Is`.
 
 | Error                             | When                                                                                                                                                                                                                |
 |-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -181,7 +183,8 @@ Errors come back on a rule's `RuleResult.Err` or a rollout's `RolloutResult.Err`
 | `evalengine.ErrTypeMismatch`      | A value has the wrong type for the comparison, or a path goes through a value that isn't an object                                                                                                                  |
 | `evalengine.ErrUnknownSegment`    | A rule refers to a segment the call didn't pass, or a segment refers to another segment                                                                                                                             |
 
-A rule stops at its first error.
+A rule stops at its first error. A wrong type reads `variable Rider.city: type mismatch: expected a string, got int`,
+and an element of a list is named by its index, as in `Rider.tags[1]`.
 
 ## Rule language
 
@@ -218,34 +221,37 @@ The language does not support `!=`, ordering comparisons on strings or booleans,
 identifiers.
 
 A rule is at most 16 KiB (`maxExpressionLength`) and nests parentheses, `not(...)` included, at most 64 deep
-(`maxNestingDepth`), both in `internal/rules/compiler.go`. A longer or deeper rule fails with `ErrSyntax` before it is
-parsed, so no rule can exhaust the parser's stack. Depth counts the lexer's tokens, so parentheses inside a string don't
-count.
+(`maxNestingDepth`), both in `compile.go`. A longer or deeper rule fails with `ErrSyntax` before it is parsed, so no
+rule can exhaust the parser's stack. Depth counts the lexer's tokens, so parentheses inside a string don't count.
 
 The full grammar is in [`internal/parser/Rule.g4`](internal/parser/Rule.g4). Test cases for every operator, including
-error cases, are in [`internal/rules/rule_test.go`](internal/rules/rule_test.go).
+error cases, are in [`expression_test.go`](expression_test.go).
 
 ## Logging
 
-The engine logs compilation and evaluation details, including each comparison, at debug level through the default
-`slog` logger. It never configures logging itself; the application that imports it does.
+The engine logs at debug level through the default `slog` logger: one line per rule evaluated (`id`, `matched` and
+`error`) and one per expression that fails to compile. It never configures logging itself; the application that
+imports it does.
 
 ## Development
 
 ### Layout
 
-| Path                     | Description                                                                                                                        |
-|--------------------------|------------------------------------------------------------------------------------------------------------------------------------|
-| `engine.go`, `errors.go` | The public package: `NewEngine`, `Evaluate`, `Validate`, `Attributes`, `Segments`, `Rollout` and errors                            |
-| `cache.go`               | The least-recently-used cache of compiled rules, used once for rules and once for segments                                         |
-| `input.go`, `output.go`  | `Rule`, `Segment` and `Rollout` in, `Evaluation`, `RuleResult`, `Attribute` and `RolloutResult` out, aliased from `internal/rules` |
-| `internal/rules/`        | The rule compiler, evaluator, attribute and segment listers and rollout bucketing, and the compiled rules the engine keeps         |
-| `internal/parser/`       | The ANTLR grammar and the Go parser generated from it                                                                              |
-| `cmd/benchreport/`       | Runs the benchmarks and writes a report                                                                                            |
-| `third_party/antlr/`     | The vendored ANTLR tool used to generate the parser                                                                                |
+| Path                 | Description                                                                                                     |
+|----------------------|-----------------------------------------------------------------------------------------------------------------|
+| `engine.go`          | The whole public API: `New`, `Engine.Evaluate`, `Engine.Inspect`, their input and output types, and the errors  |
+| `cache.go`           | The least-recently-used cache of compiled expressions, keyed by text                                            |
+| `compile.go`         | Parses an expression with ANTLR and builds the engine's own tree, with every literal parsed                     |
+| `expression.go`      | The compiled tree: each node type with how it evaluates and, for a comparison, the `Attribute` it lists         |
+| `data.go`            | Looking up a path in the data and converting the value to the type a comparison expects                         |
+| `segments.go`        | The segments of one `Evaluate` call, checked before a rule runs and each run at most once                       |
+| `rollout.go`         | Rollout bucketing                                                                                               |
+| `internal/parser/`   | The ANTLR grammar and the Go parser generated from it                                                           |
+| `cmd/benchreport/`   | Runs the benchmarks and writes a report                                                                         |
+| `third_party/antlr/` | The vendored ANTLR tool used to generate the parser                                                             |
 
-Only the root package is public. The compiler, evaluator and parser are internal, so they can change or be replaced
-without affecting callers.
+Only `engine.go` declares exported names. The compiler, evaluator and cache are unexported and the parser is internal,
+so they can change or be replaced without affecting callers.
 
 ### Prerequisites
 
@@ -263,8 +269,8 @@ the tests before pushing. The unreachable check is off because the generated par
 
 ### Benchmarks
 
-Benchmarks for `Compile`, `Evaluate` (serial, parallel and error paths) and `EvaluationEngine.Evaluate` live in
-`internal/rules/bench_test.go` and `engine_test.go`. To run them and write a metrics report:
+Benchmarks for compiling, evaluating a compiled expression (serial, parallel and error paths) and `Engine.Evaluate`
+live in `bench_test.go` and `engine_test.go`. To run them and write a metrics report:
 
 ```sh
 go run ./cmd/benchreport

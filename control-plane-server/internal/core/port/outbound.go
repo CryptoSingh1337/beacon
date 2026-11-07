@@ -34,12 +34,8 @@ type Repositories struct {
 }
 
 type EvaluationEngine interface {
-	Evaluate(ctx context.Context, rule string, data map[string]any) (bool, error)
-	EvaluateRules(ctx context.Context, flagId uint64, rules []domain.FlagRule, version uint64, segments []domain.Segment, data map[string]any) domain.RuleEvaluation
-	Validate(ctx context.Context, rule string) error
-	Attributes(ctx context.Context, rule string) ([]domain.RuleAttribute, error)
-	Segments(ctx context.Context, rule string) ([]string, error)
-	Rollout(ctx context.Context, seed string, attribute string, percentage float64, data map[string]any) domain.RolloutEvaluation
+	Inspect(ctx context.Context, rule string) (domain.RuleInspection, error)
+	Evaluate(ctx context.Context, input domain.EvaluationInput) domain.RuleEvaluation
 }
 
 type Transactor interface {

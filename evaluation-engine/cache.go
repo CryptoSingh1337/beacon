@@ -1,64 +1,59 @@
-package evaluation_engine
+package evalengine
 
 import (
 	"container/list"
 	"sync"
-
-	"github.com/CryptoSingh1337/beacon/evaluation-engine/internal/rules"
 )
 
-type compiledCache struct {
+type cache struct {
 	mu     sync.Mutex
 	limit  int
-	byId   map[string]*list.Element
+	byText map[string]*list.Element
 	recent *list.List
 }
 
-func newCompiledCache(limit int) *compiledCache {
-	return &compiledCache{limit: limit, byId: make(map[string]*list.Element), recent: list.New()}
+type cacheEntry struct {
+	text       string
+	expression *expression
 }
 
-func (cache *compiledCache) compile(id string, version uint64, compile func() (*rules.CompiledRule, error)) (*rules.CompiledRule, error) {
-	if id == "" {
-		return compile()
+func newCache(limit int) *cache {
+	return &cache{limit: limit, byText: make(map[string]*list.Element), recent: list.New()}
+}
+
+func (cache *cache) compile(text string) (*expression, error) {
+	if compiled := cache.find(text); compiled != nil {
+		return compiled, nil
 	}
-	if cached := cache.find(id, version); cached != nil {
-		return cached, nil
-	}
-	compiled, err := compile()
+	compiled, err := compile(text)
 	if err != nil {
 		return nil, err
 	}
-	cache.keep(compiled)
+	cache.keep(text, compiled)
 	return compiled, nil
 }
 
-func (cache *compiledCache) find(id string, version uint64) *rules.CompiledRule {
+func (cache *cache) find(text string) *expression {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
-	element, ok := cache.byId[id]
+	element, ok := cache.byText[text]
 	if !ok {
 		return nil
 	}
-	compiled := element.Value.(*rules.CompiledRule)
-	if compiled.Version() != version {
-		return nil
-	}
 	cache.recent.MoveToFront(element)
-	return compiled
+	return element.Value.(*cacheEntry).expression
 }
 
-func (cache *compiledCache) keep(compiled *rules.CompiledRule) {
+func (cache *cache) keep(text string, compiled *expression) {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
-	if element, ok := cache.byId[compiled.Id()]; ok {
-		element.Value = compiled
+	if element, ok := cache.byText[text]; ok {
 		cache.recent.MoveToFront(element)
-	} else {
-		cache.byId[compiled.Id()] = cache.recent.PushFront(compiled)
+		return
 	}
+	cache.byText[text] = cache.recent.PushFront(&cacheEntry{text: text, expression: compiled})
 	if cache.recent.Len() > cache.limit {
-		oldest := cache.recent.Remove(cache.recent.Back()).(*rules.CompiledRule)
-		delete(cache.byId, oldest.Id())
+		oldest := cache.recent.Remove(cache.recent.Back()).(*cacheEntry)
+		delete(cache.byText, oldest.text)
 	}
 }

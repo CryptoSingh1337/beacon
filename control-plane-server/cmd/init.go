@@ -92,7 +92,7 @@ func NewApp() *App {
 	repositories := postgres.New(app.Pool)
 	domainServices := service.New(service.Dependencies{
 		Repositories:     repositories,
-		EvaluationEngine: evaluationengine.New(evalengine.NewEngine(app.Config.Engine.MaxCompiledRules)),
+		EvaluationEngine: evaluationengine.New(evalengine.New(app.Config.Engine.MaxCompiledRules)),
 		PasswordHasher:   passwordhasher.New(),
 		OtpGenerator:     otpgenerator.New(),
 		SecretCipher:     totpSecrets,

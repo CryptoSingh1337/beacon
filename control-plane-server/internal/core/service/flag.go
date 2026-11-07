@@ -117,13 +117,15 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 			return domain.FlagTest{}, err
 		}
 	}
-	evaluation := s.engine.EvaluateRules(ctx, flag.Id, flag.Rules, flag.Version, segments, query.Data)
-	test := domain.FlagTest{RuleId: evaluation.RuleId, Rules: evaluation.Rules}
 	now := s.now()
+	input := domain.EvaluationInput{Rules: flag.Rules, Segments: segments, Data: query.Data}
 	if flag.Rollout != nil {
-		percentage := rolloutPercentage(*flag.Rollout, now)
-		evaluation := s.engine.Rollout(ctx, flag.Key, flag.Rollout.Config.Attribute, percentage, query.Data)
-		test.Rollout = &domain.FlagRolloutTest{Percentage: percentage, Evaluation: evaluation}
+		input.Rollout = &domain.RolloutInput{Seed: flag.Key, Attribute: flag.Rollout.Config.Attribute, Percentage: rolloutPercentage(*flag.Rollout, now)}
+	}
+	evaluation := s.engine.Evaluate(ctx, input)
+	test := domain.FlagTest{RuleId: evaluation.RuleId, Rules: evaluation.Rules}
+	if input.Rollout != nil {
+		test.Rollout = &domain.FlagRolloutTest{Percentage: input.Rollout.Percentage, Evaluation: *evaluation.Rollout}
 	}
 	switch {
 	case !flag.Enabled:
@@ -593,7 +595,7 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 		var expression *string
 		if rule.Expression != nil {
 			if trimmed := strings.TrimSpace(*rule.Expression); trimmed != "" {
-				if err := s.engine.Validate(ctx, trimmed); err != nil {
+				if _, err := s.engine.Inspect(ctx, trimmed); err != nil {
 					return nil, fmt.Errorf("rule %d: %w", i+1, err)
 				}
 				expression = &trimmed
@@ -631,14 +633,14 @@ func segmentKeys(ctx context.Context, engine port.EvaluationEngine, rules []doma
 		if rule.Expression == nil {
 			continue
 		}
-		used, err := engine.Segments(ctx, *rule.Expression)
+		inspection, err := engine.Inspect(ctx, *rule.Expression)
 		if errors.Is(err, domain.ErrInvalidRule) {
 			continue
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, key := range used {
+		for _, key := range inspection.Segments {
 			if _, seen := positions[key]; !seen {
 				positions[key] = i + 1
 				keys = append(keys, key)

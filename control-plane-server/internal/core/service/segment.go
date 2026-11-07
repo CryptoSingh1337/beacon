@@ -157,11 +157,11 @@ func (s *SegmentDomainService) validateExpression(ctx context.Context, expressio
 	if trimmed == "" {
 		return "", fmt.Errorf("%w: expression is required", domain.ErrInvalidInput)
 	}
-	references, err := s.engine.Segments(ctx, trimmed)
+	inspection, err := s.engine.Inspect(ctx, trimmed)
 	if err != nil {
 		return "", err
 	}
-	if len(references) > 0 {
+	if len(inspection.Segments) > 0 {
 		return "", fmt.Errorf("%w: a segment can't refer to another segment", domain.ErrInvalidInput)
 	}
 	return trimmed, nil

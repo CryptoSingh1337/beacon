@@ -1,4 +1,4 @@
-package rules
+package evalengine
 
 import (
 	"errors"
@@ -33,12 +33,12 @@ func TestCompile_ValidExpression(t *testing.T) {
 	}
 	for _, expression := range valid {
 		t.Run(expression, func(t *testing.T) {
-			rule, err := Compile(expression)
+			rule, err := compile(expression)
 			if err != nil {
-				t.Fatalf("Compile(%q): unexpected error: %v", expression, err)
+				t.Fatalf("compile(%q): unexpected error: %v", expression, err)
 			}
 			if rule == nil || rule.root == nil {
-				t.Fatalf("Compile(%q): expected a compiled rule, got nil", expression)
+				t.Fatalf("compile(%q): expected a compiled rule, got nil", expression)
 			}
 		})
 	}
@@ -71,12 +71,12 @@ func TestCompile_InvalidExpression(t *testing.T) {
 	}
 	for _, expression := range invalid {
 		t.Run(expression, func(t *testing.T) {
-			_, err := Compile(expression)
+			_, err := compile(expression)
 			if err == nil {
-				t.Fatalf("Compile(%q): expected error, got nil", expression)
+				t.Fatalf("compile(%q): expected error, got nil", expression)
 			}
 			if !errors.Is(err, ErrSyntax) {
-				t.Fatalf("Compile(%q): error %v does not wrap ErrSyntax", expression, err)
+				t.Fatalf("compile(%q): error %v does not wrap ErrSyntax", expression, err)
 			}
 		})
 	}
@@ -99,9 +99,9 @@ func TestCompile_InvalidLiteral(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Compile(tt.expression)
+			_, err := compile(tt.expression)
 			if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("Compile(%q) error = %v, want ErrSyntax containing %q", tt.expression, err, tt.wantErr)
+				t.Fatalf("compile(%q) error = %v, want ErrSyntax containing %q", tt.expression, err, tt.wantErr)
 			}
 		})
 	}
@@ -158,7 +158,7 @@ func TestBuild_UnsupportedContext(t *testing.T) {
 }
 
 func TestCompile_CollapsesSingleOperands(t *testing.T) {
-	rule, err := Compile(`((Rider.age > 20))`)
+	rule, err := compile(`((Rider.age > 20))`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestCompile_CollapsesSingleOperands(t *testing.T) {
 }
 
 func TestCompile_ReservedWordInPath(t *testing.T) {
-	_, err := Compile(`Rider.age > 20 and Rider.true == true`)
+	_, err := compile(`Rider.age > 20 and Rider.true == true`)
 	if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), "line 1:19 Rider.true uses a reserved word") {
 		t.Fatalf("err = %v, want ErrSyntax naming Rider.true", err)
 	}
@@ -196,7 +196,7 @@ func TestCompile_Limits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Compile(tt.expression)
+			_, err := compile(tt.expression)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -205,6 +205,48 @@ func TestCompile_Limits(t *testing.T) {
 			}
 			if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("error = %v, want ErrSyntax containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestCompile_SegmentReference(t *testing.T) {
+	valid := []string{
+		`in segment "beta-riders"`,
+		`in segment "beta-riders" and Rider.age > 20`,
+		`Rider.city == "Pune" or in segment "vip"`,
+		`not(in segment "staff")`,
+		`(in segment "a" or in segment "b") and not(in segment "c")`,
+		`in segment ""`,
+		`Rider.segments == "gold"`,
+	}
+	for _, expression := range valid {
+		t.Run(expression, func(t *testing.T) {
+			if _, err := compile(expression); err != nil {
+				t.Fatalf("compile(%q): unexpected error: %v", expression, err)
+			}
+		})
+	}
+
+	invalid := []struct {
+		expression string
+		wantErr    string
+	}{
+		{`in other "x"`, "line 1:3"},
+		{`segment == "gold"`, "line 1:0"},
+		{`Rider.segment == "gold"`, "Rider.segment uses a reserved word"},
+		{`segment.tier > 1`, "segment.tier uses a reserved word"},
+		{`in segment x`, "line 1:11"},
+		{`in segment`, "line 1:10"},
+		{`in segment "beta\x2driders"`, `segment key "beta\x2driders" can't contain escapes`},
+		{`in segment "a\"b"`, `can't contain escapes`},
+		{`in segment "x" == true`, "line 1:15"},
+	}
+	for _, tt := range invalid {
+		t.Run(tt.expression, func(t *testing.T) {
+			_, err := compile(tt.expression)
+			if !errors.Is(err, ErrSyntax) || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("compile(%q) error = %v, want ErrSyntax containing %q", tt.expression, err, tt.wantErr)
 			}
 		})
 	}

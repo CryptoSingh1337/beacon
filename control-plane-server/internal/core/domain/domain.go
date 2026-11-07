@@ -642,9 +642,23 @@ type RuleResult struct {
 	Err     error
 }
 
+type EvaluationInput struct {
+	Rules    []FlagRule
+	Segments []Segment
+	Rollout  *RolloutInput
+	Data     map[string]any
+}
+
+type RolloutInput struct {
+	Seed       string
+	Attribute  string
+	Percentage float64
+}
+
 type RuleEvaluation struct {
-	RuleId string
-	Rules  []RuleResult
+	RuleId  string
+	Rules   []RuleResult
+	Rollout *RolloutEvaluation
 }
 
 type RolloutEvaluation struct {
@@ -722,6 +736,11 @@ type RuleAttribute struct {
 	Path   string
 	Type   ContextAttributeType
 	Values []any
+}
+
+type RuleInspection struct {
+	Attributes []RuleAttribute
+	Segments   []string
 }
 
 type FlagRef struct {

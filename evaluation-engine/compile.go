@@ -1,4 +1,4 @@
-package rules
+package evalengine
 
 import (
 	"errors"
@@ -31,71 +31,42 @@ func (c *errorCollector) SyntaxError(
 	c.errs = append(c.errs, fmt.Errorf("line %d:%d %s", line, column, msg))
 }
 
-func CompileRule(rule Rule) (*CompiledRule, error) {
-	compiledRule := &CompiledRule{id: rule.Id, version: rule.Version}
-	if rule.Expression == "" {
-		return compiledRule, nil
-	}
-	expression, err := Compile(rule.Expression)
+func compile(text string) (*expression, error) {
+	root, err := parse(text)
 	if err != nil {
+		slog.Debug("rule compilation failed", "expression", text, "error", err)
 		return nil, err
 	}
-	compiledRule.expression = expression
-	compiledRule.segments = expression.Segments()
-	return compiledRule, nil
+	return &expression{root: root, segments: segmentKeys(root)}, nil
 }
 
-func CompileSegment(segment Segment) (*CompiledRule, error) {
-	compiledRule, err := CompileRule(Rule{Id: segment.Id, Expression: segment.Expression, Version: segment.Version})
-	if err != nil {
-		return nil, err
-	}
-	if len(compiledRule.segments) > 0 {
-		return nil, fmt.Errorf("%w: %s: a segment can't refer to another segment", ErrUnknownSegment, compiledRule.segments[0])
-	}
-	return compiledRule, nil
-}
-
-func Compile(expression string) (*Expression, error) {
-	if len(expression) > maxExpressionLength {
+func parse(text string) (node, error) {
+	if len(text) > maxExpressionLength {
 		return nil, fmt.Errorf("%w: expression is longer than %d bytes", ErrSyntax, maxExpressionLength)
 	}
 	collector := &errorCollector{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 
-	input := antlr.NewInputStream(expression)
-	lexer := ruleparser.NewRuleLexer(input)
+	lexer := ruleparser.NewRuleLexer(antlr.NewInputStream(text))
 	lexer.RemoveErrorListeners()
 	lexer.AddErrorListener(collector)
 
-	tokens := antlr.NewCommonTokenStream(
-		lexer,
-		antlr.TokenDefaultChannel,
-	)
+	tokens := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
 	if nestingDepth(tokens) > maxNestingDepth {
 		return nil, fmt.Errorf("%w: parentheses nest deeper than %d", ErrSyntax, maxNestingDepth)
 	}
-	p := ruleparser.NewRuleParser(tokens)
-	p.RemoveErrorListeners()
-	p.AddErrorListener(collector)
+	parser := ruleparser.NewRuleParser(tokens)
+	parser.RemoveErrorListeners()
+	parser.AddErrorListener(collector)
 
-	tree := p.Root()
+	tree := parser.Root()
 	if len(collector.errs) > 0 {
-		err := fmt.Errorf("invalid expression %q: %w: %w", expression, ErrSyntax, errors.Join(collector.errs...))
-		slog.Debug("rule compilation failed", "expression", expression, "error", err)
-		return nil, err
+		return nil, fmt.Errorf("invalid expression %q: %w: %w", text, ErrSyntax, errors.Join(collector.errs...))
 	}
 	root, err := buildOr(tree.Or_expr())
 	if err != nil {
-		err = fmt.Errorf("invalid expression %q: %w: %w", expression, ErrSyntax, err)
-		slog.Debug("rule compilation failed", "expression", expression, "error", err)
-		return nil, err
+		return nil, fmt.Errorf("invalid expression %q: %w: %w", text, ErrSyntax, err)
 	}
-
-	slog.Debug("rule compiled", "expression", expression)
-	return &Expression{
-		expression: expression,
-		root:       root,
-	}, nil
+	return root, nil
 }
 
 func nestingDepth(tokens *antlr.CommonTokenStream) int {
@@ -303,12 +274,4 @@ func stringLiterals(tokens []antlr.Token) ([]string, error) {
 		values[i] = value
 	}
 	return values, nil
-}
-
-func setOf[T comparable](values []T) map[T]struct{} {
-	set := make(map[T]struct{}, len(values))
-	for _, value := range values {
-		set[value] = struct{}{}
-	}
-	return set
 }

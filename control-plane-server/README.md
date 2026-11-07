@@ -84,7 +84,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `database.max_conn_lifetime`              | Seconds before a connection is replaced                           |
 | `database.max_conn_idle_time`             | Seconds before an idle connection is closed                       |
 | `database.health_check_period`            | Seconds between health checks of idle connections                 |
-| `engine.max_compiled_rules`               | Compiled rules the evaluation engine keeps in memory              |
+| `engine.max_compiled_rules`               | Compiled expressions the evaluation engine keeps in memory        |
 | `mail.host`, `mail.port`                  | SMTP server                                                       |
 | `mail.username`, `mail.password`          | SMTP credentials, if the server needs them                        |
 | `mail.from`                               | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
@@ -99,9 +99,9 @@ missing or `0` keeps the pgx default. In an environment variable, separate a lis
 with commas and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
 
 `engine.max_compiled_rules` is `1000` in both files, and the server refuses to start below 1. Past it, the engine drops
-the rule evaluated least recently and compiles it again when it's next needed. Segments have a cache of their own with
-the same limit. See
-[Compiled rules](../evaluation-engine/README.md#compiled-rules) for what one takes in memory.
+the expression used least recently and compiles it again when it's next needed. Rules and segments share the one
+cache, keyed by expression text. See [Compiled rules](../evaluation-engine/README.md#compiled-rules) for what one takes
+in memory.
 
 `api.cors.allowed_origins` lists the exact origins, such as `https://app.example.com`, that get CORS headers: a scheme,
 host and optional port, with no path or trailing slash. The server refuses to start on anything else, `*` included.
@@ -619,7 +619,8 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   Rules are stored as JSONB, so a `JSON` value's object keys come back in PostgreSQL's order and a repeated key keeps
   its last value.
 - A rule's `expression` is a [rule](../evaluation-engine/README.md#rule-language). Saving checks each one with the
-  engine's `Validate`, so a malformed rule, or one past the [size limits](#evaluate), answers
+  engine's [`Inspect`](../evaluation-engine/README.md#inspecting-rules), so a malformed rule, or one past the
+  [size limits](#evaluate), answers
   `400 rule N: invalid rule: ...`. A rule with no expression, or a blank one, matches everyone and is returned with
   `"expression": null`; only the last rule may leave it out.
 - Saving doesn't compare rules with the project's [context attributes](#context-attributes);
@@ -717,7 +718,7 @@ the strategy never touches the flag.
 - Subjects are split by `config.attribute`, which must be one of the project's identifier
   [context attributes](#context-attributes) when it is set or changed. An attribute that stops being an identifier
   afterwards stays on the rollouts that use it.
-- The subject's bucket comes from the engine's [`Rollout`](../evaluation-engine/README.md#rollouts), seeded with the
+- The subject's bucket comes from the engine's [rollout](../evaluation-engine/README.md#rollouts), seeded with the
   flag key, so a subject always lands in the same bucket for a flag, in every environment, and in an unrelated one
   for any other flag. Raising the percentage only adds subjects.
 - A subject whose data lacks the attribute, or holds something other than a string or number there, is outside the
@@ -754,13 +755,10 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - `rules` holds each evaluated rule in order, by `id`. Evaluation stops at the first match, so later rules aren't
   listed. A rule that fails, such as one naming an attribute `data` doesn't have, doesn't match, and its `error` says
   why; otherwise `error` is `null`.
-- It tests what's saved, not unsaved edits. Rules are compiled once per flag, rule `id` and flag `version`, so a PUT
-  is picked up on the next test. The engine adapter passes each rule's id as `<flagId>/<ruleId>`
-  (`EvaluateRules` in `internal/adapter/outbound/evaluationengine`), because [promotion](#promoting-flags) gives
-  flags in different environments the same rule ids.
+- It tests what's saved, not unsaved edits. The engine keeps compiled rules by their text, so a PUT is picked up on
+  the next test.
 - Rules are evaluated with the project's current [segments](#segments), the ones they name
-  (`SegmentRepository.FindByKeys`). Each segment is compiled once per its id and `version`, passed as `segment/<id>`,
-  so a segment edit shows on the next test without a new flag version.
+  (`SegmentRepository.FindByKeys`), so a segment edit shows on the next test without a new flag version.
 - A rule whose segment doesn't fit `data` fails like any other, with an `error` such as
   `data does not fit rule: segment "beta-riders": unknown identifier: Rider.age`.
 - It changes nothing: `version`, `updated_at` and `last_evaluated_at` stay as they were.
@@ -884,7 +882,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
 - No path is a dotted prefix of another in the project, so `Rider` and `Rider.city` can't both be declared: one would
   be a value and the other an object.
 - `type` is `NUMBER`, `STRING`, `BOOLEAN`, `NUMBER_LIST` or `STRING_LIST`, the types a comparison can expect (see the
-  engine's [`Attributes`](../evaluation-engine/README.md#usage)).
+  engine's [`Inspect`](../evaluation-engine/README.md#inspecting-rules)).
 - `allowed_values` is only for `STRING` and `STRING_LIST`: 1 to 250 unique, non-empty values of at most 255
   characters. `[]` or none is stored as `null`.
 - `identifier` marks an attribute that identifies a subject, which [rollouts](#rollouts) split subjects by; only
@@ -935,7 +933,7 @@ each with the declared attributes. It saves nothing.
   its flags.
 - A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the path's
   text in a rule's expression or as a rollout's attribute (`FlagRepository.FindByAttributeText`), then confirmed with
-  the engine's `Attributes`, which drops a rule naming `Rider.cityCode` when the path is `Rider.city`.
+  the engine's `Inspect`, which drops a rule naming `Rider.cityCode` when the path is `Rider.city`.
 - A flag that compares the path only inside a [segment](#segments) it refers to isn't listed, and neither is the
   segment.
 
@@ -1024,7 +1022,7 @@ A segment can't be deleted while a flag's rules refer to it, so no rule can star
   a flag's [versions](#version-history) don't. The `409` names no flag, since it may be in an environment the caller
   can't read. `GET .../segments/:segmentId/flags` lists the ones they can.
 - The delete locks the segment (`SegmentRepository.LockById`, `FOR UPDATE`) and then pages through the candidate flags
-  (`FlagRepository.FindBySegmentText`), confirming each with the engine's `Segments`.
+  (`FlagRepository.FindBySegmentText`), confirming each with the engine's `Inspect`.
 - A flag save reads the segments it names `FOR SHARE`, so the two wait for each other: a delete that comes second sees
   the saved flag, and a save that comes second answers `400 unknown segment`.
 
@@ -1035,7 +1033,7 @@ with a rule that refers to the segment.
 
 - It covers only the environments where the user is allowed `environment:read`, archived flags included.
 - A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the quoted
-  key's text in a rule's expression (`FlagRepository.FindBySegmentText`), then confirmed with the engine's `Segments`,
+  key's text in a rule's expression (`FlagRepository.FindBySegmentText`), then confirmed with the engine's `Inspect`,
   which drops `in segment "beta-riders-2"` and `Rider.plan == "beta-riders"` for the key `beta-riders`. A key literal
   can't contain escapes, so a reference always contains the quoted key.
 

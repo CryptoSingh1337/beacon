@@ -195,14 +195,14 @@ func (s *ContextAttributeDomainService) Check(ctx context.Context, query domain.
 	for _, expression := range query.Expressions {
 		check := domain.RuleCheck{Warnings: []domain.RuleWarning{}}
 		if trimmed := strings.TrimSpace(expression); trimmed != "" {
-			used, err := s.engine.Attributes(ctx, trimmed)
+			inspection, err := s.engine.Inspect(ctx, trimmed)
 			switch {
 			case errors.Is(err, domain.ErrInvalidRule):
 				check.Err = err
 			case err != nil:
 				return nil, err
 			default:
-				check.Warnings = ruleWarnings(used, declared)
+				check.Warnings = ruleWarnings(inspection.Attributes, declared)
 			}
 		}
 		checks = append(checks, check)
@@ -225,14 +225,14 @@ func (s *ContextAttributeDomainService) usesPath(ctx context.Context, flag domai
 		if rule.Expression == nil {
 			continue
 		}
-		used, err := s.engine.Attributes(ctx, *rule.Expression)
+		inspection, err := s.engine.Inspect(ctx, *rule.Expression)
 		if errors.Is(err, domain.ErrInvalidRule) {
 			continue
 		}
 		if err != nil {
 			return false, err
 		}
-		if slices.ContainsFunc(used, func(attribute domain.RuleAttribute) bool { return attribute.Path == path }) {
+		if slices.ContainsFunc(inspection.Attributes, func(attribute domain.RuleAttribute) bool { return attribute.Path == path }) {
 			return true, nil
 		}
 	}

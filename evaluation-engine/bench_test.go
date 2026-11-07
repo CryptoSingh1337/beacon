@@ -1,4 +1,4 @@
-package rules
+package evalengine
 
 import (
 	"fmt"
@@ -90,7 +90,7 @@ func BenchmarkCompile(b *testing.B) {
 		b.Run(bc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := Compile(bc.expression); err != nil {
+				if _, err := compile(bc.expression); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -101,7 +101,7 @@ func BenchmarkCompile(b *testing.B) {
 func BenchmarkCompileSyntaxError(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := Compile(`Rider.age > 20 and`); err == nil {
+		if _, err := compile(`Rider.age > 20 and`); err == nil {
 			b.Fatal("expected a syntax error")
 		}
 	}
@@ -109,14 +109,14 @@ func BenchmarkCompileSyntaxError(b *testing.B) {
 
 func BenchmarkEvaluate(b *testing.B) {
 	for _, bc := range benchCases() {
-		rule, err := Compile(bc.expression)
+		rule, err := compile(bc.expression)
 		if err != nil {
 			b.Fatal(err)
 		}
 		b.Run(bc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := rule.Evaluate(bc.data); err != nil {
+				if _, err := rule.evaluate(bc.data, nil); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -126,7 +126,7 @@ func BenchmarkEvaluate(b *testing.B) {
 
 func BenchmarkEvaluateParallel(b *testing.B) {
 	for _, bc := range benchCases() {
-		rule, err := Compile(bc.expression)
+		rule, err := compile(bc.expression)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -134,7 +134,7 @@ func BenchmarkEvaluateParallel(b *testing.B) {
 			b.ReportAllocs()
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
-					if _, err := rule.Evaluate(bc.data); err != nil {
+					if _, err := rule.evaluate(bc.data, nil); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -153,14 +153,14 @@ func BenchmarkEvaluateError(b *testing.B) {
 	}
 	data := benchData()
 	for _, tt := range tests {
-		rule, err := Compile(tt.expression)
+		rule, err := compile(tt.expression)
 		if err != nil {
 			b.Fatal(err)
 		}
 		b.Run(tt.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := rule.Evaluate(data); err == nil {
+				if _, err := rule.evaluate(data, nil); err == nil {
 					b.Fatal("expected an evaluation error")
 				}
 			}
