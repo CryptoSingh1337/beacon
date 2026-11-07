@@ -72,6 +72,22 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** List the segments whose expressions compare the path, and the flags that refer to those segments.
 - **Notes:** Left out of `FEAT-021`.
 
+### ISS-074 · `Engine.Evaluate` gets slower, not faster, across goroutines
+
+**Type:** Debt · **Area:** engine/cache · **Severity:** Low · **Status:** Open · **Found:** 2026-11-07
+
+- **Problem:** Each rule and segment lookup takes the cache's single `sync.Mutex` and moves the entry to the front of
+  the LRU list, so concurrent calls queue on it. On 16 threads, `Engine_EvaluateParallel/one_rule` takes 173 ns per
+  call against 131 ns serial, and `rules_10` takes 1.52 µs against 774 ns: total throughput falls below one thread's.
+- **Where:** `cache.find` in `evaluation-engine/cache.go`, called by `Engine.expression` and `Engine.loadSegments` in
+  `engine.go`.
+- **Impact:** A service checking flags from many goroutines, such as the Go SDK (`FEAT-004`) or the control plane's
+  evaluate and test routes, gains nothing from more cores, and each lookup gets slower as callers are added.
+- **Fix:** Make a cache hit take no exclusive lock, for example by marking entries as used instead of moving them on
+  every hit.
+- **Notes:** Compiled expressions do scale (`EvaluateParallel/number` takes 3.9 ns against 33.9 ns serial). Numbers
+  are in `evaluation-engine/benchmark/report.md`. Worth fixing before `FEAT-004`.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
