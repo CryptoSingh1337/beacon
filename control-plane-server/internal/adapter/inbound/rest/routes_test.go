@@ -1,7 +1,9 @@
 package rest
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -383,6 +385,7 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
 	sessionOnly := map[string]bool{
 		"GET /healthz":                         false,
+		"POST /mcp":                            false,
 		"POST /evaluate":                       false,
 		"POST /sign-up":                        false,
 		"POST /sign-in":                        false,
@@ -485,6 +488,83 @@ func TestRegisterRoutes_ProjectKeyOnlyInProjects(t *testing.T) {
 			e.ServeHTTP(rec, req)
 			if rec.Code != http.StatusForbidden || rec.Body.String() != `{"error":{"message":"permission denied: project API keys can't call this route"}}`+"\n" {
 				t.Fatalf("status = %d, body = %s, want 403 for a project key", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func callMcpTool(t *testing.T, e *echo.Echo, tool string, arguments map[string]any) (bool, string) {
+	t.Helper()
+	request, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": arguments}})
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(request))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s, want 200", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		Result struct {
+			IsError bool `json:"isError"`
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil || len(response.Result.Content) != 1 {
+		t.Fatalf("body = %s, want one tool result", rec.Body.String())
+	}
+	return response.Result.IsError, response.Result.Content[0].Text
+}
+
+func TestRegisterRoutes_McpToolsUseTheRouteGuard(t *testing.T) {
+	authorization := &stubAuthorization{err: domain.ErrForbidden}
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version")
+
+	isError, text := callMcpTool(t, e, "get_flag", map[string]any{"project_key": "checkout", "environment_id": 9, "flag_id": 7})
+
+	if !isError || text != "403 permission denied" {
+		t.Fatalf("result = %v %q, want the route's 403", isError, text)
+	}
+	want := domain.AuthorizeQuery{Access: domain.Access{ProjectId: 5, ProjectKey: "checkout"}, Action: domain.EnvironmentRead, Resource: "project/checkout/environment/production"}
+	if !reflect.DeepEqual(authorization.queries, []domain.AuthorizeQuery{want}) {
+		t.Fatalf("queries = %+v, want [%+v]", authorization.queries, want)
+	}
+}
+
+func TestRegisterRoutes_McpToolsRefuseAProjectKeyOutsideProjects(t *testing.T) {
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(withProjectApiKey)
+	RegisterRoutes(e, port.Services{AuthorizationService: &stubAuthorization{}}, "X-API-Version")
+
+	isError, text := callMcpTool(t, e, "list_projects", map[string]any{})
+
+	if !isError || text != "403 permission denied: project API keys can't call this route" {
+		t.Fatalf("result = %v %q, want the route's 403 for a project key", isError, text)
+	}
+}
+
+func TestRegisterRoutes_McpAnswersOnlyPost(t *testing.T) {
+	e := echo.New()
+	e.HTTPErrorHandler = handlers.ErrorHandler
+	e.Use(signedIn)
+	RegisterRoutes(e, port.Services{}, "X-API-Version")
+
+	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+		t.Run(method, func(t *testing.T) {
+			req := httptest.NewRequest(method, "/mcp", nil)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("status = %d, body = %s, want 405", rec.Code, rec.Body.String())
 			}
 		})
 	}

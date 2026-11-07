@@ -5,6 +5,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/mcp"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/rest/handlers"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -21,6 +22,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string) 
 	}
 
 	e.GET("/healthz", handlers.Health)
+	e.POST("/mcp", echo.WrapHandler(mcp.NewHandler(e, versionHeader)))
 
 	evaluator := handlers.NewEvaluatorHandler(services.EvaluatorService)
 	e.POST("/evaluate", v1(evaluator.Evaluate), RateLimitMiddleware(evaluateRequestsPerMinute))

@@ -77,3 +77,19 @@ func TestNewServer_LimitsRequestBodies(t *testing.T) {
 		})
 	}
 }
+
+func TestNewServer_McpNeedsACredential(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Api.VersionHeader = "X-API-Version"
+	cfg.Api.WhitelistedPath = []string{"/healthz"}
+	e := NewServer(cfg, port.Services{}, slog.New(slog.DiscardHandler))
+
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusUnauthorized, rec.Body.String())
+	}
+}

@@ -12,19 +12,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
 on the hosted Free plan and run Enterprise on their own infrastructure.
 
-### FEAT-019 · MCP server
-
-**Area:** server · **Status:** Planned · **Added:** 2026-10-29
-
-- **Goal:** AI tools such as Claude, Cursor and Copilot list, create, change and test flags over MCP, with the caller's
-  own API key and permissions.
-- **Scope:** MCP tools over Beacon's routes for projects, environments and flags, each authorized exactly as its route
-  is, so a tool can do nothing its key can't.
-- **Out of scope:** An AI agent inside Beacon, and managing members, roles, policies or API keys over MCP.
-- **Depends on:** `FEAT-002`.
-- **Open questions:** Whether it runs inside the control plane over HTTP or as its own binary over stdio, and whether it
-  authenticates with a personal API key or OAuth.
-
 ### FEAT-023 · Change requests
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
@@ -109,6 +96,19 @@ on the hosted Free plan and run Enterprise on their own infrastructure.
   from `judge` and the deciding statement with its policy and role, and a checker on the project's access page.
 - **Open questions:** Whether members can check their own access, and whether a `403` names the deciding `DENY`.
 
+### FEAT-033 · MCP OAuth sign-in
+
+**Area:** server, client · **Status:** Planned · **Added:** 2026-11-08
+
+- **Goal:** AI clients that connect to remote MCP servers only over OAuth, such as claude.ai, Claude Desktop and
+  ChatGPT connectors, connect to Beacon's MCP server as the signed-in user.
+- **Scope:** Beacon as an OAuth authorization server for `POST /mcp`: protected resource and authorization server
+  metadata, client registration, PKCE, a consent page in the client, and grants that act as the user and that the user
+  can revoke.
+- **Depends on:** `FEAT-019`.
+- **Open questions:** Whether clients register dynamically or by client ID metadata documents, and whether a grant can
+  be narrowed to projects or actions.
+
 ## v3 · SDK and distribution
 
 Services check flags in-process through the SDK, every change reaches them over SSE, and Beacon learns which flags and
@@ -171,6 +171,7 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-019 | MCP server                            | 2026-11-08 |
 | FEAT-021 | Segments                              | 2026-11-07 |
 | FEAT-002 | API key authentication                | 2026-11-07 |
 | FEAT-028 | Account deletion                      | 2026-11-05 |

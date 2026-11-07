@@ -3,7 +3,7 @@
 The Beacon HTTP API, built on [Echo](https://echo.labstack.com/). It authenticates users, authorizes them per
 organization and project, stores users, organizations, projects, environments, flags, context attributes, segments,
 API keys and an [audit log](#audit-log) in PostgreSQL, and evaluates rules with the
-[evaluation engine](../evaluation-engine/README.md).
+[evaluation engine](../evaluation-engine/README.md). AI tools manage flags through its [MCP server](#mcp).
 
 ## Quick start
 
@@ -113,9 +113,11 @@ server calls Beacon. `config-dev.yaml` allows `http://localhost:3000`; `config-p
 
 Conventions that hold for every route:
 
-- Every route except `GET /healthz` needs `X-API-Version: 1.0`, or it answers `400 Unsupported API version`.
+- Every route except `GET /healthz` and [`POST /mcp`](#mcp) needs `X-API-Version: 1.0`, or it answers
+  `400 Unsupported API version`.
 - Bodies are JSON. A success puts its payload in `data`. Every error, including an unknown route or wrong method, is
-  `{"error": {"message": "..."}}`. A `500` always says `internal server error`; the cause is in the log.
+  `{"error": {"message": "..."}}`, except a malformed message to [`POST /mcp`](#mcp), which the MCP SDK answers. A
+  `500` always says `internal server error`; the cause is in the log.
 - A body is at most 1 MiB (`maxRequestBodyBytes` in `cmd/server.go`). A larger `Content-Length` answers
   `413 Request Entity Too Large`; a body sent without one stops being read at the limit and answers
   `400 invalid request body`.
@@ -290,7 +292,8 @@ curl localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.
 - **A project key** works only on its own project's [guarded routes](#how-a-route-is-guarded) whose action is one of
-  its scopes. `GET /actions` needs no user, so it answers too.
+  its scopes. `GET /actions` needs no user, so it answers too, and so does [`POST /mcp`](#mcp), whose tools run those
+  same routes.
 - A project key's access is one `ALLOW` of its scopes on `project/<key>` (`apiKeyAccess` in
   `internal/core/service/authorization.go`), never an owner's. `GET .../access` returns it, and every check inside a
   service uses it: creating a key allows only the key's own scopes, inviting allows only roles they cover, and removing
@@ -1342,6 +1345,86 @@ An organization's log holds organization events only; changes inside a project s
 - An event names its target, not what changed: a flag's [versions](#version-history) hold its fields, and the target's
   own routes show its current state.
 
+### MCP
+
+`POST /mcp` is an [MCP](https://modelcontextprotocol.io) server, so AI tools such as Claude Code, Cursor and Copilot
+can list, create, change and test flags. Each tool runs one of the routes above, as the caller and with the caller's
+access, so a tool can do nothing its key can't.
+
+| Route       | Body                     | Token | Success                                                       |
+|-------------|--------------------------|-------|---------------------------------------------------------------|
+| `POST /mcp` | One MCP JSON-RPC message | ✓     | `200` with the JSON-RPC response, or `202` for a notification |
+
+| Status | When                                                                                                          |
+|--------|---------------------------------------------------------------------------------------------------------------|
+| `400`  | The body isn't a JSON-RPC message; the SDK answers in plain text or as a JSON-RPC error, not `{"error": ...}` |
+| `401`  | No credential, or one that fails [authentication](#api-key-authentication)                                    |
+| `405`  | Any method but `POST`                                                                                         |
+
+Connect with a [personal API key](#personal-api-keys):
+
+```sh
+claude mcp add --transport http beacon https://beacon.example.com/mcp \
+  --header "Authorization: Bearer bcn_u_k3vqzbxr7y2mabcdefghijklmn"
+```
+
+```json
+{"mcpServers": {"beacon": {"url": "https://beacon.example.com/mcp",
+  "headers": {"Authorization": "Bearer bcn_u_k3vqzbxr7y2mabcdefghijklmn"}}}}
+```
+
+The JSON goes in Cursor's `.cursor/mcp.json`; VS Code's `.vscode/mcp.json` takes the same under `servers`, with
+`"type": "http"`. Clients that connect to remote servers only through OAuth, such as claude.ai and Claude Desktop
+connectors, can't connect yet.
+
+| Tool                               | Route                                                                 | Action             |
+|------------------------------------|-----------------------------------------------------------------------|--------------------|
+| `list_projects`                    | `GET /projects`                                                       |                    |
+| `get_project`                      | `GET /projects/:projectKey`                                           | `project:read`     |
+| `list_environments`                | `GET /projects/:projectKey/environments`                              | `project:read`     |
+| `list_attributes`                  | `GET /projects/:projectKey/attributes`                                | `project:read`     |
+| `list_segments`                    | `GET /projects/:projectKey/segments`                                  | `project:read`     |
+| `list_rollout_strategies`          | `GET /projects/:projectKey/rollout-strategies`                        | `project:read`     |
+| `check_rules`                      | `POST /projects/:projectKey/attributes/check`                         | `project:read`     |
+| `list_flags`                       | `GET .../environments/:environmentId/flags`                           | `environment:read` |
+| `list_flag_tags`                   | `GET .../environments/:environmentId/flag-tags`                       | `environment:read` |
+| `get_flag`                         | `GET .../flags/:flagId`                                               | `environment:read` |
+| `list_flag_versions`               | `GET .../flags/:flagId/versions`                                      | `environment:read` |
+| `test_flag`                        | `POST .../flags/:flagId/test`                                         | `environment:read` |
+| `compare_flags`                    | `GET .../environments/:environmentId/flags/compare`                   | `environment:read` |
+| `create_flag`                      | `POST .../environments/:environmentId/flags`                          | `flag:create`      |
+| `update_flag`                      | `PUT .../flags/:flagId`                                               | `flag:update`      |
+| `patch_flag`                       | `PATCH .../flags/:flagId`                                             | `flag:update`      |
+| `restore_flag_version`             | `POST .../flags/:flagId/versions/:version/restore`                    | `flag:update`      |
+| `archive_flags`, `unarchive_flags` | `POST .../environments/:environmentId/flags/archive`, `.../unarchive` | `flag:update`      |
+| `promote_flags`                    | `POST .../environments/:environmentId/flags/promote`                  | `flag:update`      |
+| `delete_flag`                      | `DELETE .../flags/:flagId`                                            | `flag:delete`      |
+
+- Tools take the route's path ids as `project_key`, `environment_id` and `flag_id`, its query as arguments of the same
+  name (`tags` for `tag`), and its body fields as they are. `restore_flag_version` takes the version to restore as
+  `version` and the flag's current one as `current_version`. List tools take `cursor` and `limit`.
+- `internal/adapter/inbound/mcp/` builds the tools on the official
+  [Go SDK](https://github.com/modelcontextprotocol/go-sdk), which infers each tool's input schema from its Go type and
+  refuses a call with a missing, unknown or mistyped argument before any route runs. Tools carry annotations:
+  `readOnlyHint` on the reads, `test_flag` and `check_rules` included, and `destructiveHint` on `update_flag`,
+  `restore_flag_version`, `promote_flags` and `delete_flag`.
+- A call builds the route's request and serves it in-process through the same Echo router, with the caller's
+  `Authorization`, `X-API-Version: 1.0` and the `/mcp` request's `X-Request-Id`. The route's authentication, guard,
+  validation, audit event and logs apply as they would to a direct call; the credential is checked on both requests.
+- A route's success comes back as text holding its `data` JSON, or `Done.` when it returns none. Any other status is a
+  tool error, `isError: true`, whose text is the status and message, such as `403 permission denied: flag:create` or
+  `409 flag was changed since you read it`, so the model sees why it failed.
+- The server's `instructions`, which clients pass to the model, describe projects, environments and flags, the rule
+  language and how to update and test flags (`internal/adapter/inbound/mcp/instructions.go`).
+- It is stateless with JSON responses: no `Mcp-Session-Id` and no event streams, so `GET` and `DELETE` answer `405`.
+  `/mcp` takes no `X-API-Version`; MCP negotiates its own protocol version.
+- A personal key acts as its user, a session's access token works too, and a [project key](#api-keys) works on its own
+  project's tools whose action it holds. `list_projects` refuses a project key, as `GET /projects` does, so its user
+  gives the AI the project key. A key with only `environment:read` makes a read-only AI.
+- The SDK's DNS-rebinding check, which refuses a request to a loopback address with another `Host`, is off
+  (`DisableLocalhostProtection`): it would refuse a reverse proxy on the same host, and every request needs a key, which
+  a rebinding page doesn't have.
+
 ## Authorization
 
 Access is decided per request from the policies the user holds in the project, the route's action and the resource
@@ -1502,6 +1585,9 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
   personal key, `api_key_id` for a project key, and on guarded routes the `action` and the `resource` it was authorized
   on. Code adds them to the context with `logging.With`, and `logging.ContextHandler`
   appends them, so a line logged with `slog.*Context(ctx, ...)` gets them.
+- **MCP calls.** A [tool call](#mcp) logs two request lines with one `request_id`: the route it ran, with its `action`
+  and `resource`, then `POST /mcp`. The route's line has an empty `remote_ip`, since it never crossed the network;
+  the `/mcp` line has the caller's.
 - **Events.** Application services log one `INFO` line after each create, update or delete commits, naming what changed
   by id: `Created flag`, `Removed member`, `Revoked API key`. Auth logs sign-up, sign-in, refused and failed sign-ins
   with the IP's and the account's attempt counts, the sign-in block and the limit it hit (`WARN`), Google accounts
@@ -1539,6 +1625,7 @@ Ports and adapters (hexagonal).
 | `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                                                                          |
 | `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                                                                 |
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                                                                        |
+| `internal/adapter/inbound/mcp/`           | The [MCP](#mcp) server: tools that each run one REST route in-process, and the instructions sent to clients                                                 |
 | `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine`, `otpgenerator` (TOTP), `secretcipher` (AES-GCM) |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                                        |
 
@@ -1552,8 +1639,9 @@ outbound adapters ──▶ service.New ──▶ application.New ──▶ port
   uses.
 - `application.Dependencies` adds the ports only orchestration needs: the transactor, token issuer, identity
   verifier, mailer and task executor. `application.New` returns every application service as `port.Services`.
-- Inbound adapters take `port.Services`, so adding a service never changes their constructors.
-- `rest/routes.go` is the single list of HTTP routes.
+- Inbound adapters take `port.Services`, so adding a service never changes their constructors. The MCP adapter takes
+  the Echo router instead, as an `http.Handler`, and calls only routes.
+- `rest/routes.go` is the single list of HTTP routes, `POST /mcp` included.
 - The task executor is the [shared executor](../shared/README.md#executor) for work the response doesn't wait for,
   such as the forgot-password email: 4 workers, 64 queued tasks, 30 seconds per task (`NewApp` in `cmd/init.go`).
 - On shutdown `App.Run` gives running requests 60 seconds, the same as the write timeout, so every request that can
