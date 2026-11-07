@@ -28,19 +28,21 @@ var riderCity = domain.ContextAttribute{
 }
 
 type stubContextAttributes struct {
-	err        error
-	called     bool
-	attributes []domain.ContextAttribute
-	imported   domain.ContextAttributeImport
-	flags      []domain.FlagRef
-	checks     []domain.RuleCheck
-	list       domain.ListContextAttributesQuery
-	create     domain.CreateContextAttributeCommand
-	importCmd  domain.ImportContextAttributesCommand
-	update     domain.UpdateContextAttributeCommand
-	delete     domain.DeleteContextAttributeCommand
-	listFlags  domain.ListContextAttributeFlagsQuery
-	check      domain.CheckRulesQuery
+	err          error
+	called       bool
+	attributes   []domain.ContextAttribute
+	imported     domain.ContextAttributeImport
+	flags        []domain.FlagRef
+	segments     []domain.Segment
+	checks       []domain.RuleCheck
+	list         domain.ListContextAttributesQuery
+	create       domain.CreateContextAttributeCommand
+	importCmd    domain.ImportContextAttributesCommand
+	update       domain.UpdateContextAttributeCommand
+	delete       domain.DeleteContextAttributeCommand
+	listFlags    domain.ListContextAttributeFlagsQuery
+	listSegments domain.ListContextAttributeSegmentsQuery
+	check        domain.CheckRulesQuery
 }
 
 func (s *stubContextAttributes) ListContextAttributes(_ context.Context, query domain.ListContextAttributesQuery) (domain.Page[domain.ContextAttribute], error) {
@@ -73,6 +75,11 @@ func (s *stubContextAttributes) ListContextAttributeFlags(_ context.Context, que
 	return domain.Page[domain.FlagRef]{Items: s.flags}, s.err
 }
 
+func (s *stubContextAttributes) ListContextAttributeSegments(_ context.Context, query domain.ListContextAttributeSegmentsQuery) (domain.Page[domain.Segment], error) {
+	s.called, s.listSegments = true, query
+	return domain.Page[domain.Segment]{Items: s.segments}, s.err
+}
+
 func (s *stubContextAttributes) CheckRules(_ context.Context, query domain.CheckRulesQuery) ([]domain.RuleCheck, error) {
 	s.called, s.check = true, query
 	return s.checks, s.err
@@ -91,6 +98,7 @@ func serveContextAttributes[T any](t *testing.T, attributes *stubContextAttribut
 	e.PUT("/projects/:projectKey/attributes/:attributeId", h.Update, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/attributes/:attributeId", h.Delete, signedIn, inProject)
 	e.GET("/projects/:projectKey/attributes/:attributeId/flags", h.ListFlags, signedIn, inProject, withAccess(checkoutAccess))
+	e.GET("/projects/:projectKey/attributes/:attributeId/segments", h.ListSegments, signedIn, inProject)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 
@@ -258,6 +266,21 @@ func TestListContextAttributeFlags(t *testing.T) {
 	}
 }
 
+func TestListContextAttributeSegments(t *testing.T) {
+	attributes := &stubContextAttributes{segments: []domain.Segment{betaRiders}}
+	status, _, res := serveContextAttributes[page](t, attributes, http.MethodGet, "/projects/checkout/attributes/9/segments?cursor=3&limit=10", "")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
+	}
+	if attributes.listSegments != (domain.ListContextAttributeSegmentsQuery{ProjectId: 5, AttributeId: 9, Page: domain.PageRequest{Cursor: 3, Limit: 10}}) {
+		t.Fatalf("query = %+v", attributes.listSegments)
+	}
+	if len(res.Data.Items) != 1 || res.Data.NextCursor != nil {
+		t.Fatalf("data = %v, want one segment", res.Data)
+	}
+	checkBetaRiders(t, res.Data.Items[0])
+}
+
 func TestContextAttributes_Error(t *testing.T) {
 	create := `{"path": "Rider.city", "type": "STRING"}`
 	update := `{"version": 1, "type": "STRING"}`
@@ -294,6 +317,8 @@ func TestContextAttributes_Error(t *testing.T) {
 		{"delete missing attribute", http.MethodDelete, "/projects/checkout/attributes/9", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"flags invalid attribute id", http.MethodGet, "/projects/checkout/attributes/x/flags", "", nil, http.StatusBadRequest, "invalid attributeId", false},
 		{"flags missing attribute", http.MethodGet, "/projects/checkout/attributes/9/flags", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"segments invalid attribute id", http.MethodGet, "/projects/checkout/attributes/x/segments", "", nil, http.StatusBadRequest, "invalid attributeId", false},
+		{"segments missing attribute", http.MethodGet, "/projects/checkout/attributes/9/segments", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

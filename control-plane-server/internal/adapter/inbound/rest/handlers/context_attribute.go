@@ -40,6 +40,11 @@ type ListContextAttributeFlagsRequest struct {
 	Limit  int    `query:"limit"`
 }
 
+type ListContextAttributeSegmentsRequest struct {
+	Cursor uint64 `query:"cursor"`
+	Limit  int    `query:"limit"`
+}
+
 type CheckRulesRequest struct {
 	Expressions []string `json:"expressions"`
 }
@@ -319,6 +324,38 @@ func (h *ContextAttributeHandler) ListFlags(c *echo.Context) error {
 		responses = append(responses, AttributeFlagResponse{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: flag.EnvironmentKey})
 	}
 	return c.JSON(http.StatusOK, Response{Data: PageResponse[AttributeFlagResponse]{Items: responses, NextCursor: flags.NextCursor}})
+}
+
+func (h *ContextAttributeHandler) ListSegments(c *echo.Context) error {
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
+	attributeId, err := IdParam(c, "attributeId")
+	if err != nil {
+		return err
+	}
+
+	req := ListContextAttributeSegmentsRequest{Limit: domain.DefaultPageLimit}
+	if err := echo.BindQueryParams(c, &req); err != nil {
+		return errInvalidPage.Wrap(err)
+	}
+	page, err := domain.NewPageRequest(req.Cursor, req.Limit)
+	if err != nil {
+		return err
+	}
+
+	query := domain.ListContextAttributeSegmentsQuery{ProjectId: project.Id, AttributeId: attributeId, Page: page}
+	segments, err := h.attributes.ListContextAttributeSegments(c.Request().Context(), query)
+	if err != nil {
+		return err
+	}
+
+	responses := make([]SegmentResponse, 0, len(segments.Items))
+	for _, segment := range segments.Items {
+		responses = append(responses, newSegmentResponse(segment))
+	}
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[SegmentResponse]{Items: responses, NextCursor: segments.NextCursor}})
 }
 
 func newContextAttributeResponse(attribute domain.ContextAttribute) ContextAttributeResponse {

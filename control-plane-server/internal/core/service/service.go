@@ -124,6 +124,7 @@ func New(deps Dependencies) Services {
 			deps.Repositories.ProjectRepository,
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
+			deps.Repositories.SegmentRepository,
 			deps.EvaluationEngine,
 		),
 		RolloutStrategy: NewRolloutStrategyDomainService(

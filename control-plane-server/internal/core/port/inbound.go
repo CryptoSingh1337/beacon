@@ -154,6 +154,7 @@ type ContextAttributeService interface {
 	UpdateContextAttribute(ctx context.Context, command domain.UpdateContextAttributeCommand) (domain.ContextAttribute, error)
 	DeleteContextAttribute(ctx context.Context, command domain.DeleteContextAttributeCommand) error
 	ListContextAttributeFlags(ctx context.Context, query domain.ListContextAttributeFlagsQuery) (domain.Page[domain.FlagRef], error)
+	ListContextAttributeSegments(ctx context.Context, query domain.ListContextAttributeSegmentsQuery) (domain.Page[domain.Segment], error)
 	CheckRules(ctx context.Context, query domain.CheckRulesQuery) ([]domain.RuleCheck, error)
 }
 

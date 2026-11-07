@@ -102,6 +102,10 @@ func (s *ContextAttributeApplicationService) ListContextAttributeFlags(ctx conte
 	return s.attributes.ListFlags(ctx, query)
 }
 
+func (s *ContextAttributeApplicationService) ListContextAttributeSegments(ctx context.Context, query domain.ListContextAttributeSegmentsQuery) (domain.Page[domain.Segment], error) {
+	return s.attributes.ListSegments(ctx, query)
+}
+
 func (s *ContextAttributeApplicationService) CheckRules(ctx context.Context, query domain.CheckRulesQuery) ([]domain.RuleCheck, error) {
 	return s.attributes.Check(ctx, query)
 }

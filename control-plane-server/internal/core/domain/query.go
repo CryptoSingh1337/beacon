@@ -145,6 +145,12 @@ type ListContextAttributeFlagsQuery struct {
 	Page        PageRequest
 }
 
+type ListContextAttributeSegmentsQuery struct {
+	ProjectId   uint64
+	AttributeId uint64
+	Page        PageRequest
+}
+
 type CheckRulesQuery struct {
 	ProjectId   uint64
 	Expressions []string

@@ -39,6 +39,16 @@ func (r *SegmentRepository) FindPageByProject(ctx context.Context, projectId uin
 	)
 }
 
+func (r *SegmentRepository) FindByAttributeText(ctx context.Context, projectId uint64, text string, page domain.PageRequest) (domain.Page[domain.Segment], error) {
+	return queryPage(ctx, r.pool, toSegmentDomain, func(e SegmentEntity) uint64 { return e.Id }, page, `
+		SELECT `+segmentColumns+` FROM segments
+		WHERE project_id = $1 AND NOT is_deleted AND strpos(expression, $2) > 0 AND id > $3
+		ORDER BY id
+		LIMIT $4`,
+		projectId, text,
+	)
+}
+
 func (r *SegmentRepository) FindById(ctx context.Context, projectId uint64, id uint64) (domain.Segment, error) {
 	return queryOne(ctx, r.pool, toSegmentDomain, `
 		SELECT `+segmentColumns+` FROM segments

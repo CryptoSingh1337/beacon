@@ -161,6 +161,7 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"DELETE /projects/:projectKey/segments/:segmentId":                                               domain.SegmentManage,
 		"GET /projects/:projectKey/segments/:segmentId/flags":                                            domain.ProjectRead,
 		"GET /projects/:projectKey/attributes/:attributeId/flags":                                        domain.ProjectRead,
+		"GET /projects/:projectKey/attributes/:attributeId/segments":                                     domain.ProjectRead,
 		"GET /projects/:projectKey/roles":                                                                domain.ProjectRead,
 		"POST /projects/:projectKey/roles":                                                               domain.RoleManage,
 		"PUT /projects/:projectKey/roles/:roleId":                                                        domain.RoleManage,

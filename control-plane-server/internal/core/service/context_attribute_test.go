@@ -103,6 +103,7 @@ type contextAttributeFixture struct {
 	projects     *fakeProjects
 	environments *fakeEnvironments
 	flags        *fakeFlags
+	segments     *fakeSegments
 	engine       *fakeEngine
 }
 
@@ -112,9 +113,10 @@ func newContextAttributeFixture() contextAttributeFixture {
 		projects:     &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Key: "checkout"}}},
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
 		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
+		segments:     segmentsOf(),
 		engine:       &fakeEngine{attributes: map[string][]domain.RuleAttribute{}},
 	}
-	f.svc = NewContextAttributeDomainService(f.attributes, f.projects, f.environments, f.flags, f.engine)
+	f.svc = NewContextAttributeDomainService(f.attributes, f.projects, f.environments, f.flags, f.segments, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -122,6 +124,12 @@ func newContextAttributeFixture() contextAttributeFixture {
 func (f contextAttributeFixture) declare(path string, attributeType domain.ContextAttributeType, allowedValues ...string) domain.ContextAttribute {
 	attribute, _ := f.attributes.Create(context.Background(), domain.ContextAttribute{ProjectId: 5, Path: path, Type: attributeType, AllowedValues: allowedValues, Version: 1})
 	return attribute
+}
+
+func (f contextAttributeFixture) segment(projectId uint64, key string, expression string, used ...domain.RuleAttribute) domain.Segment {
+	f.engine.attributes[expression] = used
+	segment, _ := f.segments.Create(context.Background(), domain.Segment{ProjectId: projectId, Key: key, Name: key, Expression: expression, Version: 1})
+	return segment
 }
 
 func createAttributeCommand(path string, attributeType domain.ContextAttributeType) domain.CreateContextAttributeCommand {
@@ -502,5 +510,73 @@ func TestListContextAttributeFlags_Rollouts(t *testing.T) {
 	want := []domain.FlagRef{{Id: 1, Key: "checkout", Name: "Checkout", EnvironmentId: 1, EnvironmentKey: "staging"}}
 	if err != nil || !reflect.DeepEqual(got.Items, want) {
 		t.Fatalf("ListFlags = %+v, %v, want only the flag whose rollout splits by Rider.id", got, err)
+	}
+}
+
+func TestListContextAttributeFlags_Segments(t *testing.T) {
+	f := newContextAttributeFixture()
+	attribute := f.declare("Rider.city", domain.AttributeString)
+	f.environments.environments = map[uint64]domain.Environment{1: {Id: 1, ProjectId: 5, Key: "staging"}}
+	city := domain.RuleAttribute{Path: "Rider.city", Type: domain.AttributeString}
+	for i := range domain.MaxPageLimit {
+		f.segment(5, fmt.Sprintf("city-%d", i), fmt.Sprintf(`Rider.city == "c%d"`, i), city)
+	}
+	f.segment(5, "pune-riders", `Rider.city == "Pune"`, city)
+	f.segment(5, "pune-codes", `Rider.cityCode == "PNQ"`, domain.RuleAttribute{Path: "Rider.cityCode", Type: domain.AttributeString})
+	f.segment(5, "staff", `Rider.staff == true`, domain.RuleAttribute{Path: "Rider.staff", Type: domain.AttributeBoolean})
+	pune, codes, staff := `in segment "pune-riders"`, `in segment "pune-codes"`, `in segment "staff"`
+	f.flags.flags = map[uint64]domain.Flag{
+		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", Rules: []domain.FlagRule{{Expression: &pune}}},
+		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", Rules: []domain.FlagRule{{Expression: &codes}}},
+		3: {Id: 3, EnvironmentId: 1, Key: "staff", Name: "Staff", Rules: []domain.FlagRule{{Expression: &staff}}},
+	}
+	access := domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true}
+
+	got, err := f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: access, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 50}})
+	want := []domain.FlagRef{{Id: 1, Key: "checkout", Name: "Checkout", EnvironmentId: 1, EnvironmentKey: "staging"}}
+	if err != nil || !reflect.DeepEqual(got.Items, want) || got.NextCursor != nil {
+		t.Fatalf("ListFlags = %+v, %v, want only the flag using pune-riders, past the first page of segments", got, err)
+	}
+	if !slices.Equal(f.segments.searched, []uint64{5, 5}) {
+		t.Fatalf("segments searched %v, want two pages of project 5", f.segments.searched)
+	}
+
+	f.flags.searched, f.segments.searched = nil, nil
+	denied := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{document(statement(domain.ALLOW, domain.ProjectRead, "project/checkout"))}}
+	got, err = f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: denied, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 50}})
+	if err != nil || len(got.Items) != 0 || f.flags.searched != nil || f.segments.searched != nil {
+		t.Fatalf("ListFlags = %+v, %v, searched flags %v and segments %v, want an empty page without a search", got, err, f.flags.searched, f.segments.searched)
+	}
+}
+
+func TestListContextAttributeSegments(t *testing.T) {
+	f := newContextAttributeFixture()
+	attribute := f.declare("Rider.city", domain.AttributeString)
+	city := domain.RuleAttribute{Path: "Rider.city", Type: domain.AttributeString}
+	pune := f.segment(5, "pune-riders", `Rider.city == "Pune"`, city)
+	f.segment(5, "staff", `Rider.staff == true`, domain.RuleAttribute{Path: "Rider.staff", Type: domain.AttributeBoolean})
+	f.segment(9, "pune-riders", `Rider.city == "Pune"`, city)
+	f.segment(5, "broken", `Rider.city >`)
+	f.segment(5, "pune-codes", `Rider.cityCode == "PNQ"`, domain.RuleAttribute{Path: "Rider.cityCode", Type: domain.AttributeString})
+	query := func(page domain.PageRequest) domain.ListContextAttributeSegmentsQuery {
+		return domain.ListContextAttributeSegmentsQuery{ProjectId: 5, AttributeId: attribute.Id, Page: page}
+	}
+
+	got, err := f.svc.ListSegments(context.Background(), query(domain.PageRequest{Limit: 50}))
+	if err != nil || !reflect.DeepEqual(got.Items, []domain.Segment{pune}) || got.NextCursor != nil {
+		t.Fatalf("ListSegments = %+v, %v, want only pune-riders of project 5", got, err)
+	}
+
+	got, err = f.svc.ListSegments(context.Background(), query(domain.PageRequest{Limit: 1}))
+	if err != nil || !reflect.DeepEqual(got.Items, []domain.Segment{pune}) || got.NextCursor == nil || *got.NextCursor != pune.Id {
+		t.Fatalf("first page = %+v, %v, want pune-riders and a cursor", got, err)
+	}
+	got, err = f.svc.ListSegments(context.Background(), query(domain.PageRequest{Cursor: pune.Id, Limit: 2}))
+	if err != nil || len(got.Items) != 0 || got.NextCursor != nil {
+		t.Fatalf("second page = %+v, %v, want broken and pune-codes dropped and no cursor", got, err)
+	}
+
+	if _, err := f.svc.ListSegments(context.Background(), domain.ListContextAttributeSegmentsQuery{ProjectId: 5, AttributeId: 99, Page: domain.PageRequest{Limit: 50}}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing attribute err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

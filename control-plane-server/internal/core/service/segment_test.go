@@ -17,6 +17,7 @@ type fakeSegments struct {
 	nextId          uint64
 	shared          []string
 	locked          []uint64
+	searched        []uint64
 	deletedProjects []uint64
 }
 
@@ -49,6 +50,24 @@ func (f *fakeSegments) FindPageByProject(_ context.Context, projectId uint64, _ 
 		}
 	}
 	return page, nil
+}
+
+func (f *fakeSegments) FindByAttributeText(_ context.Context, projectId uint64, text string, page domain.PageRequest) (domain.Page[domain.Segment], error) {
+	f.searched = append(f.searched, projectId)
+	result := domain.Page[domain.Segment]{Items: []domain.Segment{}}
+	for id := page.Cursor + 1; id <= f.nextId; id++ {
+		stored, ok := f.segments[id]
+		if !ok || stored.IsDeleted || stored.ProjectId != projectId || !strings.Contains(stored.Expression, text) {
+			continue
+		}
+		if len(result.Items) == page.Limit {
+			cursor := result.Items[page.Limit-1].Id
+			result.NextCursor = &cursor
+			break
+		}
+		result.Items = append(result.Items, stored)
+	}
+	return result, nil
 }
 
 func (f *fakeSegments) FindById(_ context.Context, projectId uint64, id uint64) (domain.Segment, error) {

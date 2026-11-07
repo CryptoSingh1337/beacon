@@ -223,15 +223,21 @@ func TestFlagRepository_FindByAttributeText(t *testing.T) {
 		t.Fatalf("Update near: %v", err)
 	}
 
-	found, err := flags.FindByAttributeText(ctx, []uint64{production.Id}, "Rider.city", firstPage)
+	pune := create(production.Id, "pune", domain.FlagRule{Id: "r1", Expression: new(`Rider.age > 20 or in segment "pune-riders"`), Value: `"a"`})
+
+	found, err := flags.FindByAttributeText(ctx, []uint64{production.Id}, "Rider.city", nil, firstPage)
 	if err != nil || found.NextCursor != nil || len(found.Items) != 3 || found.Items[0].Id != first.Id || found.Items[1].Id != last.Id || found.Items[2].Id != split.Id {
 		t.Fatalf("FindByAttributeText = %+v, %v, want flags %d, %d and the rollout of %d", found, err, first.Id, last.Id, split.Id)
 	}
-	found, err = flags.FindByAttributeText(ctx, []uint64{production.Id, staging.Id}, "Rider.city", domain.PageRequest{Cursor: first.Id, Limit: 1})
+	found, err = flags.FindByAttributeText(ctx, []uint64{production.Id}, "Rider.city", []string{`"staff"`, `"pune-riders"`}, firstPage)
+	if err != nil || len(found.Items) != 4 || found.Items[3].Id != pune.Id {
+		t.Fatalf("FindByAttributeText with segments = %+v, %v, want flags %d, %d, %d and %d", found, err, first.Id, last.Id, split.Id, pune.Id)
+	}
+	found, err = flags.FindByAttributeText(ctx, []uint64{production.Id, staging.Id}, "Rider.city", nil, domain.PageRequest{Cursor: first.Id, Limit: 1})
 	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.NextCursor == nil {
 		t.Fatalf("FindByAttributeText page = %+v, %v, want staging and a next cursor", found, err)
 	}
-	if none, err := flags.FindByAttributeText(ctx, []uint64{}, "Rider.city", firstPage); err != nil || len(none.Items) != 0 {
+	if none, err := flags.FindByAttributeText(ctx, []uint64{}, "Rider.city", []string{`"pune-riders"`}, firstPage); err != nil || len(none.Items) != 0 {
 		t.Fatalf("FindByAttributeText without environments = %+v, %v, want none", none, err)
 	}
 }

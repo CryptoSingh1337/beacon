@@ -59,23 +59,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Rewrite the snippet and its steps from the engine README's Usage example (`evalengine.New(1000)`, then
   `engine.Evaluate(evalengine.Input{...})`).
 
-### ISS-073 · Attribute usage misses flags that use the attribute through a segment
-
-**Type:** Gap · **Area:** server/attributes · **Severity:** Low · **Status:** Open · **Found:** 2026-11-07
-
-- **Problem:** `GET .../attributes/:attributeId/flags` lists flags whose own rules or rollout name the path. A flag that
-  compares it only inside a segment it refers to isn't listed, and nothing lists the segments that compare it.
-- **Where:** `ContextAttributeDomainService.ListFlags` and `usesPath` in `internal/core/service/context_attribute.go`;
-  the client's attribute delete modal (`AttributeDeleteModal.vue`) shows that list.
-- **Impact:** Someone removing an attribute is told nothing uses it while segments, and the flags using them, still
-  do. Rules only get warnings, so evaluation is unaffected.
-- **Fix:** List the segments whose expressions compare the path, and the flags that refer to those segments.
-- **Notes:** Left out of `FEAT-021`.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-073 | Attribute usage misses flags that use the attribute through a segment                      | Fixed                                          | 2026-11-07 |
 | ISS-074 | `Engine.Evaluate` gets slower, not faster, across goroutines                               | Fixed                                          | 2026-11-07 |
 | ISS-071 | Fill from attributes skips attributes the flag's rules don't name                          | Fixed                                          | 2026-11-06 |
 | ISS-069 | Compiled rules keep the whole ANTLR parse tree                                             | Fixed                                          | 2026-11-06 |

@@ -99,8 +99,9 @@ func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint
 	return result, nil
 }
 
-func (f *fakeFlags) FindByAttributeText(_ context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindByAttributeText(_ context.Context, environmentIds []uint64, text string, segmentTexts []string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
 	f.searched = environmentIds
+	texts := append([]string{text}, segmentTexts...)
 	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
 	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
 		flag := f.flags[id]
@@ -108,7 +109,7 @@ func (f *fakeFlags) FindByAttributeText(_ context.Context, environmentIds []uint
 			continue
 		}
 		if !slices.ContainsFunc(flag.Rules, func(rule domain.FlagRule) bool {
-			return rule.Expression != nil && strings.Contains(*rule.Expression, text)
+			return rule.Expression != nil && slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(*rule.Expression, text) })
 		}) && (flag.Rollout == nil || flag.Rollout.Config.Attribute != text) {
 			continue
 		}

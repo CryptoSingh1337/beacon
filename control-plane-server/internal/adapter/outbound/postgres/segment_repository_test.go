@@ -164,6 +164,44 @@ func TestSegmentRepository_SharedLockHoldsOffDelete(t *testing.T) {
 	}
 }
 
+func TestSegmentRepository_FindByAttributeText(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	segments := NewSegmentRepository(pool)
+	checkout := newProject(t, pool, user.Id, "Checkout")
+	search := newProject(t, pool, user.Id, "Search")
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	create := func(projectId uint64, key string, expression string) domain.Segment {
+		segment, err := segments.Create(ctx, domain.Segment{ProjectId: projectId, Key: key, Name: key, Expression: expression, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+		if err != nil {
+			t.Fatalf("Create %s: %v", key, err)
+		}
+		return segment
+	}
+	pune := create(checkout.Id, "pune-riders", `Rider.city == "Pune"`)
+	create(checkout.Id, "staff", `Rider.staff == true`)
+	create(search.Id, "pune-riders", `Rider.city == "Pune"`)
+	deleted := create(checkout.Id, "deleted", `Rider.city == "BLR"`)
+	if _, err := segments.Delete(ctx, checkout.Id, deleted.Id, user.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	codes := create(checkout.Id, "pune-codes", `Rider.cityCode == "PNQ"`)
+
+	found, err := segments.FindByAttributeText(ctx, checkout.Id, "Rider.city", firstPage)
+	if err != nil || found.NextCursor != nil || len(found.Items) != 2 || found.Items[0].Id != pune.Id || found.Items[1].Id != codes.Id {
+		t.Fatalf("FindByAttributeText = %+v, %v, want segments %d and %d", found, err, pune.Id, codes.Id)
+	}
+	found, err = segments.FindByAttributeText(ctx, checkout.Id, "Rider.city", domain.PageRequest{Limit: 1})
+	if err != nil || len(found.Items) != 1 || found.Items[0].Id != pune.Id || found.NextCursor == nil {
+		t.Fatalf("first page = %+v, %v, want pune-riders and a cursor", found, err)
+	}
+	found, err = segments.FindByAttributeText(ctx, checkout.Id, "Rider.city", domain.PageRequest{Cursor: *found.NextCursor, Limit: 1})
+	if err != nil || len(found.Items) != 1 || found.Items[0].Id != codes.Id || found.NextCursor != nil {
+		t.Fatalf("second page = %+v, %v, want pune-codes and no cursor", found, err)
+	}
+}
+
 func TestFlagRepository_FindBySegmentText(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)

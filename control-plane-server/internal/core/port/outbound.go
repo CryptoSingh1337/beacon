@@ -109,7 +109,7 @@ type FlagRepository interface {
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
 	FindByKeys(ctx context.Context, environmentId uint64, keys []string) ([]domain.Flag, error)
 	FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error)
-	FindByAttributeText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
+	FindByAttributeText(ctx context.Context, environmentIds []uint64, text string, segmentTexts []string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindBySegmentText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	LockByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
@@ -150,6 +150,7 @@ type RolloutStrategyRepository interface {
 type SegmentRepository interface {
 	Create(ctx context.Context, segment domain.Segment) (domain.Segment, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Segment], error)
+	FindByAttributeText(ctx context.Context, projectId uint64, text string, page domain.PageRequest) (domain.Page[domain.Segment], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Segment, error)
 	FindByKeys(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error)
 	FindByKeysForShare(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error)

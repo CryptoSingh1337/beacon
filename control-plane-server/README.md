@@ -171,8 +171,10 @@ curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 - Paging is by keyset, so a row added or deleted between two requests never shifts the rest into a repeat or a gap.
 - `GET /projects` and `GET /organizations/:orgKey/projects` drop the projects the user can't read after reading a page,
   so a page can hold fewer than `limit` items, even none, while `next_cursor` is set. Only `null` means the end.
-  `GET .../attributes/:attributeId/flags` and `GET .../segments/:segmentId/flags` do the same with the flags they read
-  (see [Flags using an attribute](#flags-using-an-attribute) and [Flags using a segment](#flags-using-a-segment)).
+  `GET .../attributes/:attributeId/flags`, `GET .../attributes/:attributeId/segments` and
+  `GET .../segments/:segmentId/flags` do the same with the items they read (see
+  [Flags using an attribute](#flags-using-an-attribute), [Segments using an attribute](#segments-using-an-attribute)
+  and [Flags using a segment](#flags-using-a-segment)).
 
 ### Evaluate
 
@@ -694,7 +696,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - An archived flag is read-only: PUT, PATCH and restore answer `409 flag is archived`. GET, the test route, its
   versions and DELETE work as before. It keeps its key, so no new flag can take the key until it's deleted.
 - `GET .../flags` leaves archived flags out unless `archived=true`. `GET .../attributes/:attributeId/flags` still lists
-  them, since their rules still name the attribute.
+  them, since their rules still use the attribute.
 - Neither route changes `version` or saves a version.
 
 #### Rollouts
@@ -841,15 +843,16 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 A project declares the attributes its services send in the data rules are evaluated against, such as `Rider.city`.
 Rules are checked against them for warnings only: saving a flag never depends on them.
 
-| Route                                                     | Body                                                       | Action             | Success                                                      |
-|-----------------------------------------------------------|------------------------------------------------------------|--------------------|--------------------------------------------------------------|
-| `GET /projects/:projectKey/attributes`                    |                                                            | `project:read`     | `200` with a page of the project's attributes, by `path`     |
-| `POST /projects/:projectKey/attributes`                   | `{path, type, description, allowed_values, identifier}`    | `attribute:manage` | `201` with the attribute                                     |
-| `POST /projects/:projectKey/attributes/import`            | `{sample}`                                                 | `attribute:manage` | `200` with `{added, skipped}`                                |
-| `POST /projects/:projectKey/attributes/check`             | `{expressions}`                                            | `project:read`     | `200` with `{results}`, one per expression                   |
-| `PUT /projects/:projectKey/attributes/:attributeId`       | `{version, type, description, allowed_values, identifier}` | `attribute:manage` | `200` with the attribute                                     |
-| `DELETE /projects/:projectKey/attributes/:attributeId`    |                                                            | `attribute:manage` | `200` with no data                                           |
-| `GET /projects/:projectKey/attributes/:attributeId/flags` |                                                            | `project:read`     | `200` with a page of the flags whose rules use the attribute |
+| Route                                                        | Body                                                       | Action             | Success                                                  |
+|--------------------------------------------------------------|------------------------------------------------------------|--------------------|----------------------------------------------------------|
+| `GET /projects/:projectKey/attributes`                       |                                                            | `project:read`     | `200` with a page of the project's attributes, by `path` |
+| `POST /projects/:projectKey/attributes`                      | `{path, type, description, allowed_values, identifier}`    | `attribute:manage` | `201` with the attribute                                 |
+| `POST /projects/:projectKey/attributes/import`               | `{sample}`                                                 | `attribute:manage` | `200` with `{added, skipped}`                            |
+| `POST /projects/:projectKey/attributes/check`                | `{expressions}`                                            | `project:read`     | `200` with `{results}`, one per expression               |
+| `PUT /projects/:projectKey/attributes/:attributeId`          | `{version, type, description, allowed_values, identifier}` | `attribute:manage` | `200` with the attribute                                 |
+| `DELETE /projects/:projectKey/attributes/:attributeId`       |                                                            | `attribute:manage` | `200` with no data                                       |
+| `GET /projects/:projectKey/attributes/:attributeId/flags`    |                                                            | `project:read`     | `200` with a page of the flags that use the attribute    |
+| `GET /projects/:projectKey/attributes/:attributeId/segments` |                                                            | `project:read`     | `200` with a page of the segments that use the attribute |
 
 ```sh
 curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
@@ -927,15 +930,26 @@ each with the declared attributes. It saves nothing.
 #### Flags using an attribute
 
 `GET .../attributes/:attributeId/flags` lists `{id, key, name, environment_id, environment_key}` for each flag, by
-`id`, with a rule that compares the attribute's path or a [rollout](#rollouts) that splits subjects by it.
+`id`, with a rule that compares the attribute's path or refers to a [segment](#segments) that does, or a
+[rollout](#rollouts) that splits subjects by it.
 
 - It covers only the environments where the user is allowed `environment:read`, so a `DENY` on one environment hides
   its flags.
 - A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the path's
-  text in a rule's expression or as a rollout's attribute (`FlagRepository.FindByAttributeText`), then confirmed with
-  the engine's `Inspect`, which drops a rule naming `Rider.cityCode` when the path is `Rider.city`.
-- A flag that compares the path only inside a [segment](#segments) it refers to isn't listed, and neither is the
-  segment.
+  text in a rule's expression or as a rollout's attribute, or by the quoted key of a segment that uses the path
+  (`FlagRepository.FindByAttributeText`), then confirmed with the engine's `Inspect`, which drops a rule naming
+  `Rider.cityCode` when the path is `Rider.city`.
+- It first reads every segment that uses the path, as [Segments using an attribute](#segments-using-an-attribute)
+  finds them, and then pages only the flags. A flag doesn't say whether it uses the path directly or through a segment.
+
+#### Segments using an attribute
+
+`GET .../attributes/:attributeId/segments` lists the [segments](#segments), by `id`, whose expressions compare the
+attribute's path.
+
+- Segments belong to the project, so it lists them whatever environments the user may read.
+- A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the path's
+  text in the expression (`SegmentRepository.FindByAttributeText`), then confirmed with the engine's `Inspect`.
 
 ### Rollout strategies
 
