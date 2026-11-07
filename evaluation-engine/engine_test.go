@@ -251,22 +251,3 @@ func TestEngine_RejectsRulesTooDeepToParse(t *testing.T) {
 		t.Fatalf("err = %v, want %v", err, ErrSyntax)
 	}
 }
-
-func BenchmarkEngine_Evaluate(b *testing.B) {
-	engine := New(100)
-	input := Input{
-		Rules: []Rule{{Id: "a", Expression: `(Rider.age > 20 or Rider.age < 18) and Rider.active == true`}},
-		Data: map[string]any{
-			"Rider": map[string]any{
-				"age":    40,
-				"active": true,
-			},
-		},
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		if !engine.Evaluate(input).Matched {
-			b.Fatal("expected rule a to match")
-		}
-	}
-}

@@ -15,6 +15,7 @@ type benchCase struct {
 func benchData() map[string]any {
 	return map[string]any{
 		"Rider": map[string]any{
+			"id":     "r_81ac",
 			"age":    40,
 			"city":   "BANGALORE",
 			"gender": "FEMALE",
@@ -71,6 +72,7 @@ func benchCases() []benchCase {
 	return []benchCase{
 		{"number", `Rider.age > 20`, data},
 		{"string", `Rider.city == "BANGALORE"`, data},
+		{"boolean", `Rider.active == true`, data},
 		{"and", `Rider.city == "BANGALORE" and Rider.age > 20`, data},
 		{"short_circuit_or", `Rider.age > 20 or Rider.city == "DELHI"`, data},
 		{"nested", `(Rider.age > 20 or Rider.age < 18) and Rider.active == true and not(Rider.gender == "MALE")`, data},
@@ -82,6 +84,8 @@ func benchCases() []benchCase {
 		{"in_all_of_strings", `Rider.tags in all of ["vip", "new"]`, data},
 		{"in_all_of_100", largeAllOfList(100), data},
 		{"chain_50", longChain(50), data},
+		{"chain_700", longChain(700), data},
+		{"not_nested_64", strings.Repeat("not(", maxNestingDepth) + `Rider.age > 20` + strings.Repeat(")", maxNestingDepth), data},
 	}
 }
 
@@ -135,7 +139,8 @@ func BenchmarkEvaluateParallel(b *testing.B) {
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
 					if _, err := rule.evaluate(bc.data, nil); err != nil {
-						b.Fatal(err)
+						b.Error(err)
+						return
 					}
 				}
 			})
@@ -150,6 +155,8 @@ func BenchmarkEvaluateError(b *testing.B) {
 	}{
 		{"unknown_identifier", `Rider.missing > 20`},
 		{"type_mismatch", `Rider.city > 20`},
+		{"not_an_object", `Rider.city.name == "x"`},
+		{"list_element_mismatch", `Rider.tags in all of [1]`},
 	}
 	data := benchData()
 	for _, tt := range tests {
@@ -164,6 +171,93 @@ func BenchmarkEvaluateError(b *testing.B) {
 					b.Fatal("expected an evaluation error")
 				}
 			}
+		})
+	}
+}
+
+type engineCase struct {
+	name        string
+	maxCompiled int
+	input       Input
+	want        string
+}
+
+func engineCases() []engineCase {
+	data := benchData()
+	oneRule := []Rule{{Id: "a", Expression: `(Rider.age > 20 or Rider.age < 18) and Rider.active == true`}}
+	activeRiders := []Segment{{Key: "active-riders", Expression: `Rider.active == true`}}
+
+	tenRules := make([]Rule, 0, 10)
+	for threshold := 41; threshold <= 49; threshold++ {
+		tenRules = append(tenRules, Rule{Id: fmt.Sprint(threshold), Expression: fmt.Sprintf("Rider.age > %d", threshold)})
+	}
+	tenRules = append(tenRules, Rule{Id: "match", Expression: `Rider.age > 20`})
+
+	sharedSegment := make([]Rule, 0, 5)
+	for threshold := 50; threshold <= 80; threshold += 10 {
+		expression := fmt.Sprintf(`in segment "active-riders" and Rider.age > %d`, threshold)
+		sharedSegment = append(sharedSegment, Rule{Id: fmt.Sprint(threshold), Expression: expression})
+	}
+	sharedSegment = append(sharedSegment, Rule{Id: "match", Expression: `in segment "active-riders" and Rider.age > 20`})
+
+	unusedSegments := make([]Segment, 20)
+	for i := range unusedSegments {
+		unusedSegments[i] = Segment{Key: fmt.Sprintf("segment-%d", i), Expression: fmt.Sprintf("Rider.age > %d", i)}
+	}
+
+	segmentRule := []Rule{{Id: "a", Expression: `in segment "active-riders" and Rider.age > 20`}}
+	rollout := &Rollout{Seed: "new-checkout", Attribute: "Rider.id", Percentage: 50}
+	invalidRule := []Rule{{Id: "broken", Expression: `Rider.age >`}, {Id: "a", Expression: `Rider.age > 20`}}
+
+	return []engineCase{
+		{"one_rule", 100, Input{Rules: oneRule, Data: data}, "a"},
+		{"rules_10", 100, Input{Rules: tenRules, Data: data}, "match"},
+		{"segment", 100, Input{Rules: segmentRule, Segments: activeRiders, Data: data}, "a"},
+		{"shared_segment", 100, Input{Rules: sharedSegment, Segments: activeRiders, Data: data}, "match"},
+		{"unused_segments_20", 100, Input{Rules: []Rule{{Id: "a", Expression: `Rider.age > 20`}}, Segments: unusedSegments, Data: data}, "a"},
+		{"rollout", 100, Input{Rules: oneRule, Rollout: rollout, Data: data}, "a"},
+		{"uncached", 0, Input{Rules: oneRule, Data: data}, "a"},
+		{"invalid_rule", 100, Input{Rules: invalidRule, Data: data}, "a"},
+	}
+}
+
+func checkEvaluation(evaluation Evaluation, want string) error {
+	if evaluation.RuleId != want {
+		return fmt.Errorf("rule = %q, want %q", evaluation.RuleId, want)
+	}
+	if evaluation.Rollout != nil && evaluation.Rollout.Err != nil {
+		return evaluation.Rollout.Err
+	}
+	return nil
+}
+
+func BenchmarkEngine_Evaluate(b *testing.B) {
+	for _, ec := range engineCases() {
+		engine := New(ec.maxCompiled)
+		b.Run(ec.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := checkEvaluation(engine.Evaluate(ec.input), ec.want); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkEngine_EvaluateParallel(b *testing.B) {
+	for _, ec := range engineCases() {
+		engine := New(ec.maxCompiled)
+		b.Run(ec.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					if err := checkEvaluation(engine.Evaluate(ec.input), ec.want); err != nil {
+						b.Error(err)
+						return
+					}
+				}
+			})
 		})
 	}
 }

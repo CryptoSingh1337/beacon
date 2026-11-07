@@ -272,8 +272,16 @@ the tests before pushing. The unreachable check is off because the generated par
 
 ### Benchmarks
 
-Benchmarks for compiling, evaluating a compiled expression (serial, parallel and error paths) and `Engine.Evaluate`
-live in `bench_test.go` and `engine_test.go`. To run them and write a metrics report:
+All benchmarks live in `bench_test.go`:
+
+- `benchCases()` holds one expression per operator, plus rules at the nesting and length limits. Each is compiled,
+  and its compiled expression evaluated serially and in parallel. `BenchmarkEvaluateError` covers the error paths.
+- `engineCases()` runs `Engine.Evaluate` serially and in parallel on one shared engine. The cases cover several rules,
+  a segment on its own, one shared by several rules and ones no rule refers to, a rollout, an engine that keeps no
+  compiled expressions (`New(0)`) and a rule that fails to compile. Segments are only measured here, because a
+  segment's result is remembered for the length of one `Evaluate` call.
+
+To run them and write a metrics report:
 
 ```sh
 go run ./cmd/benchreport
