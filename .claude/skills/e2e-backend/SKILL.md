@@ -19,6 +19,7 @@ Never point tests at the developer's running control plane or database, and neve
 | Control plane | 8080             | 18080    |
 
 - Check that the E2E ports are free before starting.
+- Note whether the developer's control plane answers on 8080, so the teardown can confirm it still does, or still doesn't.
 - Keep binaries, logs and scripts in a new directory in the OS temporary folder, made with `mktemp -d`, and refer to it as `$E2E`. Never put it in the repo or at the root of a drive. Shell variables don't carry over between commands, so set `E2E` to the printed path at the top of each one.
 - Prerequisites: Docker, Go (version in `control-plane-server/go.mod`) and Node (only for the token and JSON helpers).
 
@@ -84,10 +85,10 @@ Write the scenarios down as a list of routes times checks before calling anythin
 
 Every versioned route needs the header named by `api.version_header` (`X-API-Version: 1.0`). Protected routes need `Authorization: Bearer <access token>`.
 
-The rate limiter keys on the client IP taken from `X-Forwarded-For`, which the server trusts from loopback. Give each scenario its own `CLIENT_IP` so rate-limited routes don't trip unrelated checks.
+The rate limiter and the sign-in counters key on the client IP taken from `X-Forwarded-For`, which the server trusts from loopback. Give each scenario its own `CLIENT_IP` so rate-limited routes don't trip unrelated checks. Take addresses from the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`); IPv6 addresses in one /64 count as one client.
 
 Load these helpers in the shell or a script in `$E2E`:
-- `api` makes a request, prints the status code, and saves the body to `$E2E/body.json`.
+- `api` makes a request, prints the status code, and saves the body to `$BODY`, which defaults to `$E2E/body.json`. When several runners share the stack, give each its own `BODY` and its own `CLIENT_IP` range.
 - `body` prints the saved body.
 - `field` reads one value from it.
 - `check` compares the status code and prints `PASS` or `FAIL`.
@@ -102,7 +103,7 @@ API=http://localhost:18080
 
 api() {
   local args=("$@") version=${API_VERSION-1.0}
-  curl -s -o "$E2E/body.json" -w '%{http_code}' -X "${args[0]}" "$API${args[1]}" \
+  curl -s -o "${BODY:-$E2E/body.json}" -w '%{http_code}' -X "${args[0]}" "$API${args[1]}" \
     -H 'Content-Type: application/json' \
     -H "X-Forwarded-For: ${CLIENT_IP:-203.0.113.10}" \
     ${version:+-H "X-API-Version: $version"} \
@@ -110,11 +111,11 @@ api() {
     ${args[2]:+--data "${args[2]}"}
 }
 
-body() { cat "$E2E/body.json"; echo; }
+body() { cat "${BODY:-$E2E/body.json}"; echo; }
 
 field() {
   local args=("$@")
-  node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).${args[0]}" < "$E2E/body.json"
+  node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).${args[0]}" < "${BODY:-$E2E/body.json}"
 }
 
 check() {
@@ -205,6 +206,7 @@ Apply each group to every route it concerns. Don't only cover the happy path.
 
 **Rate limits** (routes with the limiter)
 - The burst is accepted, the next request gets 429, and a different `CLIENT_IP` is unaffected.
+- Send the burst in parallel, for example with `xargs -P`. The bucket refills while sequential requests run, so a loop of single calls can stay under the limit.
 
 **Persistence and side effects**
 - After every write, confirm the rows with `sql`, not only the response.
@@ -215,19 +217,21 @@ Apply each group to every route it concerns. Don't only cover the happy path.
 
 ## 8. Check the logs
 
-Summarize the request lines in `$E2E/control-plane-server.log`:
+Request lines in `$E2E/control-plane-server.log` read `POST /sign-in → 200 68ms remote_ip=... request_id=...`, with an `error="..."` attribute when the request failed. Summarize them by route, with ids and 22-character keys folded:
 ```sh
-grep -o 'method=[A-Z]* uri=[^ ]* status=[0-9]*' "$E2E/control-plane-server.log" | sort | uniq -c
+grep -oE '[A-Z]+ /[^ ]* → [0-9]{3}' "$E2E/control-plane-server.log" \
+  | sed -E 's#/[A-Za-z0-9_-]{22}(/| )#/:key\1#g; s#/[0-9]+(/| )#/:id\1#g' | sort | uniq -c
+grep -E '→ 5[0-9]{2}' "$E2E/control-plane-server.log"
 ```
 - Every status should be one a scenario expected.
-- Any 5xx, and any `ERROR` line other than failed mail sends, is a finding.
+- Any 5xx, and any `ERROR` line other than failed mail sends, is a finding. The second command prints each 5xx with its `error`.
 
 ## 9. Tear down
 
 - Stop the control-plane-server background process.
 - `docker rm -f beacon-e2e-backend-db`
 - Delete `$E2E`.
-- Confirm that the developer's own control plane still responds and that `git status` shows nothing left over from the run.
+- Confirm that the developer's own control plane is in the state you noted in step 1, and that `git status` shows nothing left over from the run.
 
 ## Report
 

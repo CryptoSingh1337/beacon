@@ -44,6 +44,74 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
+### ISS-075 · Text with a NUL character answers 500
+
+**Type:** Bug · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** A `\u0000` in a stored text field reaches Postgres, which refuses it (`SQLSTATE 22021`, or `22P05` in
+  JSONB), so the route answers `500` instead of `400`. A NUL in a path key answers `500` instead of `404`.
+- **Repro:** `PUT /me` with `{"name": "a\u0000b"}`, or `GET /projects/%00`.
+- **Where:** `validateName` and `validateKey` in `internal/core/service/project.go` check only emptiness and length,
+  and descriptions, flag rule values and expressions, attribute allowed values and segment expressions aren't checked.
+  Environment names, attribute paths and flag tags already answer `400` through their patterns.
+- **Impact:** Nothing leaks, but anyone can write `ERROR` lines on demand, without signing in through `POST /sign-up`.
+- **Fix:** Reject NUL, and probably other control characters, in the shared text checks and in path keys.
+- **Notes:** Names also accept newlines and right-to-left overrides. Found in an `e2e-backend` run. Same class as
+  ISS-041 and ISS-052.
+
+### ISS-076 · Invalid UTF-8 in a flag rule value answers 500
+
+**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** A rule `value` holding bytes that aren't UTF-8 is stored as sent, Postgres refuses it
+  (`SQLSTATE 22021`), and the flag routes answer `500` instead of `400`. String fields are safe, since Go's JSON
+  decoder replaces bad bytes with U+FFFD.
+- **Repro:** `POST .../flags` with `curl --data-binary` and a `JSON` flag whose rule value is `{"a": "caf\xe9"}`, with
+  `\xe9` as the raw byte.
+- **Where:** `validateFlagValue` in `internal/core/service/flag.go`: `json.Unmarshal` accepts invalid UTF-8 and
+  `json.Compact` keeps the raw bytes.
+- **Impact:** Only crafted requests hit it; each one writes an `ERROR` line.
+- **Fix:** Reject a value that isn't valid UTF-8.
+- **Notes:** Related to ISS-075. Other `json.RawMessage` request fields, such as `rollout`, weren't checked.
+
+### ISS-077 · Descriptions have no length limit
+
+**Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** Names stop at 255 characters, but descriptions on projects, environments, flags, attributes, roles and
+  policies are unchecked `TEXT`: a 1 MB project description was accepted. Only the 1 MiB body limit bounds them.
+- **Where:** The create and update methods that take a `description` in `internal/core/service/`; the server README
+  names no limit.
+- **Impact:** Any member who can write a resource can store about a megabyte in each row, and every list that row
+  appears in carries it.
+- **Fix:** Pick a cap and check it in the services and the client forms.
+
+### ISS-078 · An expiring API key can create a key that never expires
+
+**Type:** Security · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** A project key with `api_key:create` is checked against its own scopes when it creates a key, but not
+  against its own `expires_at`, so a key that expires tomorrow can create one with no `expires_at`.
+- **Where:** `ApiKeyDomainService.Create` in `internal/core/service/api_key.go`.
+- **Impact:** Whoever holds a short-lived key with `api_key:create` can turn it into lasting access, until an owner
+  notices the new key and revokes it.
+- **Fix:** When a key creates a key, require an `expires_at` no later than its own.
+- **Notes:** Not ISS-058, which is about keys outliving their creator's access.
+
+### ISS-079 · Clearing a member policy that isn't set records a change
+
+**Type:** Bug · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** `DELETE /projects/:projectKey/members/:userId/policy` on a member with no inline policy answers `200`,
+  adds 1 to the member's `version` and records `member.policy_changed`. It should change nothing, as archiving an
+  archived flag does since ISS-054.
+- **Repro:** Call the route twice for the same member; the project audit log shows two `member.policy_changed` events.
+- **Where:** `AccessRepository.RemoveMemberPolicy` in `internal/adapter/outbound/postgres/access_repository.go` and
+  `MemberApplicationService.RemoveMemberPolicy` in `internal/application/member.go`.
+- **Impact:** The audit log shows changes that didn't happen. A client holding the member's `version` gets a needless
+  `409` on its next save.
+- **Notes:** The route takes no `version`, so it also clears a policy saved in the meantime.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
