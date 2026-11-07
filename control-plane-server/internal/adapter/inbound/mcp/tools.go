@@ -9,23 +9,32 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type listProjectsInput struct {
+type pageInput struct {
 	Cursor uint64 `json:"cursor,omitzero" jsonschema:"next_cursor from the previous page; leave out for the first page"`
 	Limit  int    `json:"limit,omitzero" jsonschema:"Items per page, 1 to 100; 50 when left out"`
 }
 
-type getProjectInput struct {
+type projectInput struct {
 	ProjectKey string `json:"project_key" jsonschema:"The project's key, from list_projects"`
+}
+
+type environmentInput struct {
+	projectInput
+	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
+}
+
+type flagInput struct {
+	environmentInput
+	FlagId uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
 }
 
 type listProjectItemsInput struct {
-	ProjectKey string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	Cursor     uint64 `json:"cursor,omitzero" jsonschema:"next_cursor from the previous page; leave out for the first page"`
-	Limit      int    `json:"limit,omitzero" jsonschema:"Items per page, 1 to 100; 50 when left out"`
+	projectInput
+	pageInput
 }
 
 type checkRulesInput struct {
-	ProjectKey string `json:"project_key" jsonschema:"The project's key, from list_projects"`
+	projectInput
 	checkRulesBody
 }
 
@@ -34,38 +43,20 @@ type checkRulesBody struct {
 }
 
 type listFlagsInput struct {
-	ProjectKey    string   `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64   `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	Query         string   `json:"q,omitzero" jsonschema:"Only flags whose key or name contains this, ignoring case"`
-	Tags          []string `json:"tags,omitzero" jsonschema:"Only flags with every one of these tags"`
-	Archived      bool     `json:"archived,omitzero" jsonschema:"true lists only archived flags; otherwise only active ones"`
-	Cursor        uint64   `json:"cursor,omitzero" jsonschema:"next_cursor from the previous page; leave out for the first page"`
-	Limit         int      `json:"limit,omitzero" jsonschema:"Items per page, 1 to 100; 50 when left out"`
-}
-
-type environmentInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-}
-
-type flagInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	FlagId        uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
+	environmentInput
+	pageInput
+	Query    string   `json:"q,omitzero" jsonschema:"Only flags whose key or name contains this, ignoring case"`
+	Tags     []string `json:"tags,omitzero" jsonschema:"Only flags with every one of these tags"`
+	Archived bool     `json:"archived,omitzero" jsonschema:"true lists only archived flags; otherwise only active ones"`
 }
 
 type listFlagVersionsInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	FlagId        uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
-	Cursor        uint64 `json:"cursor,omitzero" jsonschema:"next_cursor from the previous page; leave out for the first page"`
-	Limit         int    `json:"limit,omitzero" jsonschema:"Items per page, 1 to 100; 50 when left out"`
+	flagInput
+	pageInput
 }
 
 type testFlagInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	FlagId        uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
+	flagInput
 	testFlagBody
 }
 
@@ -74,12 +65,11 @@ type testFlagBody struct {
 }
 
 type compareFlagsInput struct {
-	ProjectKey          string `json:"project_key" jsonschema:"The project's key, from list_projects"`
+	projectInput
+	pageInput
 	EnvironmentId       uint64 `json:"environment_id" jsonschema:"The id of the target environment, the one promotion would change"`
 	SourceEnvironmentId uint64 `json:"source_environment_id" jsonschema:"The id of the environment to copy flags from, in the same project"`
 	Differs             bool   `json:"differs,omitzero" jsonschema:"true lists only the flags promotion would change"`
-	Cursor              uint64 `json:"cursor,omitzero" jsonschema:"next_cursor from the previous page; leave out for the first page"`
-	Limit               int    `json:"limit,omitzero" jsonschema:"Items per page, 1 to 100; 50 when left out"`
 }
 
 type ruleInput struct {
@@ -107,8 +97,7 @@ type rolloutStepInput struct {
 }
 
 type createFlagInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
+	environmentInput
 	createFlagBody
 }
 
@@ -127,9 +116,7 @@ type createFlagBody struct {
 }
 
 type updateFlagInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	FlagId        uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
+	flagInput
 	updateFlagBody
 }
 
@@ -144,9 +131,7 @@ type updateFlagBody struct {
 }
 
 type patchFlagInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	FlagId        uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
+	flagInput
 	patchFlagBody
 }
 
@@ -157,16 +142,13 @@ type patchFlagBody struct {
 }
 
 type restoreFlagVersionInput struct {
-	ProjectKey     string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId  uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
-	FlagId         uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
+	flagInput
 	Version        uint64 `json:"version" jsonschema:"The version to bring back, from list_flag_versions"`
 	CurrentVersion uint64 `json:"current_version" jsonschema:"The flag's current version, from get_flag"`
 }
 
 type flagIdsInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
-	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
+	environmentInput
 	flagIdsBody
 }
 
@@ -175,7 +157,7 @@ type flagIdsBody struct {
 }
 
 type promoteFlagsInput struct {
-	ProjectKey    string `json:"project_key" jsonschema:"The project's key, from list_projects"`
+	projectInput
 	EnvironmentId uint64 `json:"environment_id" jsonschema:"The id of the target environment, the one the flags are copied into"`
 	promoteFlagsBody
 }
@@ -194,12 +176,12 @@ type promoteFlagInput struct {
 func addTools(server *sdk.Server, api routes) {
 	sdk.AddTool(server, &sdk.Tool{Name: "list_projects", Annotations: readOnly(),
 		Description: "List the projects you can read, across your organizations. Each has the key other tools take."},
-		func(_ context.Context, req *sdk.CallToolRequest, in listProjectsInput) (*sdk.CallToolResult, any, error) {
+		func(_ context.Context, req *sdk.CallToolRequest, in pageInput) (*sdk.CallToolResult, any, error) {
 			return api.call(req, http.MethodGet, "/projects", pageQuery(in.Cursor, in.Limit), nil)
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "get_project", Annotations: readOnly(),
 		Description: "Get a project by its key."},
-		func(_ context.Context, req *sdk.CallToolRequest, in getProjectInput) (*sdk.CallToolResult, any, error) {
+		func(_ context.Context, req *sdk.CallToolRequest, in projectInput) (*sdk.CallToolResult, any, error) {
 			return api.call(req, http.MethodGet, projectPath(in.ProjectKey), nil, nil)
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "list_environments", Annotations: readOnly(),
