@@ -422,11 +422,11 @@ func TestListContextAttributeFlags(t *testing.T) {
 		t.Fatalf("second page = %+v, %v, want flag 2 dropped and no cursor", got, err)
 	}
 
-	f.flags.searched = nil
+	f.flags.searched, f.segments.searched = nil, nil
 	denied := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{document(statement(domain.ALLOW, domain.ProjectRead, "project/checkout"))}}
 	got, err = f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: denied, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 50}})
-	if err != nil || len(got.Items) != 0 || got.NextCursor != nil || f.flags.searched != nil {
-		t.Fatalf("ListFlags = %+v, %v, searched %v, want an empty page without a search", got, err, f.flags.searched)
+	if err != nil || len(got.Items) != 0 || got.NextCursor != nil || f.flags.searched != nil || f.segments.searched != nil {
+		t.Fatalf("ListFlags = %+v, %v, searched flags %v and segments %v, want an empty page without a search", got, err, f.flags.searched, f.segments.searched)
 	}
 
 	if _, err := f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: access, AttributeId: 99, Page: domain.PageRequest{Limit: 50}}); !errors.Is(err, domain.ErrNotFound) {
@@ -539,13 +539,6 @@ func TestListContextAttributeFlags_Segments(t *testing.T) {
 	}
 	if !slices.Equal(f.segments.searched, []uint64{5, 5}) {
 		t.Fatalf("segments searched %v, want two pages of project 5", f.segments.searched)
-	}
-
-	f.flags.searched, f.segments.searched = nil, nil
-	denied := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{document(statement(domain.ALLOW, domain.ProjectRead, "project/checkout"))}}
-	got, err = f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: denied, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 50}})
-	if err != nil || len(got.Items) != 0 || f.flags.searched != nil || f.segments.searched != nil {
-		t.Fatalf("ListFlags = %+v, %v, searched flags %v and segments %v, want an empty page without a search", got, err, f.flags.searched, f.segments.searched)
 	}
 }
 

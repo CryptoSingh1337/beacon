@@ -163,12 +163,12 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	if len(environmentIds) == 0 {
 		return domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}, nil
 	}
-	segmentKeys, err := s.segmentsUsingPath(ctx, query.Access.ProjectId, attribute.Path)
+	usingSegments, err := s.segmentKeysUsingPath(ctx, query.Access.ProjectId, attribute.Path)
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	segmentTexts := make([]string, 0, len(segmentKeys))
-	for _, key := range segmentKeys {
+	segmentTexts := make([]string, 0, len(usingSegments))
+	for _, key := range usingSegments {
 		segmentTexts = append(segmentTexts, segmentText(key))
 	}
 	flags, err := s.flags.FindByAttributeText(ctx, environmentIds, attribute.Path, segmentTexts, query.Page)
@@ -177,7 +177,7 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	}
 	refs := make([]domain.FlagRef, 0, len(flags.Items))
 	for _, flag := range flags.Items {
-		uses, err := s.usesPath(ctx, flag, attribute.Path, segmentKeys)
+		uses, err := s.usesPath(ctx, flag, attribute.Path, usingSegments)
 		if err != nil {
 			return domain.Page[domain.FlagRef]{}, err
 		}
@@ -193,21 +193,7 @@ func (s *ContextAttributeDomainService) ListSegments(ctx context.Context, query 
 	if err != nil {
 		return domain.Page[domain.Segment]{}, err
 	}
-	segments, err := s.segments.FindByAttributeText(ctx, query.ProjectId, attribute.Path, query.Page)
-	if err != nil {
-		return domain.Page[domain.Segment]{}, err
-	}
-	using := make([]domain.Segment, 0, len(segments.Items))
-	for _, segment := range segments.Items {
-		uses, err := s.segmentUsesPath(ctx, segment, attribute.Path)
-		if err != nil {
-			return domain.Page[domain.Segment]{}, err
-		}
-		if uses {
-			using = append(using, segment)
-		}
-	}
-	return domain.Page[domain.Segment]{Items: using, NextCursor: segments.NextCursor}, nil
+	return s.segmentsUsingPath(ctx, query.ProjectId, attribute.Path, query.Page)
 }
 
 func (s *ContextAttributeDomainService) Check(ctx context.Context, query domain.CheckRulesQuery) ([]domain.RuleCheck, error) {
@@ -248,22 +234,16 @@ func (s *ContextAttributeDomainService) lockDeclared(ctx context.Context, projec
 	return s.attributes.FindByProject(ctx, projectId)
 }
 
-func (s *ContextAttributeDomainService) segmentsUsingPath(ctx context.Context, projectId uint64, path string) ([]string, error) {
+func (s *ContextAttributeDomainService) segmentKeysUsingPath(ctx context.Context, projectId uint64, path string) ([]string, error) {
 	keys := []string{}
 	page := domain.PageRequest{Limit: domain.MaxPageLimit}
 	for {
-		segments, err := s.segments.FindByAttributeText(ctx, projectId, path, page)
+		segments, err := s.segmentsUsingPath(ctx, projectId, path, page)
 		if err != nil {
 			return nil, err
 		}
 		for _, segment := range segments.Items {
-			uses, err := s.segmentUsesPath(ctx, segment, path)
-			if err != nil {
-				return nil, err
-			}
-			if uses {
-				keys = append(keys, segment.Key)
-			}
+			keys = append(keys, segment.Key)
 		}
 		if segments.NextCursor == nil {
 			return keys, nil
@@ -272,18 +252,28 @@ func (s *ContextAttributeDomainService) segmentsUsingPath(ctx context.Context, p
 	}
 }
 
-func (s *ContextAttributeDomainService) segmentUsesPath(ctx context.Context, segment domain.Segment, path string) (bool, error) {
-	inspection, err := s.engine.Inspect(ctx, segment.Expression)
-	if errors.Is(err, domain.ErrInvalidRule) {
-		return false, nil
-	}
+func (s *ContextAttributeDomainService) segmentsUsingPath(ctx context.Context, projectId uint64, path string, page domain.PageRequest) (domain.Page[domain.Segment], error) {
+	segments, err := s.segments.FindByAttributeText(ctx, projectId, path, page)
 	if err != nil {
-		return false, err
+		return domain.Page[domain.Segment]{}, err
 	}
-	return comparesPath(inspection, path), nil
+	using := make([]domain.Segment, 0, len(segments.Items))
+	for _, segment := range segments.Items {
+		inspection, err := s.engine.Inspect(ctx, segment.Expression)
+		if errors.Is(err, domain.ErrInvalidRule) {
+			continue
+		}
+		if err != nil {
+			return domain.Page[domain.Segment]{}, err
+		}
+		if comparesPath(inspection, path) {
+			using = append(using, segment)
+		}
+	}
+	return domain.Page[domain.Segment]{Items: using, NextCursor: segments.NextCursor}, nil
 }
 
-func (s *ContextAttributeDomainService) usesPath(ctx context.Context, flag domain.Flag, path string, segmentKeys []string) (bool, error) {
+func (s *ContextAttributeDomainService) usesPath(ctx context.Context, flag domain.Flag, path string, usingSegments []string) (bool, error) {
 	if flag.Rollout != nil && flag.Rollout.Config.Attribute == path {
 		return true, nil
 	}
@@ -298,7 +288,7 @@ func (s *ContextAttributeDomainService) usesPath(ctx context.Context, flag domai
 		if err != nil {
 			return false, err
 		}
-		if comparesPath(inspection, path) || slices.ContainsFunc(inspection.Segments, func(key string) bool { return slices.Contains(segmentKeys, key) }) {
+		if comparesPath(inspection, path) || slices.ContainsFunc(inspection.Segments, func(key string) bool { return slices.Contains(usingSegments, key) }) {
 			return true, nil
 		}
 	}
