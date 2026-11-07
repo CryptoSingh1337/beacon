@@ -70,8 +70,8 @@ func TestEngine_EvaluateCachesByExpression(t *testing.T) {
 			t.Fatalf("%s: matched = %v, want %v", step.name, got, step.want)
 		}
 	}
-	if engine.compiled.recent.Len() != 2 || len(engine.compiled.byText) != 2 {
-		t.Fatalf("kept %d expressions, %d by text, want 2", engine.compiled.recent.Len(), len(engine.compiled.byText))
+	if len(engine.compiled.entries) != 2 {
+		t.Fatalf("kept %d expressions, want 2", len(engine.compiled.entries))
 	}
 
 	shared := New(100)
@@ -83,27 +83,42 @@ func TestEngine_EvaluateCachesByExpression(t *testing.T) {
 	if _, err := shared.Inspect(`Rider.age > 18`); err != nil || !evaluation.Matched {
 		t.Fatalf("evaluation = %+v, inspect err = %v, want a match and a valid expression", evaluation, err)
 	}
-	if shared.compiled.recent.Len() != 2 {
-		t.Fatalf("kept %d expressions, want 2: rules, segments and Inspect share one cache", shared.compiled.recent.Len())
+	if len(shared.compiled.entries) != 2 {
+		t.Fatalf("kept %d expressions, want 2: rules, segments and Inspect share one cache", len(shared.compiled.entries))
 	}
 }
 
-func TestEngine_EvaluateDropsLeastRecentlyUsed(t *testing.T) {
-	engine := New(2)
+func TestEngine_EvaluateDropsExpressionsNotUsedRecently(t *testing.T) {
 	data := map[string]any{"Rider": map[string]any{"age": 40}}
 	a, b, c := `Rider.age > 10`, `Rider.age > 20`, `Rider.age > 30`
-	for _, text := range []string{a, b, a, c} {
-		engine.Evaluate(Input{Rules: []Rule{{Expression: text}}, Data: data})
+	tests := []struct {
+		name    string
+		texts   []string
+		dropped string
+	}{
+		{"the one not used since it was kept", []string{a, b, a, c}, b},
+		{"the first one once the sweep clears every mark", []string{a, b, a, b, c}, a},
 	}
-	_, keptA := engine.compiled.byText[a]
-	_, keptB := engine.compiled.byText[b]
-	if !keptA || keptB || engine.compiled.recent.Len() != 2 || len(engine.compiled.byText) != 2 {
-		t.Fatalf("kept %v, want a and c: b is the least recently used", engine.compiled.byText)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			engine := New(2)
+			for _, text := range tt.texts {
+				engine.Evaluate(Input{Rules: []Rule{{Expression: text}}, Data: data})
+			}
+			if len(engine.compiled.entries) != 2 {
+				t.Fatalf("kept %d expressions, want 2", len(engine.compiled.entries))
+			}
+			for _, text := range []string{a, b, c} {
+				if _, kept := engine.compiled.byText.Load(text); kept == (text == tt.dropped) {
+					t.Fatalf("%s kept = %v, want %s dropped and the others kept", text, kept, tt.dropped)
+				}
+			}
+		})
 	}
 
 	for _, maxCompiled := range []int{0, -1} {
 		none := New(maxCompiled)
-		if !none.Evaluate(Input{Rules: []Rule{{Expression: a}}, Data: data}).Matched || none.compiled.recent.Len() != 0 {
+		if !none.Evaluate(Input{Rules: []Rule{{Expression: a}}, Data: data}).Matched || len(none.compiled.entries) != 0 {
 			t.Fatalf("New(%d) kept a compiled expression", maxCompiled)
 		}
 	}
@@ -194,8 +209,8 @@ func TestEngine_EvaluateSegmentChangeKeepsRulesCached(t *testing.T) {
 			t.Fatalf("segment %s: matched = %v, want %v", step.expression, got, step.want)
 		}
 	}
-	if engine.compiled.recent.Len() != 3 {
-		t.Fatalf("kept %d expressions, want the rule and both segment texts", engine.compiled.recent.Len())
+	if len(engine.compiled.entries) != 3 {
+		t.Fatalf("kept %d expressions, want the rule and both segment texts", len(engine.compiled.entries))
 	}
 }
 

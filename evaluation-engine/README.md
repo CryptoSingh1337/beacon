@@ -64,13 +64,16 @@ The engine compiles an expression the first time it sees its text, and keeps the
 - Rules, segments and `Inspect` share the one cache.
 - An empty expression matches everyone and is never compiled. An expression that fails to compile isn't kept, so it is
   compiled again on the next call.
-- `New(maxCompiled)` sets how many compiled expressions the engine keeps. Past it, the one used least recently is
-  dropped and compiled again the next time it's needed; `0` or less keeps none.
+- `New(maxCompiled)` sets how many compiled expressions the engine keeps; `0` or less keeps none. Past it, one that
+  hasn't been used recently is dropped and compiled again the next time it's needed. Each kept expression is marked
+  when it's used, and keeping a new one sweeps round the kept ones, clearing marks until it finds an unmarked one to
+  drop.
 - Compiling parses the expression with ANTLR, then keeps only a small tree of the engine's own (`expression.go`).
   Every literal in it is already parsed and each `in one of` list is a set, so the parse tree is dropped. A compiled
   expression takes roughly 350 bytes (`Rider.age > 20`) to 1.2 KB (a nested rule with two short lists), and each value
   of an `in one of` list adds about 70 bytes, so 1,000 expressions take about 0.4 to 1.2 MB, more with long lists.
-- One engine is safe to use from many goroutines at once.
+- One engine is safe to use from many goroutines at once. Finding a kept expression takes no lock, so concurrent
+  calls don't wait on each other; only keeping a new one does.
 
 ### Inspecting rules
 
@@ -243,7 +246,7 @@ imports it does.
 | Path                 | Description                                                                                                     |
 |----------------------|-----------------------------------------------------------------------------------------------------------------|
 | `engine.go`          | The whole public API: `New`, `Engine.Evaluate`, `Engine.Inspect`, their input and output types, and the errors  |
-| `cache.go`           | The least-recently-used cache of compiled expressions, keyed by text                                            |
+| `cache.go`           | The cache of compiled expressions, keyed by text, which drops ones that haven't been used recently              |
 | `compile.go`         | Parses an expression with ANTLR and builds the engine's own tree, with every literal parsed                     |
 | `expression.go`      | The compiled tree: each node type with how it evaluates and, for a comparison, the `Attribute` it lists         |
 | `data.go`            | Looking up a path in the data and converting the value to the type a comparison expects                         |

@@ -1,24 +1,26 @@
 package evalengine
 
 import (
-	"container/list"
 	"sync"
+	"sync/atomic"
 )
 
 type cache struct {
-	mu     sync.Mutex
-	limit  int
-	byText map[string]*list.Element
-	recent *list.List
+	limit   int
+	byText  sync.Map
+	mu      sync.Mutex
+	entries []*cacheEntry
+	hand    int
 }
 
 type cacheEntry struct {
 	text       string
 	expression *expression
+	used       atomic.Bool
 }
 
 func newCache(limit int) *cache {
-	return &cache{limit: limit, byText: make(map[string]*list.Element), recent: list.New()}
+	return &cache{limit: limit}
 }
 
 func (cache *cache) compile(text string) (*expression, error) {
@@ -34,26 +36,44 @@ func (cache *cache) compile(text string) (*expression, error) {
 }
 
 func (cache *cache) find(text string) *expression {
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	element, ok := cache.byText[text]
+	value, ok := cache.byText.Load(text)
 	if !ok {
 		return nil
 	}
-	cache.recent.MoveToFront(element)
-	return element.Value.(*cacheEntry).expression
+	entry := value.(*cacheEntry)
+	if !entry.used.Load() {
+		entry.used.Store(true)
+	}
+	return entry.expression
 }
 
 func (cache *cache) keep(text string, compiled *expression) {
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	if element, ok := cache.byText[text]; ok {
-		cache.recent.MoveToFront(element)
+	if cache.limit <= 0 {
 		return
 	}
-	cache.byText[text] = cache.recent.PushFront(&cacheEntry{text: text, expression: compiled})
-	if cache.recent.Len() > cache.limit {
-		oldest := cache.recent.Remove(cache.recent.Back()).(*cacheEntry)
-		delete(cache.byText, oldest.text)
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if _, ok := cache.byText.Load(text); ok {
+		return
+	}
+	entry := &cacheEntry{text: text, expression: compiled}
+	if len(cache.entries) < cache.limit {
+		cache.entries = append(cache.entries, entry)
+	} else {
+		cache.entries[cache.evict()] = entry
+	}
+	cache.byText.Store(text, entry)
+}
+
+func (cache *cache) evict() int {
+	for {
+		slot, entry := cache.hand, cache.entries[cache.hand]
+		cache.hand = (cache.hand + 1) % len(cache.entries)
+		if entry.used.Load() {
+			entry.used.Store(false)
+			continue
+		}
+		cache.byText.Delete(entry.text)
+		return slot
 	}
 }

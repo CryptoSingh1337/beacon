@@ -98,9 +98,9 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 missing or `0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins,
 with commas and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
 
-`engine.max_compiled_rules` is `1000` in both files, and the server refuses to start below 1. Past it, the engine drops
-the expression used least recently and compiles it again when it's next needed. Rules and segments share the one
-cache, keyed by expression text. See [Compiled rules](../evaluation-engine/README.md#compiled-rules) for what one takes
+`engine.max_compiled_rules` is `1000` in both files, and the server refuses to start below 1. Past it, the engine
+drops an expression that hasn't been used recently and compiles it again when it's next needed. Rules and segments
+share the one cache, keyed by expression text. See [Compiled rules](../evaluation-engine/README.md#compiled-rules) for what one takes
 in memory.
 
 `api.cors.allowed_origins` lists the exact origins, such as `https://app.example.com`, that get CORS headers: a scheme,
