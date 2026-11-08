@@ -12,6 +12,13 @@ import (
 const oauthGrantColumns = `id, user_id, oauth_client_id, redirect_uri, access_token_hash, access_token_expires_at,
 	refresh_token_hash, refresh_token_expires_at, last_used_at, is_deleted, created_at, updated_at`
 
+const oauthGrantWithClientSelect = `
+	SELECT g.id, g.user_id, g.oauth_client_id, g.redirect_uri, g.access_token_hash, g.access_token_expires_at,
+		g.refresh_token_hash, g.refresh_token_expires_at, g.last_used_at, g.is_deleted, g.created_at, g.updated_at,
+		c.key AS client_key, c.name AS client_name
+	FROM oauth_grants g
+	JOIN oauth_clients c ON c.id = g.oauth_client_id`
+
 type OAuthGrantRepository struct {
 	pool *pgxpool.Pool
 }
@@ -33,12 +40,7 @@ func (r *OAuthGrantRepository) Create(ctx context.Context, grant domain.OAuthGra
 }
 
 func (r *OAuthGrantRepository) FindByAccessTokenHash(ctx context.Context, accessTokenHash string) (domain.OAuthGrant, error) {
-	return queryOne(ctx, r.pool, toOAuthGrantProjectionDomain, `
-		SELECT g.id, g.user_id, g.oauth_client_id, g.redirect_uri, g.access_token_hash, g.access_token_expires_at,
-			g.refresh_token_hash, g.refresh_token_expires_at, g.last_used_at, g.is_deleted, g.created_at, g.updated_at,
-			c.key AS client_key, c.name AS client_name
-		FROM oauth_grants g
-		JOIN oauth_clients c ON c.id = g.oauth_client_id
+	return queryOne(ctx, r.pool, toOAuthGrantProjectionDomain, oauthGrantWithClientSelect+`
 		WHERE g.access_token_hash = $1`,
 		accessTokenHash,
 	)
@@ -65,12 +67,7 @@ func (r *OAuthGrantRepository) Rotate(ctx context.Context, grant domain.OAuthGra
 }
 
 func (r *OAuthGrantRepository) FindByUser(ctx context.Context, userId uint64, now time.Time, page domain.PageRequest) (domain.Page[domain.OAuthGrant], error) {
-	return queryPage(ctx, r.pool, toOAuthGrantProjectionDomain, func(p OAuthGrantProjection) uint64 { return p.Id }, page, `
-		SELECT g.id, g.user_id, g.oauth_client_id, g.redirect_uri, g.access_token_hash, g.access_token_expires_at,
-			g.refresh_token_hash, g.refresh_token_expires_at, g.last_used_at, g.is_deleted, g.created_at, g.updated_at,
-			c.key AS client_key, c.name AS client_name
-		FROM oauth_grants g
-		JOIN oauth_clients c ON c.id = g.oauth_client_id
+	return queryPage(ctx, r.pool, toOAuthGrantProjectionDomain, func(p OAuthGrantProjection) uint64 { return p.Id }, page, oauthGrantWithClientSelect+`
 		WHERE g.user_id = $1 AND NOT g.is_deleted AND g.refresh_token_expires_at > $2 AND g.id > $3
 		ORDER BY g.id
 		LIMIT $4`, userId, now,
