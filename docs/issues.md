@@ -128,6 +128,24 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
+### ISS-081 · The audit log doesn't show that a change came through MCP
+
+**Type:** Gap · **Area:** server/audit · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** A change made by an MCP tool is recorded like any other. With an OAuth grant or a personal key the row
+  shows only the user, as if they made it by hand; with a project key it shows "via" and the key's name, the same as a
+  direct API call. The row should also say the change came through MCP.
+- **Where:** `AuditDomainService.record` in `internal/core/service/audit.go` reads only the project key's id, which
+  `AuthMiddleware` in `internal/adapter/inbound/rest/middleware.go` puts in the context. `audit_events` has no column
+  for the source, and the actor cell in `control-plane-client/app/components/audit/AuditLogSection.vue` shows only the
+  key.
+- **Impact:** Anyone reading a project's audit log can't tell what an AI tool changed from what a person changed. Only
+  the server logs show which key or grant made the request.
+- **Fix:** Have `AuthMiddleware` pass `mcp.InToolCall` to the audit service through the context, as it does the key id,
+  store it on `audit_events`, return it from the audit routes and show "via MCP" in the actor cell.
+- **Notes:** Personal keys used directly on the REST API record as their user by design, so only MCP changes. Open
+  question: whether a row from an OAuth grant should also name the connected app.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
