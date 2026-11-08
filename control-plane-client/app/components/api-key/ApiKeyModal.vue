@@ -22,6 +22,8 @@ const submitted = ref(false)
 const expiresInDays = ref(90)
 const created = ref<CreatedApiKey>()
 
+const actionGroups = computed(() => groupActions(actions.value ?? []))
+
 const { mutate: create, isLoading } = useMutation({
   mutation: (body: ApiKeyInput) => createApiKey(props.project.key, body),
   onSuccess: async (apiKey) => {
@@ -114,7 +116,7 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
             class="flex flex-col gap-4"
           >
             <UCheckboxGroup
-              v-for="group in groupActions(actions)"
+              v-for="group in actionGroups"
               :key="group.resource"
               v-model="state.action_ids"
               :legend="group.label"

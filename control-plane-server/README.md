@@ -311,9 +311,8 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
 - The session-only routes need an access token (`SessionOnly`), so they refuse every key and OAuth token:
   `POST /change-password`, `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me`,
   the `/me/api-keys` routes, `GET` and `POST /oauth/authorize`, the `/me/oauth-grants` routes and the project
-  [API key](#api-keys) routes. `TestRegisterRoutes_AccountRoutesNeedASession` fails for a route outside projects and
-  organizations that doesn't say whether it needs one, and `TestRegisterRoutes_ApiKeyRoutesNeedASession` covers the
-  project API key routes.
+  [API key](#api-keys) routes. `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside projects
+  and organizations that doesn't say whether it needs one.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.

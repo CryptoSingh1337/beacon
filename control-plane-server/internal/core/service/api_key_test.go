@@ -135,22 +135,21 @@ func TestCreateApiKey_Rejected(t *testing.T) {
 		keyName   string
 		actionIds []uint64
 		expiresAt *time.Time
-		want      error
 	}{
-		{"blank name", "  ", []uint64{1}, nil, domain.ErrInvalidInput},
-		{"long name", strings.Repeat("a", 256), []uint64{1}, nil, domain.ErrInvalidInput},
-		{"expires now", "ci", []uint64{1}, &now, domain.ErrInvalidInput},
-		{"expired", "ci", []uint64{1}, &past, domain.ErrInvalidInput},
-		{"unknown action", "ci", []uint64{1, 99}, nil, domain.ErrInvalidInput},
-		{"repeated action", "ci", []uint64{1, 4, 1}, nil, domain.ErrInvalidInput},
+		{"blank name", "  ", []uint64{1}, nil},
+		{"long name", strings.Repeat("a", 256), []uint64{1}, nil},
+		{"expires now", "ci", []uint64{1}, &now},
+		{"expired", "ci", []uint64{1}, &past},
+		{"unknown action", "ci", []uint64{1, 99}, nil},
+		{"repeated action", "ci", []uint64{1, 4, 1}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newApiKeyFixture()
 			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, Name: tt.keyName, ActionIds: tt.actionIds, ExpiresAt: tt.expiresAt}
 			_, _, err := f.svc.Create(context.Background(), command)
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("err = %v, want %v", err, tt.want)
+			if !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
 			}
 			if len(f.apiKeys.apiKeys) != 0 {
 				t.Fatalf("stored %d keys, want none", len(f.apiKeys.apiKeys))

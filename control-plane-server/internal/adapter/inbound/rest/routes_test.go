@@ -382,7 +382,7 @@ func TestRegisterRoutes_MeRoutesRequireUserAndVersion(t *testing.T) {
 	}
 }
 
-func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
+func TestRegisterRoutes_SessionOnlyRoutes(t *testing.T) {
 	sessionOnly := map[string]bool{
 		"GET /healthz":                  false,
 		"POST /mcp":                     false,
@@ -408,33 +408,36 @@ func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
 		"POST /me/api-keys":             true,
 		"GET /me/api-keys":              true,
 		"DELETE /me/api-keys/:apiKeyId": true,
-		"GET /.well-known/oauth-protected-resource":     false,
-		"GET /.well-known/oauth-protected-resource/mcp": false,
-		"GET /.well-known/oauth-authorization-server":   false,
-		"POST /oauth/register":                          false,
-		"POST /oauth/token":                             false,
-		"GET /oauth/authorize":                          true,
-		"POST /oauth/authorize":                         true,
-		"GET /me/oauth-grants":                          true,
-		"DELETE /me/oauth-grants/:grantId":              true,
-		"POST /organizations":                           false,
-		"GET /organizations":                            false,
-		"POST /accept-organization-invitation":          false,
-		"GET /projects":                                 false,
-		"GET /projects/access":                          false,
-		"GET /actions":                                  false,
-		"POST /accept-invitation":                       false,
+		"GET /.well-known/oauth-protected-resource":       false,
+		"GET /.well-known/oauth-protected-resource/mcp":   false,
+		"GET /.well-known/oauth-authorization-server":     false,
+		"POST /oauth/register":                            false,
+		"POST /oauth/token":                               false,
+		"GET /oauth/authorize":                            true,
+		"POST /oauth/authorize":                           true,
+		"GET /me/oauth-grants":                            true,
+		"DELETE /me/oauth-grants/:grantId":                true,
+		"POST /organizations":                             false,
+		"GET /organizations":                              false,
+		"POST /accept-organization-invitation":            false,
+		"GET /projects":                                   false,
+		"GET /projects/access":                            false,
+		"GET /actions":                                    false,
+		"POST /accept-invitation":                         false,
+		"POST /projects/:projectKey/api-keys":             true,
+		"GET /projects/:projectKey/api-keys":              true,
+		"DELETE /projects/:projectKey/api-keys/:apiKeyId": true,
 	}
 	routes := echo.New()
 	RegisterRoutes(routes, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 	for _, route := range routes.Router().Routes() {
 		name := route.Method + " " + route.Path
-		if slices.Contains(route.Parameters, "projectKey") || slices.Contains(route.Parameters, "orgKey") {
+		needsSession, listed := sessionOnly[name]
+		if !listed && (slices.Contains(route.Parameters, "projectKey") || slices.Contains(route.Parameters, "orgKey")) {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
-			needsSession, ok := sessionOnly[name]
-			if !ok {
+			if !listed {
 				t.Fatalf("no session rule listed for %s", name)
 			}
 			if !needsSession {
@@ -446,36 +449,7 @@ func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
 				e.Use(credential)
 				RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
 
-				req := httptest.NewRequest(route.Method, route.Reverse(7), nil)
-				req.Header.Set("X-API-Version", "1.0")
-				rec := httptest.NewRecorder()
-				e.ServeHTTP(rec, req)
-				if rec.Code != http.StatusForbidden || rec.Body.String() != `{"error":{"message":"permission denied: this route needs a signed-in session"}}`+"\n" {
-					t.Fatalf("status = %d, body = %s, want 403 asking for a session", rec.Code, rec.Body.String())
-				}
-			}
-		})
-	}
-}
-
-func TestRegisterRoutes_ApiKeyRoutesNeedASession(t *testing.T) {
-	routes := []struct {
-		method string
-		path   string
-	}{
-		{http.MethodPost, "/projects/checkout/api-keys"},
-		{http.MethodGet, "/projects/checkout/api-keys"},
-		{http.MethodDelete, "/projects/checkout/api-keys/7"},
-	}
-	for _, route := range routes {
-		t.Run(route.method+" "+route.path, func(t *testing.T) {
-			for _, credential := range []echo.MiddlewareFunc{withUserApiKey, withProjectApiKey} {
-				e := echo.New()
-				e.HTTPErrorHandler = handlers.ErrorHandler
-				e.Use(credential)
-				RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
-
-				req := httptest.NewRequest(route.method, route.path, nil)
+				req := httptest.NewRequest(route.Method, route.Reverse(7, 7), nil)
 				req.Header.Set("X-API-Version", "1.0")
 				rec := httptest.NewRecorder()
 				e.ServeHTTP(rec, req)

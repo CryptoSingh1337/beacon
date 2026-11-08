@@ -77,7 +77,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       >
         <template #links>
           <UButton
-            v-if="isOwner && apiKeys?.length && apiKeys?.length > 0"
+            v-if="isOwner && apiKeys?.length"
             label="New API key"
             icon="i-lucide-plus"
             @click="openApiKeyModal"
