@@ -74,22 +74,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-087 · `DELETE` routes on the Nuxt server aren't CSRF-checked
-
-**Type:** Gap · **Area:** client/security · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** nuxt-csurf protects only `POST`, `PUT` and `PATCH` by default, so a `DELETE` to `/api/**` with no
-  `csrf-token` header, or a wrong one, passes the check, though the composables send the token on their deletes.
-- **Where:** The `security.csrf` option in `control-plane-client/nuxt.config.ts`, and nuxt-csurf's `methodsToProtect`.
-- **Impact:** Not exploitable today: a cross-site `DELETE` needs a preflight, which gets no
-  `Access-Control-Allow-Origin`, and the session cookie is `SameSite=Lax`. Those two are all that guard deletes such as
-  `DELETE /api/me`, so changing either would expose them.
-- **Fix:** Add `DELETE` to the methods nuxt-csurf protects.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-087 | `DELETE` routes on the Nuxt server aren't CSRF-checked                                     | Fixed                                          | 2026-11-08 |
 | ISS-086 | Clearing a member policy discards one saved in the meantime                                | Fixed                                          | 2026-11-08 |
 | ISS-079 | Clearing a member policy that isn't set records a change                                   | Fixed                                          | 2026-11-08 |
 | ISS-085 | Resetting a password while signed in also says the session expired                         | Fixed                                          | 2026-11-08 |

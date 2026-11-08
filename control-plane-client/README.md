@@ -91,9 +91,10 @@ The browser only calls the Nuxt server (`server/api/`), and the Nuxt server call
   such as a password, a description or a flag rule. Vue escapes rendered text instead.
 - Writes are CSRF-checked by [nuxt-csurf](https://github.com/Morgbn/nuxt-csurf), turned on by nuxt-security's `csrf`
   option. It keeps a secret in an HTTP-only `csrf` cookie (`__Host-csrf` in production) and renders a token from it into
-  every page as `<meta name="csrf-token">`. A `POST`, `PUT` or `PATCH` without that token in a `csrf-token` header gets
-  `403`. `DELETE` isn't checked: a cross-origin `DELETE` needs a CORS preflight that the server refuses, and
-  nuxt-auth-utils' sign-out sends one without the header.
+  every page as `<meta name="csrf-token">`. A `POST`, `PUT`, `PATCH` or `DELETE` without that token in a `csrf-token`
+  header gets `403`. Only `DELETE /api/_auth/session` is exempt (`routeRules` in `nuxt.config.ts`), because
+  nuxt-auth-utils' `clear()` sends it without the header. A forged one can at most sign the user out, and a cross-origin
+  `DELETE` still needs a CORS preflight that the server refuses.
 - Pages are rendered per request, never prerendered or cached: such a page carries a token with no matching cookie, so
   every write from it would get `403`.
 - Without `NUXT_CSURF_ENCRYPT_SECRET` each build encrypts tokens with its own key, so after a redeploy, writes from tabs

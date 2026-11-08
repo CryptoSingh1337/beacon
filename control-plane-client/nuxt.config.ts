@@ -43,7 +43,8 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/api/**': { headers: { 'cache-control': 'no-store' }, security: { xssValidator: false } }
+    '/api/**': { headers: { 'cache-control': 'no-store' }, security: { xssValidator: false } },
+    '/api/_auth/session': { csurf: false }
   },
 
   compatibilityDate: 'latest',
@@ -77,7 +78,9 @@ export default defineNuxtConfig({
   },
 
   security: {
-    csrf: true,
+    csrf: {
+      methodsToProtect: ['POST', 'PUT', 'PATCH', 'DELETE']
+    },
     headers: {
       contentSecurityPolicy: {
         'img-src': ['\'self\'', 'data:', 'https:'],
