@@ -123,3 +123,4 @@ logs/
 .env*
 
 volume/
+.air.toml
