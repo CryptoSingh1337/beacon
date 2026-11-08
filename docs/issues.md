@@ -62,17 +62,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-089 · The audit log action group shows its raw name
-
-**Type:** Bug · **Area:** client/policies · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** The New API key modal and the policy editor's actions menu label the group `project_audit_log`, where
-  every other group has a readable label such as "Rollout strategies".
-- **Repro:** Open New API key on a project as an owner, and scroll to the group holding `project_audit_log:read`.
-- **Where:** `actionGroupLabels` in `app/utils/actions.ts`, which has no entry for it.
-- **Impact:** Cosmetic: owners see an internal name in one group heading.
-- **Fix:** Add a label for the group.
-
 ### ISS-090 · A short-lived API key can grant lasting access through an invitation
 
 **Type:** Security · **Area:** server/invitations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
@@ -92,6 +81,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-089 | The audit log action group shows its raw name                                              | Fixed                                          | 2026-11-08 |
 | ISS-088 | An owner's expiring personal key can create a project key that never expires               | Fixed                                          | 2026-11-08 |
 | ISS-078 | An expiring API key can create a key that never expires                                    | Fixed                                          | 2026-11-08 |
 | ISS-087 | `DELETE` routes on the Nuxt server aren't CSRF-checked                                     | Fixed                                          | 2026-11-08 |

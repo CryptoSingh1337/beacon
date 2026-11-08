@@ -5,6 +5,7 @@ const actionGroupLabels: Record<string, string> = {
   member: 'Members',
   attribute: 'Attributes',
   rollout_strategy: 'Rollout strategies',
+  project_audit_log: 'Audit log',
   segment: 'Segments'
 }
 
