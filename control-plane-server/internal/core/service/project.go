@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	maxNameLength = 255
-	maxKeyLength  = 64
+	maxNameLength        = 255
+	maxKeyLength         = 64
+	maxDescriptionLength = 500
 )
 
 var keyPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
@@ -44,6 +45,9 @@ func NewProjectDomainService(projects port.ProjectRepository, environments port.
 func (s *ProjectDomainService) Create(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
 	name, err := validateName(command.Name)
 	if err != nil {
+		return domain.Project{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.Project{}, err
 	}
 	now := s.now()
@@ -96,6 +100,9 @@ func (s *ProjectDomainService) ListInOrganization(ctx context.Context, query dom
 func (s *ProjectDomainService) Update(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
 	name, err := validateName(command.Name)
 	if err != nil {
+		return domain.Project{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.Project{}, err
 	}
 	return s.projects.Update(ctx, domain.Project{
@@ -200,6 +207,13 @@ func validateName(name string) (string, error) {
 		return "", fmt.Errorf("%w: name can't contain control characters", domain.ErrInvalidInput)
 	}
 	return name, nil
+}
+
+func validateDescription(description *string) error {
+	if description != nil && utf8.RuneCountInString(*description) > maxDescriptionLength {
+		return fmt.Errorf("%w: description must be at most %d characters", domain.ErrInvalidInput, maxDescriptionLength)
+	}
+	return nil
 }
 
 func hasControlCharacters(text string) bool {

@@ -28,6 +28,9 @@ func (s *RolloutStrategyDomainService) Create(ctx context.Context, command domai
 	if err != nil {
 		return domain.RolloutStrategy{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.RolloutStrategy{}, err
+	}
 	if err := validateRolloutConfig(ctx, s.attributes, command.ProjectId, command.Type, command.Config, ""); err != nil {
 		return domain.RolloutStrategy{}, err
 	}
@@ -53,6 +56,9 @@ func (s *RolloutStrategyDomainService) Update(ctx context.Context, command domai
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
+		return domain.RolloutStrategy{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.RolloutStrategy{}, err
 	}
 	if err := validateRolloutConfig(ctx, s.attributes, command.ProjectId, command.Type, command.Config, stored.Config.Attribute); err != nil {

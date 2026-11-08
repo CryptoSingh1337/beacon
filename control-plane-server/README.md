@@ -150,6 +150,10 @@ Conventions that hold for every route:
   `400 invalid input: name can't contain control characters` (`hasControlCharacters` in
   `internal/core/service/project.go`). Joiners and direction marks (`U+200C` to `U+200F`) are allowed, and descriptions
   and flag rule values keep their newlines.
+- A `description` is at most 500 characters, counted like a name, or it answers
+  `400 invalid input: description must be at most 500 characters` (`maxDescriptionLength` in
+  `internal/core/service/project.go`). Only create and PUT check it: restoring a flag version or promoting a flag copies
+  the stored text as it is. A longer stored description stays readable, and a PUT must shorten it.
 - Routes need `Authorization: Bearer <access token>`, or an [API key](#api-key-authentication) in its place, unless
   they are in `api.whitelisted_path`. An [OAuth token](#oauth) works only through `POST /mcp`.
 - `401` means "your session or key is over" to clients. Other failures, such as a wrong current password or a bad

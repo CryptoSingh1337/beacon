@@ -61,6 +61,9 @@ func (s *ContextAttributeDomainService) Create(ctx context.Context, command doma
 	if err != nil {
 		return domain.ContextAttribute{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.ContextAttribute{}, err
+	}
 	declared, err := s.lockDeclared(ctx, command.ProjectId)
 	if err != nil {
 		return domain.ContextAttribute{}, err
@@ -125,6 +128,9 @@ func (s *ContextAttributeDomainService) Update(ctx context.Context, command doma
 	}
 	allowedValues, err := validateAttribute(command.Type, command.AllowedValues, command.Identifier)
 	if err != nil {
+		return domain.ContextAttribute{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.ContextAttribute{}, err
 	}
 	updated, err := s.attributes.Update(ctx, domain.ContextAttribute{

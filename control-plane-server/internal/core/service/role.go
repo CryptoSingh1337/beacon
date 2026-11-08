@@ -30,6 +30,9 @@ func (s *RoleDomainService) Create(ctx context.Context, command domain.CreateRol
 	if err != nil {
 		return domain.RoleWithPolicies{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.RoleWithPolicies{}, err
+	}
 	if err := s.checkNameFree(ctx, command.ProjectId, 0, name); err != nil {
 		return domain.RoleWithPolicies{}, err
 	}
@@ -63,6 +66,9 @@ func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRol
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
+		return domain.RoleWithPolicies{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.RoleWithPolicies{}, err
 	}
 	if err := s.checkNameFree(ctx, command.ProjectId, command.RoleId, name); err != nil {

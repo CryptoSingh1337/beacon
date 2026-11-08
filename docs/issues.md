@@ -46,17 +46,17 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
-### ISS-077 · Descriptions have no length limit
+### ISS-077 · Forms don't check the description length limit
 
-**Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+**Type:** Gap · **Area:** client · **Severity:** Low · **Status:** In progress · **Found:** 2026-11-08
 
-- **Problem:** Names stop at 255 characters, but descriptions on projects, environments, flags, attributes, roles and
-  policies are unchecked `TEXT`: a 1 MB project description was accepted. Only the 1 MiB body limit bounds them.
-- **Where:** The create and update methods that take a `description` in `internal/core/service/`; the server README
-  names no limit.
-- **Impact:** Any member who can write a resource can store about a megabyte in each row, and every list that row
-  appears in carries it.
-- **Fix:** Pick a cap and check it in the services and the client forms.
+- **Problem:** The server caps a `description` at 500 characters, but the client's forms don't check it, so someone who
+  writes more only finds out from the API's error when they save.
+- **Where:** The shared `description` schema in `control-plane-client/shared/utils/projects.ts`.
+- **Impact:** The form stays open with the text kept, but the message is a toast after submitting rather than on the
+  field.
+- **Fix:** Add the 500-character limit to that schema.
+- **Notes:** The server round is done: `validateDescription` in `internal/core/service/project.go`.
 
 ### ISS-078 · An expiring API key can create a key that never expires
 

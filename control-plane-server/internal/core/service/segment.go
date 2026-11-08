@@ -36,6 +36,9 @@ func (s *SegmentDomainService) Create(ctx context.Context, command domain.Create
 	if err != nil {
 		return domain.Segment{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.Segment{}, err
+	}
 	expression, err := s.validateExpression(ctx, command.Expression)
 	if err != nil {
 		return domain.Segment{}, err
@@ -62,6 +65,9 @@ func (s *SegmentDomainService) Update(ctx context.Context, command domain.Update
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
+		return domain.Segment{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.Segment{}, err
 	}
 	expression, err := s.validateExpression(ctx, command.Expression)

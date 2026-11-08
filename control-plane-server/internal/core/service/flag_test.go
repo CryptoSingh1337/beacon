@@ -764,6 +764,20 @@ func TestRestoreFlagVersion(t *testing.T) {
 	}
 }
 
+func TestRestoreFlagVersion_KeepsADescriptionOverTheCap(t *testing.T) {
+	f, created, _ := versionedFlagFixture(t)
+	long := strings.Repeat("x", maxDescriptionLength+1)
+	f.versions.versions[0].Snapshot.Description = &long
+
+	restored, err := f.svc.Restore(context.Background(), domain.RestoreFlagVersionCommand{UserId: 7, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1})
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if restored.Description == nil || *restored.Description != long {
+		t.Fatalf("restored description = %v, want version 1's text kept", restored.Description)
+	}
+}
+
 func TestRestoreFlagVersion_Rejected(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -1343,6 +1357,21 @@ func TestPromoteFlags(t *testing.T) {
 	if len(versions) != 2 || versions[0].FlagId != 3 || versions[0].Version != 3 || versions[0].CreatedBy != 7 ||
 		versions[1].FlagId != 4 || versions[1].Version != 1 || versions[1].CreatedBy != 7 {
 		t.Fatalf("versions = %+v, want checkout's version 3 and tips' version 1 by user 7", versions)
+	}
+}
+
+func TestPromoteFlags_CopiesADescriptionOverTheCap(t *testing.T) {
+	f := newPromotionFixture()
+	long := strings.Repeat("x", maxDescriptionLength+1)
+	source := f.flags.flags[1]
+	source.Description = &long
+	f.flags.flags[1] = source
+
+	if _, err := f.svc.Promote(context.Background(), promoteCommand()); err != nil {
+		t.Fatalf("Promote: %v", err)
+	}
+	if promoted := f.flags.flags[3].Description; promoted == nil || *promoted != long {
+		t.Fatalf("promoted description = %v, want staging's text copied", promoted)
 	}
 }
 

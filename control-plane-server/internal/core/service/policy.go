@@ -47,6 +47,9 @@ func (s *PolicyDomainService) Create(ctx context.Context, command domain.CreateP
 	if err := validatePolicyDocument(command.Document, command.ProjectKey); err != nil {
 		return domain.Policy{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.Policy{}, err
+	}
 	if err := s.checkNameFree(ctx, command.ProjectId, 0, name); err != nil {
 		return domain.Policy{}, err
 	}
@@ -73,6 +76,9 @@ func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdateP
 		return domain.Policy{}, err
 	}
 	if err := validatePolicyDocument(command.Document, command.ProjectKey); err != nil {
+		return domain.Policy{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.Policy{}, err
 	}
 	if err := s.checkNameFree(ctx, command.ProjectId, command.PolicyId, name); err != nil {

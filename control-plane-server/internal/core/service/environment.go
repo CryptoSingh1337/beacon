@@ -26,6 +26,9 @@ func (s *EnvironmentDomainService) Create(ctx context.Context, command domain.Cr
 	if err != nil {
 		return domain.Environment{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.Environment{}, err
+	}
 	key := strings.Join(strings.Fields(strings.ToLower(name)), "_")
 	if len(key) > maxKeyLength || !keyPattern.MatchString(key) {
 		return domain.Environment{}, fmt.Errorf("%w: name must use only letters, digits, spaces, _ and - and give a key of at most %d characters", domain.ErrInvalidInput, maxKeyLength)
@@ -54,6 +57,9 @@ func (s *EnvironmentDomainService) Update(ctx context.Context, command domain.Up
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
+		return domain.Environment{}, err
+	}
+	if err := validateDescription(command.Description); err != nil {
 		return domain.Environment{}, err
 	}
 	updated, err := s.environments.Update(ctx, domain.Environment{

@@ -53,6 +53,9 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if err != nil {
 		return domain.Flag{}, err
 	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.Flag{}, err
+	}
 	now := s.now()
 	startsAt := now
 	if command.StartsAt != nil {
@@ -163,6 +166,9 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 	}
 	if stored.Version != command.Version {
 		return domain.Flag{}, domain.ErrFlagChanged
+	}
+	if err := validateDescription(command.Description); err != nil {
+		return domain.Flag{}, err
 	}
 	flag, err := s.validate(ctx, domain.Flag{
 		Id:            command.FlagId,
