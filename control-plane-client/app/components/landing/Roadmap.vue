@@ -19,7 +19,8 @@ const today = [
   'API key authentication',
   'Project and organization audit trails',
   'Segments',
-  'MCP server for AI tools'
+  'MCP server for AI tools',
+  'OAuth for AI connectors'
 ]
 
 const milestones = [{
@@ -27,7 +28,6 @@ const milestones = [{
   title: 'Teams, automation and plans',
   goal: 'Scripts and AI tools work with Beacon, larger teams get finer access and approvals, and Enterprise runs self-hosted.',
   items: [
-    'OAuth for AI connectors',
     'Change requests and approvals',
     'Webhooks and Slack notifications',
     'Free plan limits',

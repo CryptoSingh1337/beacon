@@ -12,18 +12,6 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
 on the hosted Free plan and run Enterprise on their own infrastructure.
 
-### FEAT-033 · MCP OAuth sign-in
-
-**Area:** server, client · **Status:** In progress · **Added:** 2026-11-08
-
-- **Goal:** AI clients that connect to remote MCP servers only over OAuth, such as claude.ai, Claude Desktop and
-  ChatGPT connectors, connect to Beacon's MCP server as the signed-in user.
-- **Scope:** Beacon as an OAuth authorization server for `POST /mcp`: protected resource and authorization server
-  metadata, dynamic client registration, PKCE, a consent page in the client, and grants that act as the user through
-  MCP only and that the user can revoke.
-- **Out of scope:** Client ID metadata documents, and grants narrowed to projects or actions.
-- **Depends on:** `FEAT-019`.
-
 ### FEAT-023 · Change requests
 
 **Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
@@ -170,6 +158,7 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-033 | MCP OAuth sign-in                     | 2026-11-08 |
 | FEAT-019 | MCP server                            | 2026-11-08 |
 | FEAT-021 | Segments                              | 2026-11-07 |
 | FEAT-002 | API key authentication                | 2026-11-07 |

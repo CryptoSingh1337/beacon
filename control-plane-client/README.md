@@ -2,7 +2,8 @@
 
 The Beacon web app, built on [Nuxt](https://nuxt.com/) and [Nuxt UI](https://ui.nuxt.com/): a landing page, sign-up,
 login and password reset, and a signed-in app for organizations, projects, flags, environments, context attributes,
-segments, rollout strategies, members, invitations, roles and policies, API keys and the user's account.
+segments, rollout strategies, members, invitations, roles and policies, API keys, the user's account and the AI apps
+they connect over OAuth.
 
 ## Quick start
 
@@ -109,19 +110,20 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 
 ## Authentication
 
-| Page                                     | Nuxt route                  | Beacon route            | Result                                                         |
-|------------------------------------------|-----------------------------|-------------------------|----------------------------------------------------------------|
-| `/signup`                                | `/api/auth/sign-up`         | `POST /sign-up`         | Beacon emails a verification link; not signed in               |
-| `/verify-email?token=`                   | `/api/auth/verify-email`    | `POST /verify-email`    | Goes to `/login`                                               |
-| `/login`                                 | `/api/auth/sign-in`         | `POST /sign-in`         | Signed in, or `/two-factor`. `403` until the email is verified |
-| `/login` → Google                        | `/auth/google`              | `POST /sign-in/google`  | Signed in, or `/two-factor`                                    |
-| `/two-factor`                            | `/api/auth/two-factor`      | `POST /sign-in/mfa`     | Signed in. A `401` goes back to `/login`                       |
-| `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password` | Beacon emails a reset link                                     |
-| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`  | Goes to `/login`; other sessions end                           |
-| Account → Security → Password            | `/api/auth/change-password` | `POST /change-password` | Saves the new token pair; other sessions end                   |
-| Account → Security → Add a password      | `/api/auth/add-password`    | `POST /forgot-password` | Beacon emails a link that adds a password                      |
-| Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`    | Clears the session and goes to `/login`                        |
-| Account → Profile → Delete account       | `DELETE /api/me`            | `DELETE /me`            | Clears the session and goes to `/`                             |
+| Page                                     | Nuxt route                  | Beacon route                      | Result                                                         |
+|------------------------------------------|-----------------------------|-----------------------------------|----------------------------------------------------------------|
+| `/signup`                                | `/api/auth/sign-up`         | `POST /sign-up`                   | Beacon emails a verification link; not signed in               |
+| `/verify-email?token=`                   | `/api/auth/verify-email`    | `POST /verify-email`              | Goes to `/login`                                               |
+| `/login`                                 | `/api/auth/sign-in`         | `POST /sign-in`                   | Signed in, or `/two-factor`. `403` until the email is verified |
+| `/login` → Google                        | `/auth/google`              | `POST /sign-in/google`            | Signed in, or `/two-factor`                                    |
+| `/two-factor`                            | `/api/auth/two-factor`      | `POST /sign-in/mfa`               | Signed in. A `401` goes back to `/login`                       |
+| `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password`           | Beacon emails a reset link                                     |
+| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`            | Goes to `/login`; other sessions end                           |
+| Account → Security → Password            | `/api/auth/change-password` | `POST /change-password`           | Saves the new token pair; other sessions end                   |
+| Account → Security → Add a password      | `/api/auth/add-password`    | `POST /forgot-password`           | Beacon emails a link that adds a password                      |
+| Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`              | Clears the session and goes to `/login`                        |
+| Account → Profile → Delete account       | `DELETE /api/me`            | `DELETE /me`                      | Clears the session and goes to `/`                             |
+| `/oauth/authorize` → Approve or Deny     | `/api/oauth/authorize`      | `GET` and `POST /oauth/authorize` | Back to the AI app with a code, or with `access_denied`        |
 
 - `/verify-email` and `/reset-password` first check that the token looks like an unexpired JWT of the right
   `token_type` (`isWellFormedToken` in `shared/utils/jwt.ts`). If not, they show an error without calling Beacon. They
@@ -144,6 +146,31 @@ or Google step with an `mfa_token` instead of tokens (`startBeaconSession` in `s
   user can retry; a `401`, or no pending token, clears it and sends the user back to `/login`.
 - The code step has no Turnstile: the password step had one, and Beacon limits codes per IP and per account.
 
+### Connecting AI apps
+
+AI apps such as claude.ai and ChatGPT sign in to Beacon's MCP server with
+[OAuth](../control-plane-server/README.md#oauth). Beacon's `api.oauth.authorize_url` points them to the consent page,
+`app/pages/oauth/authorize.vue`:
+
+- **Layout.** It uses the auth layout and needs a signed-in user. A signed-out visitor goes through `/login`, Google
+  sign-in and two-factor, then the [route guard](#route-guard) brings them back with the query intact.
+- **The request.** `oauthAuthorizeSchema` (`shared/utils/oauth.ts`) reads it from the query. Without a `client_id` or
+  `redirect_uri` the page says the link is incomplete; Beacon checks the rest with `GET /oauth/authorize` while the
+  page renders.
+- **Keyed by the full URL.** `definePageMeta({ key })` remounts the page whenever the query changes.
+- **The card.**
+  - It shows the app's name, the host it returns to and the signed-in user, with Switch account (sign out, then back
+    here).
+  - Every connection asks again.
+  - The name is whatever the app registered, so the host is what tells a real Claude from an impostor.
+- **Approve** sends `POST /oauth/authorize` and follows its `redirect_to`, replacing the page in the history.
+- **Deny** goes to the checked `redirect_uri` with `error=access_denied` and the request's `state`, without calling
+  Beacon.
+- **Bad requests.** A `400`, such as an unknown client or a `redirect_uri` the client didn't register, shows Beacon's
+  message and never leaves the page, since the URI may not be the app's. Other failures offer "Try again".
+- **Navigation.** Both buttons navigate with `navigateTo(..., { external: true })`, not a form, because the CSP's
+  `form-action 'self'` blocks a form posting to another origin.
+
 ### Turnstile
 
 Sign-up, login and forgot password carry a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) check
@@ -164,8 +191,9 @@ Sign-up, login and forgot password carry a [Cloudflare Turnstile](https://develo
 
 - Pages need a signed-in user by default. `auth: false` opens a page to everyone; `auth: { unauthenticatedOnly: true }`
   (login, two-factor, sign-up, forgot password) sends a signed-in user to `/dashboard`.
-- A signed-out visitor goes to `/login`, and the page they asked for is kept in a `redirect` cookie for an hour. The
-  first page opened after signing in, with a password or Google and any two-factor code, goes there instead.
+- A signed-out visitor goes to `/login`, and the page they asked for, query included, is kept in a `redirect` cookie for
+  an hour. The first page opened after signing in, with a password or Google and any two-factor code, goes there
+  instead.
 - If the session hasn't been read yet, the guard reads it before deciding.
 
 ### Keeping the session current
@@ -254,11 +282,12 @@ signed-in page:
 - **Layout:** sections are listed on the left, or as a scrolling row on small screens, with the open section on the
   right. Its height is fixed (`36rem`, or the viewport), so switching sections doesn't resize it.
 
-| Section  | `?account=` | Holds                                                                                            |
-|----------|-------------|--------------------------------------------------------------------------------------------------|
-| Profile  | `profile`   | The user, email verification, member-since date; the name and picture form; deleting the account |
-| API keys | `api-keys`  | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                                       |
-| Security | `security`  | Change or add a password; two-factor authentication; sign out everywhere                         |
+| Section        | `?account=`      | Holds                                                                                            |
+|----------------|------------------|--------------------------------------------------------------------------------------------------|
+| Profile        | `profile`        | The user, email verification, member-since date; the name and picture form; deleting the account |
+| API keys       | `api-keys`       | `UserApiKeys.vue`: [personal API keys](#personal-api-keys)                                       |
+| Connected apps | `connected-apps` | `UserOAuthGrants.vue`: the MCP server URL and the [AI apps](#connected-apps) signed in with OAuth |
+| Security       | `security`       | Change or add a password; two-factor authentication; sign out everywhere                         |
 
 - **Profile:** saving sends `PUT /api/me` (`useAuth().updateProfile`). It re-reads the session, so the top bar shows the
   change, and invalidates the lists that show names and pictures (`keysShowingUsers` in `app/utils/keys.ts`). The
@@ -352,6 +381,9 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['audit-log', 'project', :key]`           | `app/pages/projects/[projectKey]/audit-log.vue`      | Pages of the project's audit events, only with `project_audit_log:read` |
 | `['audit-log', 'organization', :key]`      | `app/pages/organizations/[orgKey]/audit-log.vue`     | Pages of the organization's audit events, only for owners and admins    |
 | `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                         |
+| `['oauth-grants']`                         | `UserOAuthGrants.vue` in the account modal           | Pages of the AI apps the user connected with OAuth                      |
+| `['mcp-server']`                           | `UserOAuthGrants.vue` in the account modal           | The MCP server URL, from Beacon's protected resource metadata           |
+| `['oauth-authorization', :query]`          | `app/pages/oauth/authorize.vue`                      | Beacon's check of a consent request: the app's name and redirect URI    |
 | `['totp']`                                 | `TotpSection.vue` in the account modal               | Whether TOTP is on, and the recovery codes left                         |
 | `['account-deletion']`                     | `AccountDeletionModal.vue`                           | The organizations deleting the account would delete                     |
 | `['actions']`                              | `PolicyStatementsField.vue`, `ApiKeyModal.vue`       | Every action, for policy statements and API key scopes                  |
@@ -882,6 +914,21 @@ usable.
   stored in the query cache or session.
 - **Revoke** asks for confirmation and removes the key from the list. Keys have no edit action.
 
+### Connected apps
+
+The account modal's **Connected apps** section (`app/components/user/UserOAuthGrants.vue`) lists the AI apps the user
+approved on the [consent page](#connecting-ai-apps), from `GET /api/me/oauth-grants`. Each grant acts as the user, with
+their current access, through MCP only; the rules are in the server's [OAuth](../control-plane-server/README.md#oauth).
+
+- **Server URL.** It shows the MCP server URL to add as a custom connector, with a copy button.
+  - `/api/mcp-server` reads it from Beacon's `/.well-known/oauth-protected-resource/mcp` (`resource`), so it always
+    matches `api.public_url`, with no client config.
+  - It's hidden if that read fails.
+- **Rows.** Each shows the app's name, the host it returns to, when it connected and its last use ("Never used" until
+  then). A failed list request shows a retry action inside the section.
+- **Disconnect** asks for confirmation, then revokes the grant: the app's tokens stop at once, and it has to connect
+  again.
+
 ## Audit log
 
 A project and an organization each have an **Audit log** section listing who changed what, newest first, from
@@ -923,7 +970,7 @@ instead, so `landing/Hero.vue` is `<LandingHero>`.
 |---------------------------------------------------|-------------------------------------------------------------------------------------|
 | `app/components/app/AppSearch.vue`                | The search palette                                                                  |
 | `app/components/auth/AuthTurnstile.vue`           | Turnstile check for signed-out forms; `v-model` is the token, `reset()` renews it   |
-| `app/components/account/AccountModal.vue`         | The [account modal](#account-modal): Profile, API keys and Security                 |
+| `app/components/account/AccountModal.vue`         | The [account modal](#account-modal): Profile, API keys, Connected apps and Security |
 | `app/composables/useAccountModal.ts`              | `section`, `open` and `close` for the account modal, kept in `?account=`            |
 | `app/composables/useSettingsModal.ts`             | `target`, `open` and `close` for the settings modals, kept in `?settings=`          |
 | `app/composables/useCreateProject.ts`             | Opens "New project" in an organization, then the new project                        |

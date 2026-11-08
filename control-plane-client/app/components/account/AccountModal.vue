@@ -5,6 +5,7 @@ import { LazyAccountDeletionModal, LazyConfirmModal } from '#components'
 const sections = [
   { label: 'Profile', icon: 'i-lucide-user', value: 'profile' },
   { label: 'API keys', icon: 'i-lucide-key-round', value: 'api-keys' },
+  { label: 'Connected apps', icon: 'i-lucide-plug', value: 'connected-apps' },
   { label: 'Security', icon: 'i-lucide-shield', value: 'security' }
 ]
 
@@ -282,6 +283,8 @@ async function signOutEverywhere() {
           </div>
 
           <UserApiKeys v-else-if="current === 'api-keys'" />
+
+          <UserOAuthGrants v-else-if="current === 'connected-apps'" />
 
           <div
             v-else

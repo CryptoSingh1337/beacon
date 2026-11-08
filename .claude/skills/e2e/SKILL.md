@@ -61,11 +61,15 @@ go build -o "$E2E/migrate" ./cmd/migrate
 - **Config overrides:** every dotted config key can be overridden by an upper-case environment variable with `_` in place of each dot, so `api.server.port` becomes `API_SERVER_PORT`.
 - **Mail:** `config-dev.yaml` points at a real SMTP sandbox with the developer's credentials. Point `MAIL_HOST` and `MAIL_PORT` at a closed local port, so every send fails at once and nothing leaves the machine. Otherwise each sign-up, invite and password email logs in to that account, failed logins get it locked out, and every request that sends mail waits seconds on SMTP.
 - **Email links:** point the mail link URLs at the E2E client.
+- **OAuth:** point `api.public_url` at the E2E control plane and `api.oauth.authorize_url` at the E2E client's consent
+  page, so MCP connectors and the consent page see the E2E stack.
 - **Run it in the background** with its output going to a log file.
 
 ```sh
 cd control-plane-server && GO_ENV=dev \
   API_SERVER_PORT=18080 \
+  API_PUBLIC_URL=http://localhost:18080 \
+  API_OAUTH_AUTHORIZE_URL=http://localhost:3100/oauth/authorize \
   DATABASE_URL="$DB_URL" \
   MAIL_HOST=127.0.0.1 \
   MAIL_PORT=1 \

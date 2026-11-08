@@ -108,6 +108,14 @@ export const actionsKey = ['actions']
 
 export const userApiKeysKey = ['user-api-keys']
 
+export function oauthAuthorizationKey(query: OAuthAuthorizationQuery) {
+  return ['oauth-authorization', query]
+}
+
+export const oauthGrantsKey = ['oauth-grants']
+
+export const mcpServerKey = ['mcp-server']
+
 export const auditLogsKey = ['audit-log']
 
 export function projectAuditLogKey(projectKey: string) {

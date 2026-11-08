@@ -414,12 +414,17 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
 
 ## Auth pages
 
-Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`:
+Login, sign-up, forgot and reset password and email verification use `app/layouts/auth.vue`. So does the OAuth
+consent page (`oauth/authorize.vue`), which is signed in:
 
 - **Layout:** a page of its own with no landing header or footer. The dot grid fills the canvas, with the logo above a
   400px column.
 - **Card:** each page renders a raised `UPageCard` (24px padding, 32px from `sm`) around its `UAuthForm`, whose
   defaults left-align a 20px title and 13px description.
+- **A card without a form**, such as the consent page, writes the same header itself: an
+  `h1.text-xl.font-semibold.tracking-tight.text-highlighted`, then a `p.mt-1.5.text-sm.text-muted`. Its facts are
+  [read-only fields](#key-figures-and-read-only-fields), and its choices are full-width `lg` buttons, the primary one
+  first and the other `neutral` `subtle`.
 - **Controls:** fields, the submit button and the Google button (`authProviders`) use `size: 'lg'`.
 
 ## Motion

@@ -1519,6 +1519,8 @@ needs only the URL `<api.public_url>/mcp`:
   [API keys](#api-key-authentication).
 - Grants survive signing out everywhere and password changes, as personal keys do.
   [Deleting the account](#account-deletion) revokes them.
+- **In the web app.** The consent page is `/oauth/authorize`. Account → Connected apps shows the MCP URL and lists and
+  disconnects grants (client [Connecting AI apps](../control-plane-client/README.md#connecting-ai-apps)).
 - Client ID metadata documents, token revocation (RFC 7009) and CORS for browser-based clients aren't supported.
 
 ## Authorization

@@ -66,6 +66,10 @@ export const userApiKeyParamsSchema = z.object({
   apiKeyId: id
 })
 
+export const oauthGrantParamsSchema = z.object({
+  grantId: id
+})
+
 export const organizationParamsSchema = z.object({
   orgKey: key
 })
