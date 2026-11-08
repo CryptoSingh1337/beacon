@@ -11,6 +11,7 @@ definePageMeta({
 const route = useRoute()
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { resetPassword } = useAuth()
+const { clear } = useUserSession()
 
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const validToken = isWellFormedToken(token, 'password_reset')
@@ -38,6 +39,7 @@ const { mutate, isLoading } = useMutation({
   mutation: resetPassword,
   onSuccess: async () => {
     notifySuccess('Password updated', 'Log in with your new password.')
+    await clear()
     await navigateTo('/login')
   },
   onError: notifyFailure

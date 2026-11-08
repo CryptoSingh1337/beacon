@@ -118,7 +118,7 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 | `/login` → Google                        | `/auth/google`              | `POST /sign-in/google`            | Signed in, or `/two-factor`                                    |
 | `/two-factor`                            | `/api/auth/two-factor`      | `POST /sign-in/mfa`               | Signed in. A `401` goes back to `/login`                       |
 | `/forgot-password`                       | `/api/auth/forgot-password` | `POST /forgot-password`           | Beacon emails a reset link                                     |
-| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`            | Goes to `/login`; other sessions end                           |
+| `/reset-password?token=`                 | `/api/auth/reset-password`  | `POST /reset-password`            | Clears the session and goes to `/login`; other sessions end    |
 | Account → Security → Password            | `/api/auth/change-password` | `POST /change-password`           | Saves the new token pair; other sessions end                   |
 | Account → Security → Add a password      | `/api/auth/add-password`    | `POST /forgot-password`           | Beacon emails a link that adds a password                      |
 | Account → Security → Sign out everywhere | `/api/auth/sign-out-all`    | `POST /sign-out-all`              | Clears the session and goes to `/login`                        |
