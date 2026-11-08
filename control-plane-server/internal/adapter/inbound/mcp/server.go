@@ -14,7 +14,10 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const apiVersion = "1.0"
+const (
+	Path       = "/mcp"
+	apiVersion = "1.0"
+)
 
 type toolCallKey struct{}
 

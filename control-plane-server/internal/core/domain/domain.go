@@ -893,6 +893,8 @@ const (
 	OAuthAuthClientSecretBasic = "client_secret_basic"
 )
 
+var OAuthAuthMethods = []string{OAuthAuthNone, OAuthAuthClientSecretPost, OAuthAuthClientSecretBasic}
+
 const (
 	OAuthGrantAuthorizationCode = "authorization_code"
 	OAuthGrantRefreshToken      = "refresh_token"

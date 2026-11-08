@@ -9,11 +9,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/inbound/mcp"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
-
-const mcpPath = "/mcp"
 
 type OAuthServer struct {
 	PublicUrl    string
@@ -21,11 +20,11 @@ type OAuthServer struct {
 }
 
 func (s OAuthServer) Resource() string {
-	return s.PublicUrl + mcpPath
+	return s.PublicUrl + mcp.Path
 }
 
 func (s OAuthServer) ResourceMetadataUrl() string {
-	return s.PublicUrl + "/.well-known/oauth-protected-resource" + mcpPath
+	return s.PublicUrl + "/.well-known/oauth-protected-resource" + mcp.Path
 }
 
 func (s OAuthServer) accepts(resource string) bool {
@@ -162,7 +161,7 @@ func (h *OAuthHandler) AuthorizationServer(c *echo.Context) error {
 		ScopesSupported:                   []string{domain.OAuthScope},
 		ResponseTypesSupported:            []string{domain.OAuthResponseTypeCode},
 		GrantTypesSupported:               []string{domain.OAuthGrantAuthorizationCode, domain.OAuthGrantRefreshToken},
-		TokenEndpointAuthMethodsSupported: []string{domain.OAuthAuthNone, domain.OAuthAuthClientSecretPost, domain.OAuthAuthClientSecretBasic},
+		TokenEndpointAuthMethodsSupported: domain.OAuthAuthMethods,
 		CodeChallengeMethodsSupported:     []string{domain.OAuthCodeChallengeS256},
 	})
 }

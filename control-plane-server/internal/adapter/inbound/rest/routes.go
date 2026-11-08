@@ -23,7 +23,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 	}
 
 	e.GET("/healthz", handlers.Health)
-	e.POST(mcpPath, echo.WrapHandler(mcp.NewHandler(e, versionHeader)))
+	e.POST(mcp.Path, echo.WrapHandler(mcp.NewHandler(e, versionHeader)))
 
 	evaluator := handlers.NewEvaluatorHandler(services.EvaluatorService)
 	e.POST("/evaluate", v1(evaluator.Evaluate), RateLimitMiddleware(evaluateRequestsPerMinute))

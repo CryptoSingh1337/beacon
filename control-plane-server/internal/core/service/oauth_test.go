@@ -509,8 +509,8 @@ func TestAuthenticateOAuthToken(t *testing.T) {
 			} else if err != nil || grant.UserId != 3 {
 				t.Fatalf("Authenticate = %+v, %v; want user 3's grant", grant, err)
 			}
-			wantMarked := []markedUse{{id: 1, usedAt: now, lastUsedBefore: now.Add(-time.Minute)}}
-			if tt.marked != (len(f.grants.marked) == 1) || (tt.marked && f.grants.marked[0] != wantMarked[0]) {
+			wantMarked := markedUse{id: 1, usedAt: now, lastUsedBefore: now.Add(-time.Minute)}
+			if tt.marked != (len(f.grants.marked) == 1) || (tt.marked && f.grants.marked[0] != wantMarked) {
 				t.Fatalf("marked = %+v, want marked %v", f.grants.marked, tt.marked)
 			}
 		})

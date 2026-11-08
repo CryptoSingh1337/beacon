@@ -57,7 +57,7 @@ func (s *OAuthDomainService) RegisterClient(ctx context.Context, command domain.
 	if method == "" {
 		method = domain.OAuthAuthClientSecretBasic
 	}
-	if !slices.Contains([]string{domain.OAuthAuthNone, domain.OAuthAuthClientSecretPost, domain.OAuthAuthClientSecretBasic}, method) {
+	if !slices.Contains(domain.OAuthAuthMethods, method) {
 		return domain.OAuthClient{}, "", domain.OAuthError{Code: domain.OAuthInvalidClientMetadata,
 			Description: "token_endpoint_auth_method must be none, client_secret_post or client_secret_basic"}
 	}

@@ -26,7 +26,6 @@ const (
 	clientIpHeader    = "X-Beacon-Client-Ip"
 	proxySecretHeader = "X-Beacon-Proxy-Secret"
 	sessionKey        = "session"
-	mcpPath           = "/mcp"
 )
 
 func ClientIpExtractor(proxySecret string) echo.IPExtractor {
@@ -131,7 +130,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string, resourceMetadat
 			ctx := c.Request().Context()
 			switch {
 			case strings.HasPrefix(token, domain.OAuthAccessTokenPrefix):
-				if c.Request().URL.Path != mcpPath && !mcp.InToolCall(ctx) {
+				if c.Request().URL.Path != mcp.Path && !mcp.InToolCall(ctx) {
 					return nil, fmt.Errorf("%w: OAuth tokens work only through /mcp", domain.ErrForbidden)
 				}
 				user, grant, err := auth.VerifyOAuthToken(ctx, domain.VerifyOAuthTokenQuery{Token: token})
@@ -166,7 +165,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string, resourceMetadat
 		},
 		ErrorHandler: func(c *echo.Context, err error) error {
 			unauthenticated := errors.Is(err, echojwt.ErrJWTMissing) || errors.Is(err, domain.ErrInvalidToken)
-			if unauthenticated && c.Request().URL.Path == mcpPath {
+			if unauthenticated && c.Request().URL.Path == mcp.Path {
 				c.Response().Header().Set(echo.HeaderWWWAuthenticate, fmt.Sprintf(`Bearer resource_metadata="%s"`, resourceMetadataUrl))
 			}
 			if errors.Is(err, echojwt.ErrJWTMissing) {
