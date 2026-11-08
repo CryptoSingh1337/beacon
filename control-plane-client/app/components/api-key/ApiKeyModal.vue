@@ -12,11 +12,8 @@ const emit = defineEmits<{
 const { notifySuccess, notifyFailure } = useNotify()
 const { createApiKey } = useApiKeys()
 const { actionsQuery } = useActions()
-const { environmentsQuery } = useEnvironments()
-const access = useProjectAccess()
 const queryCache = useQueryCache()
 const { data: actions, error, refetch } = useQuery(actionsQuery())
-const { data: environments } = useQuery(environmentsQuery(props.project.key))
 
 const state = reactive<Partial<ApiKeyInput>>({
   action_ids: []
@@ -24,17 +21,6 @@ const state = reactive<Partial<ApiKeyInput>>({
 const submitted = ref(false)
 const expiresInDays = ref(90)
 const created = ref<CreatedApiKey>()
-
-const environmentKeys = computed(() => ['*', ...(environments.value ?? []).map(environment => environment.key)])
-
-function canGrant(action: ActionInfo) {
-  if (action.resource_type === 'PROJECT') {
-    return access.can(props.project, action.name)
-  }
-  return environmentKeys.value.every(key => access.can(props.project, action.name, key))
-}
-
-const grantableActions = computed(() => (actions.value ?? []).filter(canGrant))
 
 const { mutate: create, isLoading } = useMutation({
   mutation: (body: ApiKeyInput) => createApiKey(props.project.key, body),
@@ -112,7 +98,6 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
         <UFormField
           label="Actions"
           name="action_ids"
-          help="Only actions you're allowed are listed."
           required
           :eager-validation="submitted"
         >
@@ -129,7 +114,7 @@ function onSubmit(event: FormSubmitEvent<ApiKeyInput>) {
             class="flex flex-col gap-4"
           >
             <UCheckboxGroup
-              v-for="group in groupActions(grantableActions)"
+              v-for="group in groupActions(actions)"
               :key="group.resource"
               v-model="state.action_ids"
               :legend="group.label"

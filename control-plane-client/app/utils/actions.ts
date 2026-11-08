@@ -3,7 +3,6 @@ const actionGroupLabels: Record<string, string> = {
   environment: 'Environments',
   flag: 'Flags',
   member: 'Members',
-  api_key: 'API keys',
   attribute: 'Attributes',
   rollout_strategy: 'Rollout strategies',
   segment: 'Segments'

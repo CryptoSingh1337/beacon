@@ -17,13 +17,11 @@ const apiKeyModal = overlay.create(LazyApiKeyModal)
 const apiKeyDetailsModal = overlay.create(LazyApiKeyDetailsModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 
-const canRead = computed(() => access.can(project, 'api_key:read'))
-const canCreate = computed(() => access.can(project, 'api_key:create'))
-const canRevoke = computed(() => access.can(project, 'api_key:revoke'))
+const isOwner = computed(() => access.owner(project.id))
 
-const { data, isPending, isLoading, refresh, hasNextPage, loadNextPage } = useInfiniteQuery({ ...apiKeysQuery(project.key), enabled: canRead })
+const { data, isPending, isLoading, refresh, hasNextPage, loadNextPage } = useInfiniteQuery({ ...apiKeysQuery(project.key), enabled: isOwner })
 const apiKeys = computed(() => data.value?.pages.flatMap(page => page.items))
-if (canRead.value && isPending.value) {
+if (isOwner.value && isPending.value) {
   const { error } = await refresh()
   if (error) {
     throw createError({ status: error.status, statusText: 'Could not load the API keys', fatal: true })
@@ -45,7 +43,7 @@ const columns = computed<TableColumn<ApiKey>[]>(() => [
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'last_used_at', header: 'Last used', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'expires_at', header: 'Expires' },
-  ...(canRevoke.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+  ...(isOwner.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
 ])
 
 function apiKeyActions(apiKey: ApiKey): DropdownMenuItem[] {
@@ -79,7 +77,7 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       >
         <template #links>
           <UButton
-            v-if="canCreate && apiKeys?.length && apiKeys?.length > 0"
+            v-if="isOwner && apiKeys?.length && apiKeys?.length > 0"
             label="New API key"
             icon="i-lucide-plus"
             @click="openApiKeyModal"
@@ -181,16 +179,16 @@ async function confirmRevokeApiKey(apiKey: ApiKey) {
       </PanelSection>
 
       <UEmpty
-        v-else-if="canRead"
+        v-else-if="isOwner"
         title="No API keys yet"
-        :description="canCreate ? 'Create a key for each service, with only the actions it needs.' : 'Someone who can create API keys needs to add the first one.'"
-        :actions="canCreate ? [{ label: 'New API key', variant: 'link', onClick: openApiKeyModal }] : []"
+        description="Create a key for each service, with only the actions it needs."
+        :actions="[{ label: 'New API key', variant: 'link', onClick: openApiKeyModal }]"
       />
 
       <UEmpty
         v-else
         title="You can't see this project's API keys"
-        description="Ask a project owner if you need access."
+        description="Only project owners can manage API keys."
       />
     </template>
   </UDashboardPanel>

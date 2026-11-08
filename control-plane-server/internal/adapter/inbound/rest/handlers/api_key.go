@@ -56,7 +56,7 @@ func (h *ApiKeyHandler) Create(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	access, err := ContextAccess(c)
+	project, err := ContextProject(c)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (h *ApiKeyHandler) Create(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.CreateApiKeyCommand{UserId: userId, Access: access, Name: req.Name, ActionIds: req.ActionIds, ExpiresAt: req.ExpiresAt}
+	command := domain.CreateApiKeyCommand{UserId: userId, ProjectId: project.Id, Name: req.Name, ActionIds: req.ActionIds, ExpiresAt: req.ExpiresAt}
 	apiKey, key, err := h.apiKeys.CreateApiKey(c.Request().Context(), command)
 	if err != nil {
 		return err

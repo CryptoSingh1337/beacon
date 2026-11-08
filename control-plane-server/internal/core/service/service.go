@@ -104,7 +104,6 @@ func New(deps Dependencies) Services {
 		ApiKey: NewApiKeyDomainService(
 			deps.Repositories.ApiKeyRepository,
 			deps.Repositories.ActionRepository,
-			deps.Repositories.EnvironmentRepository,
 		),
 		UserApiKey: NewUserApiKeyDomainService(deps.Repositories.UserApiKeyRepository),
 		OAuth: NewOAuthDomainService(

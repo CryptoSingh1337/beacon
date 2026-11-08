@@ -285,7 +285,7 @@ func TestGetTarget_ApiKey(t *testing.T) {
 }
 
 func TestApiKeyAccess(t *testing.T) {
-	access := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 2, ProjectKey: "checkout", Scopes: []string{domain.EnvironmentRead, domain.ProjectRead}})
+	access := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 2, ProjectKey: "checkout", Scopes: []string{domain.ApiKeyCreate, domain.EnvironmentRead, domain.ProjectRead}})
 	tests := []struct {
 		action   string
 		resource string
@@ -297,6 +297,7 @@ func TestApiKeyAccess(t *testing.T) {
 		{domain.FlagUpdate, "project/checkout/environment/production", domain.ErrForbidden},
 		{domain.ProjectRead, "project/billing", domain.ErrForbidden},
 		{domain.RoleManage, "project/checkout", domain.ErrForbidden},
+		{domain.ApiKeyCreate, "project/checkout", domain.ErrForbidden},
 	}
 	for _, tt := range tests {
 		if err := decide(access, tt.action, tt.resource); !errors.Is(err, tt.want) {

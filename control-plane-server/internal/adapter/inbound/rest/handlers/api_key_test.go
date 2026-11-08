@@ -32,7 +32,7 @@ func (s *stubApiKeys) CreateApiKey(_ context.Context, command domain.CreateApiKe
 	}
 	apiKey := domain.ScopedApiKey{
 		Id:        7,
-		ProjectId: command.Access.ProjectId,
+		ProjectId: command.ProjectId,
 		Name:      command.Name,
 		KeyPrefix: "bcn_9f2c",
 		Scopes:    []domain.Scope{{ActionId: 4, Action: domain.EnvironmentCreate}},
@@ -57,7 +57,7 @@ func serveApiKeys[T any](t *testing.T, apiKeys *stubApiKeys, method string, path
 	t.Helper()
 	h := NewApiKeyHandler(apiKeys)
 	e := echo.New()
-	e.POST("/projects/:projectKey/api-keys", h.Create, signedIn, withAccess(ownerAccess))
+	e.POST("/projects/:projectKey/api-keys", h.Create, signedIn, inProject)
 	e.GET("/projects/:projectKey/api-keys", h.List, signedIn, inProject)
 	e.DELETE("/projects/:projectKey/api-keys/:apiKeyId", h.Delete, signedIn, inProject)
 	return serve[T](t, e, jsonRequest(method, path, body))
@@ -71,7 +71,7 @@ func TestCreateApiKey(t *testing.T) {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusCreated, res.Error)
 	}
 	command := apiKeys.create
-	if command.UserId != 1 || !reflect.DeepEqual(command.Access, ownerAccess) || command.Name != "checkout-api" || !slices.Equal(command.ActionIds, []uint64{4, 1}) {
+	if command.UserId != 1 || command.ProjectId != 5 || command.Name != "checkout-api" || !slices.Equal(command.ActionIds, []uint64{4, 1}) {
 		t.Fatalf("command = %+v", command)
 	}
 	if command.ExpiresAt == nil || !command.ExpiresAt.Equal(time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)) {

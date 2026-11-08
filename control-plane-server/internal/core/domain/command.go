@@ -340,7 +340,7 @@ type DeleteRoleCommand struct {
 
 type CreateApiKeyCommand struct {
 	UserId    uint64
-	Access    Access
+	ProjectId uint64
 	Name      string
 	ActionIds []uint64
 	ExpiresAt *time.Time

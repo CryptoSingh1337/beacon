@@ -21,14 +21,13 @@ const (
 var errUnknownApiKey = fmt.Errorf("%w: unknown API key", domain.ErrInvalidToken)
 
 type ApiKeyDomainService struct {
-	apiKeys      port.ApiKeyRepository
-	actions      port.ActionRepository
-	environments port.EnvironmentRepository
-	now          func() time.Time
+	apiKeys port.ApiKeyRepository
+	actions port.ActionRepository
+	now     func() time.Time
 }
 
-func NewApiKeyDomainService(apiKeys port.ApiKeyRepository, actions port.ActionRepository, environments port.EnvironmentRepository) *ApiKeyDomainService {
-	return &ApiKeyDomainService{apiKeys: apiKeys, actions: actions, environments: environments, now: time.Now}
+func NewApiKeyDomainService(apiKeys port.ApiKeyRepository, actions port.ActionRepository) *ApiKeyDomainService {
+	return &ApiKeyDomainService{apiKeys: apiKeys, actions: actions, now: time.Now}
 }
 
 func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error) {
@@ -40,7 +39,7 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 	if command.ExpiresAt != nil && !command.ExpiresAt.After(now) {
 		return domain.ScopedApiKey{}, "", fmt.Errorf("%w: expires_at must be in the future", domain.ErrInvalidInput)
 	}
-	if err := s.checkScopes(ctx, command); err != nil {
+	if err := s.checkScopes(ctx, command.ActionIds); err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
 	key := domain.ApiKeyPrefix + strings.ToLower(rand.Text())
@@ -48,7 +47,7 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 		Name:      name,
 		KeyHash:   hashToken(key),
 		KeyPrefix: key[:apiKeyPrefixLength],
-		ProjectId: command.Access.ProjectId,
+		ProjectId: command.ProjectId,
 		ExpiresAt: command.ExpiresAt,
 		CreatedBy: command.UserId,
 		CreatedAt: now,
@@ -67,7 +66,7 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 			return domain.ScopedApiKey{}, "", err
 		}
 	}
-	scoped, err := s.apiKeys.FindById(ctx, command.Access.ProjectId, apiKey.Id)
+	scoped, err := s.apiKeys.FindById(ctx, command.ProjectId, apiKey.Id)
 	if err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
@@ -116,35 +115,17 @@ func usedRecently(lastUsedAt *time.Time, now time.Time) bool {
 	return lastUsedAt != nil && lastUsedAt.After(now.Add(-apiKeyUseInterval))
 }
 
-func (s *ApiKeyDomainService) checkScopes(ctx context.Context, command domain.CreateApiKeyCommand) error {
-	if err := checkIds(command.ActionIds, "action"); err != nil {
+func (s *ApiKeyDomainService) checkScopes(ctx context.Context, actionIds []uint64) error {
+	if err := checkIds(actionIds, "action"); err != nil {
 		return err
 	}
 	actions, err := s.actions.FindAll(ctx)
 	if err != nil {
 		return err
 	}
-	names := map[uint64]string{}
 	found := make([]uint64, 0, len(actions))
 	for _, action := range actions {
-		names[action.Id] = action.Name
 		found = append(found, action.Id)
 	}
-	if err := checkFound(command.ActionIds, found, "action"); err != nil {
-		return err
-	}
-
-	environments, err := s.environments.FindByProject(ctx, command.Access.ProjectId)
-	if err != nil {
-		return err
-	}
-	for _, actionId := range command.ActionIds {
-		action := names[actionId]
-		for _, resource := range actionResources(command.Access.ProjectKey, action, environments) {
-			if err := decide(command.Access, action, resource); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return checkFound(actionIds, found, "action")
 }

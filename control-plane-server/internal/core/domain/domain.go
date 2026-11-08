@@ -154,9 +154,6 @@ const (
 	EnvironmentDelete     = "environment:delete"
 	MemberInvite          = "member:invite"
 	MemberRemove          = "member:remove"
-	ApiKeyRead            = "api_key:read"
-	ApiKeyCreate          = "api_key:create"
-	ApiKeyRevoke          = "api_key:revoke"
 	FlagCreate            = "flag:create"
 	FlagUpdate            = "flag:update"
 	FlagDelete            = "flag:delete"
@@ -170,6 +167,9 @@ const (
 	RoleManage   = "role:manage"
 	PolicyManage = "policy:manage"
 	MemberManage = "member:manage"
+	ApiKeyRead   = "api_key:read"
+	ApiKeyCreate = "api_key:create"
+	ApiKeyRevoke = "api_key:revoke"
 )
 
 const (
@@ -194,9 +194,6 @@ var ActionResourceTypes = map[string]ResourceType{
 	EnvironmentCreate:     PROJECT,
 	MemberInvite:          PROJECT,
 	MemberRemove:          PROJECT,
-	ApiKeyRead:            PROJECT,
-	ApiKeyCreate:          PROJECT,
-	ApiKeyRevoke:          PROJECT,
 	AttributeManage:       PROJECT,
 	RolloutStrategyManage: PROJECT,
 	SegmentManage:         PROJECT,

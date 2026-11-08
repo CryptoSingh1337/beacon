@@ -321,8 +321,7 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   same routes.
 - A project key's access is one `ALLOW` of its scopes on `project/<key>` (`apiKeyAccess` in
   `internal/core/service/authorization.go`), never an owner's. `GET .../access` returns it, and every check inside a
-  service uses it: creating a key allows only the key's own scopes, inviting allows only roles they cover, and removing
-  an owner is refused, even the key's creator.
+  service uses it: inviting allows only roles they cover, and removing an owner is refused, even the key's creator.
 - A project key acts as its creator: `created_by` and `updated_by` get the creator's id, and audit events also record
   the key (see [Audit log](#audit-log)). A key keeps working after its creator leaves; owners revoke it.
 - `last_used_at` is written at most once a minute per key (`apiKeyUseInterval` in `internal/core/service/api_key.go`),
@@ -1258,7 +1257,8 @@ permission; a key can't manage keys.
 ### API keys
 
 A project's API keys are for services. Each key is scoped to the actions it may use in its project (see
-[API key authentication](#api-key-authentication)).
+[API key authentication](#api-key-authentication)). Only owners manage them: the `api_key` actions aren't in the
+[catalog](#actions-and-resources), so no policy can grant them.
 
 | Route                                             | Body                             | Action           | Success                                                       |
 |---------------------------------------------------|----------------------------------|------------------|---------------------------------------------------------------|
@@ -1275,7 +1275,7 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 | Status | When                                                                                                                                                                   |
 |--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `400`  | Invalid JSON, `name` or `action_ids` missing, `name` over 255 characters, an unknown or repeated action id, an `expires_at` not in the future, or a non-numeric key id |
-| `403`  | The caller isn't allowed the route's action, or on create one of the actions asked for (`permission denied: <action>`)                                                 |
+| `403`  | The caller isn't an owner, as with every project key (`permission denied: <action>`)                                                                                   |
 | `404`  | The user isn't a member of the project, or the key doesn't exist, is revoked or belongs to another project                                                             |
 
 - A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
@@ -1284,11 +1284,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 - `expires_at` is optional; a key without it never expires. Names needn't be unique.
 - The secret is `bcn_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`; the
   server stores its SHA-256, and `key_prefix`, its first 8 characters, tells keys apart in lists.
-- The creator must be allowed every scope everywhere in the project, decided as for a request (see
-  [Authorization](#authorization)), so a key can't do more than its creator. A project action is checked on
-  `project/<key>`; an environment action on `project/<key>/environment/*`, which only a statement covering every
-  environment allows, and on each current environment, so a `DENY` on one environment also refuses it. A key that
-  creates a key is checked against its own scopes, and its creator becomes the new key's `created_by`.
+- A scope must be in the catalog, so an `api_key` action's id is an unknown action id. A project key therefore can't
+  create, list or revoke keys, or make one that outlives its own `expires_at`.
 - Scopes are fixed. To change them, revoke the key and create another. Revoking soft-deletes the key.
 - `last_used_at` is the key's last request, to the minute (see [API key authentication](#api-key-authentication)).
 
@@ -1585,10 +1582,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 `GET /actions` lists the actions policies can name, as `{id, name, description, resource_type}` by `id`.
 `resource_type` (`ActionResourceTypes` in `internal/core/domain/domain.go`) says what the action acts on:
 
-| Resource type | Actions                                                                                                                                                                                                                                                   | Resource                                    |
-|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `api_key:read`, `api_key:create`, `api_key:revoke`, `attribute:manage`, `rollout_strategy:manage`, `segment:manage`, `project_audit_log:read` | `project/<projectKey>`                      |
-| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                                                                               | `project/<projectKey>/environment/<envKey>` |
+| Resource type | Actions                                                                                                                                                                                               | Resource                                    |
+|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
+| `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `attribute:manage`, `rollout_strategy:manage`, `segment:manage`, `project_audit_log:read` | `project/<projectKey>`                      |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                           | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
@@ -1596,7 +1593,8 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 - `environment:read` reads an environment's flags; listing environments needs only `project:read`.
 - [Promotion](#promoting-flags) acts on the target environment's resource and checks the source environment's in the
   service.
-- `role:manage`, `policy:manage` and `member:manage` aren't in the catalog: they belong to owners alone.
+- `role:manage`, `policy:manage`, `member:manage`, `api_key:read`, `api_key:create` and `api_key:revoke` aren't in the
+  catalog: they belong to owners alone.
 
 ### Policy documents
 

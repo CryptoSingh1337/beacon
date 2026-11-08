@@ -48,18 +48,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
-### ISS-078 · An expiring API key can create a key that never expires
-
-**Type:** Security · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** A project key with `api_key:create` is checked against its own scopes when it creates a key, but not
-  against its own `expires_at`, so a key that expires tomorrow can create one with no `expires_at`.
-- **Where:** `ApiKeyDomainService.Create` in `internal/core/service/api_key.go`.
-- **Impact:** Whoever holds a short-lived key with `api_key:create` can turn it into lasting access, until an owner
-  notices the new key and revokes it.
-- **Fix:** When a key creates a key, require an `expires_at` no later than its own.
-- **Notes:** Not ISS-058, which is about keys outliving their creator's access.
-
 ### ISS-080 · MCP OAuth clients, codes and lapsed grants are never purged
 
 **Type:** Debt · **Area:** server/oauth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
@@ -74,10 +62,35 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
+### ISS-088 · An owner's expiring personal key can create a project key that never expires
+
+**Type:** Security · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** `POST /projects/:projectKey/api-keys` accepts an owner's personal key and doesn't check the new key's
+  `expires_at` against the personal key's, so a key that expires tomorrow can create one with no `expires_at`.
+- **Where:** The route in `internal/adapter/inbound/rest/routes.go`, and `ApiKeyDomainService.Create` in
+  `internal/core/service/api_key.go`.
+- **Impact:** Whoever holds an owner's short-lived personal key can turn it into lasting access to that project, until
+  an owner notices the new key and revokes it.
+- **Fix:** Make the project API key routes `SessionOnly`, or require an `expires_at` no later than the personal key's.
+- **Notes:** ISS-078 was the same problem for project keys.
+
+### ISS-089 · The audit log action group shows its raw name
+
+**Type:** Bug · **Area:** client/policies · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** The New API key modal and the policy editor's actions menu label the group `project_audit_log`, where
+  every other group has a readable label such as "Rollout strategies".
+- **Repro:** Open New API key on a project as an owner, and scroll to the group holding `project_audit_log:read`.
+- **Where:** `actionGroupLabels` in `app/utils/actions.ts`, which has no entry for it.
+- **Impact:** Cosmetic: owners see an internal name in one group heading.
+- **Fix:** Add a label for the group.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-078 | An expiring API key can create a key that never expires                                    | Fixed                                          | 2026-11-08 |
 | ISS-087 | `DELETE` routes on the Nuxt server aren't CSRF-checked                                     | Fixed                                          | 2026-11-08 |
 | ISS-086 | Clearing a member policy discards one saved in the meantime                                | Fixed                                          | 2026-11-08 |
 | ISS-079 | Clearing a member policy that isn't set records a change                                   | Fixed                                          | 2026-11-08 |

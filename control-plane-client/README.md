@@ -378,7 +378,7 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['roles', :key]`                          | `access.vue`, `MemberRoleModal.vue`                  | The built-in and project's roles                                        |
 | `['roles', :key, 'invitation']`            | `InvitationModal.vue`                                | The roles the user may invite with                                      |
 | `['policies', :key]`                       | `app/pages/projects/[projectKey]/access.vue`         | The built-in and project's policies                                     |
-| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only with `api_key:read`               |
+| `['api-keys', :key]`                       | `app/pages/projects/[projectKey]/api-keys.vue`       | Pages of the project's API keys, only for an owner                      |
 | `['audit-log', 'project', :key]`           | `app/pages/projects/[projectKey]/audit-log.vue`      | Pages of the project's audit events, only with `project_audit_log:read` |
 | `['audit-log', 'organization', :key]`      | `app/pages/organizations/[orgKey]/audit-log.vue`     | Pages of the organization's audit events, only for owners and admins    |
 | `['user-api-keys']`                        | `UserApiKeys.vue` in the account modal               | Pages of the signed-in user's personal API keys                         |
@@ -530,15 +530,13 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Edit a flag, flip its switch, or restore   | `flag:update` on that environment                                 |
 | Edit tags, select, archive and unarchive   | `flag:update` on that environment                                 |
 | Delete a flag                              | `flag:delete` on that environment                                 |
-| See the API keys                           | `api_key:read`                                                    |
-| "New API key"                              | `api_key:create`                                                  |
-| Revoke an API key                          | `api_key:revoke`                                                  |
 | See the audit log                          | `project_audit_log:read`                                          |
 | New attribute, Import, Edit and Delete     | `attribute:manage`                                                |
 | New segment, Edit and Delete a segment     | `segment:manage`                                                  |
 | New strategy, Edit and Delete a strategy   | `rollout_strategy:manage`                                         |
 | Change a member's roles and inline policy  | An owner                                                          |
 | Create, edit and delete roles and policies | An owner                                                          |
+| See, create and revoke API keys            | An owner                                                          |
 | Leave the project                          | Any member                                                        |
 
 - `can` is true for an owner. Otherwise `allows` in `app/utils/policies.ts` evaluates the statements as the server
@@ -903,14 +901,13 @@ expired ones marked "Expired". Scopes and secrets follow the server's
 - The Actions column shows two actions and a `+N` for the rest (`BadgeSummary.vue`). **Clicking a row** opens
   `ApiKeyDetailsModal.vue` with the key's prefix, creator, last use, expiry and every action grouped by resource.
 - **New API key** (`app/components/api-key/ApiKeyModal.vue`) takes a name, an expiry (30 days, 90 days, 1 year or
-  none) and at least one action, grouped by resource. It lists only the actions the user may grant, checked as the
-  server does: a project action on the project, and an environment action on every environment, both `*` and each one.
+  none) and at least one action from `GET /actions`, grouped by resource.
 - After creating, the modal shows the secret once with a copy button, and how to send it
   (`Authorization: Bearer <key>`; see [API key authentication](../control-plane-server/README.md#api-key-authentication)).
   Only "Done" closes it, not Escape or a click outside, so the secret isn't lost by accident.
 - **Revoke** asks for confirmation. Keys have no edit action.
 
-Without `api_key:read`, the page skips the API keys request and says the user can't see the keys.
+For anyone but an owner, the page skips the API keys request and says only owners can manage them.
 
 ### Personal API keys
 
