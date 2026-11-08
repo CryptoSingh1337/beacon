@@ -9,8 +9,11 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
@@ -689,9 +692,42 @@ func validateFlagValue(flagType domain.FlagType, value string) (string, error) {
 	if valueType != flagType {
 		return "", fmt.Errorf("%w: value must match type %s", domain.ErrInvalidInput, flagType)
 	}
+	if hasUnpairedSurrogate(value) {
+		return "", fmt.Errorf("%w: value can't contain an unpaired surrogate escape", domain.ErrInvalidInput)
+	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, []byte(value)); err != nil {
 		return "", err
 	}
 	return compact.String(), nil
+}
+
+func hasUnpairedSurrogate(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if value[i] != '\\' {
+			continue
+		}
+		unit, isUnit := escapedUnit(value[i:])
+		switch {
+		case !isUnit:
+			i++
+		case !utf16.IsSurrogate(unit):
+			i += 5
+		default:
+			next, _ := escapedUnit(value[i+6:])
+			if utf16.DecodeRune(unit, next) == unicode.ReplacementChar {
+				return true
+			}
+			i += 11
+		}
+	}
+	return false
+}
+
+func escapedUnit(text string) (rune, bool) {
+	if len(text) < 6 || text[0] != '\\' || text[1] != 'u' {
+		return 0, false
+	}
+	unit, err := strconv.ParseUint(text[2:6], 16, 16)
+	return rune(unit), err == nil
 }

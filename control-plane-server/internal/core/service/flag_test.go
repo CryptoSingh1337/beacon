@@ -452,6 +452,70 @@ func TestCreateFlag_RuleErrorsNameTheRule(t *testing.T) {
 	}
 }
 
+func withEscapes(value string) string {
+	return strings.ReplaceAll(value, "U+", `\u`)
+}
+
+func TestValidateFlagValue_Surrogates(t *testing.T) {
+	refused := []struct {
+		flagType domain.FlagType
+		value    string
+	}{
+		{domain.STRING, `"U+D800"`},
+		{domain.STRING, `"U+DC00"`},
+		{domain.STRING, `"U+d800"`},
+		{domain.STRING, `"aU+D800b"`},
+		{domain.STRING, `"U+D83DU+0041"`},
+		{domain.STRING, `"U+D83D U+DE00"`},
+		{domain.STRING, `"U+DE00U+D83D"`},
+		{domain.STRING, `"U+D800U+D83DU+DE00"`},
+		{domain.STRING, `"U+D83DU+DE00U+D800"`},
+		{domain.STRING, `"\\U+D800"`},
+		{domain.JSON, `{"a":["U+D800"]}`},
+		{domain.JSON, `{"U+D800":1}`},
+	}
+	for _, tt := range refused {
+		value := withEscapes(tt.value)
+		if _, err := validateFlagValue(tt.flagType, value); !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), "unpaired surrogate") {
+			t.Fatalf("validateFlagValue(%s) = %v, want the surrogate refused", value, err)
+		}
+	}
+
+	accepted := []struct {
+		flagType domain.FlagType
+		value    string
+	}{
+		{domain.STRING, `"U+D83DU+DE00"`},
+		{domain.STRING, `"U+d83dU+de00"`},
+		{domain.STRING, `"U+0041"`},
+		{domain.STRING, `"U+FFFD"`},
+		{domain.STRING, `"\\ud800"`},
+		{domain.STRING, `"\\\\ud800"`},
+		{domain.STRING, `"a\nb\""`},
+		{domain.JSON, `{"U+D83DU+DE00":["U+D83DU+DE00"]}`},
+	}
+	for _, tt := range accepted {
+		value := withEscapes(tt.value)
+		if got, err := validateFlagValue(tt.flagType, value); err != nil || got != value {
+			t.Fatalf("validateFlagValue(%s) = %s, %v, want it accepted as sent", value, got, err)
+		}
+	}
+}
+
+func TestCreateFlag_UnpairedSurrogateNamesTheRule(t *testing.T) {
+	f := newFlagFixture()
+	command := createFlagCommand("dark", domain.STRING, `"blue"`)
+	command.Rules = []domain.FlagRule{{Expression: new("Rider.age > 20"), Value: `"blue"`}, {Value: withEscapes(`"U+D800"`)}}
+
+	_, err := f.svc.Create(context.Background(), command)
+	if err == nil || err.Error() != "rule 2: invalid input: value can't contain an unpaired surrogate escape" {
+		t.Fatalf("err = %v, want rule 2's surrogate refused", err)
+	}
+	if len(f.flags.flags) != 0 {
+		t.Fatalf("created %d flags, want 0", len(f.flags.flags))
+	}
+}
+
 func TestCreateFlag_Invalid(t *testing.T) {
 	before := now.Add(-time.Hour)
 	tests := []struct {

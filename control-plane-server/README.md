@@ -643,7 +643,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   off or outside its schedule, the calling service uses the default it passes in.
 - A rule's `value` is a JSON value of the flag's type: `true`, `"blue"`, `4.5`, or an object or array for `JSON`.
   Rules are stored as JSONB, so a `JSON` value's object keys come back in PostgreSQL's order and a repeated key keeps
-  its last value.
+  its last value. JSONB can't hold an unpaired surrogate escape, so one anywhere in the value answers
+  `400 rule N: invalid input: value can't contain an unpaired surrogate escape`.
 - A rule's `expression` is a [rule](../evaluation-engine/README.md#rule-language). Saving checks each one with the
   engine's [`Inspect`](../evaluation-engine/README.md#inspecting-rules), so a malformed rule, or one past the
   [size limits](#evaluate), answers

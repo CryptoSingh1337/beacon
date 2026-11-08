@@ -98,24 +98,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-083 · A lone surrogate in a flag rule value answers 500
-
-**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** A rule `value` holding an unpaired surrogate escape is stored as sent, Postgres refuses it
-  (`SQLSTATE 22P02`), and the flag routes answer `500` instead of `400`. String fields are safe, since Go's JSON
-  decoder replaces a lone surrogate with U+FFFD.
-- **Repro:** `POST .../flags` with a `JSON` flag whose rule value is `{"a": "\ud800"}`.
-- **Where:** `validateFlagValue` in `internal/core/service/flag.go`: `json.Unmarshal` accepts the escape and
-  `json.Compact` keeps it.
-- **Impact:** Only crafted requests hit it; each one writes an `ERROR` line.
-- **Fix:** Reject the value in `validateFlagValue`. `22P02` also covers other bad input, so `translate` shouldn't map
-  it.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-083 | A lone surrogate in a flag rule value answers 500                                          | Fixed                                          | 2026-11-08 |
 | ISS-076 | Invalid UTF-8 in a flag rule value answers 500                                             | Fixed                                          | 2026-11-08 |
 | ISS-075 | Text with a NUL character answers 500                                                      | Fixed                                          | 2026-11-08 |
 | ISS-082 | The e2e skills name the developer's control plane port as 8080                             | Fixed                                          | 2026-11-08 |
