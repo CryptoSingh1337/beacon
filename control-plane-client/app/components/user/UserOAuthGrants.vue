@@ -20,10 +20,6 @@ const { mutate: disconnect } = useMutation({
   onError: notifyFailure
 })
 
-function redirectHost(grant: OAuthGrant) {
-  return new URL(grant.redirect_uri).host
-}
-
 function grantActions(grant: OAuthGrant): DropdownMenuItem[] {
   return [{ label: 'Disconnect', icon: 'i-lucide-unplug', color: 'error', onSelect: () => confirmDisconnect(grant) }]
 }
@@ -99,7 +95,7 @@ async function confirmDisconnect(grant: OAuthGrant) {
             {{ grant.client_name }}
           </p>
           <p class="break-all font-mono text-xs text-muted">
-            {{ redirectHost(grant) }}
+            {{ redirectHost(grant.redirect_uri) }}
           </p>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
             <span>

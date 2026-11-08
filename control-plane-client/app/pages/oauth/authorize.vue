@@ -22,8 +22,6 @@ if (request && isPending.value) {
   await refresh()
 }
 
-const redirectHost = computed(() => authorization.value && new URL(authorization.value.redirect_uri).host)
-
 const goToProjects: ButtonProps = { label: 'Go to projects', color: 'neutral', variant: 'link', to: '/dashboard' }
 const retryAction: ButtonProps = { label: 'Try again', variant: 'link', onClick: () => refetch() }
 
@@ -49,20 +47,13 @@ const { mutate: approve, isLoading: approving } = useMutation({
   onError: notifyFailure
 })
 
-function onApprove() {
-  if (request) {
-    approve(request)
-  }
-}
+const busy = computed(() => approving.value || !!leaving.value)
 
-async function deny() {
-  if (!authorization.value) {
-    return
-  }
-  const redirectTo = new URL(authorization.value.redirect_uri)
+async function deny(redirectUri: string, state?: string) {
+  const redirectTo = new URL(redirectUri)
   redirectTo.searchParams.set('error', 'access_denied')
-  if (request?.state) {
-    redirectTo.searchParams.set('state', request.state)
+  if (state) {
+    redirectTo.searchParams.set('state', state)
   }
   leaving.value = 'deny'
   await navigateTo(redirectTo.toString(), { external: true, replace: true })
@@ -99,7 +90,7 @@ async function switchAccount() {
     </div>
 
     <div
-      v-else-if="authorization && user"
+      v-else-if="request && authorization && user"
       class="flex flex-col gap-6"
     >
       <div>
@@ -117,7 +108,7 @@ async function switchAccount() {
             Returns to
           </dt>
           <dd class="mt-1 font-mono break-all text-highlighted">
-            {{ redirectHost }}
+            {{ redirectHost(authorization.redirect_uri) }}
           </dd>
         </div>
         <div>
@@ -136,7 +127,7 @@ async function switchAccount() {
               color="neutral"
               variant="link"
               class="shrink-0 px-0"
-              :disabled="approving || !!leaving"
+              :disabled="busy"
               @click="switchAccount"
             />
           </dd>
@@ -154,8 +145,8 @@ async function switchAccount() {
           size="lg"
           block
           :loading="approving || leaving === 'approve'"
-          :disabled="!!leaving"
-          @click="onApprove"
+          :disabled="busy"
+          @click="approve(request)"
         />
         <UButton
           label="Deny"
@@ -164,8 +155,8 @@ async function switchAccount() {
           variant="subtle"
           block
           :loading="leaving === 'deny'"
-          :disabled="approving || !!leaving"
-          @click="deny"
+          :disabled="busy"
+          @click="deny(authorization.redirect_uri, request.state)"
         />
       </div>
     </div>

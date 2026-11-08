@@ -27,6 +27,10 @@ export interface OAuthAuthorized {
   redirect_to: string
 }
 
+export function redirectHost(redirectUri: string) {
+  return new URL(redirectUri).host
+}
+
 export interface OAuthGrant {
   id: number
   client_id: string
