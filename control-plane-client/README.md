@@ -157,7 +157,7 @@ AI apps such as claude.ai and ChatGPT sign in to Beacon's MCP server with
 - **The request.** `oauthAuthorizeSchema` (`shared/utils/oauth.ts`) reads it from the query. Without a `client_id` or
   `redirect_uri` the page says the link is incomplete; Beacon checks the rest with `GET /oauth/authorize` while the
   page renders.
-- **Keyed by the full URL.** `definePageMeta({ key })` remounts the page whenever the query changes.
+- **A new query is a new page.** The page is [keyed by its full URL](#rules).
 - **The card.**
   - It shows the app's name, the host it returns to and the signed-in user, with Switch account (sign out, then back
     here).
@@ -399,6 +399,18 @@ refetches the access.
 - **Queries count as used from `refresh()`.** Pinia Colada normally counts a component as using a query once it mounts,
   so with `gcTime: 0` a page awaiting several queries would drop the first to answer. The plugin in `colada.options.ts`
   tracks the component from the moment its setup calls `refresh()`.
+- **Await a query only while it's pending.**
+  - A page that needs data in its server-rendered HTML calls `await refresh()` inside `if (isPending.value)`, plus the
+    query's own `enabled` condition, such as `canRead.value`.
+  - Setup runs again in the browser while the page hydrates. The query then already holds the server's result, so the
+    check skips it.
+  - Without the check, the browser fetches again, and an error from the server is refetched.
+- **Pages that read their query once remount when it changes.**
+  - `accept-invitation.vue`, `accept-organization-invitation.vue`, `reset-password.vue` and `oauth/authorize.vue` copy
+    their query into constants during setup. So `definePageMeta({ key: route => route.fullPath })` gives a new query a
+    new page.
+  - Pages whose query is UI state, such as filters, `?tab=` or `?account=`, keep the default key, so changing it with
+    `router.replace` doesn't remount them.
 - **One set of options per key on screen.** The last `useQuery` for a key sets the options of its entry, so a component
   that passes `enabled: false` for a key the page also reads stops invalidation from refetching it. Such a component
   takes the data as a prop instead, as `RuleInput.vue` takes the segments from `FlagRulesField.vue`.

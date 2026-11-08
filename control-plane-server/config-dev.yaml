@@ -1,8 +1,8 @@
 api:
   server:
     addr: localhost
-    port: 8080
-  public_url: http://localhost:8080
+    port: 9090
+  public_url: http://localhost:9090
   debug_mode: true
   jwt:
     audience: localhost

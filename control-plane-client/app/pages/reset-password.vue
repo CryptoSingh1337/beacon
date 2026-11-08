@@ -4,7 +4,8 @@ import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui'
 useSeoMeta({ title: 'Reset password' })
 definePageMeta({
   layout: 'auth',
-  auth: false
+  auth: false,
+  key: route => route.fullPath
 })
 
 const route = useRoute()

@@ -3,7 +3,8 @@ import type { ButtonProps } from '@nuxt/ui'
 
 useSeoMeta({ title: 'Accept invitation' })
 definePageMeta({
-  layout: 'dashboard'
+  layout: 'dashboard',
+  key: route => route.fullPath
 })
 
 const route = useRoute()
