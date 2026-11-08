@@ -310,9 +310,10 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   by the SHA-256 of its secret, revoked keys included, so the `401` can say why.
 - The session-only routes need an access token (`SessionOnly`), so they refuse every key and OAuth token:
   `POST /change-password`, `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me`,
-  the `/me/api-keys` routes, `GET` and `POST /oauth/authorize`, the `/me/oauth-grants` routes and the project
-  [API key](#api-keys) routes. `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside projects
-  and organizations that doesn't say whether it needs one.
+  the `/me/api-keys` routes, `GET` and `POST /oauth/authorize`, the `/me/oauth-grants` routes, the project
+  [API key](#api-keys) routes, and sending an invitation in a [project](#invitations) or
+  [organization](#organizations). `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside
+  projects and organizations that doesn't say whether it needs one.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.
@@ -321,7 +322,7 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   same routes.
 - A project key's access is one `ALLOW` of its scopes on `project/<key>` (`apiKeyAccess` in
   `internal/core/service/authorization.go`), never an owner's. `GET .../access` returns it, and every check inside a
-  service uses it: inviting allows only roles they cover, and removing an owner is refused, even the key's creator.
+  service uses it: removing an owner is refused, even the key's creator.
 - A project key acts as its creator: `created_by` and `updated_by` get the creator's id, and audit events also record
   the key (see [Audit log](#audit-log)). A key keeps working after its creator leaves; owners revoke it.
 - `last_used_at` is written at most once a minute per key (`apiKeyUseInterval` in `internal/core/service/api_key.go`),
@@ -554,6 +555,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 - Invitations work like [project invitations](#invitations): the email links to
   `mail.accept_organization_invitation_url?token=<token>`, the token expires after 7 days, inviting the same email again
   resends, and the invitee accepts while signed in with the invited email.
+- Only a signed-in session can send an invitation, as in a project. A personal key can still list and revoke them.
 - Deleting an organization deletes its projects as deleting a project does, then its members and pending invitations,
   in one transaction.
 - [Deleting an account](#account-deletion) deletes every organization whose only `OWNER` is that user, even when others
@@ -1101,10 +1103,12 @@ with a rule that refers to the segment.
 
 - An invitation is `{id, project_id, email, role_id, role, invited_by, expires_at, created_at}`. `role_id` is a role
   from `GET /projects/:projectKey/roles` and `role` its name; `invited_by` is the inviter's name.
+- Only a signed-in session can send an invitation (`SessionOnly`): an accepted one doesn't expire, so a short-lived
+  [API key](#api-key-authentication) could otherwise grant lasting access. Keys can still list and revoke invitations.
 - Only an owner can invite with the built-in `OWNER` role. Anyone else can offer a role only if they are allowed
   everything it grants, so an invitation can't give more than its inviter has or escape a `DENY` they are under. Each
-  catalog action the role allows is checked as for [API key](#api-keys) scopes: on `project/<key>`, or on
-  `project/<key>/environment/*` and each environment (`InvitationDomainService.checkGrantable`).
+  catalog action the role allows is checked on `project/<key>`, or on `project/<key>/environment/*` and each
+  environment (`InvitationDomainService.checkGrantable`).
 - `GET .../invitations/roles` lists the roles that rule lets the user invite with, in the shape and order of
   `GET /projects/:projectKey/roles` (`InvitationDomainService.ListRoles`). It filters each page, so a page can hold
   fewer than `limit`, or none with a `next_cursor`; follow `next_cursor` to the end.

@@ -169,28 +169,6 @@ func TestInvite(t *testing.T) {
 	}
 }
 
-func TestInvite_WithAnApiKey(t *testing.T) {
-	keyAccess := apiKeyAccess(domain.AuthenticatedApiKey{Id: 12, ProjectId: 5, ProjectKey: "k5", Scopes: []string{domain.MemberInvite, domain.ProjectRead, domain.EnvironmentRead}})
-	tests := []struct {
-		name   string
-		roleId uint64
-		want   error
-	}{
-		{"a role its scopes cover", viewerRoleId, nil},
-		{"a role granting more", editorRoleId, domain.ErrForbidden},
-		{"the owner role", ownerRoleId, domain.ErrForbidden},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newInvitationFixture()
-			command := domain.InviteMemberCommand{UserId: 3, Access: keyAccess, Email: "carol@example.com", RoleId: tt.roleId}
-			if _, _, err := f.svc.Invite(context.Background(), command); !errors.Is(err, tt.want) {
-				t.Fatalf("err = %v, want %v", err, tt.want)
-			}
-		})
-	}
-}
-
 func TestInvite_Invalid(t *testing.T) {
 	tests := []struct {
 		name   string

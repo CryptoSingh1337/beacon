@@ -89,7 +89,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 	e.DELETE("/organizations/:orgKey/members/me", v1(organizationMembers.Leave), orgCan(domain.OrganizationRead))
 
 	organizationInvitations := handlers.NewOrganizationInvitationHandler(services.OrganizationInvitationService)
-	e.POST("/organizations/:orgKey/invitations", v1(organizationInvitations.Create), orgCan(domain.OrganizationMemberManage))
+	e.POST("/organizations/:orgKey/invitations", v1(organizationInvitations.Create), SessionOnly, orgCan(domain.OrganizationMemberManage))
 	e.GET("/organizations/:orgKey/invitations", v1(organizationInvitations.List), orgCan(domain.OrganizationMemberManage))
 	e.DELETE("/organizations/:orgKey/invitations/:invitationId", v1(organizationInvitations.Delete), orgCan(domain.OrganizationMemberManage))
 	e.POST("/accept-organization-invitation", v1(organizationInvitations.Accept))
@@ -130,7 +130,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Delete), can(domain.FlagDelete))
 
 	invitations := handlers.NewInvitationHandler(services.InvitationService)
-	e.POST("/projects/:projectKey/invitations", v1(invitations.Create), can(domain.MemberInvite))
+	e.POST("/projects/:projectKey/invitations", v1(invitations.Create), SessionOnly, can(domain.MemberInvite))
 	e.GET("/projects/:projectKey/invitations", v1(invitations.List), can(domain.MemberInvite))
 	e.GET("/projects/:projectKey/invitations/roles", v1(invitations.ListRoles), can(domain.MemberInvite))
 	e.DELETE("/projects/:projectKey/invitations/:invitationId", v1(invitations.Delete), can(domain.MemberInvite))

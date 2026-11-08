@@ -62,25 +62,26 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-090 · A short-lived API key can grant lasting access through an invitation
+### ISS-091 · A short-lived personal key can raise an existing member's access for good
 
-**Type:** Security · **Area:** server/invitations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+**Type:** Security · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
 
-- **Problem:** An accepted invitation gives a membership with no expiry, whatever credential sent it. An owner's expiring
-  personal key can invite an account as project Owner or organization Admin, and a project key with `member:invite` can
-  invite to any role its scopes cover.
-- **Where:** `POST /projects/:projectKey/invitations` and `POST /organizations/:orgKey/invitations` in
-  `internal/adapter/inbound/rest/routes.go`.
-- **Impact:** Whoever holds a short-lived key can keep access after it expires or is revoked, until an owner notices the
-  member and removes them. It takes a second account, and the member shows under Members.
-- **Fix:** Make the invitation routes `SessionOnly`, or accept it as owner-maintained, as with ISS-033 and ISS-058.
-- **Notes:** ISS-088 closed the same gap for keys creating keys, but an Owner invited this way can create never-expiring
-  keys from their own session.
+- **Problem:** A change to a member doesn't expire with the key that made it. An owner's expiring personal key can make
+  an existing member a project or organization Owner, set their policy, or widen a role or policy they hold.
+- **Where:** `PUT /projects/:projectKey/members/:userId/roles` and `.../policy`,
+  `PUT /organizations/:orgKey/members/:userId`, and `PUT` on `/projects/:projectKey/roles/:roleId` and
+  `/policies/:policyId` in `internal/adapter/inbound/rest/routes.go`.
+- **Impact:** Whoever holds the key and controls an account already in the project or organization keeps access after
+  the key expires or is revoked, until an owner notices. Project keys can't do this: `member:manage`, `role:manage` and
+  `policy:manage` aren't in the catalog, and organization routes refuse them.
+- **Fix:** Make these routes `SessionOnly`, or accept it as owner-maintained, as with ISS-033 and ISS-058.
+- **Notes:** ISS-090 closed the same gap for adding a new member.
 
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-090 | A short-lived API key can grant lasting access through an invitation                       | Fixed                                          | 2026-11-08 |
 | ISS-089 | The audit log action group shows its raw name                                              | Fixed                                          | 2026-11-08 |
 | ISS-088 | An owner's expiring personal key can create a project key that never expires               | Fixed                                          | 2026-11-08 |
 | ISS-078 | An expiring API key can create a key that never expires                                    | Fixed                                          | 2026-11-08 |
