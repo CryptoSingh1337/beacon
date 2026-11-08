@@ -916,8 +916,9 @@ user. It lists only their own keys, with the prefix, creation date, last use ("N
 and marks expired keys. A failed list request shows a retry action inside the section, leaving the rest of the modal
 usable.
 
-- A personal key acts as the user, with their current permissions, everywhere except the account settings and project
-  API keys (see [API key authentication](../control-plane-server/README.md#api-key-authentication)).
+- A personal key acts as the user, with their current permissions, everywhere except the account settings, project
+  API keys and the routes that can give someone more access (see
+  [API key authentication](../control-plane-server/README.md#api-key-authentication)).
 - **New API key** (`app/components/user/UserApiKeyModal.vue`) takes a name and an expiry (30 days, 90 days, 1 year or
   none). There is no permission picker, since the key uses the user's current permissions.
 - The secret is shown once with a copy button and how to send it; only **Done** closes the secret display. It isn't

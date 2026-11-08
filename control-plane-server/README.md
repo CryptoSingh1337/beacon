@@ -311,9 +311,11 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
 - The session-only routes need an access token (`SessionOnly`), so they refuse every key and OAuth token:
   `POST /change-password`, `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me`,
   the `/me/api-keys` routes, `GET` and `POST /oauth/authorize`, the `/me/oauth-grants` routes, the project
-  [API key](#api-keys) routes, and sending an invitation in a [project](#invitations) or
-  [organization](#organizations). `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside
-  projects and organizations that doesn't say whether it needs one.
+  [API key](#api-keys) routes, and the routes that can give someone more access: sending an
+  [invitation](#invitations), changing a [member's](#members) roles or inline policy or an
+  [organization member's](#organizations) role, and `PUT` on a [role](#roles) or [policy](#policies).
+  `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside projects and organizations that
+  doesn't say whether it needs one.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.
@@ -555,7 +557,8 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 - Invitations work like [project invitations](#invitations): the email links to
   `mail.accept_organization_invitation_url?token=<token>`, the token expires after 7 days, inviting the same email again
   resends, and the invitee accepts while signed in with the invited email.
-- Only a signed-in session can send an invitation, as in a project. A personal key can still list and revoke them.
+- Only a signed-in session can send an invitation or change a member's role (`SessionOnly`), as in a project. A
+  personal key can still list and revoke invitations and remove members.
 - Deleting an organization deletes its projects as deleting a project does, then its members and pending invitations,
   in one transaction.
 - [Deleting an account](#account-deletion) deletes every organization whose only `OWNER` is that user, even when others
@@ -1152,6 +1155,9 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 
 - A member is `{user_id, name, email, image, roles, policy, version, joined_at}`; `:userId` is its `user_id`. `roles`
   is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
+- Both PUTs and `DELETE .../policy` need a signed-in session (`SessionOnly`): a change to a member doesn't expire with
+  the [API key](#api-key-authentication) that made it, so a short-lived key could otherwise grant lasting access. Keys
+  can still remove members.
 - Both PUTs and `DELETE .../policy` must send the `version` they read. Each adds 1 in the same conditional `UPDATE`
   (`AccessRepository.BumpMemberVersion` for roles, `AccessRepository.SetMemberPolicy`,
   `AccessRepository.RemoveMemberPolicy`), so of two concurrent edits from one version, the second answers `409`.
@@ -1191,6 +1197,9 @@ project and are read-only; a project adds its own.
 
 - A role is `{id, project_id, name, description, policies, version, created_at, updated_at}`. `project_id` is `null`
   for a built-in role, and `policies` is `[{id, name}]` by id.
+- PUT needs a signed-in session (`SessionOnly`): it changes what every member holding the role may do, which outlasts a
+  short-lived [API key](#api-key-authentication). A personal key can still create and delete roles, which changes
+  nobody's access.
 - PUT must send the `version` it read. Each update adds 1 in the same conditional `UPDATE` (`RoleRepository.Update`),
   like [policies](#policies).
 - `policy_ids` replaces the role's policies; an omitted or empty list leaves the role with none. A role can hold
@@ -1226,6 +1235,9 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
 
 - A policy is `{id, project_id, name, description, document, version, created_at, updated_at}`. `project_id` is `null`
   for a built-in policy.
+- PUT needs a signed-in session (`SessionOnly`): it changes what every member whose role holds the policy may do, which
+  outlasts a short-lived [API key](#api-key-authentication). A personal key can still create and delete policies, which
+  changes nobody's access.
 - PUT replaces the name, description and document, and must send the `version` it read. Each update adds 1 in the same
   conditional `UPDATE` (`PolicyRepository.Update`), like flags.
 - A policy a role holds can't be deleted: take it off those roles first.

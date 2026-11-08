@@ -31,7 +31,7 @@ function onSubmit(event: FormSubmitEvent<UserApiKeyInput>) {
 <template>
   <UModal
     :title="created ? 'Copy your API key' : 'New personal API key'"
-    :description="created ? 'Store it somewhere safe, like your automation\'s secrets.' : 'It acts as you, with your current permissions, everywhere except your account settings and project API keys.'"
+    :description="created ? 'Store it somewhere safe, like your automation\'s secrets.' : 'It acts as you, with your current permissions, everywhere except your account settings, project API keys and giving anyone more access.'"
     :dismissible="!created"
     :close="!created"
   >

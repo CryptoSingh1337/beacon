@@ -40,7 +40,7 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
   <section class="flex flex-col gap-4">
     <p class="text-sm text-muted">
       Keys for your scripts and tools. A key acts as you, with your current permissions, everywhere except your account
-      settings and project API keys.
+      settings, project API keys and giving anyone more access.
     </p>
 
     <UButton

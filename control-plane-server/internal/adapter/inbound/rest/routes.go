@@ -84,7 +84,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 
 	organizationMembers := handlers.NewOrganizationMemberHandler(services.OrganizationMemberService)
 	e.GET("/organizations/:orgKey/members", v1(organizationMembers.List), orgCan(domain.OrganizationRead))
-	e.PUT("/organizations/:orgKey/members/:userId", v1(organizationMembers.SetRole), orgCan(domain.OrganizationMemberManage))
+	e.PUT("/organizations/:orgKey/members/:userId", v1(organizationMembers.SetRole), SessionOnly, orgCan(domain.OrganizationMemberManage))
 	e.DELETE("/organizations/:orgKey/members/:userId", v1(organizationMembers.Remove), orgCan(domain.OrganizationMemberManage))
 	e.DELETE("/organizations/:orgKey/members/me", v1(organizationMembers.Leave), orgCan(domain.OrganizationRead))
 
@@ -138,16 +138,16 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 
 	members := handlers.NewMemberHandler(services.MemberService)
 	e.GET("/projects/:projectKey/members", v1(members.List), can(domain.ProjectRead))
-	e.PUT("/projects/:projectKey/members/:userId/roles", v1(members.SetRoles), can(domain.MemberManage))
-	e.PUT("/projects/:projectKey/members/:userId/policy", v1(members.SetPolicy), can(domain.MemberManage))
-	e.DELETE("/projects/:projectKey/members/:userId/policy", v1(members.RemovePolicy), can(domain.MemberManage))
+	e.PUT("/projects/:projectKey/members/:userId/roles", v1(members.SetRoles), SessionOnly, can(domain.MemberManage))
+	e.PUT("/projects/:projectKey/members/:userId/policy", v1(members.SetPolicy), SessionOnly, can(domain.MemberManage))
+	e.DELETE("/projects/:projectKey/members/:userId/policy", v1(members.RemovePolicy), SessionOnly, can(domain.MemberManage))
 	e.DELETE("/projects/:projectKey/members/:userId", v1(members.Remove), can(domain.MemberRemove))
 	e.DELETE("/projects/:projectKey/members/me", v1(members.Leave))
 
 	policies := handlers.NewPolicyHandler(services.PolicyService)
 	e.GET("/projects/:projectKey/policies", v1(policies.List), can(domain.ProjectRead))
 	e.POST("/projects/:projectKey/policies", v1(policies.Create), can(domain.PolicyManage))
-	e.PUT("/projects/:projectKey/policies/:policyId", v1(policies.Update), can(domain.PolicyManage))
+	e.PUT("/projects/:projectKey/policies/:policyId", v1(policies.Update), SessionOnly, can(domain.PolicyManage))
 	e.DELETE("/projects/:projectKey/policies/:policyId", v1(policies.Delete), can(domain.PolicyManage))
 
 	attributes := handlers.NewContextAttributeHandler(services.ContextAttributeService)
@@ -176,7 +176,7 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 	roles := handlers.NewRoleHandler(services.RoleService)
 	e.GET("/projects/:projectKey/roles", v1(roles.List), can(domain.ProjectRead))
 	e.POST("/projects/:projectKey/roles", v1(roles.Create), can(domain.RoleManage))
-	e.PUT("/projects/:projectKey/roles/:roleId", v1(roles.Update), can(domain.RoleManage))
+	e.PUT("/projects/:projectKey/roles/:roleId", v1(roles.Update), SessionOnly, can(domain.RoleManage))
 	e.DELETE("/projects/:projectKey/roles/:roleId", v1(roles.Delete), can(domain.RoleManage))
 
 	apiKeys := handlers.NewApiKeyHandler(services.ApiKeyService)

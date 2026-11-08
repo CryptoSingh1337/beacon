@@ -62,25 +62,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-091 · A short-lived personal key can raise an existing member's access for good
-
-**Type:** Security · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** A change to a member doesn't expire with the key that made it. An owner's expiring personal key can make
-  an existing member a project or organization Owner, set their policy, or widen a role or policy they hold.
-- **Where:** `PUT /projects/:projectKey/members/:userId/roles` and `.../policy`,
-  `PUT /organizations/:orgKey/members/:userId`, and `PUT` on `/projects/:projectKey/roles/:roleId` and
-  `/policies/:policyId` in `internal/adapter/inbound/rest/routes.go`.
-- **Impact:** Whoever holds the key and controls an account already in the project or organization keeps access after
-  the key expires or is revoked, until an owner notices. Project keys can't do this: `member:manage`, `role:manage` and
-  `policy:manage` aren't in the catalog, and organization routes refuse them.
-- **Fix:** Make these routes `SessionOnly`, or accept it as owner-maintained, as with ISS-033 and ISS-058.
-- **Notes:** ISS-090 closed the same gap for adding a new member.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-091 | A short-lived personal key can raise an existing member's access for good                  | Fixed                                          | 2026-11-08 |
 | ISS-090 | A short-lived API key can grant lasting access through an invitation                       | Fixed                                          | 2026-11-08 |
 | ISS-089 | The audit log action group shows its raw name                                              | Fixed                                          | 2026-11-08 |
 | ISS-088 | An owner's expiring personal key can create a project key that never expires               | Fixed                                          | 2026-11-08 |
