@@ -558,6 +558,20 @@ func TestAccessRepository_SetMemberPolicy(t *testing.T) {
 	if member, err := access.FindMember(ctx, checkout.Id, alice.Id); err != nil || member.Policy != nil || member.Version != 3 {
 		t.Fatalf("FindMember after clearing = %+v, %v, want no policy at version 3", member, err)
 	}
+	if _, err := access.RemoveMemberPolicy(ctx, checkout.Id, alice.Id, bob.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RemoveMemberPolicy of a cleared policy err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if member, err := access.FindMember(ctx, checkout.Id, alice.Id); err != nil || member.Version != 3 {
+		t.Fatalf("FindMember after clearing twice = %+v, %v, want version 3", member, err)
+	}
+	carol := createUser(t, pool, "carol@example.com")
+	addMember(t, pool, checkout.Id, carol.Id, builtInRole(t, pool, domain.ViewerRole).Id)
+	if _, err := access.RemoveMemberPolicy(ctx, checkout.Id, carol.Id, bob.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RemoveMemberPolicy of a member who never had a policy err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if member, err := access.FindMember(ctx, checkout.Id, carol.Id); err != nil || member.Version != 1 {
+		t.Fatalf("FindMember of a member who never had a policy = %+v, %v, want version 1", member, err)
+	}
 	if _, err := access.SetMemberPolicy(ctx, checkout.Id, bob.Id, 1, inline, alice.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("SetMemberPolicy of a non-member err = %v, want %v", err, domain.ErrNotFound)
 	}

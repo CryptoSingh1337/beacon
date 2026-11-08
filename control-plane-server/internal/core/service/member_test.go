@@ -194,17 +194,26 @@ func TestRemoveMemberPolicy(t *testing.T) {
 	inline := document(statement(domain.DENY, domain.FlagDelete, "*"))
 	f.access.members[1].Policy = &inline
 
-	got, err := f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 9})
+	got, removed, err := f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 9})
 	if err != nil {
 		t.Fatalf("RemovePolicy: %v", err)
 	}
-	if got.UserId != 9 || got.Version != 2 || got.Policy != nil || f.access.members[1].Policy != nil {
-		t.Fatalf("member = %+v, stored = %+v, want the policy removed at version 2", got, f.access.members[1])
+	if !removed || got.UserId != 9 || got.Version != 2 || got.Policy != nil || f.access.members[1].Policy != nil {
+		t.Fatalf("member = %+v, removed = %v, stored = %+v, want the policy removed at version 2", got, removed, f.access.members[1])
 	}
 
-	_, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 4})
-	if !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("RemovePolicy of a non-member err = %v, want %v", err, domain.ErrNotFound)
+	got, removed, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 7, ProjectId: 5, MemberId: 9})
+	if err != nil {
+		t.Fatalf("RemovePolicy with no policy: %v", err)
+	}
+	stored := f.access.members[1]
+	if removed || got.UserId != 9 || got.Version != 2 || stored.Version != 2 || stored.UpdatedBy == nil || *stored.UpdatedBy != 3 {
+		t.Fatalf("member = %+v, removed = %v, stored = %+v, want nothing changed at version 2", got, removed, stored)
+	}
+
+	_, removed, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 4})
+	if removed || !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RemovePolicy of a non-member removed = %v, err = %v, want false and %v", removed, err, domain.ErrNotFound)
 	}
 }
 

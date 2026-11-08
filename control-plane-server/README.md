@@ -1151,7 +1151,8 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
 - Both PUTs must send the `version` they read. Each adds 1 in the same conditional `UPDATE`
   (`AccessRepository.BumpMemberVersion` for roles, `AccessRepository.SetMemberPolicy`), so of two concurrent edits from
-  one version, the second answers `409`. `DELETE .../policy` needs no `version` but also adds 1.
+  one version, the second answers `409`. `DELETE .../policy` needs no `version`. It adds 1 when it clears a policy; on a
+  member with none it answers `200` and changes nothing.
 - `PUT .../roles` replaces the member's roles with `role_ids`, which needs at least one. Roles the member keeps are left
   in place. `joined_at` is when they became a member and never changes.
 - A project always keeps an `OWNER`. Dropping `OWNER` from a member or removing one first locks the project's owner
@@ -1344,7 +1345,7 @@ A project's log holds these events:
 | `project.updated`                                                                  | `PUT /projects/:projectKey`                                                                                         |
 | `environment.created`, `environment.updated`, `environment.deleted`                | The [environment](#projects-and-environments) routes                                                                |
 | `member.joined`                                                                    | `POST /accept-invitation`, with the invitee as the actor                                                            |
-| `member.roles_changed`, `member.policy_changed`                                    | `PUT .../members/:userId/roles`; `PUT` and `DELETE .../members/:userId/policy`                                      |
+| `member.roles_changed`, `member.policy_changed`                                    | `PUT .../members/:userId/roles`; `PUT` and `DELETE .../members/:userId/policy`; a `DELETE` with no policy gets none |
 | `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`; leaving or removal from the organization                     |
 | `invitation.created`, `invitation.revoked`                                         | The [invitation](#invitations) routes; inviting an email again is another `invitation.created`                      |
 | `role.created`, `role.updated`, `role.deleted`                                     | The [role](#roles) routes                                                                                           |

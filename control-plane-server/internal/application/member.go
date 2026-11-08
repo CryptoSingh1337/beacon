@@ -59,10 +59,11 @@ func (s *MemberApplicationService) SetMemberPolicy(ctx context.Context, command 
 
 func (s *MemberApplicationService) RemoveMemberPolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error) {
 	var member domain.Member
+	var removed bool
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
-		member, err = s.members.RemovePolicy(ctx, command)
-		if err != nil {
+		member, removed, err = s.members.RemovePolicy(ctx, command)
+		if err != nil || !removed {
 			return err
 		}
 		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditMemberPolicyChanged, member.UserId, member.Name, command.UserId)
@@ -70,7 +71,9 @@ func (s *MemberApplicationService) RemoveMemberPolicy(ctx context.Context, comma
 	if err != nil {
 		return domain.Member{}, err
 	}
-	slog.InfoContext(ctx, "Removed member policy", "project_id", command.ProjectId, "member_id", command.MemberId)
+	if removed {
+		slog.InfoContext(ctx, "Removed member policy", "project_id", command.ProjectId, "member_id", command.MemberId)
+	}
 	return member, nil
 }
 

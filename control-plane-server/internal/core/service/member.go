@@ -87,11 +87,17 @@ func (s *MemberDomainService) SetPolicy(ctx context.Context, command domain.SetM
 	return s.access.FindMember(ctx, command.ProjectId, command.MemberId)
 }
 
-func (s *MemberDomainService) RemovePolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, error) {
-	if _, err := s.access.RemoveMemberPolicy(ctx, command.ProjectId, command.MemberId, command.UserId); err != nil {
-		return domain.Member{}, err
+func (s *MemberDomainService) RemovePolicy(ctx context.Context, command domain.RemoveMemberPolicyCommand) (domain.Member, bool, error) {
+	_, err := s.access.RemoveMemberPolicy(ctx, command.ProjectId, command.MemberId, command.UserId)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return domain.Member{}, false, err
 	}
-	return s.access.FindMember(ctx, command.ProjectId, command.MemberId)
+	removed := err == nil
+	member, err := s.access.FindMember(ctx, command.ProjectId, command.MemberId)
+	if err != nil {
+		return domain.Member{}, false, err
+	}
+	return member, removed, nil
 }
 
 func (s *MemberDomainService) findMemberAtVersion(ctx context.Context, projectId uint64, memberId uint64, version uint64) (domain.ProjectMember, error) {

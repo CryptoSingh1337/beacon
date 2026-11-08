@@ -60,20 +60,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** When a key creates a key, require an `expires_at` no later than its own.
 - **Notes:** Not ISS-058, which is about keys outliving their creator's access.
 
-### ISS-079 · Clearing a member policy that isn't set records a change
-
-**Type:** Bug · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** `DELETE /projects/:projectKey/members/:userId/policy` on a member with no inline policy answers `200`,
-  adds 1 to the member's `version` and records `member.policy_changed`. It should change nothing, as archiving an
-  archived flag does since ISS-054.
-- **Repro:** Call the route twice for the same member; the project audit log shows two `member.policy_changed` events.
-- **Where:** `AccessRepository.RemoveMemberPolicy` in `internal/adapter/outbound/postgres/access_repository.go` and
-  `MemberApplicationService.RemoveMemberPolicy` in `internal/application/member.go`.
-- **Impact:** The audit log shows changes that didn't happen. A client holding the member's `version` gets a needless
-  `409` on its next save.
-- **Notes:** The route takes no `version`, so it also clears a policy saved in the meantime.
-
 ### ISS-080 · MCP OAuth clients, codes and lapsed grants are never purged
 
 **Type:** Debt · **Area:** server/oauth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
@@ -88,10 +74,24 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
+### ISS-086 · Clearing a member policy discards one saved in the meantime
+
+**Type:** Gap · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** `DELETE /projects/:projectKey/members/:userId/policy` takes no `version`, unlike the `PUT`, so it clears
+  whatever policy the member holds at that moment, even one saved after the caller read it.
+- **Where:** `MemberHandler.RemovePolicy` in `internal/adapter/inbound/rest/handlers/member.go`,
+  `AccessRepository.RemoveMemberPolicy` in `internal/adapter/outbound/postgres/access_repository.go`, and
+  `removeMemberPolicy` in `app/composables/useMembers.ts`.
+- **Impact:** With two owners editing one member, "Remove inline policy" can drop a `DENY` the other just saved, with no
+  `409`, and the member's access widens until someone notices.
+- **Fix:** Take `version` on the route like the two PUTs, and send it from the client.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-079 | Clearing a member policy that isn't set records a change                                   | Fixed                                          | 2026-11-08 |
 | ISS-085 | Resetting a password while signed in also says the session expired                         | Fixed                                          | 2026-11-08 |
 | ISS-084 | Add a password answers 401 for a signed-in Google user                                     | Fixed                                          | 2026-11-08 |
 | ISS-077 | Descriptions have no length limit                                                          | Fixed                                          | 2026-11-08 |
