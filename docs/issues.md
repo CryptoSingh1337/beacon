@@ -128,21 +128,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-082 · The e2e skills name the developer's control plane port as 8080
-
-**Type:** Debt · **Area:** infra/skills · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** `config-dev.yaml` serves the dev API on port 9090, but both e2e skills list the developer's port as 8080.
-- **Where:** The port tables in `.claude/skills/e2e-backend/SKILL.md` and `.claude/skills/e2e/SKILL.md`, and the note
-  on checking the developer's server in `e2e-backend`.
-- **Impact:** Whoever follows `e2e-backend` checks a port nothing listens on, so the teardown check that a run left the
-  developer's server alone proves nothing.
-- **Fix:** Change 8080 to 9090 in both skills.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-082 | The e2e skills name the developer's control plane port as 8080                             | Fixed                                          | 2026-11-08 |
 | ISS-081 | The audit log doesn't show that a change came through MCP                                  | Fixed                                          | 2026-11-08 |
 | ISS-072 | Landing page Go example shows an engine API that doesn't exist                             | Fixed                                          | 2026-11-07 |
 | ISS-073 | Attribute usage misses flags that use the attribute through a segment                      | Fixed                                          | 2026-11-07 |

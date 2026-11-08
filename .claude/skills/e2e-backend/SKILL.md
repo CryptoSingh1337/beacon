@@ -16,10 +16,10 @@ Never point tests at the developer's running control plane or database, and neve
 | Piece         | Developer's port | E2E port |
 |---------------|------------------|----------|
 | Postgres      | 5432             | 55432    |
-| Control plane | 8080             | 18080    |
+| Control plane | 9090             | 18080    |
 
 - Check that the E2E ports are free before starting.
-- Note whether the developer's control plane answers on 8080, so the teardown can confirm it still does, or still doesn't.
+- Note whether the developer's control plane answers on 9090, so the teardown can confirm it still does, or still doesn't.
 - Keep binaries, logs and scripts in a new directory in the OS temporary folder, made with `mktemp -d`, and refer to it as `$E2E`. Never put it in the repo or at the root of a drive. Shell variables don't carry over between commands, so set `E2E` to the printed path at the top of each one.
 - Prerequisites: Docker, Go (version in `control-plane-server/go.mod`) and Node (only for the token and JSON helpers).
 

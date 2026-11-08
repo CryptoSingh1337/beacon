@@ -20,7 +20,7 @@ Never point tests at the developer's running servers or database, and never stop
 | Piece         | Developer's port | E2E port |
 |---------------|------------------|----------|
 | Postgres      | 5432             | 55432    |
-| Control plane | 8080             | 18080    |
+| Control plane | 9090             | 18080    |
 | Client        | 3000             | 3100     |
 
 - Check that the E2E ports are free before starting. If one is taken, pick another and use it consistently below.
