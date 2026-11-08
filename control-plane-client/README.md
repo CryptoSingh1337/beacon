@@ -810,8 +810,8 @@ The ⋯ menu holds what the user may do:
 - **Add inline policy** or **Edit inline policy** (owners) edits the member's policy with the statement builder (see
   [Access](#access)). The policy keeps at least one statement. For an owner, the modal notes that owners ignore Deny.
 - **Remove inline policy** (owners) asks for confirmation.
-- Changing roles and saving an inline policy send the member's `version`. If the member changed since, a toast says so,
-  the modal closes and the list refetches.
+- Changing roles, saving an inline policy and removing one send the member's `version`. If the member changed since, a
+  toast says so, any open modal closes and the list refetches.
 - **Remove** asks for confirmation. Only an owner can remove another owner.
 - **Leave project**, on the user's own row, is there for every member. It asks for confirmation, sends
   `DELETE .../members/me` and goes to `/dashboard`.

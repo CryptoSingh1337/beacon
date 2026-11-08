@@ -20,8 +20,8 @@ export function useMembers() {
     return requestFetch(`/api/projects/${projectKey}/members/${userId}/policy`, { method: 'PUT', body, headers })
   }
 
-  function removeMemberPolicy(projectKey: string, userId: number) {
-    return requestFetch(`/api/projects/${projectKey}/members/${userId}/policy`, { method: 'DELETE', headers })
+  function removeMemberPolicy(projectKey: string, userId: number, body: MemberPolicyRemoveInput) {
+    return requestFetch(`/api/projects/${projectKey}/members/${userId}/policy`, { method: 'DELETE', body, headers })
   }
 
   function removeMember(projectKey: string, userId: number) {

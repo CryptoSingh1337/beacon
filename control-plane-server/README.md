@@ -1129,7 +1129,7 @@ A project's members hold one or more roles on it and, optionally, an inline poli
 | `GET /projects/:projectKey/members`                   |                       | `project:read`  | `200` with a page of the members, in the order they joined |
 | `PUT /projects/:projectKey/members/:userId/roles`     | `{version, role_ids}` | `member:manage` | `200` with the member                                      |
 | `PUT /projects/:projectKey/members/:userId/policy`    | `{version, document}` | `member:manage` | `200` with the member                                      |
-| `DELETE /projects/:projectKey/members/:userId/policy` |                       | `member:manage` | `200` with the member                                      |
+| `DELETE /projects/:projectKey/members/:userId/policy` | `{version}`           | `member:manage` | `200` with the member                                      |
 | `DELETE /projects/:projectKey/members/:userId`        |                       | `member:remove` | `200` with no data                                         |
 | `DELETE /projects/:projectKey/members/me`             |                       |                 | `200` with no data; the user leaves the project            |
 
@@ -1149,10 +1149,10 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 
 - A member is `{user_id, name, email, image, roles, policy, version, joined_at}`; `:userId` is its `user_id`. `roles`
   is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
-- Both PUTs must send the `version` they read. Each adds 1 in the same conditional `UPDATE`
-  (`AccessRepository.BumpMemberVersion` for roles, `AccessRepository.SetMemberPolicy`), so of two concurrent edits from
-  one version, the second answers `409`. `DELETE .../policy` needs no `version`. It adds 1 when it clears a policy; on a
-  member with none it answers `200` and changes nothing.
+- Both PUTs and `DELETE .../policy` must send the `version` they read. Each adds 1 in the same conditional `UPDATE`
+  (`AccessRepository.BumpMemberVersion` for roles, `AccessRepository.SetMemberPolicy`,
+  `AccessRepository.RemoveMemberPolicy`), so of two concurrent edits from one version, the second answers `409`.
+- `DELETE .../policy` at the current `version` on a member with no policy answers `200` and changes nothing.
 - `PUT .../roles` replaces the member's roles with `role_ids`, which needs at least one. Roles the member keeps are left
   in place. `joined_at` is when they became a member and never changes.
 - A project always keeps an `OWNER`. Dropping `OWNER` from a member or removing one first locks the project's owner

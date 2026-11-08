@@ -21,7 +21,7 @@ const tab = computed({
   set: (value: string | number) => router.replace({ query: { tab: String(value) } })
 })
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { membersQuery, removeMember, removeMemberPolicy, leaveProject } = useMembers()
 const { invitationsQuery, revokeInvitation } = useInvitations()
 const { environmentsQuery } = useEnvironments()
@@ -68,7 +68,7 @@ const { mutate: remove } = useMutation({
 })
 
 const { mutate: removePolicy } = useMutation({
-  mutation: (member: Member) => removeMemberPolicy(project.key, member.user_id),
+  mutation: (member: Member) => removeMemberPolicy(project.key, member.user_id, { version: member.version }),
   onSuccess: async () => {
     notifySuccess('Inline policy removed')
     await Promise.all([
@@ -76,7 +76,14 @@ const { mutate: removePolicy } = useMutation({
       queryCache.invalidateQueries({ key: projectAccessKey })
     ])
   },
-  onError: notifyFailure
+  onError: (error, member) => {
+    if (isVersionConflict(error)) {
+      notifyError(`${member.name} changed since you opened this page. The list now shows the latest inline policy.`)
+    } else {
+      notifyFailure(error)
+    }
+    return queryCache.invalidateQueries({ key: membersKey(project.key) })
+  }
 })
 
 const { mutate: revoke } = useMutation({

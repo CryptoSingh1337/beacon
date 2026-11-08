@@ -167,12 +167,12 @@ func (r *AccessRepository) SetMemberPolicy(ctx context.Context, projectId uint64
 	)
 }
 
-func (r *AccessRepository) RemoveMemberPolicy(ctx context.Context, projectId uint64, userId uint64, updatedBy uint64) (domain.ProjectMember, error) {
+func (r *AccessRepository) RemoveMemberPolicy(ctx context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error) {
 	return queryOne(ctx, r.pool, toProjectMemberDomain, `
-		UPDATE project_members SET policy = NULL, updated_by = $3, version = version + 1
-		WHERE project_id = $1 AND user_id = $2 AND policy IS NOT NULL AND NOT is_deleted
+		UPDATE project_members SET policy = NULL, updated_by = $4, version = version + 1
+		WHERE project_id = $1 AND user_id = $2 AND version = $3 AND NOT is_deleted
 		RETURNING `+projectMemberColumns,
-		projectId, userId, updatedBy,
+		projectId, userId, version, updatedBy,
 	)
 }
 

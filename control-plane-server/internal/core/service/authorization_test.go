@@ -165,10 +165,10 @@ func (f *fakeAccess) SetMemberPolicy(_ context.Context, projectId uint64, userId
 	return domain.ProjectMember{}, domain.ErrNotFound
 }
 
-func (f *fakeAccess) RemoveMemberPolicy(_ context.Context, projectId uint64, userId uint64, updatedBy uint64) (domain.ProjectMember, error) {
+func (f *fakeAccess) RemoveMemberPolicy(_ context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error) {
 	for i, member := range f.members {
-		if !member.IsDeleted && member.ProjectId == projectId && member.UserId == userId && member.Policy != nil {
-			f.members[i].Policy, f.members[i].Version, f.members[i].UpdatedBy = nil, member.Version+1, &updatedBy
+		if !member.IsDeleted && member.ProjectId == projectId && member.UserId == userId && member.Version == version {
+			f.members[i].Policy, f.members[i].Version, f.members[i].UpdatedBy = nil, version+1, &updatedBy
 			return f.members[i], nil
 		}
 	}

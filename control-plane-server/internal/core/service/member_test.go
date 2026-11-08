@@ -174,6 +174,10 @@ func TestSetMember_StaleVersion(t *testing.T) {
 			_, err := svc.SetPolicy(context.Background(), domain.SetMemberPolicyCommand{UserId: 3, ProjectId: 5, ProjectKey: "k5", MemberId: 9, Version: 2, Document: inline})
 			return err
 		}},
+		{"policy removal with no policy", func(svc *MemberDomainService) error {
+			_, _, err := svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 2})
+			return err
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -194,7 +198,7 @@ func TestRemoveMemberPolicy(t *testing.T) {
 	inline := document(statement(domain.DENY, domain.FlagDelete, "*"))
 	f.access.members[1].Policy = &inline
 
-	got, removed, err := f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 9})
+	got, removed, err := f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 1})
 	if err != nil {
 		t.Fatalf("RemovePolicy: %v", err)
 	}
@@ -202,7 +206,7 @@ func TestRemoveMemberPolicy(t *testing.T) {
 		t.Fatalf("member = %+v, removed = %v, stored = %+v, want the policy removed at version 2", got, removed, f.access.members[1])
 	}
 
-	got, removed, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 7, ProjectId: 5, MemberId: 9})
+	got, removed, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 7, ProjectId: 5, MemberId: 9, Version: 2})
 	if err != nil {
 		t.Fatalf("RemovePolicy with no policy: %v", err)
 	}
@@ -211,9 +215,24 @@ func TestRemoveMemberPolicy(t *testing.T) {
 		t.Fatalf("member = %+v, removed = %v, stored = %+v, want nothing changed at version 2", got, removed, stored)
 	}
 
-	_, removed, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 4})
+	_, removed, err = f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 4, Version: 1})
 	if removed || !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("RemovePolicy of a non-member removed = %v, err = %v, want false and %v", removed, err, domain.ErrNotFound)
+	}
+}
+
+func TestRemoveMemberPolicy_KeepsAPolicySavedSinceTheRead(t *testing.T) {
+	f := newMemberFixture(member(3, ownerRoleId), member(9, editorRoleId))
+	saved := document(statement(domain.DENY, domain.FlagDelete, "*"))
+	f.access.members[1].Policy, f.access.members[1].Version = &saved, 2
+
+	_, removed, err := f.svc.RemovePolicy(context.Background(), domain.RemoveMemberPolicyCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 1})
+	if removed || !errors.Is(err, domain.ErrMemberChanged) {
+		t.Fatalf("RemovePolicy removed = %v, err = %v, want false and %v", removed, err, domain.ErrMemberChanged)
+	}
+	stored := f.access.members[1]
+	if stored.Version != 2 || stored.Policy == nil || !reflect.DeepEqual(*stored.Policy, saved) {
+		t.Fatalf("stored = %+v, want the saved policy kept at version 2", stored)
 	}
 }
 

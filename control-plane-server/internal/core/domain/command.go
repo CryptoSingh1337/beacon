@@ -240,6 +240,7 @@ type RemoveMemberPolicyCommand struct {
 	UserId    uint64
 	ProjectId uint64
 	MemberId  uint64
+	Version   uint64
 }
 
 type RemoveMemberCommand struct {

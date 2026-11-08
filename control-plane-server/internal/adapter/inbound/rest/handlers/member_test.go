@@ -163,11 +163,11 @@ func TestSetMemberPolicy(t *testing.T) {
 
 func TestRemoveMemberPolicy(t *testing.T) {
 	members := &stubMembers{}
-	status, _, res := serveMembers[map[string]any](t, members, http.MethodDelete, "/projects/checkout/members/9/policy", "")
+	status, _, res := serveMembers[map[string]any](t, members, http.MethodDelete, "/projects/checkout/members/9/policy", `{"version": 3}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
-	if members.removePolicy != (domain.RemoveMemberPolicyCommand{UserId: 1, ProjectId: 5, MemberId: 9}) {
+	if members.removePolicy != (domain.RemoveMemberPolicyCommand{UserId: 1, ProjectId: 5, MemberId: 9, Version: 3}) {
 		t.Fatalf("command = %+v", members.removePolicy)
 	}
 	checkBob(t, res.Data)
@@ -254,8 +254,12 @@ func TestMembers_Error(t *testing.T) {
 		{"policy invalid input", http.MethodPut, "/projects/checkout/members/9/policy", document, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"policy not a member", http.MethodPut, "/projects/checkout/members/9/policy", document, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"policy stale version", http.MethodPut, "/projects/checkout/members/9/policy", document, domain.ErrMemberChanged, http.StatusConflict, domain.ErrMemberChanged.Error(), true},
-		{"remove policy invalid user id", http.MethodDelete, "/projects/checkout/members/abc/policy", "", nil, http.StatusBadRequest, "invalid userId", false},
-		{"remove policy not a member", http.MethodDelete, "/projects/checkout/members/9/policy", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"remove policy invalid user id", http.MethodDelete, "/projects/checkout/members/abc/policy", `{"version": 3}`, nil, http.StatusBadRequest, "invalid userId", false},
+		{"remove policy malformed json", http.MethodDelete, "/projects/checkout/members/9/policy", `{"version": `, nil, http.StatusBadRequest, "invalid request body", false},
+		{"remove policy no body", http.MethodDelete, "/projects/checkout/members/9/policy", "", nil, http.StatusBadRequest, "version is required", false},
+		{"remove policy missing version", http.MethodDelete, "/projects/checkout/members/9/policy", `{}`, nil, http.StatusBadRequest, "version is required", false},
+		{"remove policy not a member", http.MethodDelete, "/projects/checkout/members/9/policy", `{"version": 3}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
+		{"remove policy stale version", http.MethodDelete, "/projects/checkout/members/9/policy", `{"version": 3}`, domain.ErrMemberChanged, http.StatusConflict, domain.ErrMemberChanged.Error(), true},
 		{"remove invalid user id", http.MethodDelete, "/projects/checkout/members/0", "", nil, http.StatusBadRequest, "invalid userId", false},
 		{"remove last owner", http.MethodDelete, "/projects/checkout/members/9", "", domain.ErrLastOwner, http.StatusConflict, domain.ErrLastOwner.Error(), true},
 		{"remove an owner as a non-owner", http.MethodDelete, "/projects/checkout/members/9", "", ownerOnly, http.StatusForbidden, ownerOnly.Error(), true},

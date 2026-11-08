@@ -74,23 +74,23 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-086 · Clearing a member policy discards one saved in the meantime
+### ISS-087 · `DELETE` routes on the Nuxt server aren't CSRF-checked
 
-**Type:** Gap · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+**Type:** Gap · **Area:** client/security · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
 
-- **Problem:** `DELETE /projects/:projectKey/members/:userId/policy` takes no `version`, unlike the `PUT`, so it clears
-  whatever policy the member holds at that moment, even one saved after the caller read it.
-- **Where:** `MemberHandler.RemovePolicy` in `internal/adapter/inbound/rest/handlers/member.go`,
-  `AccessRepository.RemoveMemberPolicy` in `internal/adapter/outbound/postgres/access_repository.go`, and
-  `removeMemberPolicy` in `app/composables/useMembers.ts`.
-- **Impact:** With two owners editing one member, "Remove inline policy" can drop a `DENY` the other just saved, with no
-  `409`, and the member's access widens until someone notices.
-- **Fix:** Take `version` on the route like the two PUTs, and send it from the client.
+- **Problem:** nuxt-csurf protects only `POST`, `PUT` and `PATCH` by default, so a `DELETE` to `/api/**` with no
+  `csrf-token` header, or a wrong one, passes the check, though the composables send the token on their deletes.
+- **Where:** The `security.csrf` option in `control-plane-client/nuxt.config.ts`, and nuxt-csurf's `methodsToProtect`.
+- **Impact:** Not exploitable today: a cross-site `DELETE` needs a preflight, which gets no
+  `Access-Control-Allow-Origin`, and the session cookie is `SameSite=Lax`. Those two are all that guard deletes such as
+  `DELETE /api/me`, so changing either would expose them.
+- **Fix:** Add `DELETE` to the methods nuxt-csurf protects.
 
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-086 | Clearing a member policy discards one saved in the meantime                                | Fixed                                          | 2026-11-08 |
 | ISS-079 | Clearing a member policy that isn't set records a change                                   | Fixed                                          | 2026-11-08 |
 | ISS-085 | Resetting a password while signed in also says the session expired                         | Fixed                                          | 2026-11-08 |
 | ISS-084 | Add a password answers 401 for a signed-in Google user                                     | Fixed                                          | 2026-11-08 |

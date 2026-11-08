@@ -21,6 +21,10 @@ type MemberPolicyRequest struct {
 	Document json.RawMessage `json:"document"`
 }
 
+type RemoveMemberPolicyRequest struct {
+	Version uint64 `json:"version"`
+}
+
 type RoleRefResponse struct {
 	Id   uint64 `json:"id"`
 	Name string `json:"name"`
@@ -158,7 +162,15 @@ func (h *MemberHandler) RemovePolicy(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.RemoveMemberPolicyCommand{UserId: userId, ProjectId: project.Id, MemberId: memberId}
+	var req RemoveMemberPolicyRequest
+	if err := c.Bind(&req); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	if req.Version == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "version is required")
+	}
+
+	command := domain.RemoveMemberPolicyCommand{UserId: userId, ProjectId: project.Id, MemberId: memberId, Version: req.Version}
 	member, err := h.members.RemoveMemberPolicy(c.Request().Context(), command)
 	if err != nil {
 		return err

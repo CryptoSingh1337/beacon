@@ -86,6 +86,10 @@ export const memberPolicyUpdateSchema = memberPolicySchema.extend({
   version: id
 })
 
+export const memberPolicyRemoveSchema = z.object({
+  version: id
+})
+
 export const roleSchema = z.object({
   name,
   description,
@@ -397,6 +401,7 @@ export type MemberRolesInput = z.output<typeof memberRolesSchema>
 export type MemberRolesUpdateInput = z.output<typeof memberRolesUpdateSchema>
 export type MemberPolicyInput = z.output<typeof memberPolicySchema>
 export type MemberPolicyUpdateInput = z.output<typeof memberPolicyUpdateSchema>
+export type MemberPolicyRemoveInput = z.output<typeof memberPolicyRemoveSchema>
 export type RoleInput = z.output<typeof roleSchema>
 export type RoleUpdateInput = z.output<typeof roleUpdateSchema>
 export type PolicyInput = z.output<typeof policySchema>
