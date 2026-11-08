@@ -94,7 +94,7 @@ func (s *MemberDomainService) RemovePolicy(ctx context.Context, command domain.R
 	}
 	removed := stored.Policy != nil
 	if removed {
-		_, err := s.access.RemoveMemberPolicy(ctx, command.ProjectId, command.MemberId, command.Version, command.UserId)
+		_, err = s.access.RemoveMemberPolicy(ctx, command.ProjectId, command.MemberId, command.Version, command.UserId)
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.Member{}, false, domain.ErrMemberChanged
 		}
