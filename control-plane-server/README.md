@@ -142,6 +142,14 @@ Conventions that hold for every route:
 - An id in a path or query, such as `:flagId` or `source_environment_id`, is an integer from 1 to 9223372036854775807
   (`BIGINT`'s maximum, checked in `parseId`); anything else answers `400 invalid <name>`. An id in a body, such as
   `role_id` or `flag_ids`, above that maximum answers the same (`checkBodyIds`).
+- Text can't hold a NUL (`U+0000`) or invalid UTF-8, because Postgres refuses both. In any body or query field it
+  answers `400 invalid input: text can't contain NUL characters or invalid UTF-8` (`translate` in
+  `internal/adapter/outbound/postgres/postgres.go`). In a `:projectKey` or `:orgKey` it answers `404`, as an unknown
+  key does (`KeyParam`).
+- A name can't hold control characters or bidi overrides (`U+202A` to `U+202E`, `U+2066` to `U+2069`), and answers
+  `400 invalid input: name can't contain control characters` (`hasControlCharacters` in
+  `internal/core/service/project.go`). Joiners and direction marks (`U+200C` to `U+200F`) are allowed, and descriptions
+  and flag rule values keep their newlines.
 - Routes need `Authorization: Bearer <access token>`, or an [API key](#api-key-authentication) in its place, unless
   they are in `api.whitelisted_path`. An [OAuth token](#oauth) works only through `POST /mcp`.
 - `401` means "your session or key is over" to clients. Other failures, such as a wrong current password or a bad
@@ -1495,8 +1503,9 @@ needs only the URL `<api.public_url>/mcp`:
   - `token_endpoint_auth_method` is `none`, `client_secret_post` or `client_secret_basic`, the default (RFC 7591). A
     client with a secret may send it in the body or with Basic auth. The secret is 26 random lowercase base32
     characters, stored as SHA-256, and never expires.
-  - `client_name` is trimmed and at most 255 characters. It defaults to the first redirect URI's host. Other fields,
-    such as `logo_uri` and `scope`, are ignored.
+  - `client_name` is trimmed, at most 255 characters and free of control characters and bidi overrides, or it answers
+    `invalid_client_metadata`. It defaults to the first redirect URI's host. Other fields, such as `logo_uri` and
+    `scope`, are ignored.
   - Clients are never changed or deleted. The rate limit counts in memory, per IP, so a connector that registers from
     its provider's servers shares that budget with everyone else connecting through it.
 - **Consent.** The authorize routes take a signed-in session only, so no key or OAuth token can mint a grant. Every
@@ -1790,7 +1799,7 @@ The evaluation engine sits behind the `EvaluationEngine` outbound port, whose ad
 2. Implement it in `internal/adapter/outbound/<technology>/`, such as `postgres/`:
    - Use `queryOne` for one row, `queryAll` for many (it returns an empty slice, never `nil`), `queryPage` for a page
      of a [list](#lists) and `exec` for no rows. They join an open transaction through `conn(ctx, pool)` and turn
-     driver errors such as `pgx.ErrNoRows` into `domain` errors through `translate`.
+     driver errors, such as `pgx.ErrNoRows` or text Postgres can't hold, into `domain` errors through `translate`.
    - `queryPage` appends `page.Cursor` and `page.Limit + 1` to the query's arguments, so a list query ends with
      `<keyset> > $n ORDER BY <keyset> LIMIT $n+1` on the next two placeholders. It drops the extra row and takes
      `NextCursor` from the last row it keeps, through the `cursorOf` function it's given.

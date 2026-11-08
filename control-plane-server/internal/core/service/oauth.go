@@ -70,6 +70,10 @@ func (s *OAuthDomainService) RegisterClient(ctx context.Context, command domain.
 		return domain.OAuthClient{}, "", domain.OAuthError{Code: domain.OAuthInvalidClientMetadata,
 			Description: fmt.Sprintf("client_name must be at most %d characters", maxNameLength)}
 	}
+	if hasControlCharacters(name) {
+		return domain.OAuthClient{}, "", domain.OAuthError{Code: domain.OAuthInvalidClientMetadata,
+			Description: "client_name can't contain control characters"}
+	}
 	client := domain.OAuthClient{
 		Key:                     newKey(),
 		Name:                    name,
@@ -255,7 +259,7 @@ func (s *OAuthDomainService) authenticateClient(ctx context.Context, clientId st
 		return domain.OAuthClient{}, domain.OAuthError{Code: domain.OAuthInvalidRequest, Description: "client_id is required"}
 	}
 	client, err := s.clients.FindByKey(ctx, clientId)
-	if errors.Is(err, domain.ErrNotFound) {
+	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidInput) {
 		return domain.OAuthClient{}, domain.OAuthError{Code: domain.OAuthInvalidClient, Description: "unknown client"}
 	}
 	if err != nil {

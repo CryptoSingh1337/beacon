@@ -196,7 +196,12 @@ func (h *MemberHandler) Leave(c *echo.Context) error {
 		return err
 	}
 
-	command := domain.LeaveProjectCommand{UserId: user.Id, ProjectKey: c.Param("projectKey")}
+	projectKey, err := KeyParam(c, "projectKey")
+	if err != nil {
+		return err
+	}
+
+	command := domain.LeaveProjectCommand{UserId: user.Id, ProjectKey: projectKey}
 	if err := h.members.LeaveProject(c.Request().Context(), command); err != nil {
 		return err
 	}

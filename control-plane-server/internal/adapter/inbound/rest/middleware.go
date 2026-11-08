@@ -199,7 +199,11 @@ func RequirePermission(authz port.AuthorizationService, action string) echo.Midd
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			withLogAttrs(c, "action", action)
-			query := domain.GetTargetQuery{ProjectKey: c.Param("projectKey")}
+			projectKey, err := handlers.KeyParam(c, "projectKey")
+			if err != nil {
+				return err
+			}
+			query := domain.GetTargetQuery{ProjectKey: projectKey}
 			if apiKey, ok := handlers.ContextApiKey(c); ok {
 				query.ApiKey = &apiKey
 			} else {
@@ -248,7 +252,11 @@ func RequireOrganizationPermission(organizations port.OrganizationService, authz
 				return err
 			}
 
-			query := domain.GetOrganizationQuery{OrganizationKey: c.Param("orgKey")}
+			organizationKey, err := handlers.KeyParam(c, "orgKey")
+			if err != nil {
+				return err
+			}
+			query := domain.GetOrganizationQuery{OrganizationKey: organizationKey}
 			organization, err := organizations.GetOrganization(c.Request().Context(), query)
 			if err != nil {
 				return err

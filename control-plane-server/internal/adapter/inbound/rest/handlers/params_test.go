@@ -1,6 +1,24 @@
 package handlers
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+func TestParseKey(t *testing.T) {
+	for _, value := range []string{"", "k5", "k3VqzBxr7y2MabcdEfgHiw", "ünï-cødé"} {
+		if key, err := parseKey(value); err != nil || key != value {
+			t.Fatalf("parseKey(%q) = %q, %v, want it back", value, key, err)
+		}
+	}
+	for _, value := range []string{"\x00", "a\x00b", "\xff", "caf\xe9"} {
+		if _, err := parseKey(value); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("parseKey(%q) err = %v, want %v", value, err, domain.ErrNotFound)
+		}
+	}
+}
 
 func TestParseId(t *testing.T) {
 	tests := []struct {

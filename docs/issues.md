@@ -46,36 +46,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
 
-### ISS-075 · Text with a NUL character answers 500
-
-**Type:** Bug · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** A `\u0000` in a stored text field reaches Postgres, which refuses it (`SQLSTATE 22021`, or `22P05` in
-  JSONB), so the route answers `500` instead of `400`. A NUL in a path key answers `500` instead of `404`.
-- **Repro:** `PUT /me` with `{"name": "a\u0000b"}`, or `GET /projects/%00`.
-- **Where:** `validateName` and `validateKey` in `internal/core/service/project.go` check only emptiness and length,
-  and descriptions, flag rule values and expressions, attribute allowed values and segment expressions aren't checked.
-  Environment names, attribute paths and flag tags already answer `400` through their patterns.
-- **Impact:** Nothing leaks, but anyone can write `ERROR` lines on demand, without signing in through `POST /sign-up`.
-- **Fix:** Reject NUL, and probably other control characters, in the shared text checks and in path keys.
-- **Notes:** Names also accept newlines and right-to-left overrides. Found in an `e2e-backend` run. Same class as
-  ISS-041 and ISS-052.
-
-### ISS-076 · Invalid UTF-8 in a flag rule value answers 500
-
-**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** A rule `value` holding bytes that aren't UTF-8 is stored as sent, Postgres refuses it
-  (`SQLSTATE 22021`), and the flag routes answer `500` instead of `400`. String fields are safe, since Go's JSON
-  decoder replaces bad bytes with U+FFFD.
-- **Repro:** `POST .../flags` with `curl --data-binary` and a `JSON` flag whose rule value is `{"a": "caf\xe9"}`, with
-  `\xe9` as the raw byte.
-- **Where:** `validateFlagValue` in `internal/core/service/flag.go`: `json.Unmarshal` accepts invalid UTF-8 and
-  `json.Compact` keeps the raw bytes.
-- **Impact:** Only crafted requests hit it; each one writes an `ERROR` line.
-- **Fix:** Reject a value that isn't valid UTF-8.
-- **Notes:** Related to ISS-075. Other `json.RawMessage` request fields, such as `rollout`, weren't checked.
-
 ### ISS-077 · Descriptions have no length limit
 
 **Type:** Gap · **Area:** server · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
@@ -128,10 +98,26 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
+### ISS-083 · A lone surrogate in a flag rule value answers 500
+
+**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** A rule `value` holding an unpaired surrogate escape is stored as sent, Postgres refuses it
+  (`SQLSTATE 22P02`), and the flag routes answer `500` instead of `400`. String fields are safe, since Go's JSON
+  decoder replaces a lone surrogate with U+FFFD.
+- **Repro:** `POST .../flags` with a `JSON` flag whose rule value is `{"a": "\ud800"}`.
+- **Where:** `validateFlagValue` in `internal/core/service/flag.go`: `json.Unmarshal` accepts the escape and
+  `json.Compact` keeps it.
+- **Impact:** Only crafted requests hit it; each one writes an `ERROR` line.
+- **Fix:** Reject the value in `validateFlagValue`. `22P02` also covers other bad input, so `translate` shouldn't map
+  it.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-076 | Invalid UTF-8 in a flag rule value answers 500                                             | Fixed                                          | 2026-11-08 |
+| ISS-075 | Text with a NUL character answers 500                                                      | Fixed                                          | 2026-11-08 |
 | ISS-082 | The e2e skills name the developer's control plane port as 8080                             | Fixed                                          | 2026-11-08 |
 | ISS-081 | The audit log doesn't show that a change came through MCP                                  | Fixed                                          | 2026-11-08 |
 | ISS-072 | Landing page Go example shows an engine API that doesn't exist                             | Fixed                                          | 2026-11-07 |

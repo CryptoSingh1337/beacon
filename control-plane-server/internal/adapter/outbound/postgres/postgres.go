@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,7 +14,13 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-const uniqueViolation = "23505"
+const (
+	uniqueViolation          = "23505"
+	characterNotInRepertoire = "22021"
+	untranslatableCharacter  = "22P05"
+)
+
+var errUnstorableText = fmt.Errorf("%w: text can't contain NUL characters or invalid UTF-8", domain.ErrInvalidInput)
 
 var uniqueErrors = map[string]error{
 	"users_email_key":                                    domain.ErrEmailTaken,
@@ -143,6 +150,8 @@ func translate(err error) error {
 		return domain.ErrNotFound
 	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && uniqueErrors[pgErr.ConstraintName] != nil:
 		return uniqueErrors[pgErr.ConstraintName]
+	case errors.As(err, &pgErr) && (pgErr.Code == characterNotInRepertoire || pgErr.Code == untranslatableCharacter):
+		return errUnstorableText
 	}
 	return err
 }

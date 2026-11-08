@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ const (
 type fakeOAuthClients struct {
 	clients []domain.OAuthClient
 	err     error
+	findErr error
 }
 
 func (f *fakeOAuthClients) Create(_ context.Context, client domain.OAuthClient) (domain.OAuthClient, error) {
@@ -32,6 +34,9 @@ func (f *fakeOAuthClients) Create(_ context.Context, client domain.OAuthClient) 
 }
 
 func (f *fakeOAuthClients) FindByKey(_ context.Context, key string) (domain.OAuthClient, error) {
+	if f.findErr != nil {
+		return domain.OAuthClient{}, f.findErr
+	}
 	for _, client := range f.clients {
 		if client.Key == key {
 			return client, nil
@@ -237,6 +242,8 @@ func TestRegisterOAuthClient_Rejected(t *testing.T) {
 		{"token response", domain.RegisterOAuthClientCommand{RedirectUris: []string{claudeRedirect}, ResponseTypes: []string{"token"}}, "invalid_client_metadata"},
 		{"other auth method", domain.RegisterOAuthClientCommand{RedirectUris: []string{claudeRedirect}, TokenEndpointAuthMethod: "private_key_jwt"}, "invalid_client_metadata"},
 		{"long name", domain.RegisterOAuthClientCommand{RedirectUris: []string{claudeRedirect}, Name: strings.Repeat("a", 256)}, "invalid_client_metadata"},
+		{"NUL in the name", domain.RegisterOAuthClientCommand{RedirectUris: []string{claudeRedirect}, Name: "a\x00b"}, "invalid_client_metadata"},
+		{"override in the name", domain.RegisterOAuthClientCommand{RedirectUris: []string{claudeRedirect}, Name: "Claude\u202Eevil"}, "invalid_client_metadata"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOAuthFixture()
@@ -412,6 +419,16 @@ func TestExchangeOAuthCode_ClientSecret(t *testing.T) {
 				t.Fatal("a refused client used up the code")
 			}
 		})
+	}
+}
+
+func TestExchangeOAuthCode_ClientIdPostgresRefuses(t *testing.T) {
+	f := newOAuthFixture()
+	f.clients.findErr = fmt.Errorf("%w: text can't contain NUL characters or invalid UTF-8", domain.ErrInvalidInput)
+
+	_, _, err := f.svc.ExchangeCode(context.Background(), domain.ExchangeOAuthCodeCommand{ClientId: "a\x00b", Code: "code"})
+	if oauthErrorCode(err) != "invalid_client" {
+		t.Fatalf("ExchangeCode err = %v, want invalid_client", err)
 	}
 }
 

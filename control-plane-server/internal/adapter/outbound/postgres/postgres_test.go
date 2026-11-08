@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -55,6 +56,64 @@ func items[T any](page domain.Page[T], err error) ([]T, error) {
 
 func newUser(email string) domain.User {
 	return domain.User{Name: "Alice", Email: email, Password: new("hash"), CreatedAt: time.Now().UTC()}
+}
+
+func TestTranslate_TextPostgresRefuses(t *testing.T) {
+	for _, code := range []string{"22021", "22P05"} {
+		if err := translate(&pgconn.PgError{Code: code}); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("translate(%s) = %v, want %v", code, err, domain.ErrInvalidInput)
+		}
+	}
+	other := &pgconn.PgError{Code: "22P02"}
+	if err := translate(other); !errors.Is(err, other) || errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("translate(22P02) = %v, want it unchanged", err)
+	}
+}
+
+func TestRepositories_RefuseTextPostgresCannotHold(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	users := NewUserRepository(pool)
+	clients := NewOAuthClientRepository(pool)
+
+	for _, tt := range []struct {
+		name string
+		call func() error
+	}{
+		{"NUL in TEXT", func() error {
+			user := newUser("nul@example.com")
+			user.Name = "a\x00b"
+			_, err := users.Create(ctx, user)
+			return err
+		}},
+		{"invalid UTF-8 in TEXT", func() error {
+			user := newUser("utf8@example.com")
+			user.Name = "caf\xe9"
+			_, err := users.Create(ctx, user)
+			return err
+		}},
+		{"NUL in JSONB", func() error {
+			_, err := clients.Create(ctx, domain.OAuthClient{Key: "k3VqzBxr7y2MabcdEfgHiw", Name: "Claude", RedirectUris: []string{"https://a.example/\x00"},
+				TokenEndpointAuthMethod: domain.OAuthAuthNone, CreatedAt: time.Now().UTC()})
+			return err
+		}},
+		{"NUL in a lookup", func() error {
+			_, err := clients.FindByKey(ctx, "a\x00b")
+			return err
+		}},
+		{"NUL inside a transaction", func() error {
+			return NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
+				_, err := clients.FindByKey(ctx, "a\x00b")
+				return err
+			})
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want %v", err, domain.ErrInvalidInput)
+			}
+		})
+	}
 }
 
 func TestUserRepository(t *testing.T) {

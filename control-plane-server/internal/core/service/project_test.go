@@ -356,6 +356,22 @@ func TestValidateName_CountsCharacters(t *testing.T) {
 	}
 }
 
+func TestValidateName_ControlCharacters(t *testing.T) {
+	for _, name := range []string{"a\x00b", "Alice\nBob", "a\tb", "a\x7fb", "a\u0085b", "Alice\u202Etxt", "a\u202Ab", "a\u2066b", "a\u2069b"} {
+		if _, err := validateName(name); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("validateName(%q) = %v, want %v", name, err, domain.ErrInvalidInput)
+		}
+	}
+	for _, name := range []string{"Alice Bob", "Anu\u200Dj", "a\u200Cb", "a\u200Fb", "अनुज", "👩\u200D💻"} {
+		if got, err := validateName(name); err != nil || got != name {
+			t.Fatalf("validateName(%q) = %q, %v, want it accepted", name, got, err)
+		}
+	}
+	if got, err := validateName(" Alice\n"); err != nil || got != "Alice" {
+		t.Fatalf("validateName with a trailing newline = %q, %v, want it trimmed", got, err)
+	}
+}
+
 func TestUpdateProject(t *testing.T) {
 	f := newProjectFixture(builtInRoles())
 	created, _ := f.svc.Create(context.Background(), domain.CreateProjectCommand{UserId: 3, Name: "Checkout"})

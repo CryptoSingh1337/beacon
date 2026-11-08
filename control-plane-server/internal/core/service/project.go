@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 	"uuid"
 
@@ -195,5 +196,14 @@ func validateName(name string) (string, error) {
 	if utf8.RuneCountInString(name) > maxNameLength {
 		return "", fmt.Errorf("%w: name must be at most %d characters", domain.ErrInvalidInput, maxNameLength)
 	}
+	if hasControlCharacters(name) {
+		return "", fmt.Errorf("%w: name can't contain control characters", domain.ErrInvalidInput)
+	}
 	return name, nil
+}
+
+func hasControlCharacters(text string) bool {
+	return strings.ContainsFunc(text, func(r rune) bool {
+		return unicode.IsControl(r) || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
+	})
 }
