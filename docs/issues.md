@@ -62,19 +62,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-088 · An owner's expiring personal key can create a project key that never expires
-
-**Type:** Security · **Area:** server/api-keys · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
-
-- **Problem:** `POST /projects/:projectKey/api-keys` accepts an owner's personal key and doesn't check the new key's
-  `expires_at` against the personal key's, so a key that expires tomorrow can create one with no `expires_at`.
-- **Where:** The route in `internal/adapter/inbound/rest/routes.go`, and `ApiKeyDomainService.Create` in
-  `internal/core/service/api_key.go`.
-- **Impact:** Whoever holds an owner's short-lived personal key can turn it into lasting access to that project, until
-  an owner notices the new key and revokes it.
-- **Fix:** Make the project API key routes `SessionOnly`, or require an `expires_at` no later than the personal key's.
-- **Notes:** ISS-078 was the same problem for project keys.
-
 ### ISS-089 · The audit log action group shows its raw name
 
 **Type:** Bug · **Area:** client/policies · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
@@ -86,10 +73,26 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Cosmetic: owners see an internal name in one group heading.
 - **Fix:** Add a label for the group.
 
+### ISS-090 · A short-lived API key can grant lasting access through an invitation
+
+**Type:** Security · **Area:** server/invitations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** An accepted invitation gives a membership with no expiry, whatever credential sent it. An owner's expiring
+  personal key can invite an account as project Owner or organization Admin, and a project key with `member:invite` can
+  invite to any role its scopes cover.
+- **Where:** `POST /projects/:projectKey/invitations` and `POST /organizations/:orgKey/invitations` in
+  `internal/adapter/inbound/rest/routes.go`.
+- **Impact:** Whoever holds a short-lived key can keep access after it expires or is revoked, until an owner notices the
+  member and removes them. It takes a second account, and the member shows under Members.
+- **Fix:** Make the invitation routes `SessionOnly`, or accept it as owner-maintained, as with ISS-033 and ISS-058.
+- **Notes:** ISS-088 closed the same gap for keys creating keys, but an Owner invited this way can create never-expiring
+  keys from their own session.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-088 | An owner's expiring personal key can create a project key that never expires               | Fixed                                          | 2026-11-08 |
 | ISS-078 | An expiring API key can create a key that never expires                                    | Fixed                                          | 2026-11-08 |
 | ISS-087 | `DELETE` routes on the Nuxt server aren't CSRF-checked                                     | Fixed                                          | 2026-11-08 |
 | ISS-086 | Clearing a member policy discards one saved in the meantime                                | Fixed                                          | 2026-11-08 |

@@ -458,6 +458,35 @@ func TestRegisterRoutes_AccountRoutesNeedASession(t *testing.T) {
 	}
 }
 
+func TestRegisterRoutes_ApiKeyRoutesNeedASession(t *testing.T) {
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/projects/checkout/api-keys"},
+		{http.MethodGet, "/projects/checkout/api-keys"},
+		{http.MethodDelete, "/projects/checkout/api-keys/7"},
+	}
+	for _, route := range routes {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			for _, credential := range []echo.MiddlewareFunc{withUserApiKey, withProjectApiKey} {
+				e := echo.New()
+				e.HTTPErrorHandler = handlers.ErrorHandler
+				e.Use(credential)
+				RegisterRoutes(e, port.Services{}, "X-API-Version", handlers.OAuthServer{})
+
+				req := httptest.NewRequest(route.method, route.path, nil)
+				req.Header.Set("X-API-Version", "1.0")
+				rec := httptest.NewRecorder()
+				e.ServeHTTP(rec, req)
+				if rec.Code != http.StatusForbidden || rec.Body.String() != `{"error":{"message":"permission denied: this route needs a signed-in session"}}`+"\n" {
+					t.Fatalf("status = %d, body = %s, want 403 asking for a session", rec.Code, rec.Body.String())
+				}
+			}
+		})
+	}
+}
+
 func TestRegisterRoutes_PersonalKeyReadsTheUser(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = handlers.ErrorHandler

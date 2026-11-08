@@ -299,20 +299,21 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   -H 'X-API-Version: 1.0' -H 'Authorization: Bearer bcn_k3vqzbxr7y2mabcdefghijklmn'
 ```
 
-| Status | When                                                                                                                                                                                                                                                                                                          |
-|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `401`  | No key has the secret (`unknown API key`), the key was revoked, by itself or with its project or account (`API key was revoked`), it is past `expires_at` (`API key is expired`), or a personal key's user no longer exists                                                                                   |
-| `403`  | Any key on an account route (`this route needs a signed-in session`), a project key on a route outside its project's `can(...)` routes (`project API keys can't call this route`), a project key without the route's action (`permission denied: <action>`), or a personal key's user is locked or unverified |
-| `404`  | A project key on another project's routes, as for a non-member                                                                                                                                                                                                                                                |
+| Status | When                                                                                                                                                                                                                                                                                                              |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `401`  | No key has the secret (`unknown API key`), the key was revoked, by itself or with its project or account (`API key was revoked`), it is past `expires_at` (`API key is expired`), or a personal key's user no longer exists                                                                                       |
+| `403`  | Any key on a session-only route (`this route needs a signed-in session`), a project key on a route outside its project's `can(...)` routes (`project API keys can't call this route`), a project key without the route's action (`permission denied: <action>`), or a personal key's user is locked or unverified |
+| `404`  | A project key on another project's routes, as for a non-member                                                                                                                                                                                                                                                    |
 
 - `AuthMiddleware` in `rest/middleware.go` tells credentials apart by prefix: `bcn_u_` is a personal key, `bcn_o_` an
   [OAuth access token](#oauth), any other `bcn_` a project key, and anything else an access token. A key is looked up
   by the SHA-256 of its secret, revoked keys included, so the `401` can say why.
-- The account routes need an access token (`SessionOnly`), so they refuse every key and OAuth token:
+- The session-only routes need an access token (`SessionOnly`), so they refuse every key and OAuth token:
   `POST /change-password`, `POST /sign-out-all`, `PUT /me`, the `/me/totp` routes, `GET /me/deletion`, `DELETE /me`,
-  the `/me/api-keys` routes, `GET` and `POST /oauth/authorize` and the `/me/oauth-grants` routes.
-  `TestRegisterRoutes_AccountRoutesNeedASession` fails for a route outside projects and organizations that doesn't say
-  whether it needs one.
+  the `/me/api-keys` routes, `GET` and `POST /oauth/authorize`, the `/me/oauth-grants` routes and the project
+  [API key](#api-keys) routes. `TestRegisterRoutes_AccountRoutesNeedASession` fails for a route outside projects and
+  organizations that doesn't say whether it needs one, and `TestRegisterRoutes_ApiKeyRoutesNeedASession` covers the
+  project API key routes.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.
@@ -1257,8 +1258,9 @@ permission; a key can't manage keys.
 ### API keys
 
 A project's API keys are for services. Each key is scoped to the actions it may use in its project (see
-[API key authentication](#api-key-authentication)). Only owners manage them: the `api_key` actions aren't in the
-[catalog](#actions-and-resources), so no policy can grant them.
+[API key authentication](#api-key-authentication)). Only owners manage them, from a signed-in session: the `api_key`
+actions aren't in the [catalog](#actions-and-resources), so no policy can grant them, and the routes are `SessionOnly`,
+so no API key can call them.
 
 | Route                                             | Body                             | Action           | Success                                                       |
 |---------------------------------------------------|----------------------------------|------------------|---------------------------------------------------------------|
@@ -1275,7 +1277,7 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 | Status | When                                                                                                                                                                   |
 |--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `400`  | Invalid JSON, `name` or `action_ids` missing, `name` over 255 characters, an unknown or repeated action id, an `expires_at` not in the future, or a non-numeric key id |
-| `403`  | The caller isn't an owner, as with every project key (`permission denied: <action>`)                                                                                   |
+| `403`  | An API key of either kind (`this route needs a signed-in session`), or a caller who isn't an owner (`permission denied: <action>`)                                     |
 | `404`  | The user isn't a member of the project, or the key doesn't exist, is revoked or belongs to another project                                                             |
 
 - A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
@@ -1284,8 +1286,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
 - `expires_at` is optional; a key without it never expires. Names needn't be unique.
 - The secret is `bcn_` and 26 random lowercase base32 characters. Only the create response holds it, as `key`; the
   server stores its SHA-256, and `key_prefix`, its first 8 characters, tells keys apart in lists.
-- A scope must be in the catalog, so an `api_key` action's id is an unknown action id. A project key therefore can't
-  create, list or revoke keys, or make one that outlives its own `expires_at`.
+- A scope must be in the catalog, so an `api_key` action's id is an unknown action id.
+- Since no API key can create a project key, none can make one that outlives its own `expires_at`.
 - Scopes are fixed. To change them, revoke the key and create another. Revoking soft-deletes the key.
 - `last_used_at` is the key's last request, to the minute (see [API key authentication](#api-key-authentication)).
 
