@@ -33,7 +33,9 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Found during an `e2e` run. Server-rendered pages hit the same limit on their own `/api` calls: a project
   page then renders the fatal `Could not load the environments` error before the session read fails. An unreachable
   Beacon does the same: the session read's `GET /me` fails, so any signed-in page, the OAuth consent page included,
-  lands on `/login`.
+  lands on `/login`. The limiter keys on `X-Forwarded-For` or the socket, and a server-rendered page's own `/api` calls
+  have no socket, so without that header every client shares one budget: one client's 49 page loads sent another
+  client's signed-in page to `/login`. A client that sends the header gets its own budget, whatever value it picks.
 
 ### ISS-066 · Per-IP sign-in counters are never purged
 
@@ -45,18 +47,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Rows grow with the networks each account has seen. Normal users add a few; an attacker rotating
   addresses adds one per address per targeted account.
 - **Fix:** Purge rows older than the 15-minute window on a schedule.
-
-### ISS-077 · Forms don't check the description length limit
-
-**Type:** Gap · **Area:** client · **Severity:** Low · **Status:** In progress · **Found:** 2026-11-08
-
-- **Problem:** The server caps a `description` at 500 characters, but the client's forms don't check it, so someone who
-  writes more only finds out from the API's error when they save.
-- **Where:** The shared `description` schema in `control-plane-client/shared/utils/projects.ts`.
-- **Impact:** The form stays open with the text kept, but the message is a toast after submitting rather than on the
-  field.
-- **Fix:** Add the 500-character limit to that schema.
-- **Notes:** The server round is done: `validateDescription` in `internal/core/service/project.go`.
 
 ### ISS-078 · An expiring API key can create a key that never expires
 
@@ -102,6 +92,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-077 | Descriptions have no length limit                                                          | Fixed                                          | 2026-11-08 |
 | ISS-083 | A lone surrogate in a flag rule value answers 500                                          | Fixed                                          | 2026-11-08 |
 | ISS-076 | Invalid UTF-8 in a flag rule value answers 500                                             | Fixed                                          | 2026-11-08 |
 | ISS-075 | Text with a NUL character answers 500                                                      | Fixed                                          | 2026-11-08 |

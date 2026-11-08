@@ -6,6 +6,7 @@ const name = requiredString('Name')
 
 const description = z.string()
   .trim()
+  .refine(value => [...value].length <= 500, 'Description must be at most 500 characters')
   .optional()
   .transform(value => value || undefined)
 
