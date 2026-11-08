@@ -128,22 +128,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-081 · The audit log doesn't show that a change came through MCP
-
-**Type:** Gap · **Area:** client/audit · **Severity:** Medium · **Status:** In progress · **Found:** 2026-11-08
-
-- **Problem:** The audit routes return `mcp`, but the log's Who column doesn't show it. With an OAuth grant or a
-  personal key the row shows only the user, as if they made the change by hand; with a project key it shows "via" and
-  the key's name, the same as a direct API call. The row should also say the change came through MCP.
-- **Where:** The actor cell in `control-plane-client/app/components/audit/AuditLogSection.vue` and the `AuditEvent` type
-  in `control-plane-client/shared/utils/audit.ts`.
-- **Impact:** Anyone reading a project's audit log in the app can't tell what an AI tool changed from what a person
-  changed.
-- **Fix:** Show "via MCP" and `mcp.name` in the actor cell when `mcp` is set, with a project key's name only once.
-- **Notes:** Personal keys used directly on the REST API record as their user by design, so only MCP changes. For an
-  OAuth grant, `mcp.name` is what the app registered as at `POST /oauth/register`, which nothing verifies. A session
-  token through MCP leaves `mcp` `null`, having nothing to name.
-
 ### ISS-082 · The e2e skills name the developer's control plane port as 8080
 
 **Type:** Debt · **Area:** infra/skills · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
@@ -159,6 +143,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-081 | The audit log doesn't show that a change came through MCP                                  | Fixed                                          | 2026-11-08 |
 | ISS-072 | Landing page Go example shows an engine API that doesn't exist                             | Fixed                                          | 2026-11-07 |
 | ISS-073 | Attribute usage misses flags that use the attribute through a segment                      | Fixed                                          | 2026-11-07 |
 | ISS-074 | `Engine.Evaluate` gets slower, not faster, across goroutines                               | Fixed                                          | 2026-11-07 |

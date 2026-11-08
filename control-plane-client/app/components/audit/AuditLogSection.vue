@@ -58,7 +58,16 @@ const virtualize = {
             :description="row.original.actor.email"
             :avatar="{ src: row.original.actor.image, alt: row.original.actor.name }"
           />
-          <template v-if="row.original.api_key">
+          <template v-if="row.original.mcp">
+            <span class="text-muted">via MCP</span>
+            <UBadge
+              :label="row.original.mcp.name"
+              :title="row.original.mcp.name"
+              icon="i-lucide-plug"
+              class="max-w-56 font-mono"
+            />
+          </template>
+          <template v-else-if="row.original.api_key">
             <span class="text-muted">via</span>
             <UBadge
               :label="row.original.api_key.name"

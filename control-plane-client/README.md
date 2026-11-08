@@ -949,8 +949,9 @@ Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. Both r
 
 - Each row shows when, who (name, email and picture), and the change as a sentence, such as "Turned on
   `new-checkout`" or "Changed Ravi's roles". A change made with a project API key adds "via" and the key's name, in a
-  mono badge, after its creator. The project's log adds an Environment column for flag events, hidden on
-  small screens.
+  mono badge, after its creator. A change made by an MCP tool adds "via MCP" and the connected app's or key's name
+  instead, in a mono badge capped in width, because an app chooses its own name. The project's log adds an Environment
+  column for flag events, hidden on small screens.
 - `auditChange` in `app/utils/audit.ts` maps each event type to its sentence, with the target's name set in
   `font-mono` for flag keys, attribute paths and segment keys. An unknown type shows as a mono badge before the
   target's name.

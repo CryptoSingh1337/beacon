@@ -11,6 +11,10 @@ export interface AuditEvent {
     id: number
     name: string
   } | null
+  mcp: {
+    id: number
+    name: string
+  } | null
   target: {
     id: number
     name: string
