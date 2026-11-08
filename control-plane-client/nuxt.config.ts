@@ -33,7 +33,7 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     beacon: {
-      apiUrl: 'http://localhost:8080',
+      apiUrl: 'http://localhost:9090',
       apiVersion: '1.0',
       proxySecret: ''
     },

@@ -13,14 +13,14 @@ Needs Go 1.27+ and Docker with Compose.
 docker compose up -d
 go run ./cmd/migrate -database_url 'postgres://beacon:beacon@localhost:5432/beacon?sslmode=disable'
 GO_ENV=dev go run ./cmd
-curl localhost:8080/healthz
+curl localhost:9090/healthz
 ```
 
 - Compose starts PostgreSQL 18 on `localhost:5432` in the `beacon-db` container, with data in `volume/postgres`.
   `docker compose down` keeps the data; delete the folder to start over.
 - `cmd/migrate` applies `migrations/`. `-database_url` defaults to `DATABASE_URL`; `-down` rolls back every migration.
   Rerun it after adding a migration.
-- With `config-dev.yaml` the server listens on `localhost:8080`.
+- With `config-dev.yaml` the server listens on `localhost:9090`.
 
 ### Tests
 
@@ -42,12 +42,13 @@ Build from the repository root, because the server depends on `../evaluation-eng
 
 ```sh
 docker build -f control-plane-server/Dockerfile -t beacon-control-plane-server .
-docker run --rm --network beacon_default -p 8080:8080 -e GO_ENV=dev \
+docker run --rm --network beacon_default -p 9090:9090 -e GO_ENV=dev \
   -e DATABASE_URL='postgres://beacon:beacon@beacon-db:5432/beacon?sslmode=disable' beacon-control-plane-server
 ```
 
-The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0:8080`. It has no
-migrations, so run `cmd/migrate` first. To use another config file, mount it into `/app`.
+The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0`, at the config's port:
+9090 with `config-dev.yaml`, 8080 with `config-prod.yaml`. It has no migrations, so run `cmd/migrate` first. To use
+another config file, mount it into `/app`.
 
 ## Configuration
 
@@ -115,7 +116,7 @@ server calls Beacon. `config-dev.yaml` allows `http://localhost:3000`; `config-p
 `api.public_url` is the origin MCP clients reach Beacon at, such as `https://api.example.com`, checked like a CORS
 origin. It is the [MCP OAuth](#oauth) issuer, its endpoints hang off it, and `<api.public_url>/mcp` is the resource
 tokens are issued for. `api.oauth.authorize_url` is the web app's consent page, such as
-`https://app.example.com/oauth/authorize`. `config-dev.yaml` sets `http://localhost:8080` and
+`https://app.example.com/oauth/authorize`. `config-dev.yaml` sets `http://localhost:9090` and
 `http://localhost:3000/oauth/authorize`. Both files list the five public OAuth paths in `api.whitelisted_path`, so an
 `API_WHITELISTED_PATH` override must keep them.
 
@@ -160,7 +161,7 @@ Every list route except `GET /actions`, `GET /projects/access` and [`GET .../fla
 page at a time:
 
 ```sh
-curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor=50&limit=50' \
+curl 'localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor=50&limit=50' \
   -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
@@ -195,7 +196,7 @@ curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 `POST /evaluate` compiles a rule and evaluates it against `data`:
 
 ```sh
-curl -X POST localhost:8080/evaluate \
+curl -X POST localhost:9090/evaluate \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
   -d '{"rule": "Rider.city == \"Bangalore\" and Rider.age > 20", "data": {"Rider": {"city": "Bangalore", "age": 40}}}'
 ```
@@ -283,7 +284,7 @@ To rotate without signing anyone out:
 A [personal](#personal-api-keys) or [project](#api-keys) API key goes where the access token would:
 
 ```sh
-curl localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
+curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   -H 'X-API-Version: 1.0' -H 'Authorization: Bearer bcn_k3vqzbxr7y2mabcdefghijklmn'
 ```
 
@@ -385,10 +386,10 @@ A password account can't sign in until its email is verified.
 A user can turn on TOTP with an authenticator app. Every sign-in then takes a code after the password or Google:
 
 ```sh
-curl -X POST localhost:8080/sign-in -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
+curl -X POST localhost:9090/sign-in -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
   -d '{"email": "asha@example.com", "password": "password1"}'
 # {"data": {"mfa_token": "eyJ..."}}
-curl -X POST localhost:8080/sign-in/mfa -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
+curl -X POST localhost:9090/sign-in/mfa -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \
   -d '{"mfa_token": "eyJ...", "code": "492039"}'
 # {"data": {"access_token": "...", "refresh_token": "...", "token_type": "Bearer"}}
 ```
@@ -612,7 +613,7 @@ A flag lives in one environment. Flag routes take the environment's numeric id, 
 | `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId`                         |                                                                                                | `flag:delete`      | `200` with no data                                                         |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"key": "new-checkout", "name": "New checkout", "type": "BOOLEAN",
        "rules": [{"expression": "Rider.age > 20", "value": true}, {"value": false}]}'
@@ -674,7 +675,7 @@ curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 `GET .../flags` takes these beside `cursor` and `limit`. They combine, and the list still pages by `id`:
 
 ```sh
-curl 'localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?q=checkout&tag=pricing&tag=web' \
+curl 'localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?q=checkout&tag=pricing&tag=web' \
   -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
@@ -697,7 +698,7 @@ suggestions. It isn't paged:
 brings them back:
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/archive \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/archive \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"flag_ids": [7, 9]}'
 ```
@@ -750,7 +751,7 @@ the strategy never touches the flag.
 says what a service would get:
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/7/test \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/7/test \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"data": {"Rider": {"age": 40}}}'
 ```
@@ -788,7 +789,7 @@ a version, in the same transaction (`FlagVersionRepository.Create`). `GET .../fl
 restore brings one back:
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/7/versions/1/restore \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/7/versions/1/restore \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"version": 3}'
 ```
@@ -814,7 +815,7 @@ Promotion copies flags from a source environment into the target, the `:environm
 flag is matched across environments by its `key`:
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/promote \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags/promote \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"source_environment_id": 1, "flags": [{"key": "new-checkout", "version": 4, "target_version": 2},
                                            {"key": "tip-presets", "version": 1, "target_version": null}]}'
@@ -871,7 +872,7 @@ Rules are checked against them for warnings only: saving a flag never depends on
 | `GET /projects/:projectKey/attributes/:attributeId/segments` |                                                            | `project:read`     | `200` with a page of the segments that use the attribute |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"expressions": ["Rider.city == \"MUM\" and Rider.plan == \"pro\"", "Rider.age >"]}'
 ```
@@ -983,7 +984,7 @@ edits on its own.
 | `DELETE /projects/:projectKey/rollout-strategies/:strategyId` |                                              | `rollout_strategy:manage` | `200` with no data                           |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/rollout-strategies \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/rollout-strategies \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"name": "Weekly ramp", "type": "GRADUAL", "config": {"schema": "v1", "attribute": "Rider.id",
        "steps": [{"after_minutes": 0, "percentage": 10}, {"after_minutes": 2880, "percentage": 25},
@@ -1025,7 +1026,7 @@ every flag that uses it.
 | `GET /projects/:projectKey/segments/:segmentId/flags` |                                            | `project:read`   | `200` with a page of the flags whose rules use the segment |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/segments \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/segments \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"key": "beta-riders", "name": "Beta riders", "expression": "Rider.city == \"Pune\" and Rider.beta == true"}'
 ```
@@ -1121,7 +1122,7 @@ A project's members hold one or more roles on it and, optionally, an inline poli
 | `DELETE /projects/:projectKey/members/me`             |                       |                 | `200` with no data; the user leaves the project            |
 
 ```sh
-curl -X PUT localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
+curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"version": 1, "document": {"schema": "v1", "statements": [
         {"effect": "DENY", "actions": ["flag:*"], "resources": ["project/*/environment/production"]}]}}'
@@ -1193,7 +1194,7 @@ and `Viewer access` exist in every project and are read-only; a project adds its
 | `DELETE /projects/:projectKey/policies/:policyId` |                                          | `policy:manage` | `200` with no data                                       |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/policies \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"name": "Release managers", "document": {"schema": "v1", "statements": [
         {"effect": "ALLOW", "actions": ["environment:read", "flag:*"],
@@ -1253,7 +1254,7 @@ A project's API keys are for services. Each key is scoped to the actions it may 
 | `DELETE /projects/:projectKey/api-keys/:apiKeyId` |                                  | `api_key:revoke` | `200` with no data                                            |
 
 ```sh
-curl -X POST localhost:8080/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d '{"name": "checkout-service", "action_ids": [1, 13], "expires_at": "2027-01-22T00:00:00Z"}'
 ```

@@ -30,7 +30,7 @@ Environment variables, which can go in `.env` (see `.env.example`):
 | Variable                          | Description                                                                   |
 |-----------------------------------|-------------------------------------------------------------------------------|
 | `NUXT_SESSION_PASSWORD`           | At least 32 characters; encrypts the session cookie. `pnpm dev` generates one |
-| `NUXT_BEACON_API_URL`             | Beacon server URL. Defaults to `http://localhost:8080`                        |
+| `NUXT_BEACON_API_URL`             | Beacon server URL. Defaults to `http://localhost:9090`                        |
 | `NUXT_BEACON_PROXY_SECRET`        | Beacon's `api.proxy.secret`, so Beacon counts each browser by its own IP      |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                    |
 | `NUXT_OAUTH_GOOGLE_CLIENT_SECRET` | Google OAuth client secret, for Google sign-in                                |

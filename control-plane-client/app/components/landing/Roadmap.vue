@@ -63,7 +63,7 @@ evaluation := engine.Evaluate(evalengine.Input{
 \t},
 })`
 
-const curlExample = `curl -X POST localhost:8080/evaluate \\
+const curlExample = `curl -X POST localhost:9090/evaluate \\
   -H 'Content-Type: application/json' -H 'X-API-Version: 1.0' \\
   -d '{"rule": "Rider.city == \\"Bangalore\\" and Rider.age > 20", "data": {"Rider": {"city": "Bangalore", "age": 40}}}'`
 
@@ -85,7 +85,7 @@ $ ${curlExample}
   steps: [
     { title: 'Start PostgreSQL', text: '`docker compose up -d` runs it in Docker on port 5432.' },
     { title: 'Apply the migrations', text: '`cmd/migrate` creates Beacon\'s tables.' },
-    { title: 'Start the server', text: 'The API listens on `localhost:8080`.' },
+    { title: 'Start the server', text: 'The API listens on `localhost:9090`.' },
     { title: 'Send a rule', text: '`POST /evaluate` checks the rule against the data and returns the result.' }
   ]
 }, {

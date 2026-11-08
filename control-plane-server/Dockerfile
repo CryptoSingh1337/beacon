@@ -18,5 +18,5 @@ COPY --from=build /out/server ./
 COPY control-plane-server/config-*.yaml ./
 USER beacon
 ENV API_SERVER_ADDR=0.0.0.0
-EXPOSE 8080
+EXPOSE 9090
 CMD ["/app/server"]

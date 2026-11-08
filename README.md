@@ -86,5 +86,5 @@ change in one is picked up by the modules that use it without publishing a versi
 Start the server, then the client:
 
 1. [Server quick start](control-plane-server/README.md#quick-start): PostgreSQL in Docker, migrations, then the API on
-   `localhost:8080`.
+   `localhost:9090`.
 2. [Client quick start](control-plane-client/README.md#quick-start): `pnpm install && pnpm dev`, on `localhost:3000`.
