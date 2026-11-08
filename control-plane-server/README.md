@@ -46,9 +46,8 @@ docker run --rm --network beacon_default -p 9090:9090 -e GO_ENV=dev \
   -e DATABASE_URL='postgres://beacon:beacon@beacon-db:5432/beacon?sslmode=disable' beacon-control-plane-server
 ```
 
-The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0`, at the config's port:
-9090 with `config-dev.yaml`, 8080 with `config-prod.yaml`. It has no migrations, so run `cmd/migrate` first. To use
-another config file, mount it into `/app`.
+The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0:9090`. It has no
+migrations, so run `cmd/migrate` first. To use another config file, mount it into `/app`.
 
 ## Configuration
 
