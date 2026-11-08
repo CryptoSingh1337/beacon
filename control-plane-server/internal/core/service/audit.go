@@ -55,5 +55,6 @@ func (s *AuditDomainService) RecordFlagEvent(ctx context.Context, projectId uint
 
 func (s *AuditDomainService) record(ctx context.Context, event domain.AuditEvent) error {
 	event.ApiKeyId = domain.ApiKeyIdFrom(ctx)
+	event.Mcp = domain.McpFrom(ctx)
 	return s.events.Create(ctx, event)
 }

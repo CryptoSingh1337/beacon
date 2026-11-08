@@ -1292,6 +1292,7 @@ who did what to which thing, and when, in the same transaction as the change. A 
 {"data": {"items": [{"id": 41, "type": "flag.enabled",
   "actor": {"user_id": 3, "name": "Asha", "email": "asha@example.com", "image": "https://..."},
   "api_key": {"id": 12, "name": "checkout-service"},
+  "mcp": {"id": 12, "name": "checkout-service"},
   "target": {"id": 7, "name": "new-checkout"},
   "environment": {"id": 2, "key": "production", "name": "Production"},
   "created_at": "2026-11-04T14:02:11Z"}], "next_cursor": 40}}
@@ -1308,6 +1309,12 @@ who did what to which thing, and when, in the same transaction as the change. A 
 - `actor` is the user who made the change. For a change made with a [project API key](#api-key-authentication), it is
   the key's creator and `api_key` names the key; otherwise `api_key` is `null`. A personal key's changes show as its
   user's, like a session's.
+- `mcp` names what an [MCP tool](#mcp) made the change with, and is `null` for any other change.
+  - With an [OAuth grant](#oauth), `id` is the grant's and `name` is what the app registered as, which nothing verifies.
+    With a personal or project API key, they are the key's.
+  - Both are taken when the event is written, and stay after the grant or key is revoked.
+  - A signed-in session's access token has nothing to name, so `mcp` stays `null`, as it does on an event written before
+    migration `000028`.
 - `target.name` is taken when the event is written: the user's name for members, the email for invitations, the key
   for flags and segments, the path for attributes, and the name otherwise. A rename shows on the events after it.
 - `environment` is the flag's environment on flag events and `null` on the others.
@@ -1424,7 +1431,8 @@ ChatGPT connectors, take just the URL and sign the user in with [OAuth](#oauth).
 - A call builds the route's request and serves it in-process through the same Echo router, with the caller's
   `Authorization`, `X-API-Version: 1.0` and the `/mcp` request's `X-Request-Id`. The route's authentication, guard,
   validation, audit event and logs apply as they would to a direct call; the credential is checked on both requests.
-  The request's context marks it as a tool call (`mcp.InToolCall`), which only server code can set.
+  The request's context marks it as a tool call (`mcp.InToolCall`), which only server code can set. `AuthMiddleware`
+  then names the grant or key in the audit event's [`mcp`](#audit-log).
 - A route's success comes back as text holding its `data` JSON, or `Done.` when it returns none. Any other status is a
   tool error, `isError: true`, whose text is the status and message, such as `403 permission denied: flag:create` or
   `409 flag was changed since you read it`, so the model sees why it failed.
@@ -1508,7 +1516,8 @@ needs only the URL `<api.public_url>/mcp`:
   (`OAuthGrantRepository.Rotate`), so of parallel refreshes one wins and the rest answer `invalid_grant`. The old
   access token stops at once.
 - **Scope.** `mcp` is the only scope, granted whatever a client asks for and returned as `scope`. A grant isn't
-  narrowed: it acts as its user, with their current access, like a personal key, and audit events record the user.
+  narrowed: it acts as its user, with their current access, like a personal key, and audit events record the user
+  with the grant and the app's name in `mcp`.
 - **Resource.** `resource` may be left out. When sent, to the authorize or token routes, it must be
   `<api.public_url>/mcp`, a trailing `/` aside.
 - **Reach.** `AuthMiddleware` takes a `bcn_o_` token only on `POST /mcp` and on the requests its tools run, which the

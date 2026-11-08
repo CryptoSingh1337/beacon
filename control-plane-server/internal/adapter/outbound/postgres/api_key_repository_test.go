@@ -138,7 +138,7 @@ func TestApiKeyRepository_FindByHashAndMarkUsed(t *testing.T) {
 		}
 	}
 
-	want := domain.AuthenticatedApiKey{Id: created.Id, ProjectId: checkout.Id, ProjectKey: checkout.Key, Scopes: []string{domain.EnvironmentRead, domain.ProjectRead}, CreatedBy: alice.Id, ExpiresAt: &expiresAt}
+	want := domain.AuthenticatedApiKey{Id: created.Id, Name: "ci", ProjectId: checkout.Id, ProjectKey: checkout.Key, Scopes: []string{domain.EnvironmentRead, domain.ProjectRead}, CreatedBy: alice.Id, ExpiresAt: &expiresAt}
 	found, err := apiKeys.FindByHash(ctx, "hashci01")
 	if err != nil || found.ExpiresAt == nil || !found.ExpiresAt.Equal(expiresAt) {
 		t.Fatalf("FindByHash = %+v, %v, want it expiring at %v", found, err, expiresAt)

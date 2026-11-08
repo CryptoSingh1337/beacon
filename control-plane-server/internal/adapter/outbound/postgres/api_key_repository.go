@@ -73,7 +73,7 @@ func (r *ApiKeyRepository) FindById(ctx context.Context, projectId uint64, id ui
 
 func (r *ApiKeyRepository) FindByHash(ctx context.Context, keyHash string) (domain.AuthenticatedApiKey, error) {
 	return queryOne(ctx, r.pool, toAuthenticatedApiKeyDomain, `
-		SELECT k.id, k.project_id, p.key AS project_key, k.created_by, k.last_used_at, k.expires_at, k.is_deleted,
+		SELECT k.id, k.name, k.project_id, p.key AS project_key, k.created_by, k.last_used_at, k.expires_at, k.is_deleted,
 			(
 				SELECT COALESCE(json_agg(a.name ORDER BY a.name), '[]')
 				FROM api_key_scopes s

@@ -26,12 +26,14 @@ type stubAuthorization struct {
 	err        error
 	targetErr  error
 	targets    []domain.GetTargetQuery
+	contexts   []context.Context
 	queries    []domain.AuthorizeQuery
 	orgQueries []domain.AuthorizeOrganizationQuery
 }
 
-func (s *stubAuthorization) GetTarget(_ context.Context, query domain.GetTargetQuery) (domain.Target, error) {
+func (s *stubAuthorization) GetTarget(ctx context.Context, query domain.GetTargetQuery) (domain.Target, error) {
 	s.targets = append(s.targets, query)
+	s.contexts = append(s.contexts, ctx)
 	if s.targetErr != nil {
 		return domain.Target{}, s.targetErr
 	}
@@ -312,7 +314,7 @@ func TestRequireOrganizationPermission(t *testing.T) {
 	}
 }
 
-var projectApiKey = domain.AuthenticatedApiKey{Id: 12, ProjectId: 5, ProjectKey: "checkout", Scopes: []string{domain.EnvironmentUpdate}, CreatedBy: 3}
+var projectApiKey = domain.AuthenticatedApiKey{Id: 12, Name: "checkout-service", ProjectId: 5, ProjectKey: "checkout", Scopes: []string{domain.EnvironmentUpdate}, CreatedBy: 3}
 
 func withProjectApiKey(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
@@ -349,12 +351,12 @@ func (s *stubAuthService) VerifyApiKey(_ context.Context, query domain.VerifyApi
 
 func (s *stubAuthService) VerifyUserApiKey(_ context.Context, query domain.VerifyApiKeyQuery) (domain.User, domain.UserApiKey, error) {
 	s.userKeys = append(s.userKeys, query.Key)
-	return domain.User{Id: 3}, domain.UserApiKey{Id: 7, UserId: 3}, s.err
+	return domain.User{Id: 3}, domain.UserApiKey{Id: 7, UserId: 3, Name: "laptop"}, s.err
 }
 
 func (s *stubAuthService) VerifyOAuthToken(_ context.Context, query domain.VerifyOAuthTokenQuery) (domain.User, domain.OAuthGrant, error) {
 	s.oauthTokens = append(s.oauthTokens, query.Token)
-	return domain.User{Id: 3}, domain.OAuthGrant{Id: 4, UserId: 3}, s.err
+	return domain.User{Id: 3}, domain.OAuthGrant{Id: 4, UserId: 3, ClientName: "Claude"}, s.err
 }
 
 func TestAuthMiddleware(t *testing.T) {
@@ -369,7 +371,11 @@ func TestAuthMiddleware(t *testing.T) {
 		if id := domain.ApiKeyIdFrom(c.Request().Context()); id != nil {
 			apiKeyId = fmt.Sprint(*id)
 		}
-		return c.String(http.StatusOK, fmt.Sprintf("user %d, project key %t, session %t, audit key %s", userId, projectKey, session, apiKeyId))
+		mcpName := "none"
+		if called := domain.McpFrom(c.Request().Context()); called != nil {
+			mcpName = called.Name
+		}
+		return c.String(http.StatusOK, fmt.Sprintf("user %d, project key %t, session %t, audit key %s, mcp %s", userId, projectKey, session, apiKeyId, mcpName))
 	}
 	me := func(c *echo.Context) error {
 		user, err := handlers.ContextUser(c)
@@ -389,9 +395,9 @@ func TestAuthMiddleware(t *testing.T) {
 		keys     []string
 		userKeys []string
 	}{
-		{"access token", "/whoami", "Bearer eyJhbGci", nil, http.StatusOK, "user 3, project key false, session true, audit key none", []string{"eyJhbGci"}, nil, nil},
-		{"personal key", "/whoami", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "user 3, project key false, session false, audit key none", nil, nil, []string{"bcn_u_k3vqzbxr"}},
-		{"project key", "/whoami", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 3, project key true, session false, audit key 12", nil, []string{"bcn_k3vqzbxr"}, nil},
+		{"access token", "/whoami", "Bearer eyJhbGci", nil, http.StatusOK, "user 3, project key false, session true, audit key none, mcp none", []string{"eyJhbGci"}, nil, nil},
+		{"personal key", "/whoami", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "user 3, project key false, session false, audit key none, mcp none", nil, nil, []string{"bcn_u_k3vqzbxr"}},
+		{"project key", "/whoami", "Bearer bcn_k3vqzbxr", nil, http.StatusOK, "user 3, project key true, session false, audit key 12, mcp none", nil, []string{"bcn_k3vqzbxr"}, nil},
 		{"project key on a user route", "/me", "Bearer bcn_k3vqzbxr", nil, http.StatusForbidden, `{"error":{"message":"permission denied: project API keys can't call this route"}}` + "\n", nil, []string{"bcn_k3vqzbxr"}, nil},
 		{"personal key on a user route", "/me", "Bearer bcn_u_k3vqzbxr", nil, http.StatusOK, "3", nil, nil, []string{"bcn_u_k3vqzbxr"}},
 		{"revoked key", "/whoami", "Bearer bcn_k3vqzbxr", fmt.Errorf("%w: API key was revoked", domain.ErrInvalidToken), http.StatusUnauthorized, `{"error":{"message":"invalid or expired token: API key was revoked"}}` + "\n", nil, []string{"bcn_k3vqzbxr"}, nil},

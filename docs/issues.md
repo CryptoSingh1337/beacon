@@ -130,21 +130,30 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 ### ISS-081 · The audit log doesn't show that a change came through MCP
 
-**Type:** Gap · **Area:** server/audit · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-08
+**Type:** Gap · **Area:** client/audit · **Severity:** Medium · **Status:** In progress · **Found:** 2026-11-08
 
-- **Problem:** A change made by an MCP tool is recorded like any other. With an OAuth grant or a personal key the row
-  shows only the user, as if they made it by hand; with a project key it shows "via" and the key's name, the same as a
-  direct API call. The row should also say the change came through MCP.
-- **Where:** `AuditDomainService.record` in `internal/core/service/audit.go` reads only the project key's id, which
-  `AuthMiddleware` in `internal/adapter/inbound/rest/middleware.go` puts in the context. `audit_events` has no column
-  for the source, and the actor cell in `control-plane-client/app/components/audit/AuditLogSection.vue` shows only the
-  key.
-- **Impact:** Anyone reading a project's audit log can't tell what an AI tool changed from what a person changed. Only
-  the server logs show which key or grant made the request.
-- **Fix:** Have `AuthMiddleware` pass `mcp.InToolCall` to the audit service through the context, as it does the key id,
-  store it on `audit_events`, return it from the audit routes and show "via MCP" in the actor cell.
-- **Notes:** Personal keys used directly on the REST API record as their user by design, so only MCP changes. Open
-  question: whether a row from an OAuth grant should also name the connected app.
+- **Problem:** The audit routes return `mcp`, but the log's Who column doesn't show it. With an OAuth grant or a
+  personal key the row shows only the user, as if they made the change by hand; with a project key it shows "via" and
+  the key's name, the same as a direct API call. The row should also say the change came through MCP.
+- **Where:** The actor cell in `control-plane-client/app/components/audit/AuditLogSection.vue` and the `AuditEvent` type
+  in `control-plane-client/shared/utils/audit.ts`.
+- **Impact:** Anyone reading a project's audit log in the app can't tell what an AI tool changed from what a person
+  changed.
+- **Fix:** Show "via MCP" and `mcp.name` in the actor cell when `mcp` is set, with a project key's name only once.
+- **Notes:** Personal keys used directly on the REST API record as their user by design, so only MCP changes. For an
+  OAuth grant, `mcp.name` is what the app registered as at `POST /oauth/register`, which nothing verifies. A session
+  token through MCP leaves `mcp` `null`, having nothing to name.
+
+### ISS-082 · The e2e skills name the developer's control plane port as 8080
+
+**Type:** Debt · **Area:** infra/skills · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** `config-dev.yaml` serves the dev API on port 9090, but both e2e skills list the developer's port as 8080.
+- **Where:** The port tables in `.claude/skills/e2e-backend/SKILL.md` and `.claude/skills/e2e/SKILL.md`, and the note
+  on checking the developer's server in `e2e-backend`.
+- **Impact:** Whoever follows `e2e-backend` checks a port nothing listens on, so the teardown check that a run left the
+  developer's server alone proves nothing.
+- **Fix:** Change 8080 to 9090 in both skills.
 
 ## Resolved
 

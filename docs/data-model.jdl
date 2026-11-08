@@ -524,6 +524,10 @@ entity AuditEvent {
     targetName String required
     /** The project API key that made the change, if one did; createdBy is then the key's creator. */
     apiKeyId Long
+    /** The OAuth grant or API key an MCP tool made the change with, if one did. No relationship, as it can be either. */
+    mcpId Long
+    /** A snapshot taken when the event is written: the connected app's name for an OAuth grant, otherwise the key's name. */
+    mcpName String
     createdBy Long required
     createdAt Instant required
 }

@@ -46,6 +46,9 @@ func TestOAuthGrantRepository(t *testing.T) {
 	if found, err := grants.FindByAccessTokenHash(ctx, "revoked-access"); err != nil || found.Id != revoked.Id || !found.IsDeleted {
 		t.Fatalf("FindByAccessTokenHash of a revoked grant = %+v, %v; want it found as deleted", found, err)
 	}
+	if found, err := grants.FindByAccessTokenHash(ctx, "first-access"); err != nil || found.Id != first.Id || found.ClientKey != client.Key || found.ClientName != "Claude" {
+		t.Fatalf("FindByAccessTokenHash = %+v, %v; want the grant with its client", found, err)
+	}
 	if found, err := grants.FindByRefreshTokenHash(ctx, "lapsed-refresh"); err != nil || found.Id != lapsed.Id {
 		t.Fatalf("FindByRefreshTokenHash = %+v, %v", found, err)
 	}

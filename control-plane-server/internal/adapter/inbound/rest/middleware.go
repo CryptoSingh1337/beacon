@@ -89,6 +89,13 @@ func withLogAttrs(c *echo.Context, args ...any) {
 	c.SetRequest(c.Request().WithContext(logging.With(c.Request().Context(), args...)))
 }
 
+func withMcp(c *echo.Context, id uint64, name string) {
+	ctx := c.Request().Context()
+	if mcp.InToolCall(ctx) {
+		c.SetRequest(c.Request().WithContext(domain.WithMcp(ctx, domain.AuditMcp{Id: id, Name: name})))
+	}
+}
+
 func NoStoreMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		c.Response().Header().Set("Cache-Control", "no-store")
@@ -137,6 +144,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string, resourceMetadat
 				if err != nil {
 					return nil, err
 				}
+				withMcp(c, grant.Id, grant.ClientName)
 				withLogAttrs(c, "user_id", user.Id, "oauth_grant_id", grant.Id)
 				return user, nil
 			case strings.HasPrefix(token, domain.UserApiKeyPrefix):
@@ -144,6 +152,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string, resourceMetadat
 				if err != nil {
 					return nil, err
 				}
+				withMcp(c, apiKey.Id, apiKey.Name)
 				withLogAttrs(c, "user_id", user.Id, "user_api_key_id", apiKey.Id)
 				return user, nil
 			case strings.HasPrefix(token, domain.ApiKeyPrefix):
@@ -152,6 +161,7 @@ func AuthMiddleware(auth port.AuthService, publicPaths []string, resourceMetadat
 					return nil, err
 				}
 				c.SetRequest(c.Request().WithContext(domain.WithApiKeyId(ctx, apiKey.Id)))
+				withMcp(c, apiKey.Id, apiKey.Name)
 				withLogAttrs(c, "api_key_id", apiKey.Id)
 				return apiKey, nil
 			}

@@ -868,6 +868,7 @@ type Scope struct {
 
 type AuthenticatedApiKey struct {
 	Id         uint64
+	Name       string
 	ProjectId  uint64
 	ProjectKey string
 	Scopes     []string
@@ -947,6 +948,7 @@ type AuditEvent struct {
 	TargetId       uint64
 	TargetName     string
 	ApiKeyId       *uint64
+	Mcp            *AuditMcp
 	CreatedBy      uint64
 	CreatedAt      time.Time
 }
@@ -958,11 +960,17 @@ type AuditEventWithActor struct {
 	TargetName  string
 	Actor       AuditActor
 	ApiKey      *AuditApiKey
+	Mcp         *AuditMcp
 	Environment *AuditEnvironment
 	CreatedAt   time.Time
 }
 
 type AuditApiKey struct {
+	Id   uint64
+	Name string
+}
+
+type AuditMcp struct {
 	Id   uint64
 	Name string
 }

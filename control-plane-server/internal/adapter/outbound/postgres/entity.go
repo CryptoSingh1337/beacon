@@ -411,6 +411,8 @@ type AuditEventEntity struct {
 	TargetId       uint64                `db:"target_id"`
 	TargetName     string                `db:"target_name"`
 	ApiKeyId       *uint64               `db:"api_key_id"`
+	McpId          *uint64               `db:"mcp_id"`
+	McpName        *string               `db:"mcp_name"`
 	CreatedBy      uint64                `db:"created_by"`
 	CreatedAt      time.Time             `db:"created_at"`
 }

@@ -110,6 +110,7 @@ type ScopeProjection struct {
 
 type AuthenticatedApiKeyProjection struct {
 	Id         uint64     `db:"id"`
+	Name       string     `db:"name"`
 	ProjectId  uint64     `db:"project_id"`
 	ProjectKey string     `db:"project_key"`
 	Scopes     []string   `db:"scopes"`
@@ -176,6 +177,8 @@ type AuditEventWithActorProjection struct {
 	ActorImage      string                `db:"actor_image"`
 	ApiKeyId        *uint64               `db:"api_key_id"`
 	ApiKeyName      *string               `db:"api_key_name"`
+	McpId           *uint64               `db:"mcp_id"`
+	McpName         *string               `db:"mcp_name"`
 	EnvironmentId   *uint64               `db:"environment_id"`
 	EnvironmentKey  *string               `db:"environment_key"`
 	EnvironmentName *string               `db:"environment_name"`

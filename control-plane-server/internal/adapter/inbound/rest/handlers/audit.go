@@ -25,6 +25,7 @@ type AuditEventResponse struct {
 	Type        domain.AuditEventType     `json:"type"`
 	Actor       AuditActorResponse        `json:"actor"`
 	ApiKey      *AuditApiKeyResponse      `json:"api_key"`
+	Mcp         *AuditMcpResponse         `json:"mcp"`
 	Target      AuditTargetResponse       `json:"target"`
 	Environment *AuditEnvironmentResponse `json:"environment"`
 	CreatedAt   time.Time                 `json:"created_at"`
@@ -38,6 +39,11 @@ type AuditActorResponse struct {
 }
 
 type AuditApiKeyResponse struct {
+	Id   uint64 `json:"id"`
+	Name string `json:"name"`
+}
+
+type AuditMcpResponse struct {
 	Id   uint64 `json:"id"`
 	Name string `json:"name"`
 }
@@ -132,6 +138,9 @@ func newAuditEventResponse(event domain.AuditEventWithActor) AuditEventResponse 
 	}
 	if event.ApiKey != nil {
 		response.ApiKey = &AuditApiKeyResponse{Id: event.ApiKey.Id, Name: event.ApiKey.Name}
+	}
+	if event.Mcp != nil {
+		response.Mcp = &AuditMcpResponse{Id: event.Mcp.Id, Name: event.Mcp.Name}
 	}
 	if event.Environment != nil {
 		response.Environment = &AuditEnvironmentResponse{Id: event.Environment.Id, Key: event.Environment.Key, Name: event.Environment.Name}

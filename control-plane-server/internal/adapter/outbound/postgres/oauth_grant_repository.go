@@ -33,9 +33,13 @@ func (r *OAuthGrantRepository) Create(ctx context.Context, grant domain.OAuthGra
 }
 
 func (r *OAuthGrantRepository) FindByAccessTokenHash(ctx context.Context, accessTokenHash string) (domain.OAuthGrant, error) {
-	return queryOne(ctx, r.pool, toOAuthGrantDomain, `
-		SELECT `+oauthGrantColumns+` FROM oauth_grants
-		WHERE access_token_hash = $1`,
+	return queryOne(ctx, r.pool, toOAuthGrantProjectionDomain, `
+		SELECT g.id, g.user_id, g.oauth_client_id, g.redirect_uri, g.access_token_hash, g.access_token_expires_at,
+			g.refresh_token_hash, g.refresh_token_expires_at, g.last_used_at, g.is_deleted, g.created_at, g.updated_at,
+			c.key AS client_key, c.name AS client_name
+		FROM oauth_grants g
+		JOIN oauth_clients c ON c.id = g.oauth_client_id
+		WHERE g.access_token_hash = $1`,
 		accessTokenHash,
 	)
 }

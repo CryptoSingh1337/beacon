@@ -90,6 +90,34 @@ func TestRecordEvents_WithAnApiKey(t *testing.T) {
 	}
 }
 
+func TestRecordEvents_ThroughMcp(t *testing.T) {
+	audit := &fakeAuditEvents{}
+	svc := NewAuditDomainService(audit)
+	ctx := domain.WithMcp(context.Background(), domain.AuditMcp{Id: 4, Name: "Claude"})
+	project := domain.Project{Id: 5, OrganizationId: 4, Name: "Checkout"}
+
+	if err := svc.RecordProjectEvent(ctx, 5, domain.AuditRoleCreated, 20, "Release manager", 3); err != nil {
+		t.Fatalf("RecordProjectEvent: %v", err)
+	}
+	if err := svc.RecordFlagEvent(ctx, 5, domain.AuditFlagEnabled, domain.Flag{Id: 9, EnvironmentId: 4, Key: "new-checkout"}, 3); err != nil {
+		t.Fatalf("RecordFlagEvent: %v", err)
+	}
+	if err := svc.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, project, 3); err != nil {
+		t.Fatalf("RecordProjectLifecycleEvent: %v", err)
+	}
+	if err := svc.RecordOrganizationEvent(ctx, 4, domain.AuditOrganizationUpdated, 4, "Acme", 3); err != nil {
+		t.Fatalf("RecordOrganizationEvent: %v", err)
+	}
+	if len(audit.events) != 4 {
+		t.Fatalf("events = %+v, want four", audit.events)
+	}
+	for _, event := range audit.events {
+		if !reflect.DeepEqual(event.Mcp, &domain.AuditMcp{Id: 4, Name: "Claude"}) {
+			t.Fatalf("mcp = %+v, want grant 4, Claude", event.Mcp)
+		}
+	}
+}
+
 func TestListProjectAuditEvents(t *testing.T) {
 	audit := &fakeAuditEvents{}
 	svc := NewAuditDomainService(audit)

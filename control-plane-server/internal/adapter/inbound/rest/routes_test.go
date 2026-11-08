@@ -599,3 +599,39 @@ func TestRegisterRoutes_McpToolsTakeAnOAuthToken(t *testing.T) {
 		t.Fatalf("verified %v with %d guard checks, want the token on /mcp and on the tool's route", auth.oauthTokens, len(authorization.queries))
 	}
 }
+
+func TestRegisterRoutes_McpToolsMarkTheirChanges(t *testing.T) {
+	tests := []struct {
+		name          string
+		authorization string
+		mcp           *domain.AuditMcp
+		apiKeyId      *uint64
+	}{
+		{"OAuth token", "Bearer bcn_o_k3vqzbxr", &domain.AuditMcp{Id: 4, Name: "Claude"}, nil},
+		{"personal key", "Bearer bcn_u_k3vqzbxr", &domain.AuditMcp{Id: 7, Name: "laptop"}, nil},
+		{"project key", "Bearer bcn_k3vqzbxr", &domain.AuditMcp{Id: 12, Name: "checkout-service"}, new(uint64(12))},
+		{"access token", "Bearer eyJhbGci", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			authorization := &stubAuthorization{err: domain.ErrForbidden}
+			e := echo.New()
+			e.HTTPErrorHandler = handlers.ErrorHandler
+			e.Use(AuthMiddleware(&stubAuthService{}, nil, ""))
+			RegisterRoutes(e, port.Services{AuthorizationService: authorization}, "X-API-Version", handlers.OAuthServer{})
+
+			callMcpTool(t, e, tt.authorization, "get_flag", map[string]any{"project_key": "checkout", "environment_id": 9, "flag_id": 7})
+
+			if len(authorization.contexts) != 1 {
+				t.Fatalf("guard ran %d times, want once for the tool's route", len(authorization.contexts))
+			}
+			ctx := authorization.contexts[0]
+			if called := domain.McpFrom(ctx); !reflect.DeepEqual(called, tt.mcp) {
+				t.Fatalf("mcp = %+v, want %+v", called, tt.mcp)
+			}
+			if apiKeyId := domain.ApiKeyIdFrom(ctx); !reflect.DeepEqual(apiKeyId, tt.apiKeyId) {
+				t.Fatalf("audit key = %v, want %v", apiKeyId, tt.apiKeyId)
+			}
+		})
+	}
+}

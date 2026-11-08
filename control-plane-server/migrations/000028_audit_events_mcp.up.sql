@@ -1,0 +1,3 @@
+ALTER TABLE audit_events
+    ADD COLUMN IF NOT EXISTS mcp_id   BIGINT,
+    ADD COLUMN IF NOT EXISTS mcp_name VARCHAR(255);

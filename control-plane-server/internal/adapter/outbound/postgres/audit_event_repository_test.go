@@ -31,7 +31,7 @@ func TestAuditEventRepository(t *testing.T) {
 	events := []domain.AuditEvent{
 		{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: 20, TargetName: "Release manager", CreatedBy: alice.Id},
 		{ProjectId: &search.Id, Type: domain.AuditRoleCreated, TargetId: 21, TargetName: "Auditor", CreatedBy: alice.Id},
-		{ProjectId: &checkout.Id, EnvironmentId: &production.Id, Type: domain.AuditFlagEnabled, TargetId: 7, TargetName: "new-checkout", ApiKeyId: &apiKey.Id, CreatedBy: bob.Id},
+		{ProjectId: &checkout.Id, EnvironmentId: &production.Id, Type: domain.AuditFlagEnabled, TargetId: 7, TargetName: "new-checkout", ApiKeyId: &apiKey.Id, Mcp: &domain.AuditMcp{Id: apiKey.Id, Name: "checkout-service"}, CreatedBy: bob.Id},
 	}
 	start := time.Now()
 	for _, event := range events {
@@ -55,6 +55,7 @@ func TestAuditEventRepository(t *testing.T) {
 		TargetName:  "new-checkout",
 		Actor:       domain.AuditActor{UserId: bob.Id, Name: "Bob", Email: "bob@example.com", Image: "https://example.com/bob.png"},
 		ApiKey:      &domain.AuditApiKey{Id: apiKey.Id, Name: "checkout-service"},
+		Mcp:         &domain.AuditMcp{Id: apiKey.Id, Name: "checkout-service"},
 		Environment: &domain.AuditEnvironment{Id: production.Id, Key: "production", Name: "production"},
 		CreatedAt:   enabled.CreatedAt,
 	}
@@ -64,8 +65,8 @@ func TestAuditEventRepository(t *testing.T) {
 	if enabled.CreatedAt.Before(start.Add(-time.Minute)) || enabled.CreatedAt.After(time.Now().Add(time.Minute)) {
 		t.Fatalf("created_at = %v, want about now", enabled.CreatedAt)
 	}
-	if created.Id != 1 || created.Type != domain.AuditRoleCreated || created.TargetName != "Release manager" || created.Actor.UserId != alice.Id || created.ApiKey != nil || created.Environment != nil {
-		t.Fatalf("oldest = %+v, want alice's role.created with no environment", created)
+	if created.Id != 1 || created.Type != domain.AuditRoleCreated || created.TargetName != "Release manager" || created.Actor.UserId != alice.Id || created.ApiKey != nil || created.Mcp != nil || created.Environment != nil {
+		t.Fatalf("oldest = %+v, want alice's role.created, not through MCP, with no environment", created)
 	}
 
 	if _, err := NewProjectRepository(pool).Delete(ctx, checkout.Id, alice.Id); err != nil {
@@ -90,7 +91,7 @@ func TestAuditEventRepository_FindByOrganization(t *testing.T) {
 
 	events := []domain.AuditEvent{
 		{OrganizationId: &checkout.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: checkout.OrganizationId, TargetName: "Acme", CreatedBy: alice.Id},
-		{OrganizationId: &checkout.OrganizationId, ProjectId: &checkout.Id, Type: domain.AuditProjectCreated, TargetId: checkout.Id, TargetName: "Checkout", CreatedBy: alice.Id},
+		{OrganizationId: &checkout.OrganizationId, ProjectId: &checkout.Id, Type: domain.AuditProjectCreated, TargetId: checkout.Id, TargetName: "Checkout", Mcp: &domain.AuditMcp{Id: 4, Name: "Claude"}, CreatedBy: alice.Id},
 		{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: 20, TargetName: "Release manager", CreatedBy: alice.Id},
 		{OrganizationId: &search.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: search.OrganizationId, TargetName: "Globex", CreatedBy: alice.Id},
 	}
@@ -111,8 +112,11 @@ func TestAuditEventRepository_FindByOrganization(t *testing.T) {
 	if want := []domain.AuditEventType{domain.AuditProjectCreated, domain.AuditOrganizationUpdated}; !reflect.DeepEqual(types, want) || page.NextCursor != nil {
 		t.Fatalf("types = %v, next = %v, want %v and no next cursor", types, page.NextCursor, want)
 	}
-	if created := page.Items[0]; created.TargetId != checkout.Id || created.TargetName != "Checkout" || created.Actor.UserId != alice.Id || created.Environment != nil {
-		t.Fatalf("project.created = %+v, want checkout created by alice with no environment", created)
+	if created := page.Items[0]; created.TargetId != checkout.Id || created.TargetName != "Checkout" || created.Actor.UserId != alice.Id || !reflect.DeepEqual(created.Mcp, &domain.AuditMcp{Id: 4, Name: "Claude"}) || created.Environment != nil {
+		t.Fatalf("project.created = %+v, want checkout created by alice through MCP with no environment", created)
+	}
+	if updated := page.Items[1]; updated.Mcp != nil {
+		t.Fatalf("organization.updated = %+v, want it not through MCP", updated)
 	}
 
 	page, err = audit.FindByProject(ctx, checkout.Id, firstPage)
