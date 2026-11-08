@@ -88,10 +88,25 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
+### ISS-085 · Resetting a password while signed in also says the session expired
+
+**Type:** Bug · **Area:** client/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
+
+- **Problem:** After "Password updated", the user also gets "Your session has expired. Please log in again." Only the
+  first should show, because the reset ended the session on purpose.
+- **Repro:** While signed in, open a `/reset-password?token=` link in the same browser and set a password.
+- **Where:** `onSuccess` in `app/pages/reset-password.vue` goes to `/login` without clearing the session, so
+  `app/middleware/auth.global.ts` sends the user on to `/dashboard`, whose requests answer `401` and reach
+  `leaveIfSessionEnded` in `app/plugins/session.client.ts`.
+- **Impact:** A confusing toast and a brief bounce through the dashboard for anyone who adds a password from the
+  account modal and opens the link in the same browser. They still land on `/login`.
+- **Fix:** Clear the session in `onSuccess` before going to `/login`.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-084 | Add a password answers 401 for a signed-in Google user                                     | Fixed                                          | 2026-11-08 |
 | ISS-077 | Descriptions have no length limit                                                          | Fixed                                          | 2026-11-08 |
 | ISS-083 | A lone surrogate in a flag rule value answers 500                                          | Fixed                                          | 2026-11-08 |
 | ISS-076 | Invalid UTF-8 in a flag rule value answers 500                                             | Fixed                                          | 2026-11-08 |
