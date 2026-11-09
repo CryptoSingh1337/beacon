@@ -52,6 +52,22 @@ export function flagVersionKey(projectKey: string, environmentId: number, flagId
   return [...flagVersionsKey(projectKey, environmentId, flagId), version]
 }
 
+export function changeRequestsKey(projectKey: string) {
+  return ['change-requests', projectKey]
+}
+
+export function changeRequestListKey(projectKey: string, status: ChangeRequestStatus) {
+  return [...changeRequestsKey(projectKey), 'list', status]
+}
+
+export function pendingChangeRequestsKey(projectKey: string, environmentId: number) {
+  return [...changeRequestsKey(projectKey), 'pending', environmentId]
+}
+
+export function changeRequestKey(projectKey: string, changeRequestId: number) {
+  return [...changeRequestsKey(projectKey), changeRequestId]
+}
+
 export function attributesKey(projectKey: string) {
   return ['attributes', projectKey]
 }
@@ -136,6 +152,7 @@ export const keysShowingUsers = [
   ['members'],
   ['invitations'],
   ['flag-versions'],
+  ['change-requests'],
   ['api-keys'],
   ['audit-log']
 ]

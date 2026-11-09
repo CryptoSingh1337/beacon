@@ -33,7 +33,7 @@ export const flagLifetimeItems = [
   { label: 'Permanent', value: false, description: 'It stays, such as a kill switch or a setting.' }
 ]
 
-export function flagLifetimeLabel(flag: Flag) {
+export function flagLifetimeLabel(flag: Pick<Flag, 'temporary'>) {
   return flag.temporary ? 'Temporary' : 'Permanent'
 }
 
@@ -126,7 +126,7 @@ export type FlagSnapshot = Pick<FlagVersion, 'name' | 'description' | 'rules' | 
 export type FlagChangeStatus = 'unchanged' | 'changed' | 'added' | 'removed' | 'moved'
 
 interface FlagFieldComparison {
-  kind: 'text' | 'time'
+  kind: 'text' | 'time' | 'expression'
   key: string
   label: string
   status: FlagChangeStatus
@@ -285,8 +285,8 @@ function promotedRollout(source: FlagRollout | null, target: FlagRollout | null)
   return { ...source, starts_at: sameRamp ? target.starts_at : new Date().toISOString() }
 }
 
-function textComparison(key: string, label: string, before: string | null, after: string | null): FlagComparison {
-  return { kind: 'text', key, label, status: before === after ? 'unchanged' : 'changed', before, after }
+export function textComparison(key: string, label: string, before: string | null, after: string | null, kind: 'text' | 'expression' = 'text'): FlagComparison {
+  return { kind, key, label, status: before === after ? 'unchanged' : 'changed', before, after }
 }
 
 export function comparePromotion({ source, target }: FlagPair): FlagComparison[] {

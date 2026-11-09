@@ -32,6 +32,11 @@ export const environmentUpdateSchema = environmentSchema.extend({
   version: id
 })
 
+export const environmentProtectionSchema = z.object({
+  environment_id: id,
+  protected: z.boolean()
+})
+
 const builtInRoleLabels: Record<string, string> = {
   OWNER: 'Owner',
   EDITOR: 'Editor',
@@ -396,6 +401,7 @@ export function flagFormSchema(type: FlagType) {
 export type ProjectInput = z.output<typeof projectSchema>
 export type EnvironmentInput = z.output<typeof environmentSchema>
 export type EnvironmentUpdateInput = z.output<typeof environmentUpdateSchema>
+export type EnvironmentProtectionInput = z.output<typeof environmentProtectionSchema>
 export type InvitationInput = z.output<typeof invitationSchema>
 export type MemberRolesInput = z.output<typeof memberRolesSchema>
 export type MemberRolesUpdateInput = z.output<typeof memberRolesUpdateSchema>
@@ -440,6 +446,7 @@ export type Effect = Statement['effect']
 export type Action = 'project:read' | 'project:update' | 'project:delete'
   | 'environment:create' | 'environment:read' | 'environment:update' | 'environment:delete'
   | 'flag:create' | 'flag:update' | 'flag:delete'
+  | 'change_request:approve'
   | 'member:invite' | 'member:remove'
   | 'attribute:manage'
   | 'rollout_strategy:manage'
@@ -462,6 +469,7 @@ export interface Environment {
   key: string
   name: string
   description: string | null
+  protected: boolean
   version: number
   created_at: string
   updated_at: string | null

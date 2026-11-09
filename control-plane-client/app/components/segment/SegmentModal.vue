@@ -12,7 +12,7 @@ const emit = defineEmits<{
   close: [leaving?: boolean]
 }>()
 
-const { notifySuccess, notifyError, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure, notifyChangeRequest } = useNotify()
 const { createSegment, updateSegment, segmentFlagsQuery } = useSegments()
 const { ruleChecksQuery } = useAttributes()
 const queryCache = useQueryCache()
@@ -54,9 +54,14 @@ const { mutate: save, isLoading } = useMutation({
       ? updateSegment(projectKey, segment.id, { ...body, version: segment.version })
       : createSegment(projectKey, body)
   },
-  onSuccess: async () => {
-    notifySuccess(props.segment ? 'Segment updated' : 'Segment created')
-    await queryCache.invalidateQueries({ key: segmentsKey(props.projectKey) })
+  onSuccess: async (result) => {
+    if (isChangeRequest(result)) {
+      notifyChangeRequest(props.projectKey, result)
+      await queryCache.invalidateQueries({ key: changeRequestsKey(props.projectKey) })
+    } else {
+      notifySuccess(props.segment ? 'Segment updated' : 'Segment created')
+      await queryCache.invalidateQueries({ key: segmentsKey(props.projectKey) })
+    }
     emit('close')
   },
   onError: async (error) => {

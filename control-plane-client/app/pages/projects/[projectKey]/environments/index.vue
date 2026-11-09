@@ -9,7 +9,7 @@ const { project } = defineProps<{
 useSeoMeta({ title: () => `Environments · ${project.name}` })
 
 const { notifySuccess, notifyFailure } = useNotify()
-const { environmentsQuery, deleteEnvironment } = useEnvironments()
+const { environmentsQuery, deleteEnvironment, protectEnvironment } = useEnvironments()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
@@ -26,11 +26,22 @@ const { mutate: removeEnvironment } = useMutation({
   onError: notifyFailure
 })
 
+const { mutate: setProtection } = useMutation({
+  mutation: (environment: Environment) => protectEnvironment(project.key, { environment_id: environment.id, protected: !environment.protected }),
+  onSuccess: (updated: Environment) => {
+    notifySuccess(updated.protected ? `${updated.name} protected` : `Protection removed from ${updated.name}`)
+    return queryCache.invalidateQueries({ key: environmentsKey(project.key) })
+  },
+  onError: notifyFailure
+})
+
 const canCreate = computed(() => access.can(project, 'environment:create'))
+const isOwner = computed(() => access.owner(project.id))
 
 const columns = computed<TableColumn<Environment>[]>(() => [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'key', header: 'Key' },
+  { accessorKey: 'protected', header: 'Protection' },
   { accessorKey: 'description', header: 'Description', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   { accessorKey: 'created_at', header: 'Created', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(environments.value?.some(environment => environmentActions(environment).length) ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
@@ -39,8 +50,33 @@ const columns = computed<TableColumn<Environment>[]>(() => [
 function environmentActions(environment: Environment): DropdownMenuItem[] {
   return [
     ...(access.can(project, 'environment:update', environment.key) ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }] : []),
+    ...(isOwner.value && !environment.protected ? [{ label: 'Protect', icon: 'i-lucide-lock', onSelect: () => confirmProtect(environment) }] : []),
+    ...(isOwner.value && environment.protected ? [{ label: 'Remove protection', icon: 'i-lucide-lock-open', onSelect: () => confirmRemoveProtection(environment) }] : []),
     ...(access.can(project, 'environment:delete', environment.key) ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteEnvironment(environment) }] : [])
   ]
+}
+
+async function confirmProtect(environment: Environment) {
+  const confirmed = await confirmModal.open({
+    title: `Protect ${environment.name}?`,
+    description: 'Changes to its flags, and edits to segments they use, wait in Change requests until someone approves them.',
+    confirmLabel: 'Protect environment',
+    confirmColor: 'primary'
+  })
+  if (confirmed) {
+    setProtection(environment)
+  }
+}
+
+async function confirmRemoveProtection(environment: Environment) {
+  const confirmed = await confirmModal.open({
+    title: `Remove protection from ${environment.name}?`,
+    description: 'Changes to its flags apply straight away. Pending requests stay open and can still be approved.',
+    confirmLabel: 'Remove protection'
+  })
+  if (confirmed) {
+    setProtection(environment)
+  }
 }
 
 function openEnvironmentModal(environment?: Environment) {
@@ -50,8 +86,11 @@ function openEnvironmentModal(environment?: Environment) {
 async function confirmDeleteEnvironment(environment: Environment) {
   const confirmed = await confirmModal.open({
     title: `Delete ${environment.name}?`,
-    description: 'It\'s removed for everyone in the project. This can\'t be undone.',
-    confirmLabel: 'Delete environment'
+    description: environment.protected
+      ? 'It\'s protected, so it can\'t be deleted. Turn protection off before deleting it.'
+      : 'It\'s removed for everyone in the project. This can\'t be undone.',
+    confirmLabel: 'Delete environment',
+    confirmDisabled: environment.protected
   })
   if (confirmed) {
     removeEnvironment(environment)
@@ -100,6 +139,14 @@ async function confirmDeleteEnvironment(environment: Environment) {
 
           <template #key-cell="{ row }">
             <CopyableKey :value="row.original.key" />
+          </template>
+
+          <template #protected-cell="{ row }">
+            <EnvironmentProtectedBadge v-if="row.original.protected" />
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
           </template>
 
           <template #description-cell="{ row }">

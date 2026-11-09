@@ -19,5 +19,9 @@ export function useEnvironments() {
     return requestFetch(`/api/projects/${projectKey}/environments/${environmentId}`, { method: 'DELETE', headers })
   }
 
-  return { environmentsQuery, createEnvironment, updateEnvironment, deleteEnvironment }
+  function protectEnvironment(projectKey: string, body: EnvironmentProtectionInput) {
+    return requestFetch(`/api/projects/${projectKey}/environment-protection`, { method: 'PUT', body, headers })
+  }
+
+  return { environmentsQuery, createEnvironment, updateEnvironment, deleteEnvironment, protectEnvironment }
 }

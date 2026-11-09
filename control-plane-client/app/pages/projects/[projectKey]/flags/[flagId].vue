@@ -12,9 +12,10 @@ const { project } = defineProps<{
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
 const { environmentsQuery } = useEnvironments()
 const { flagQuery, patchFlag, archiveFlags, unarchiveFlags, deleteFlag } = useFlags()
+const { pendingChangeRequestsQuery } = useChangeRequests()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
@@ -74,9 +75,25 @@ const actions = computed(() => {
   return groups
 })
 
+const { data: pendingRequests } = useQuery(() => ({
+  ...pendingChangeRequestsQuery(project.key, environment.id),
+  enabled: environment.protected
+}))
+const flagRequests = computed(() => flag.value ? (pendingRequests.value ?? []).filter(request => changeRequestTouchesFlag(request, flag.value!)) : [])
+const changeRequestsPath = `/projects/${project.key}/change-requests`
+const waitsForApproval = environment.protected ? ` ${environment.name} is protected, so this waits for approval.` : ''
+
+function raised(request: ChangeRequest) {
+  notifyChangeRequest(project.key, request)
+  return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+}
+
 const { mutate: toggle, isLoading: toggling } = useMutation({
   mutation: (enabled: boolean) => patchFlag(project.key, environment.id, flagId, { enabled }),
   onSuccess: (updated) => {
+    if (isChangeRequest(updated)) {
+      return raised(updated)
+    }
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
   },
@@ -88,7 +105,10 @@ const { mutate: toggle, isLoading: toggling } = useMutation({
 
 const { mutate: archive } = useMutation({
   mutation: () => archiveFlags(project.key, environment.id, { flag_ids: [flagId] }),
-  onSuccess: () => {
+  onSuccess: (result) => {
+    if (isChangeRequest(result)) {
+      return raised(result)
+    }
     notifySuccess('Flag archived')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
   },
@@ -97,7 +117,10 @@ const { mutate: archive } = useMutation({
 
 const { mutate: unarchive, isLoading: unarchiving } = useMutation({
   mutation: () => unarchiveFlags(project.key, environment.id, { flag_ids: [flagId] }),
-  onSuccess: () => {
+  onSuccess: (result) => {
+    if (isChangeRequest(result)) {
+      return raised(result)
+    }
     notifySuccess('Flag unarchived')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
   },
@@ -106,7 +129,10 @@ const { mutate: unarchive, isLoading: unarchiving } = useMutation({
 
 const { mutate: remove } = useMutation({
   mutation: () => deleteFlag(project.key, environment.id, flagId),
-  onSuccess: async () => {
+  onSuccess: async (result) => {
+    if (isChangeRequest(result)) {
+      return raised(result)
+    }
     notifySuccess('Flag deleted')
     await Promise.all([
       queryCache.invalidateQueries({ key: flagListsKey(project.key, environment.id) }),
@@ -126,7 +152,7 @@ function openTagsModal() {
 async function confirmArchive() {
   const confirmed = await confirmModal.open({
     title: `Archive ${flag.value?.name}?`,
-    description: 'It leaves the list and can\'t be changed until it\'s unarchived. Its history is kept. Only a flag that\'s off can be archived.',
+    description: `It leaves the list and can't be changed until it's unarchived. Its history is kept. Only a flag that's off can be archived.${waitsForApproval}`,
     confirmLabel: 'Archive flag',
     confirmColor: 'primary'
   })
@@ -138,7 +164,7 @@ async function confirmArchive() {
 async function confirmDeleteFlag() {
   const confirmed = await confirmModal.open({
     title: `Delete ${flag.value?.name}?`,
-    description: `It's removed from ${environment.name}. This can't be undone.`,
+    description: `It's removed from ${environment.name}. This can't be undone.${waitsForApproval}`,
     confirmLabel: 'Delete flag'
   })
   if (confirmed) {
@@ -174,6 +200,7 @@ async function confirmDeleteFlag() {
               icon="i-lucide-layers"
               variant="outline"
             />
+            <EnvironmentProtectedBadge v-if="environment.protected" />
             <UBadge
               :label="flagTypeLabel(flag.type)"
               variant="outline"
@@ -239,6 +266,19 @@ async function confirmDeleteFlag() {
           color="neutral"
           variant="subtle"
           :actions="canUpdate ? [{ label: 'Unarchive', color: 'neutral', variant: 'outline', loading: unarchiving, onClick: () => unarchive() }] : []"
+        />
+      </PanelSection>
+
+      <PanelSection v-if="flagRequests.length">
+        <UAlert
+          :title="flagRequests.length === 1 ? 'A change to this flag is waiting for approval' : `${flagRequests.length} changes to this flag are waiting for approval`"
+          :description="`${environment.name} is protected, so changes apply once someone approves them.`"
+          icon="i-lucide-git-pull-request-arrow"
+          color="warning"
+          variant="subtle"
+          :actions="[flagRequests.length === 1
+            ? { label: 'View request', color: 'warning', variant: 'outline', to: { path: changeRequestsPath, query: { request: String(flagRequests[0]!.id) } } }
+            : { label: 'View requests', color: 'warning', variant: 'outline', to: changeRequestsPath }]"
         />
       </PanelSection>
 

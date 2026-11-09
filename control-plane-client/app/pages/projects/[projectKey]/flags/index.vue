@@ -11,7 +11,7 @@ useSeoMeta({ title: () => `Flags · ${project.name}` })
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
 const { environmentsQuery } = useEnvironments()
 const { flagsQuery, flagTagsQuery, patchFlag, archiveFlags, unarchiveFlags, deleteFlag } = useFlags()
 const access = useProjectAccess()
@@ -120,11 +120,19 @@ function invalidateFlags() {
   return queryCache.invalidateQueries({ key: flagsKey(project.key, environmentId.value) })
 }
 
+function raised(request: ChangeRequest) {
+  notifyChangeRequest(project.key, request)
+  return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+}
+
 const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation({
   mutation: (flag: Flag) => patchFlag(project.key, flag.environment_id, flag.id, {
     enabled: !flag.enabled
   }),
   onSuccess: (updated) => {
+    if (isChangeRequest(updated)) {
+      return raised(updated)
+    }
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
     return invalidateFlags()
   },
@@ -136,9 +144,12 @@ const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation(
 
 const { mutate: archive, isLoading: archiving } = useMutation({
   mutation: (selected: Flag[]) => archiveFlags(project.key, environmentId.value, { flag_ids: selected.map(flag => flag.id) }),
-  onSuccess: (_, selected) => {
-    notifySuccess(flagCountLabel(selected.length, 'archived'))
+  onSuccess: (result, selected) => {
     rowSelection.value = {}
+    if (isChangeRequest(result)) {
+      return raised(result)
+    }
+    notifySuccess(flagCountLabel(selected.length, 'archived'))
     return invalidateFlags()
   },
   onError: notifyFailure
@@ -146,9 +157,12 @@ const { mutate: archive, isLoading: archiving } = useMutation({
 
 const { mutate: unarchive, isLoading: unarchiving } = useMutation({
   mutation: (selected: Flag[]) => unarchiveFlags(project.key, environmentId.value, { flag_ids: selected.map(flag => flag.id) }),
-  onSuccess: (_, selected) => {
-    notifySuccess(flagCountLabel(selected.length, 'unarchived'))
+  onSuccess: (result, selected) => {
     rowSelection.value = {}
+    if (isChangeRequest(result)) {
+      return raised(result)
+    }
+    notifySuccess(flagCountLabel(selected.length, 'unarchived'))
     return invalidateFlags()
   },
   onError: notifyFailure
@@ -156,12 +170,17 @@ const { mutate: unarchive, isLoading: unarchiving } = useMutation({
 
 const { mutate: removeFlag } = useMutation({
   mutation: (flag: Flag) => deleteFlag(project.key, flag.environment_id, flag.id),
-  onSuccess: () => {
+  onSuccess: (result) => {
+    if (isChangeRequest(result)) {
+      return raised(result)
+    }
     notifySuccess('Flag deleted')
     return invalidateFlags()
   },
   onError: notifyFailure
 })
+
+const waitsForApproval = computed(() => environment.value?.protected ? ` ${environment.value.name} is protected, so this waits for approval.` : '')
 
 const section = useTemplateRef('section')
 const rowHeight = 37
@@ -215,9 +234,9 @@ async function confirmArchive(selected: Flag[]) {
   const one = selected.length === 1
   const confirmed = await confirmModal.open({
     title: one ? `Archive ${selected[0]?.name}?` : `Archive ${selected.length} flags?`,
-    description: one
+    description: (one
       ? 'It leaves the list and can\'t be changed until it\'s unarchived. Its history is kept. Only a flag that\'s off can be archived.'
-      : 'They leave the list and can\'t be changed until they\'re unarchived. Their history is kept. Only flags that are off can be archived.',
+      : 'They leave the list and can\'t be changed until they\'re unarchived. Their history is kept. Only flags that are off can be archived.') + waitsForApproval.value,
     confirmLabel: one ? 'Archive flag' : 'Archive flags',
     confirmColor: 'primary'
   })
@@ -229,7 +248,7 @@ async function confirmArchive(selected: Flag[]) {
 async function confirmDeleteFlag(flag: Flag) {
   const confirmed = await confirmModal.open({
     title: `Delete ${flag.name}?`,
-    description: `It's removed from ${environment.value?.name}. This can't be undone.`,
+    description: `It's removed from ${environment.value?.name}. This can't be undone.${waitsForApproval.value}`,
     confirmLabel: 'Delete flag'
   })
   if (confirmed) {
@@ -286,6 +305,8 @@ async function confirmDeleteFlag(flag: Flag) {
             aria-label="Environment"
             class="w-full sm:w-56"
           />
+
+          <EnvironmentProtectedBadge v-if="environment?.protected" />
 
           <template v-if="canRead">
             <UInput

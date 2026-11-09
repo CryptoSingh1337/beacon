@@ -236,9 +236,9 @@ The **top bar**, from left to right:
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
-- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes, Segments,
-  Rollout strategies; Team: Members & invitations, Access, Audit log; Connect: API keys; then Settings) and show under
-  their group names.
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Change requests, Environments,
+  Attributes, Segments, Rollout strategies; Team: Members & invitations, Access, Audit log; Connect: API keys; then
+  Settings) and show under their group names.
 - **Organization sections** come from `organizationSections` (Projects, Members & invitations, Audit log, Settings)
   and show under "Organization".
 - Both live in `app/utils/navigation.ts`. The rail hides the names. `projectSections` flattens the groups for search
@@ -267,6 +267,7 @@ divider after the logo lines up with the sidebar's edge. The block reads the sid
 | `g` `a`                          | Open the account modal                                                                  |
 | `g` `p`, `m`, `u`, `s`           | On an organization page: its Projects, Members & invitations, Audit log or Settings     |
 | `g` `o`, `f`, `e`, `t`, `n`, `l` | The project's Overview, Flags, Environments, Attributes, Segments or Rollout strategies |
+| `g` `c`                          | The project's Change requests                                                           |
 | `g` `m`, `r`, `u`, `k`, `s`      | The project's Members & invitations, Access, Audit log, API keys or Settings            |
 
 Shortcuts don't fire while typing in a field.
@@ -366,6 +367,10 @@ Data goes through [Pinia Colada](https://pinia-colada.esm.dev/):
 | `['flags', :key, :envId, :flagId]`         | `app/pages/projects/[projectKey]/flags/[flagId].vue` | One flag                                                                |
 | `['flag-versions', :key, :envId, :flagId]` | `FlagHistory.vue`                                    | Pages of a flag's versions, newest first; a toggle leaves it            |
 | `[…, :flagId, :version]`                   | `FlagVersionDetail.vue`                              | One version and the one before it                                       |
+| `['change-requests', :key]`                | Nothing; the prefix of the three keys below          | Invalidating it refetches every request list and request                |
+| `[…, 'list', :status]`                     | `change-requests.vue`                                | Pages of the requests with one status, newest first                     |
+| `[…, 'pending', :envId]`                   | The flag page, while its environment is protected    | Every pending request in the environment                                |
+| `[…, :changeRequestId]`                    | `ChangeRequestDetail.vue`                            | One request                                                             |
 | `['attributes', :key]`                     | `attributes.vue`, the flag page, rollout strategies  | The project's context attributes                                        |
 | `['attribute-flags', :key, :id]`           | `FlagUsage.vue` in the attribute modals              | Pages of the flags whose rules use an attribute                         |
 | `['attribute-segments', :key, :id]`        | `AttributeSegments.vue`                              | Pages of the segments whose expressions use an attribute                |
@@ -530,6 +535,9 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
 | Edit a flag, flip its switch, or restore   | `flag:update` on that environment                                 |
 | Edit tags, select, archive and unarchive   | `flag:update` on that environment                                 |
 | Delete a flag                              | `flag:delete` on that environment                                 |
+| Protect and Remove protection              | An owner                                                          |
+| Approve a change request                   | `change_request:approve` on its environment; see below            |
+| Close a change request                     | Its author, or anyone who may approve it                          |
 | See the audit log                          | `project_audit_log:read`                                          |
 | New attribute, Import, Edit and Delete     | `attribute:manage`                                                |
 | New segment, Edit and Delete a segment     | `segment:manage`                                                  |
@@ -580,6 +588,8 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   Archived view.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
   flags. A project without environments asks for one first.
+- In a protected environment a `Protected` badge follows the picker, and every write raises a
+  [change request](#change-requests) instead.
 - The rules are in the server's [Flags](../control-plane-server/README.md#flags).
 
 ### Flag page
@@ -596,6 +606,9 @@ flag, a `403`.
   (`slugFromText` in `app/utils/flags.ts`). A new flag's Details hold the same two fields, Temporary by default.
 - **Archived:** a notice above the tabs offers Unarchive. The switch, the form and History's restore are disabled
   until then, as the server refuses changes to an archived flag.
+- **Protected environment:** a `Protected` badge follows the environment's, a notice above the tabs lists the pending
+  requests that touch the flag, and the action bar's button reads Request approval. See
+  [Change requests](#change-requests).
 - **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. `UTabs` keeps hidden panels mounted
   (`:unmount-on-hide="false"`), so unsaved edits and Test's data survive a look at History; History itself renders only
   while its tab is open. A new flag has no tabs.
@@ -712,6 +725,48 @@ viewed environment as From; both show with two or more environments. The contrac
   selection.
 - Promote needs `flag:update` in To, and `flag:create` there when a flag is new; otherwise a lock note replaces the
   button. Anyone who can read both environments can compare and preview.
+
+## Change requests
+
+In a protected environment, every flag write, and every edit to a segment its flags use, waits for someone to approve
+it. The rules are in the server's [Change requests](../control-plane-server/README.md#change-requests).
+
+- **Protecting.**
+  - Owners protect an environment, or remove protection, from its ⋯ menu on Environments, after a confirmation
+    (`protectEnvironment` in `useEnvironments`).
+  - A protected environment shows a `Protected` badge (`EnvironmentProtectedBadge.vue`) in the Protection column, the
+    flags toolbar and the flag page's header.
+  - Delete on a protected environment opens its confirmation disabled, saying to turn protection off first.
+- **Raising.** Beacon answers a write in a protected environment with `202` and the request, which the Nuxt routes
+  pass on like a flag. `isChangeRequest` (`shared/utils/change-requests.ts`) tells the two apart. Every write screen
+  then shows "Approval requested" with View request (`notifyChangeRequest` in `useNotify`), and leaves the screen as it
+  was:
+  - switches stay where they were, and a selection clears;
+  - the flag form, whose submit button reads Request approval, goes back to the live flag, since the edit is now in
+    the request; a create opens the request;
+  - Edit tags and the segment modal close;
+  - the confirmations for archive, delete and restore, and the promotion preview, say the change waits for approval.
+- **Waiting.** While its environment is protected, the flag page shows a notice above the tabs for the pending requests
+  that touch the flag, with View request (`pendingChangeRequestsQuery`, filtered by `changeRequestTouchesFlag`).
+- **The page.** `change-requests.vue` lists requests beside the selected one, like [History](#flag-history):
+  - Pending | Applied | Closed lives in `?status=`, the selection in `?request=`. Rows show the author, a title such as
+    "Turn on `checkout-v2`" (`changeRequestTitle` in `app/utils/change-requests.ts`), the environment or Segment, the
+    time, and who resolved it.
+  - The detail (`ChangeRequestDetail.vue`) holds the facts, then what changes (`ChangeRequestChanges.vue`): an edit
+    against the version it started from, a restore's two versions, a PATCH's fields from `before`, a new flag in full,
+    the flags an archive, unarchive or delete names, a promotion's flags with a Compare link, and a segment against
+    its current version with Used by.
+  - A request that isn't among the loaded rows, such as a deep link or one that just left the Pending view, loads on
+    its own (`changeRequestQuery`).
+  - The top bar's refresh button reloads it (`refreshKey` is `['change-requests']`).
+- **Resolving.**
+  - Approve and apply applies at once, since the detail is the review. Close request asks first.
+  - A failed approval, such as a target that changed since, shows Beacon's message and leaves the request Pending.
+  - Approve shows with `change_request:approve` on the request's environment, or on every protected environment for a
+    segment request (`segment:manage` when none is protected).
+  - An author who isn't an owner sees "You can't approve your own request" instead; anyone else without the right
+    sees who can approve.
+  - Close shows for the author and for anyone who may approve.
 
 ## Attributes
 
@@ -951,8 +1006,8 @@ Beacon's [audit log](../control-plane-server/README.md#audit-log) routes. Both r
   instead, in a mono badge capped in width, because an app chooses its own name. The project's log adds an Environment
   column for flag events, hidden on small screens.
 - `auditChange` in `app/utils/audit.ts` maps each event type to its sentence, with the target's name set in
-  `font-mono` for flag keys, attribute paths and segment keys. An unknown type shows as a mono badge before the
-  target's name.
+  `font-mono` for flag keys, attribute paths, segment keys and change request targets other than a count such as
+  "2 flags". An unknown type shows as a mono badge before the target's name.
 - The target's name is the one it had when the change was made, so a renamed target shows its old name on older rows.
 - Rows have no click or ⋯ menu: the row is the whole event. Older changes load as the table scrolls (`ListMore`), and
   the rows are virtualized, like the flags list.
@@ -987,6 +1042,7 @@ instead, so `landing/Hero.vue` is `<LandingHero>`.
 | `app/composables/useCreateProject.ts`             | Opens "New project" in an organization, then the new project                        |
 | `app/composables/useCreateOrganization.ts`        | Opens "New organization", then the new organization                                 |
 | `app/composables/useNotify.ts`                    | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast   |
+| `app/composables/useNotify.ts`                    | `notifyChangeRequest`: "Approval requested" with a link to the request              |
 | `app/utils/navigation.ts`                         | `projectSectionGroups`, `projectSections`, `organizationSections`                   |
 | `app/utils/organizations.ts`                      | `organizationCan`, role labels, form items and `lastOrganization`                   |
 | `app/utils/keys.ts`                               | Query keys                                                                          |
@@ -996,6 +1052,7 @@ instead, so `landing/Hero.vue` is `<LandingHero>`.
 | `app/utils/flags.ts`                              | `flagTypeItems`, `flagTypeLabel`, `flagSchedule`; value, key, form and test helpers |
 | `app/utils/attributes.ts`                         | Attribute type items and labels, what each type allows, `sampleData`                |
 | `app/utils/rollouts.ts`                           | Rollout labels, form state and input, step offsets, the share served now            |
+| `app/utils/change-requests.ts`                    | Request titles, status items, which flags a request touches, request comparisons    |
 | `app/components/rollout/RolloutField.vue`         | The rollout editor: split by, percentage or steps, and a ramp's start               |
 | `app/components/rule/RuleInput.vue`               | A rule's textarea with the `{}` picker; pass `segments` to list them too            |
 | `app/components/rule/RuleChecks.vue`              | An expression's syntax error and warnings from a rule check                         |

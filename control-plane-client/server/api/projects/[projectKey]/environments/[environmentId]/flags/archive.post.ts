@@ -1,5 +1,5 @@
 export default defineEventHandler(async (event) => {
   const { projectKey, environmentId } = await getValidatedRouterParams(event, environmentParamsSchema.parse)
   const body = await readValidatedBody(event, flagIdsSchema.parse)
-  await beaconSessionFetch(event, `/projects/${projectKey}/environments/${environmentId}/flags/archive`, { method: 'POST', body })
+  return beaconSessionFetch<ChangeRequest | undefined>(event, `/projects/${projectKey}/environments/${environmentId}/flags/archive`, { method: 'POST', body })
 })

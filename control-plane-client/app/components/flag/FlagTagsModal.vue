@@ -11,7 +11,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
 const { patchFlag } = useFlags()
 const queryCache = useQueryCache()
 
@@ -23,9 +23,14 @@ const submitted = ref(false)
 
 const { mutate: save, isLoading } = useMutation({
   mutation: (body: FlagTagsInput) => patchFlag(project.key, environment.id, flag.id, body),
-  onSuccess: async () => {
-    notifySuccess('Flag updated')
-    await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+  onSuccess: async (result) => {
+    if (isChangeRequest(result)) {
+      notifyChangeRequest(project.key, result)
+      await queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+    } else {
+      notifySuccess('Flag updated')
+      await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
+    }
     emit('close')
   },
   onError: notifyFailure
@@ -39,7 +44,9 @@ function onSubmit(event: FormSubmitEvent<FlagTagsInput>) {
 <template>
   <UModal
     title="Edit tags"
-    :description="`Tags and lifetime of ${flag.name} in ${environment.name}. Saving doesn't change its version.`"
+    :description="environment.protected
+      ? `Tags and lifetime of ${flag.name} in ${environment.name}, which is protected, so changes wait for approval.`
+      : `Tags and lifetime of ${flag.name} in ${environment.name}. Saving doesn't change its version.`"
   >
     <template #body>
       <UForm
@@ -86,7 +93,7 @@ function onSubmit(event: FormSubmitEvent<FlagTagsInput>) {
       <UButton
         type="submit"
         form="flag-tags-form"
-        label="Save changes"
+        :label="environment.protected ? 'Request approval' : 'Save changes'"
         :loading="isLoading"
       />
     </template>

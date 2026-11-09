@@ -62,6 +62,11 @@ export const segmentParamsSchema = z.object({
   segmentId: id
 })
 
+export const changeRequestParamsSchema = z.object({
+  projectKey: key,
+  changeRequestId: id
+})
+
 export const userApiKeyParamsSchema = z.object({
   apiKeyId: id
 })
@@ -92,6 +97,11 @@ export const pageQuerySchema = z.object({
 export const flagCompareQuerySchema = pageQuerySchema.extend({
   source_environment_id: id,
   differs: z.enum(['true', 'false']).optional()
+})
+
+export const changeRequestListQuerySchema = pageQuerySchema.extend({
+  status: z.enum(changeRequestStatuses).optional(),
+  environment_id: id.optional()
 })
 
 export const flagListQuerySchema = pageQuerySchema.extend({

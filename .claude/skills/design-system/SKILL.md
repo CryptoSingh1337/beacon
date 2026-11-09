@@ -179,15 +179,17 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   button in the header opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so
   its state survives closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It
   sits outside the form's `UForm`, so a read-only form doesn't disable it.
-- **List and detail** (the flag page's History): a titled `scroll` section holding a list of `<button>` rows, beside the
-  selected item's section, in the same wrapper as a side panel with the list `xl:flex-[2]` and the detail
-  `xl:flex-[3] xl:border-s xl:border-default`. Rows are two lines with hairlines between them; the
-  selected one is `bg-selected` with the nav's 2px amber bar (`after:absolute after:inset-y-0 after:start-0
-  after:w-0.5 after:bg-primary`). The selection lives in the query. Below `xl` the detail is `max-xl:hidden`, and a
-  tap on a row opens it in a `USlideover` instead.
+- **List and detail** (the flag page's History, Change requests): a titled `scroll` section holding a list of
+  `<button>` rows, beside the selected item's section, in the same wrapper as a side panel with the list
+  `xl:flex-[2]` and the detail `xl:flex-[3] xl:border-s xl:border-default`. Rows are two lines with hairlines between
+  them; the selected one is `bg-selected` with the nav's 2px amber bar (`after:absolute after:inset-y-0
+  after:start-0 after:w-0.5 after:bg-primary`). The selection lives in the query. Below `xl` the detail is
+  `max-xl:hidden`, and a tap on a row opens it in a `USlideover` instead.
 - **Before and after** (`FlagVersionChange.vue`): a field's label with a badge (Changed neutral, Added and Removed as
   [effect badges](#badges)), then two columns from `sm`, each a caption ("Version 5") over the value in a
   `rounded-md border border-default` box, mono code on `bg-muted/40`. A side that lacks the field shows a dashed box.
+  Change requests reuse it with their own captions ("When requested", "Requested"), and its `expression` kind shows
+  a segment's rule.
 - **Nested panel**, inside a modal or a section only (policy statements, rollout steps):
   `overflow-hidden rounded-md border border-default`, a bar with `border-b border-default bg-muted/40 px-4 py-2.5`
   and a caption label, then the content.

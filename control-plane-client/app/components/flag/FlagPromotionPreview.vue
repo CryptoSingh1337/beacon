@@ -101,11 +101,14 @@ const locked = computed(() => {
     >
       <p class="text-xs text-muted">
         {{ count === 1 ? `${to.name} keeps the flag's on/off switch.` : `All ${count} apply or none do. ${to.name} keeps each flag's on/off switch.` }}
+        <template v-if="to.protected">
+          {{ to.name }} is protected, so promoting waits for approval.
+        </template>
       </p>
 
       <UButton
         v-if="!locked"
-        :label="count === 1 ? 'Promote flag' : `Promote ${count} flags`"
+        :label="to.protected ? 'Request approval' : count === 1 ? 'Promote flag' : `Promote ${count} flags`"
         :disabled="tooMany"
         :loading="promoting"
         class="ms-auto"

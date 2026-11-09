@@ -14,7 +14,7 @@ const emit = defineEmits<{
 
 type AuditRow = AuditEvent & { change: ReturnType<typeof auditChange> }
 
-const rows = computed<AuditRow[]>(() => events.map(event => ({ ...event, change: auditChange(event.type) })))
+const rows = computed<AuditRow[]>(() => events.map(event => ({ ...event, change: auditChange(event.type, event.target.name) })))
 
 const columns = computed<TableColumn<AuditRow>[]>(() => [
   { accessorKey: 'created_at', header: 'When' },

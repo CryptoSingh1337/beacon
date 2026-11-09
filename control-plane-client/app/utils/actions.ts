@@ -2,6 +2,7 @@ const actionGroupLabels: Record<string, string> = {
   project: 'Project',
   environment: 'Environments',
   flag: 'Flags',
+  change_request: 'Change requests',
   member: 'Members',
   attribute: 'Attributes',
   rollout_strategy: 'Rollout strategies',

@@ -11,7 +11,7 @@ const { project, environment, flag, canRestore } = defineProps<{
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyError, notifyFailure } = useNotify()
+const { notifySuccess, notifyError, notifyFailure, notifyChangeRequest } = useNotify()
 const { flagVersionsQuery, restoreFlagVersion } = useFlags()
 const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
@@ -62,6 +62,11 @@ function select(version: number) {
 const { mutate: restore, isLoading: restoring } = useMutation({
   mutation: (version: FlagVersion) => restoreFlagVersion(project.key, environment.id, flag.id, version.version, { version: flag.version }),
   onSuccess: async (restored, version) => {
+    if (isChangeRequest(restored)) {
+      notifyChangeRequest(project.key, restored)
+      await queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+      return
+    }
     notifySuccess(`Version ${version.version} restored as version ${restored.version}`)
     await refreshFlag()
     await router.replace({ query: { ...route.query, version: undefined } })
@@ -81,7 +86,7 @@ async function confirmRestore(version: FlagVersion) {
   const changes = flagChangeSummary(compareFlagSnapshots(flag, version))
   const confirmed = await confirmModal.open({
     title: `Restore version ${version.version}?`,
-    description: `Its name, description, schedule, rollout and rules come back as version ${flag.version + 1}, and the flag stays ${flag.enabled ? 'on' : 'off'}. Changes: ${changes}.`,
+    description: `Its name, description, schedule, rollout and rules come back as version ${flag.version + 1}, and the flag stays ${flag.enabled ? 'on' : 'off'}. Changes: ${changes}.${environment.protected ? ` ${environment.name} is protected, so this waits for approval.` : ''}`,
     confirmLabel: 'Restore version',
     confirmColor: 'primary'
   })

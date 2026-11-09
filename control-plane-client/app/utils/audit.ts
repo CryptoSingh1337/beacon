@@ -5,6 +5,11 @@ const auditTemplates: Record<string, string> = {
   'environment.created': 'Created the environment {target}',
   'environment.updated': 'Edited the environment {target}',
   'environment.deleted': 'Deleted the environment {target}',
+  'environment.protected': 'Protected the environment {target}',
+  'environment.unprotected': 'Removed protection from the environment {target}',
+  'change_request.created': 'Requested a change to {target}',
+  'change_request.approved': 'Approved a change to {target}',
+  'change_request.closed': 'Closed a change request for {target}',
   'member.joined': 'Joined the project',
   'member.roles_changed': 'Changed {target}\'s roles',
   'member.policy_changed': 'Changed {target}\'s inline policy',
@@ -49,11 +54,13 @@ const auditTemplates: Record<string, string> = {
   'organization_invitation.revoked': 'Revoked the invitation to {target}'
 }
 
-export function auditChange(type: string) {
+export function auditChange(type: string, target: string) {
   const template = auditTemplates[type]
   if (!template) {
     return undefined
   }
   const [before = '', after] = template.split('{target}')
-  return { before, after, mono: type.startsWith('flag.') || type.startsWith('attribute.') || type.startsWith('segment.') }
+  const namesKey = type.startsWith('flag.') || type.startsWith('attribute.') || type.startsWith('segment.')
+  const namesRequestTarget = type.startsWith('change_request.') && !isFlagCount(target)
+  return { before, after, mono: namesKey || namesRequestTarget }
 }

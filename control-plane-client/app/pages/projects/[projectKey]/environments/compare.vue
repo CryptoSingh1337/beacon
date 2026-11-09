@@ -10,7 +10,7 @@ useSeoMeta({ title: () => `Compare environments · ${project.name}` })
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyFailure } = useNotify()
+const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
 const { environmentsQuery } = useEnvironments()
 const { flagComparisonQuery, promoteFlags } = useFlags()
 const access = useProjectAccess()
@@ -107,10 +107,14 @@ const { mutate: promote, isLoading: promoting } = useMutation({
     source_environment_id: source.id,
     flags: selected.map(pair => ({ key: pair.source.key, version: pair.source.version, target_version: pair.target?.version ?? null }))
   }),
-  onSuccess: (_, { target, selected }) => {
-    notifySuccess(flagCountLabel(selected.length, `promoted to ${target.name}`))
+  onSuccess: (result, { target, selected }) => {
     rowSelection.value = {}
     reviewing.value = false
+    if (isChangeRequest(result)) {
+      notifyChangeRequest(project.key, result)
+      return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+    }
+    notifySuccess(flagCountLabel(selected.length, `promoted to ${target.name}`))
     return Promise.all([
       queryCache.invalidateQueries({ key: flagsKey(project.key, target.id) }),
       queryCache.invalidateQueries({ key: environmentFlagVersionsKey(project.key, target.id) })

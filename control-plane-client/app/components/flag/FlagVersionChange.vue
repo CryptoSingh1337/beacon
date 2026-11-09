@@ -84,6 +84,13 @@ function valueCode(rule: FlagRule) {
           </p>
         </template>
 
+        <template v-else-if="comparison.kind === 'expression'">
+          <code class="rounded-md border border-default bg-muted/40 px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap"><HighlightedCode
+            :code="comparison[side] ?? ''"
+            language="rule"
+          /></code>
+        </template>
+
         <template v-else-if="comparison.kind === 'time'">
           <p class="rounded-md border border-default px-3 py-2 text-sm text-highlighted">
             <NuxtTime
