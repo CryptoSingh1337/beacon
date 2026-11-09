@@ -62,6 +62,25 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
+### ISS-092 · Several pending change requests can target one flag, and only one of them can apply
+
+**Type:** Gap · **Area:** server/change-requests · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-10
+
+- **Problem:** Raising a request doesn't check for a pending one on the same flag, so an editor can raise a second
+  while the first waits, both from the same live version. Whichever is approved first changes the flag; approving the
+  other then answers `409`, as `CheckUnchanged` finds a newer version or changed `before` values. Nothing is
+  overwritten, but that request's change never applies.
+- **Where:** `ChangeRequestDomainService.Raise` in `internal/core/service/change_request.go`, `CheckUnchanged` in
+  `internal/core/service/flag.go`; in the client, `ChangeRequestDetail.vue` doesn't mention other pending requests
+  on the same flag.
+- **Impact:** An editor expects both changes to land. An approver who picks the later one first strands the earlier
+  one, learns it only from the `409`, and its author has to close it and raise it again on the new version.
+- **Fix:** Refuse a request for a flag or segment that already has a pending one (`409` naming it), or close the
+  pending requests an approval makes stale; decide which with the user.
+- **Notes:** Requests that only patch different fields (`enabled`, `tags`, `temporary`) can both apply, since a patch
+  doesn't bump the version. Segment requests behave the same way through the segment's `version`. The flag page's
+  pending notice shows the waiting requests but doesn't stop a raise.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
