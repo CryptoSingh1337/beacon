@@ -157,38 +157,34 @@ const origin = computed(() => version === 1 ? 'Version 1 created the flag.' : 'H
     </div>
 
     <div class="sticky bottom-0 z-10 -mt-px flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-default bg-default px-4 py-3 sm:px-6">
-      <p class="text-xs text-muted">
-        Turning the flag on or off doesn't create a version.
-      </p>
-
-      <div
-        v-if="!isCurrent && canRestore"
-        class="ms-auto flex items-center gap-3"
-      >
-        <p
-          v-if="sameAsCurrent"
-          class="text-xs text-muted"
-        >
-          Same as the current version
+      <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-xs text-muted">
+        <p>
+          Turning the flag on or off doesn't create a version.
         </p>
-        <UButton
-          :label="`Restore version ${version}`"
-          icon="i-lucide-history"
-          :disabled="!selected || sameAsCurrent"
-          :loading="restoring"
-          @click="selected && emit('restore', selected)"
-        />
+        <p v-if="!isCurrent && canRestore && sameAsCurrent">
+          Same as the current version, so there's nothing to restore.
+        </p>
+        <p
+          v-else-if="!isCurrent && !canRestore"
+          class="flex items-start gap-1.5"
+        >
+          <UIcon
+            name="i-lucide-lock"
+            class="mt-px size-3.5 shrink-0"
+          />
+          Restoring a version needs permission to edit this flag.
+        </p>
       </div>
-      <p
-        v-else-if="!isCurrent"
-        class="flex items-center gap-1.5 text-xs text-muted"
-      >
-        <UIcon
-          name="i-lucide-lock"
-          class="size-3.5 shrink-0"
-        />
-        Restoring a version needs permission to edit this flag.
-      </p>
+
+      <UButton
+        v-if="!isCurrent && canRestore"
+        :label="`Restore version ${version}`"
+        icon="i-lucide-history"
+        :disabled="!selected || sameAsCurrent"
+        :loading="restoring"
+        class="ms-auto"
+        @click="selected && emit('restore', selected)"
+      />
     </div>
   </PanelSection>
 </template>

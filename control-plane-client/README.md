@@ -613,7 +613,7 @@ flag, a `403`.
   (`:unmount-on-hide="false"`), so unsaved edits and Test's data survive a look at History; History itself renders only
   while its tab is open. A new flag has no tabs.
 - **Scrolling:** the header and the tab bar stay put, and each column scrolls on its own: the form beside Test, and
-  History's list beside the selected version.
+  History's table.
 - **Sections:** Details, Schedule, Rollout, Rules, Everyone else, then an action bar that stays at the bottom of the
   window. A new flag's Details also hold the key, filled from the name until edited, and the type; neither can change
   later.
@@ -673,15 +673,15 @@ flag, a `403`.
 
 ### Flag history
 
-The History tab (`FlagHistory.vue`) lists the flag's versions beside the selected one (`FlagVersionDetail.vue`). Each
-create, save and restore is a version; turning the flag on or off isn't. The contract is in the server's
-[Version history](../control-plane-server/README.md#version-history).
+The History tab (`FlagHistory.vue`) is a table of the flag's versions, and a row opens one (`FlagVersionDetail.vue`) in
+a slideover. Each create, save and restore is a version; turning the flag on or off isn't. The contract is in the
+server's [Version history](../control-plane-server/README.md#version-history).
 
-- **List:** each row shows the version, Current on the newest, the author's initials and name, the time, and what that
-  save changed, from comparing it with the row below (`flagChangeSummary`). The oldest row says Created, or "History
-  starts here" when earlier versions were never recorded. More rows load on scroll.
-- **Selection** lives in `?version=`; without it, the current version is selected. From `xl` the detail sits beside
-  the list like Test; below it, a tap opens the detail in a slideover.
+- **Table:** each row shows the version, Current on the newest, what that save changed, from comparing it with the row
+  below (`flagChangeSummary`), the author and the time. The oldest row says Created, or "History starts here" when
+  earlier versions were never recorded. More rows load on scroll.
+- **Slideover:** open while `?version=` names a version, so a link or a reload opens it again; closing it removes the
+  parameter, and so does switching tabs.
 - **Detail:** compares the version with the one before it by default, or with the current one through "Compare with".
   `compareFlagSnapshots` in `app/utils/flags.ts` matches rules by `id`, so a rule shows as Changed, Added, Removed or
   "Moved from 3 to 2" (the fewest moves that explain the new order). The rollout and Everyone else compare on their
@@ -693,7 +693,7 @@ create, save and restore is a version; turning the flag on or off isn't. The con
 - **Restore** sits in the detail's action bar, for `flag:update` and a version other than the current one, and is
   disabled when the version matches the current settings. Without `flag:update` a lock note shows instead. It asks
   first in `ConfirmModal` with a primary button, naming what will change, then sends the current `version`
-  (`restoreFlagVersion`). Success refetches the flag and its history and selects the new current version; Settings
+  (`restoreFlagVersion`). Success refetches the flag and its history and closes the slideover; Settings
   shows the restored flag unless it holds unsaved changes. If the flag changed meanwhile, a toast says so and both
   refetch.
 

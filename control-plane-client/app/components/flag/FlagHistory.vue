@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core'
+import type { TableColumn } from '@nuxt/ui'
 import { LazyConfirmModal } from '#components'
 
 const { project, environment, flag, canRestore } = defineProps<{
@@ -9,6 +9,8 @@ const { project, environment, flag, canRestore } = defineProps<{
   canRestore: boolean
 }>()
 
+type VersionRow = FlagVersion & { summary: string }
+
 const route = useRoute()
 const router = useRouter()
 const { notifySuccess, notifyError, notifyFailure } = useNotify()
@@ -16,12 +18,11 @@ const { flagVersionsQuery, restoreFlagVersion } = useFlags()
 const { changeRequestRaised } = useChangeRequests()
 const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
-const wide = useMediaQuery('(min-width: 80rem)')
 
 const { data, error, isLoading, hasNextPage, loadNextPage, refetch } = useInfiniteQuery(() => flagVersionsQuery(project.key, environment.id, flag.id))
 const versions = computed(() => data.value?.pages.flatMap(page => page.items) ?? [])
 
-const rows = computed(() => versions.value.map((version, index) => {
+const rows = computed<VersionRow[]>(() => versions.value.map((version, index) => {
   const previous = versions.value[index + 1]
   let summary = ''
   if (previous) {
@@ -32,13 +33,26 @@ const rows = computed(() => versions.value.map((version, index) => {
   return { ...version, summary }
 }))
 
-const selectedVersion = computed(() => {
+const columns: TableColumn<VersionRow>[] = [
+  { id: 'version', header: 'Version' },
+  { id: 'summary', header: 'Changes' },
+  { id: 'author', header: 'Changed by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'created', header: 'When', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
+]
+
+const requestedVersion = computed(() => {
   const requested = Number(route.query.version)
-  return Number.isInteger(requested) && requested > 0 && requested <= flag.version ? requested : flag.version
+  return Number.isInteger(requested) && requested > 0 && requested <= flag.version ? requested : undefined
+})
+const shownVersion = ref(requestedVersion.value)
+watch(requestedVersion, (version) => {
+  if (version !== undefined) {
+    shownVersion.value = version
+  }
 })
 
-const selectedEntry = computed(() => {
-  const index = versions.value.findIndex(version => version.version === selectedVersion.value)
+const shownEntry = computed(() => {
+  const index = versions.value.findIndex(version => version.version === shownVersion.value)
   const previous = versions.value[index + 1]
   if (index < 0 || (!previous && hasNextPage.value)) {
     return undefined
@@ -46,18 +60,21 @@ const selectedEntry = computed(() => {
   return { version: versions.value[index]!, previous: previous ?? null }
 })
 
-const detailOpen = ref(false)
+function openVersion(version: number) {
+  router.replace({ query: { ...route.query, version: String(version) } })
+}
+
+function setOpen(open: boolean) {
+  if (!open) {
+    router.replace({ query: { ...route.query, version: undefined } })
+  }
+}
 
 async function refreshFlag() {
   await Promise.all([
     queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) }),
     queryCache.invalidateQueries({ key: flagVersionsKey(project.key, environment.id, flag.id) })
   ])
-}
-
-function select(version: number) {
-  router.replace({ query: { ...route.query, version: version === flag.version ? undefined : String(version) } })
-  detailOpen.value = true
 }
 
 const { mutate: restore, isLoading: restoring } = useMutation({
@@ -69,7 +86,6 @@ const { mutate: restore, isLoading: restoring } = useMutation({
     notifySuccess(`Version ${version.version} restored as version ${restored.version}`)
     await refreshFlag()
     await router.replace({ query: { ...route.query, version: undefined } })
-    detailOpen.value = false
   },
   onError: async (error) => {
     if (isVersionConflict(error)) {
@@ -96,55 +112,55 @@ async function confirmRestore(version: FlagVersion) {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col xl:flex-row">
+  <div class="flex min-h-0 flex-1 flex-col">
     <PanelSection
       title="Versions"
       description="Each save of the flag's settings."
       scroll
-      class="min-w-0 xl:max-h-full xl:flex-[2] xl:self-start"
+      class="min-w-0"
     >
-      <ul
+      <UTable
         v-if="rows.length"
-        class="divide-y divide-default border-t border-default"
+        :data="rows"
+        :columns="columns"
+        @select="(_, row) => openVersion(row.original.version)"
       >
-        <li
-          v-for="row in rows"
-          :key="row.version"
-        >
-          <button
-            type="button"
-            class="relative flex w-full items-start gap-3 px-4 py-2.5 text-start hover:bg-muted sm:px-6"
-            :class="{ 'bg-selected after:absolute after:inset-y-0 after:start-0 after:w-0.5 after:bg-primary hover:bg-selected': row.version === selectedVersion }"
-            :aria-current="row.version === selectedVersion ? 'true' : undefined"
-            @click="select(row.version)"
-          >
-            <UAvatar
-              :alt="row.created_by"
-              size="xs"
-              class="mt-0.5"
+        <template #version-cell="{ row }">
+          <span class="flex items-center gap-2">
+            <span class="font-semibold text-highlighted">Version {{ row.original.version }}</span>
+            <UBadge
+              v-if="row.original.version === flag.version"
+              label="Current"
+              variant="outline"
             />
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="flex items-center gap-2">
-                <span class="font-semibold text-highlighted">Version {{ row.version }}</span>
-                <UBadge
-                  v-if="row.version === flag.version"
-                  label="Current"
-                  variant="outline"
-                />
-                <NuxtTime
-                  :datetime="row.created_at"
-                  date-style="medium"
-                  time-style="short"
-                  class="ms-auto shrink-0 text-xs text-muted"
-                />
-              </span>
-              <span class="truncate text-xs text-muted">
-                {{ row.created_by }}<template v-if="row.summary"> · {{ row.summary }}</template>
-              </span>
-            </span>
-          </button>
-        </li>
-      </ul>
+          </span>
+        </template>
+
+        <template #summary-cell="{ row }">
+          <span v-if="row.original.summary">{{ row.original.summary }}</span>
+          <span
+            v-else
+            class="text-muted"
+          >—</span>
+        </template>
+
+        <template #author-cell="{ row }">
+          <UUser
+            :name="row.original.created_by"
+            :avatar="{ alt: row.original.created_by }"
+            size="sm"
+          />
+        </template>
+
+        <template #created-cell="{ row }">
+          <NuxtTime
+            :datetime="row.original.created_at"
+            date-style="medium"
+            time-style="short"
+            class="text-muted"
+          />
+        </template>
+      </UTable>
 
       <div
         v-else-if="error && !data"
@@ -181,31 +197,20 @@ async function confirmRestore(version: FlagVersion) {
       />
     </PanelSection>
 
-    <FlagVersionDetail
-      :project="project"
-      :environment="environment"
-      :flag="flag"
-      :version="selectedVersion"
-      :initial="selectedEntry"
-      :can-restore="canRestore"
-      :restoring="restoring"
-      class="max-xl:hidden xl:max-h-full xl:min-w-0 xl:flex-[3] xl:self-start xl:overflow-y-auto xl:border-s xl:border-default"
-      @restore="confirmRestore"
-    />
-
     <USlideover
-      :open="detailOpen && !wide"
+      :open="requestedVersion !== undefined"
       title="Version history"
       :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
-      @update:open="detailOpen = $event"
+      @update:open="setOpen"
     >
       <template #body>
         <FlagVersionDetail
+          v-if="shownVersion"
           :project="project"
           :environment="environment"
           :flag="flag"
-          :version="selectedVersion"
-          :initial="selectedEntry"
+          :version="shownVersion"
+          :initial="shownEntry"
           :can-restore="canRestore"
           :restoring="restoring"
           class="text-sm"
