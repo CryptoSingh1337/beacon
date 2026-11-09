@@ -1,5 +1,7 @@
 export function useChangeRequests() {
   const requestFetch = useRequestFetch()
+  const queryCache = useQueryCache()
+  const { notifyChangeRequest } = useNotify()
   const { csrf, headerName } = useCsrf()
   const headers = { [headerName]: csrf }
 
@@ -34,5 +36,10 @@ export function useChangeRequests() {
     return requestFetch(`/api/projects/${projectKey}/change-requests/${changeRequestId}/close`, { method: 'POST', headers })
   }
 
-  return { changeRequestsQuery, pendingChangeRequestsQuery, changeRequestQuery, approveChangeRequest, closeChangeRequest }
+  function changeRequestRaised(projectKey: string, request: ChangeRequest) {
+    notifyChangeRequest(projectKey, request)
+    return queryCache.invalidateQueries({ key: changeRequestsKey(projectKey) })
+  }
+
+  return { changeRequestsQuery, pendingChangeRequestsQuery, changeRequestQuery, approveChangeRequest, closeChangeRequest, changeRequestRaised }
 }

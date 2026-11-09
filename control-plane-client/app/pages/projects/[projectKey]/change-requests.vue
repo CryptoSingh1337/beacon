@@ -63,30 +63,24 @@ function resolution(request: ChangeRequest) {
   return request.status === 'APPLIED' ? ` · Approved by ${request.updated_by.name}` : ` · Closed by ${request.updated_by.name}`
 }
 
-const protectedCount = computed(() => environments.value?.filter(environment => environment.protected).length ?? 0)
-const isOwner = computed(() => access.owner(project.id))
+const emptyStates: Record<ChangeRequestStatus, { title: string, description: string }> = {
+  PENDING: { title: 'Nothing is waiting for approval', description: 'Changes to protected environments wait here until someone approves them.' },
+  APPLIED: { title: 'No applied requests', description: 'Requests show up here once someone approves them.' },
+  CLOSED: { title: 'No closed requests', description: 'Requests show up here once someone closes them.' }
+}
 
 const empty = computed(() => {
-  if (status.value === 'PENDING' && !protectedCount.value) {
+  if (status.value === 'PENDING' && !environments.value?.some(environment => environment.protected)) {
+    const isOwner = access.owner(project.id)
     return {
       title: 'No environment is protected',
-      description: isOwner.value
+      description: isOwner
         ? 'Protect an environment, and changes to its flags wait here until someone approves them.'
         : 'An owner can protect an environment, so changes to its flags wait here until someone approves them.',
-      actions: isOwner.value ? [{ label: 'Open environments', variant: 'link' as const, to: `/projects/${project.key}/environments` }] : []
+      actions: isOwner ? [{ label: 'Open environments', variant: 'link' as const, to: `/projects/${project.key}/environments` }] : []
     }
   }
-  const titles: Record<ChangeRequestStatus, string> = {
-    PENDING: 'Nothing is waiting for approval',
-    APPLIED: 'No applied requests',
-    CLOSED: 'No closed requests'
-  }
-  const descriptions: Record<ChangeRequestStatus, string> = {
-    PENDING: 'Changes to protected environments wait here until someone approves them.',
-    APPLIED: 'Requests show up here once someone approves them.',
-    CLOSED: 'Requests show up here once someone closes them.'
-  }
-  return { title: titles[status.value], description: descriptions[status.value], actions: [] }
+  return { ...emptyStates[status.value], actions: [] }
 })
 </script>
 

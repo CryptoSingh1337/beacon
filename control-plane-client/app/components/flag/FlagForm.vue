@@ -13,8 +13,9 @@ const testing = defineModel<boolean>('testing', { default: false })
 const testTitle = 'Test'
 const testDescription = 'Run the saved flag against sample data.'
 
-const { notifySuccess, notifyError, notifyFailure, notifyChangeRequest } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { createFlag, updateFlag } = useFlags()
+const { changeRequestRaised } = useChangeRequests()
 const { rolloutStrategiesQuery } = useRolloutStrategies()
 const { attributesQuery } = useAttributes()
 const queryCache = useQueryCache()
@@ -95,8 +96,7 @@ const { mutate: save, isLoading } = useMutation({
     : createFlag(project.key, environment.id, body),
   onSuccess: async (saved) => {
     if (isChangeRequest(saved)) {
-      notifyChangeRequest(project.key, saved)
-      await queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+      await changeRequestRaised(project.key, saved)
       if (flag) {
         reset(flag)
       } else {

@@ -54,6 +54,10 @@ const auditTemplates: Record<string, string> = {
   'organization_invitation.revoked': 'Revoked the invitation to {target}'
 }
 
+function isFlagCount(target: string) {
+  return /^\d+ flags$/.test(target)
+}
+
 export function auditChange(type: string, target: string) {
   const template = auditTemplates[type]
   if (!template) {

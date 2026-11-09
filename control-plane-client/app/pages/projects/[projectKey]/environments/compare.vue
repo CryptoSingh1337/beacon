@@ -10,9 +10,10 @@ useSeoMeta({ title: () => `Compare environments · ${project.name}` })
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
+const { notifySuccess, notifyFailure } = useNotify()
 const { environmentsQuery } = useEnvironments()
 const { flagComparisonQuery, promoteFlags } = useFlags()
+const { changeRequestRaised } = useChangeRequests()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const wide = useMediaQuery('(min-width: 80rem)')
@@ -111,8 +112,7 @@ const { mutate: promote, isLoading: promoting } = useMutation({
     rowSelection.value = {}
     reviewing.value = false
     if (isChangeRequest(result)) {
-      notifyChangeRequest(project.key, result)
-      return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess(flagCountLabel(selected.length, `promoted to ${target.name}`))
     return Promise.all([

@@ -56,18 +56,17 @@ const staleNote = computed(() => {
   if (request.value.type === 'FLAG_CREATE') {
     return `If someone creates ${title.value.target} first, this request can't apply and has to be raised again.`
   }
-  if (isFlagCount(title.value.target)) {
+  if (targetsSeveralFlags(request.value)) {
     return 'If any of these flags changes before approval, this request can\'t apply and has to be raised again.'
   }
   return `If ${title.value.target} changes before approval, this request can't apply and has to be raised again.`
 })
 
-const statusColor = computed(() => {
-  if (request.value?.status === 'APPLIED') {
-    return 'success' as const
-  }
-  return request.value?.status === 'PENDING' ? 'warning' as const : 'neutral' as const
-})
+const statusColors = {
+  PENDING: 'warning',
+  APPLIED: 'success',
+  CLOSED: 'neutral'
+} as const satisfies Record<ChangeRequestStatus, string>
 
 async function refreshAfter(resolved: ChangeRequest) {
   const keys: (string | number)[][] = [changeRequestsKey(project.key)]
@@ -81,16 +80,18 @@ async function refreshAfter(resolved: ChangeRequest) {
   await Promise.all(keys.map(key => queryCache.invalidateQueries({ key })))
 }
 
+function failed(failure: unknown) {
+  notifyFailure(failure)
+  return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+}
+
 const { mutate: approve, isLoading: approving } = useMutation({
   mutation: () => approveChangeRequest(project.key, requestId),
   onSuccess: (applied) => {
     notifySuccess('Change applied')
     return refreshAfter(applied)
   },
-  onError: (failure) => {
-    notifyFailure(failure)
-    return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
-  }
+  onError: failed
 })
 
 const { mutate: close, isLoading: closing } = useMutation({
@@ -99,10 +100,7 @@ const { mutate: close, isLoading: closing } = useMutation({
     notifySuccess('Request closed')
     return refreshAfter(closed)
   },
-  onError: (failure) => {
-    notifyFailure(failure)
-    return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
-  }
+  onError: failed
 })
 
 async function confirmClose() {
@@ -133,7 +131,7 @@ async function confirmClose() {
         <UBadge
           v-if="request"
           :label="changeRequestStatusLabel(request.status)"
-          :color="statusColor"
+          :color="statusColors[request.status]"
           class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
         />
       </div>

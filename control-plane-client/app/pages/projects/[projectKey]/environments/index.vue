@@ -50,30 +50,24 @@ const columns = computed<TableColumn<Environment>[]>(() => [
 function environmentActions(environment: Environment): DropdownMenuItem[] {
   return [
     ...(access.can(project, 'environment:update', environment.key) ? [{ label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => openEnvironmentModal(environment) }] : []),
-    ...(isOwner.value && !environment.protected ? [{ label: 'Protect', icon: 'i-lucide-lock', onSelect: () => confirmProtect(environment) }] : []),
-    ...(isOwner.value && environment.protected ? [{ label: 'Remove protection', icon: 'i-lucide-lock-open', onSelect: () => confirmRemoveProtection(environment) }] : []),
+    ...(isOwner.value ? [{ label: environment.protected ? 'Remove protection' : 'Protect', icon: environment.protected ? 'i-lucide-lock-open' : 'i-lucide-lock', onSelect: () => confirmProtection(environment) }] : []),
     ...(access.can(project, 'environment:delete', environment.key) ? [{ label: 'Delete', icon: 'i-lucide-trash', color: 'error' as const, onSelect: () => confirmDeleteEnvironment(environment) }] : [])
   ]
 }
 
-async function confirmProtect(environment: Environment) {
-  const confirmed = await confirmModal.open({
-    title: `Protect ${environment.name}?`,
-    description: 'Changes to its flags, and edits to segments they use, wait in Change requests until someone approves them.',
-    confirmLabel: 'Protect environment',
-    confirmColor: 'primary'
-  })
-  if (confirmed) {
-    setProtection(environment)
-  }
-}
-
-async function confirmRemoveProtection(environment: Environment) {
-  const confirmed = await confirmModal.open({
-    title: `Remove protection from ${environment.name}?`,
-    description: 'Changes to its flags apply straight away. Pending requests stay open and can still be approved.',
-    confirmLabel: 'Remove protection'
-  })
+async function confirmProtection(environment: Environment) {
+  const confirmed = await confirmModal.open(environment.protected
+    ? {
+        title: `Remove protection from ${environment.name}?`,
+        description: 'Changes to its flags apply straight away. Pending requests stay open and can still be approved.',
+        confirmLabel: 'Remove protection'
+      }
+    : {
+        title: `Protect ${environment.name}?`,
+        description: 'Changes to its flags, and edits to segments they use, wait in Change requests until someone approves them.',
+        confirmLabel: 'Protect environment',
+        confirmColor: 'primary'
+      })
   if (confirmed) {
     setProtection(environment)
   }

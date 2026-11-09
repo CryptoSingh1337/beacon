@@ -71,21 +71,18 @@ const labels = computed(() => {
 })
 
 const summary = computed(() => {
+  if (!comparesVersions) {
+    return ''
+  }
   const count = changed.value.length
-  if (type === 'FLAG_RESTORE') {
-    return count ? `${count} ${count === 1 ? 'change' : 'changes'} from version ${change.value.version}` : `Same as version ${change.value.version}`
+  const version = change.value.version
+  if (count) {
+    return `${count} ${count === 1 ? 'change' : 'changes'} from version ${version}`
   }
-  if (type === 'FLAG_UPDATE') {
-    return count ? `${count} ${count === 1 ? 'change' : 'changes'} from version ${change.value.version}` : `No changes from version ${change.value.version}`
-  }
-  return ''
+  return type === 'FLAG_RESTORE' ? `Same as version ${version}` : `No changes from version ${version}`
 })
 
-const requestedSegment = computed<FlagComparison[]>(() => [
-  textComparison('name', 'Name', null, change.value.name ?? null),
-  textComparison('description', 'Description', null, change.value.description ?? null),
-  textComparison('expression', 'Rule', null, change.value.expression ?? null, 'expression')
-])
+const requestedSegment = computed(() => compareSegment(null, change.value))
 
 const created = computed(() => type === 'FLAG_CREATE' ? describeCreate(change.value) : [])
 

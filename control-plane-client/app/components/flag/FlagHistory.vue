@@ -11,8 +11,9 @@ const { project, environment, flag, canRestore } = defineProps<{
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyError, notifyFailure, notifyChangeRequest } = useNotify()
+const { notifySuccess, notifyError, notifyFailure } = useNotify()
 const { flagVersionsQuery, restoreFlagVersion } = useFlags()
+const { changeRequestRaised } = useChangeRequests()
 const queryCache = useQueryCache()
 const confirmModal = useOverlay().create(LazyConfirmModal)
 const wide = useMediaQuery('(min-width: 80rem)')
@@ -63,9 +64,7 @@ const { mutate: restore, isLoading: restoring } = useMutation({
   mutation: (version: FlagVersion) => restoreFlagVersion(project.key, environment.id, flag.id, version.version, { version: flag.version }),
   onSuccess: async (restored, version) => {
     if (isChangeRequest(restored)) {
-      notifyChangeRequest(project.key, restored)
-      await queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
-      return
+      return changeRequestRaised(project.key, restored)
     }
     notifySuccess(`Version ${version.version} restored as version ${restored.version}`)
     await refreshFlag()

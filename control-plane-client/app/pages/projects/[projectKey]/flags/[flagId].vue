@@ -12,10 +12,10 @@ const { project } = defineProps<{
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
+const { notifySuccess, notifyFailure } = useNotify()
 const { environmentsQuery } = useEnvironments()
 const { flagQuery, patchFlag, archiveFlags, unarchiveFlags, deleteFlag } = useFlags()
-const { pendingChangeRequestsQuery } = useChangeRequests()
+const { pendingChangeRequestsQuery, changeRequestRaised } = useChangeRequests()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
@@ -83,16 +83,11 @@ const flagRequests = computed(() => flag.value ? (pendingRequests.value ?? []).f
 const changeRequestsPath = `/projects/${project.key}/change-requests`
 const waitsForApproval = environment.protected ? ` ${environment.name} is protected, so this waits for approval.` : ''
 
-function raised(request: ChangeRequest) {
-  notifyChangeRequest(project.key, request)
-  return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
-}
-
 const { mutate: toggle, isLoading: toggling } = useMutation({
   mutation: (enabled: boolean) => patchFlag(project.key, environment.id, flagId, { enabled }),
   onSuccess: (updated) => {
     if (isChangeRequest(updated)) {
-      return raised(updated)
+      return changeRequestRaised(project.key, updated)
     }
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
@@ -107,7 +102,7 @@ const { mutate: archive } = useMutation({
   mutation: () => archiveFlags(project.key, environment.id, { flag_ids: [flagId] }),
   onSuccess: (result) => {
     if (isChangeRequest(result)) {
-      return raised(result)
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess('Flag archived')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
@@ -119,7 +114,7 @@ const { mutate: unarchive, isLoading: unarchiving } = useMutation({
   mutation: () => unarchiveFlags(project.key, environment.id, { flag_ids: [flagId] }),
   onSuccess: (result) => {
     if (isChangeRequest(result)) {
-      return raised(result)
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess('Flag unarchived')
     return queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })
@@ -131,7 +126,7 @@ const { mutate: remove } = useMutation({
   mutation: () => deleteFlag(project.key, environment.id, flagId),
   onSuccess: async (result) => {
     if (isChangeRequest(result)) {
-      return raised(result)
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess('Flag deleted')
     await Promise.all([

@@ -11,8 +11,8 @@ export const changeRequestStatusItems = [
   { label: 'Closed', value: 'CLOSED' }
 ] satisfies { label: string, value: ChangeRequestStatus }[]
 
-export function isFlagCount(target: string) {
-  return /^\d+ flags$/.test(target)
+export function targetsSeveralFlags(request: ChangeRequest) {
+  return (request.change.flags?.length ?? 0) > 1
 }
 
 function titleVerb(request: ChangeRequest) {
@@ -48,7 +48,7 @@ export function changeRequestTitle(request: ChangeRequest, environments: Environ
     before: titleVerb(request),
     target: request.target_name,
     after: request.type === 'FLAG_PROMOTE' ? ` from ${source?.name ?? 'another environment'}` : '',
-    mono: !isFlagCount(request.target_name)
+    mono: !targetsSeveralFlags(request)
   }
 }
 
@@ -105,10 +105,10 @@ export function describeCreate(change: ChangeRequestChange): FlagComparison[] {
   ]
 }
 
-export function compareSegment(segment: Segment, change: ChangeRequestChange): FlagComparison[] {
+export function compareSegment(segment: Segment | null, change: ChangeRequestChange): FlagComparison[] {
   return [
-    textComparison('name', 'Name', segment.name, change.name ?? null),
-    textComparison('description', 'Description', segment.description, change.description ?? null),
-    textComparison('expression', 'Rule', segment.expression, change.expression ?? null, 'expression')
+    textComparison('name', 'Name', segment?.name ?? null, change.name ?? null),
+    textComparison('description', 'Description', segment?.description ?? null, change.description ?? null),
+    textComparison('expression', 'Rule', segment?.expression ?? null, change.expression ?? null, 'expression')
   ]
 }

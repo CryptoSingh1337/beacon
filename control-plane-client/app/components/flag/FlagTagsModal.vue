@@ -11,8 +11,9 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
+const { notifySuccess, notifyFailure } = useNotify()
 const { patchFlag } = useFlags()
+const { changeRequestRaised } = useChangeRequests()
 const queryCache = useQueryCache()
 
 const state = reactive<FlagTagsInput>({
@@ -25,8 +26,7 @@ const { mutate: save, isLoading } = useMutation({
   mutation: (body: FlagTagsInput) => patchFlag(project.key, environment.id, flag.id, body),
   onSuccess: async (result) => {
     if (isChangeRequest(result)) {
-      notifyChangeRequest(project.key, result)
-      await queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
+      await changeRequestRaised(project.key, result)
     } else {
       notifySuccess('Flag updated')
       await queryCache.invalidateQueries({ key: flagsKey(project.key, environment.id) })

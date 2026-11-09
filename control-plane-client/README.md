@@ -739,8 +739,8 @@ it. The rules are in the server's [Change requests](../control-plane-server/READ
   - Delete on a protected environment opens its confirmation disabled, saying to turn protection off first.
 - **Raising.** Beacon answers a write in a protected environment with `202` and the request, which the Nuxt routes
   pass on like a flag. `isChangeRequest` (`shared/utils/change-requests.ts`) tells the two apart. Every write screen
-  then shows "Approval requested" with View request (`notifyChangeRequest` in `useNotify`), and leaves the screen as it
-  was:
+  then shows "Approval requested" with View request (`changeRequestRaised` in `useChangeRequests`), and leaves the
+  screen as it was:
   - switches stay where they were, and a selection clears;
   - the flag form, whose submit button reads Request approval, goes back to the live flag, since the edit is now in
     the request; a create opens the request;
@@ -1042,7 +1042,7 @@ instead, so `landing/Hero.vue` is `<LandingHero>`.
 | `app/composables/useCreateProject.ts`             | Opens "New project" in an organization, then the new project                        |
 | `app/composables/useCreateOrganization.ts`        | Opens "New organization", then the new organization                                 |
 | `app/composables/useNotify.ts`                    | `notifySuccess`, `notifyError`, `notifyFailure`; identical errors share one toast   |
-| `app/composables/useNotify.ts`                    | `notifyChangeRequest`: "Approval requested" with a link to the request              |
+| `app/composables/useChangeRequests.ts`            | `changeRequestRaised`: "Approval requested" with a link, and refetches the requests |
 | `app/utils/navigation.ts`                         | `projectSectionGroups`, `projectSections`, `organizationSections`                   |
 | `app/utils/organizations.ts`                      | `organizationCan`, role labels, form items and `lastOrganization`                   |
 | `app/utils/keys.ts`                               | Query keys                                                                          |

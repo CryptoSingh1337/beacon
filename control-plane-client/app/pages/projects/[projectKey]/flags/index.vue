@@ -11,9 +11,10 @@ useSeoMeta({ title: () => `Flags · ${project.name}` })
 
 const route = useRoute()
 const router = useRouter()
-const { notifySuccess, notifyFailure, notifyChangeRequest } = useNotify()
+const { notifySuccess, notifyFailure } = useNotify()
 const { environmentsQuery } = useEnvironments()
 const { flagsQuery, flagTagsQuery, patchFlag, archiveFlags, unarchiveFlags, deleteFlag } = useFlags()
+const { changeRequestRaised } = useChangeRequests()
 const access = useProjectAccess()
 const queryCache = useQueryCache()
 const overlay = useOverlay()
@@ -120,18 +121,13 @@ function invalidateFlags() {
   return queryCache.invalidateQueries({ key: flagsKey(project.key, environmentId.value) })
 }
 
-function raised(request: ChangeRequest) {
-  notifyChangeRequest(project.key, request)
-  return queryCache.invalidateQueries({ key: changeRequestsKey(project.key) })
-}
-
 const { mutate: toggle, isLoading: toggling, variables: toggled } = useMutation({
   mutation: (flag: Flag) => patchFlag(project.key, flag.environment_id, flag.id, {
     enabled: !flag.enabled
   }),
   onSuccess: (updated) => {
     if (isChangeRequest(updated)) {
-      return raised(updated)
+      return changeRequestRaised(project.key, updated)
     }
     notifySuccess(updated.enabled ? 'Flag enabled' : 'Flag disabled')
     return invalidateFlags()
@@ -147,7 +143,7 @@ const { mutate: archive, isLoading: archiving } = useMutation({
   onSuccess: (result, selected) => {
     rowSelection.value = {}
     if (isChangeRequest(result)) {
-      return raised(result)
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess(flagCountLabel(selected.length, 'archived'))
     return invalidateFlags()
@@ -160,7 +156,7 @@ const { mutate: unarchive, isLoading: unarchiving } = useMutation({
   onSuccess: (result, selected) => {
     rowSelection.value = {}
     if (isChangeRequest(result)) {
-      return raised(result)
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess(flagCountLabel(selected.length, 'unarchived'))
     return invalidateFlags()
@@ -172,7 +168,7 @@ const { mutate: removeFlag } = useMutation({
   mutation: (flag: Flag) => deleteFlag(project.key, flag.environment_id, flag.id),
   onSuccess: (result) => {
     if (isChangeRequest(result)) {
-      return raised(result)
+      return changeRequestRaised(project.key, result)
     }
     notifySuccess('Flag deleted')
     return invalidateFlags()
