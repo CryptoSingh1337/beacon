@@ -236,8 +236,8 @@ The **top bar**, from left to right:
 
 The **sidebar** holds only the sections of the open project, or else of the current organization, and is hidden when
 there are none:
-- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Change requests, Environments,
-  Attributes, Segments, Rollout strategies; Team: Members & invitations, Access, Audit log; Connect: API keys; then
+- **Project sections** come from `projectSectionGroups` (Release: Overview, Flags, Environments, Attributes, Segments,
+  Rollout strategies; Team: Members & invitations, Access, Change requests, Audit log; Connect: API keys; then
   Settings) and show under their group names.
 - **Organization sections** come from `organizationSections` (Projects, Members & invitations, Audit log, Settings)
   and show under "Organization".
