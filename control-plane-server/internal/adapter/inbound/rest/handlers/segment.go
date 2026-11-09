@@ -153,9 +153,12 @@ func (h *SegmentHandler) Update(c *echo.Context) error {
 		Description: req.Description,
 		Expression:  req.Expression,
 	}
-	segment, err := h.segments.UpdateSegment(c.Request().Context(), command)
+	segment, request, err := h.segments.UpdateSegment(c.Request().Context(), command)
 	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusOK, Response{Data: newSegmentResponse(segment)})

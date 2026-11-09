@@ -219,35 +219,37 @@ func (f *fakeRoles) DeleteByProject(_ context.Context, projectId uint64, _ uint6
 }
 
 type projectFixture struct {
-	svc          *ProjectDomainService
-	projects     *fakeProjects
-	environments *fakeEnvironments
-	flags        *fakeFlags
-	roles        *fakeRoles
-	policies     *fakePolicies
-	access       *fakeAccess
-	invitations  *fakeInvitations
-	apiKeys      *fakeApiKeys
-	attributes   *fakeContextAttributes
-	strategies   *fakeRolloutStrategies
-	segments     *fakeSegments
+	svc            *ProjectDomainService
+	projects       *fakeProjects
+	environments   *fakeEnvironments
+	flags          *fakeFlags
+	roles          *fakeRoles
+	policies       *fakePolicies
+	access         *fakeAccess
+	invitations    *fakeInvitations
+	apiKeys        *fakeApiKeys
+	attributes     *fakeContextAttributes
+	strategies     *fakeRolloutStrategies
+	segments       *fakeSegments
+	changeRequests *fakeChangeRequests
 }
 
 func newProjectFixture(roles *fakeRoles) projectFixture {
 	f := projectFixture{
-		projects:     &fakeProjects{projects: map[uint64]domain.Project{}},
-		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
-		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
-		roles:        roles,
-		policies:     builtInPolicies(),
-		access:       &fakeAccess{},
-		invitations:  &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
-		apiKeys:      &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
-		attributes:   &fakeContextAttributes{attributes: map[uint64]domain.ContextAttribute{}},
-		strategies:   &fakeRolloutStrategies{strategies: map[uint64]domain.RolloutStrategy{}},
-		segments:     segmentsOf(),
+		projects:       &fakeProjects{projects: map[uint64]domain.Project{}},
+		environments:   &fakeEnvironments{environments: map[uint64]domain.Environment{}},
+		flags:          &fakeFlags{flags: map[uint64]domain.Flag{}},
+		roles:          roles,
+		policies:       builtInPolicies(),
+		access:         &fakeAccess{},
+		invitations:    &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
+		apiKeys:        &fakeApiKeys{apiKeys: map[uint64]domain.ApiKey{}},
+		attributes:     &fakeContextAttributes{attributes: map[uint64]domain.ContextAttribute{}},
+		strategies:     &fakeRolloutStrategies{strategies: map[uint64]domain.RolloutStrategy{}},
+		segments:       segmentsOf(),
+		changeRequests: &fakeChangeRequests{requests: map[uint64]domain.ChangeRequest{}},
 	}
-	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys, f.attributes, f.strategies, f.segments)
+	f.svc = NewProjectDomainService(f.projects, f.environments, f.flags, f.roles, f.policies, f.access, f.invitations, f.apiKeys, f.attributes, f.strategies, f.segments, f.changeRequests)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -543,6 +545,7 @@ func TestDeleteProject(t *testing.T) {
 		"attributes":  f.attributes.deletedProjects,
 		"strategies":  f.strategies.deletedProjects,
 		"segments":    f.segments.deletedProjects,
+		"requests":    f.changeRequests.deletedProjects,
 	}
 	for kind, projects := range deleted {
 		if !slices.Equal(projects, []uint64{project.Id}) {

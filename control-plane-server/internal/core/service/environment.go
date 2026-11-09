@@ -12,13 +12,14 @@ import (
 )
 
 type EnvironmentDomainService struct {
-	environments port.EnvironmentRepository
-	flags        port.FlagRepository
-	now          func() time.Time
+	environments   port.EnvironmentRepository
+	flags          port.FlagRepository
+	changeRequests port.ChangeRequestRepository
+	now            func() time.Time
 }
 
-func NewEnvironmentDomainService(environments port.EnvironmentRepository, flags port.FlagRepository) *EnvironmentDomainService {
-	return &EnvironmentDomainService{environments: environments, flags: flags, now: time.Now}
+func NewEnvironmentDomainService(environments port.EnvironmentRepository, flags port.FlagRepository, changeRequests port.ChangeRequestRepository) *EnvironmentDomainService {
+	return &EnvironmentDomainService{environments: environments, flags: flags, changeRequests: changeRequests, now: time.Now}
 }
 
 func (s *EnvironmentDomainService) Create(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error) {
@@ -76,12 +77,33 @@ func (s *EnvironmentDomainService) Update(ctx context.Context, command domain.Up
 	return updated, err
 }
 
+func (s *EnvironmentDomainService) SetProtection(ctx context.Context, command domain.SetEnvironmentProtectionCommand) (domain.Environment, bool, error) {
+	stored, err := s.environments.FindById(ctx, command.ProjectId, command.EnvironmentId)
+	if err != nil {
+		return domain.Environment{}, false, err
+	}
+	if stored.Protected == command.Protected {
+		return stored, false, nil
+	}
+	environment, err := s.environments.SetProtected(ctx, command.ProjectId, command.EnvironmentId, command.Protected, command.UserId)
+	return environment, err == nil, err
+}
+
 func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.DeleteEnvironmentCommand) (domain.Environment, error) {
 	environment, err := s.environments.Delete(ctx, command.ProjectId, command.EnvironmentId, command.UserId)
+	if errors.Is(err, domain.ErrNotFound) {
+		if _, err := s.environments.FindById(ctx, command.ProjectId, command.EnvironmentId); err != nil {
+			return domain.Environment{}, err
+		}
+		return domain.Environment{}, domain.ErrEnvironmentProtected
+	}
 	if err != nil {
 		return domain.Environment{}, err
 	}
 	if err := s.flags.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId); err != nil {
+		return domain.Environment{}, err
+	}
+	if err := s.changeRequests.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId); err != nil {
 		return domain.Environment{}, err
 	}
 	return environment, nil

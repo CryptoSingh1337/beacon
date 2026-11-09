@@ -23,6 +23,18 @@ type environmentInput struct {
 	EnvironmentId uint64 `json:"environment_id" jsonschema:"The environment's id, from list_environments"`
 }
 
+type listChangeRequestsInput struct {
+	projectInput
+	pageInput
+	Status        string `json:"status,omitzero" jsonschema:"PENDING, APPLIED or CLOSED; every status when left out"`
+	EnvironmentId uint64 `json:"environment_id,omitzero" jsonschema:"Only this environment's requests, from list_environments; segment requests belong to none"`
+}
+
+type changeRequestInput struct {
+	projectInput
+	ChangeRequestId uint64 `json:"change_request_id" jsonschema:"The request's id, from a write tool or list_change_requests"`
+}
+
 type flagInput struct {
 	environmentInput
 	FlagId uint64 `json:"flag_id" jsonschema:"The flag's id, from list_flags"`
@@ -253,6 +265,23 @@ func addTools(server *sdk.Server, api routes) {
 				query.Set("differs", "true")
 			}
 			return api.call(req, http.MethodGet, environmentPath(in.ProjectKey, in.EnvironmentId)+"/flags/compare", query, nil)
+		})
+	sdk.AddTool(server, &sdk.Tool{Name: "list_change_requests", Annotations: readOnly(),
+		Description: "List a project's change requests, newest first: changes in protected environments waiting for a person's approval, and earlier ones that were applied or closed."},
+		func(_ context.Context, req *sdk.CallToolRequest, in listChangeRequestsInput) (*sdk.CallToolResult, any, error) {
+			query := pageQuery(in.Cursor, in.Limit)
+			if in.Status != "" {
+				query.Set("status", in.Status)
+			}
+			if in.EnvironmentId != 0 {
+				query.Set("environment_id", strconv.FormatUint(in.EnvironmentId, 10))
+			}
+			return api.call(req, http.MethodGet, projectPath(in.ProjectKey)+"/change-requests", query, nil)
+		})
+	sdk.AddTool(server, &sdk.Tool{Name: "get_change_request", Annotations: readOnly(),
+		Description: "Get a change request with what it proposes and its status: PENDING, APPLIED or CLOSED. Only a person can approve or close one, in Beacon."},
+		func(_ context.Context, req *sdk.CallToolRequest, in changeRequestInput) (*sdk.CallToolResult, any, error) {
+			return api.call(req, http.MethodGet, projectPath(in.ProjectKey)+"/change-requests/"+strconv.FormatUint(in.ChangeRequestId, 10), nil, nil)
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "create_flag", Annotations: writes(false, false),
 		Description: "Create a flag in an environment. It is off unless enabled is true; check its rules with check_rules and test it with test_flag before turning it on."},

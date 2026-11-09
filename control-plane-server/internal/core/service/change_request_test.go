@@ -1,0 +1,534 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
+)
+
+type fakeChangeRequests struct {
+	requests            map[uint64]domain.ChangeRequest
+	nextId              uint64
+	filter              domain.ChangeRequestFilter
+	deletedEnvironments []uint64
+	deletedProjects     []uint64
+}
+
+func (f *fakeChangeRequests) Create(_ context.Context, request domain.ChangeRequest) (domain.ChangeRequest, error) {
+	f.nextId++
+	request.Id = f.nextId
+	f.requests[request.Id] = request
+	return request, nil
+}
+
+func (f *fakeChangeRequests) FindPageByProject(_ context.Context, projectId uint64, filter domain.ChangeRequestFilter, _ domain.PageRequest) (domain.Page[domain.ChangeRequestWithActors], error) {
+	f.filter = filter
+	page := domain.Page[domain.ChangeRequestWithActors]{Items: []domain.ChangeRequestWithActors{}}
+	for _, id := range slices.Sorted(maps.Keys(f.requests)) {
+		if stored := f.requests[id]; stored.ProjectId == projectId {
+			page.Items = append(page.Items, domain.ChangeRequestWithActors{ChangeRequest: stored})
+		}
+	}
+	return page, nil
+}
+
+func (f *fakeChangeRequests) FindById(_ context.Context, projectId uint64, id uint64) (domain.ChangeRequestWithActors, error) {
+	stored, ok := f.requests[id]
+	if !ok || stored.IsDeleted || stored.ProjectId != projectId {
+		return domain.ChangeRequestWithActors{}, domain.ErrNotFound
+	}
+	return domain.ChangeRequestWithActors{ChangeRequest: stored, Author: domain.AuditActor{UserId: stored.CreatedBy}}, nil
+}
+
+func (f *fakeChangeRequests) LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error) {
+	found, err := f.FindById(ctx, projectId, id)
+	return found.ChangeRequest, err
+}
+
+func (f *fakeChangeRequests) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) (domain.ChangeRequest, error) {
+	found, err := f.FindById(ctx, projectId, id)
+	if err != nil {
+		return domain.ChangeRequest{}, err
+	}
+	stored := found.ChangeRequest
+	stored.Status, stored.UpdatedBy = status, &updatedBy
+	f.requests[id] = stored
+	return stored, nil
+}
+
+func (f *fakeChangeRequests) DeleteByEnvironment(_ context.Context, environmentId uint64, _ uint64) error {
+	f.deletedEnvironments = append(f.deletedEnvironments, environmentId)
+	return nil
+}
+
+func (f *fakeChangeRequests) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectId)
+	return nil
+}
+
+type changeRequestFixture struct {
+	svc      *ChangeRequestDomainService
+	requests *fakeChangeRequests
+}
+
+func newChangeRequestFixture() changeRequestFixture {
+	f := changeRequestFixture{requests: &fakeChangeRequests{requests: map[uint64]domain.ChangeRequest{}}}
+	f.svc = NewChangeRequestDomainService(f.requests, &fakeEnvironments{environments: map[uint64]domain.Environment{
+		4: {Id: 4, ProjectId: 5, Key: "production", Protected: true},
+		6: {Id: 6, ProjectId: 5, Key: "staging", Protected: true},
+		7: {Id: 7, ProjectId: 5, Key: "dev"},
+	}})
+	f.svc.now = func() time.Time { return now }
+	return f
+}
+
+func changeRequestAccess(actions []string, resources ...string) domain.Access {
+	return domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{{
+		Schema:     domain.PolicySchema,
+		Statements: []domain.Statement{{Effect: domain.ALLOW, Actions: actions, Resources: resources}},
+	}}}
+}
+
+const (
+	productionResource = "project/checkout/environment/production"
+	stagingResource    = "project/checkout/environment/staging"
+)
+
+var (
+	production = domain.Environment{Id: 4, ProjectId: 5, Key: "production", Protected: true}
+	staging    = domain.Environment{Id: 6, ProjectId: 5, Key: "staging", Protected: true}
+)
+
+func productionRequest(author uint64) domain.ChangeRequest {
+	return domain.ChangeRequest{Id: 9, ProjectId: 5, EnvironmentId: new(uint64(4)), Type: domain.ChangeRequestFlagPatch, Status: domain.ChangeRequestPending, TargetName: "dark", CreatedBy: author}
+}
+
+func TestRaiseChangeRequest(t *testing.T) {
+	f := newChangeRequestFixture()
+	raised, err := f.svc.Raise(context.Background(), domain.ChangeRequest{
+		ProjectId:     5,
+		EnvironmentId: new(uint64(4)),
+		Type:          domain.ChangeRequestFlagPatch,
+		TargetName:    "dark",
+		Change:        domain.ChangeRequestChange{FlagId: 7, Version: 3},
+		CreatedBy:     3,
+	})
+	if err != nil {
+		t.Fatalf("Raise: %v", err)
+	}
+	if raised.Id == 0 || raised.Status != domain.ChangeRequestPending || raised.Change.Schema != domain.ChangeRequestSchema || !raised.CreatedAt.Equal(now) || raised.Author.UserId != 3 {
+		t.Fatalf("raised = %+v, want a pending v1 request by user 3 at now", raised)
+	}
+}
+
+func TestListChangeRequests_OnlyReadableEnvironments(t *testing.T) {
+	f := newChangeRequestFixture()
+	query := domain.ListChangeRequestsQuery{
+		Access:        changeRequestAccess([]string{domain.EnvironmentRead}, stagingResource),
+		Status:        domain.ChangeRequestPending,
+		EnvironmentId: new(uint64(6)),
+		Page:          domain.PageRequest{Limit: 10},
+	}
+	if _, err := f.svc.List(context.Background(), query); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if !slices.Equal(f.requests.filter.ReadableEnvironmentIds, []uint64{6}) || f.requests.filter.Status != domain.ChangeRequestPending || *f.requests.filter.EnvironmentId != 6 {
+		t.Fatalf("filter = %+v, want status, environment and only the readable environment", f.requests.filter)
+	}
+}
+
+func TestGetChangeRequest_Visibility(t *testing.T) {
+	f := newChangeRequestFixture()
+	f.requests.requests[1] = domain.ChangeRequest{Id: 1, ProjectId: 5, EnvironmentId: new(uint64(4))}
+	f.requests.requests[2] = domain.ChangeRequest{Id: 2, ProjectId: 5}
+	tests := []struct {
+		name   string
+		access domain.Access
+		id     uint64
+		want   error
+	}{
+		{"flag request in a readable environment", changeRequestAccess([]string{domain.EnvironmentRead}, productionResource), 1, nil},
+		{"flag request in another environment", changeRequestAccess([]string{domain.EnvironmentRead}, stagingResource), 1, domain.ErrNotFound},
+		{"segment request needs no environment", changeRequestAccess([]string{domain.ProjectRead}, "project/checkout"), 2, nil},
+		{"unknown request", ownerAccessFor(), 99, domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := f.svc.Get(context.Background(), domain.GetChangeRequestQuery{Access: tt.access, ChangeRequestId: tt.id}); !errors.Is(err, tt.want) {
+				t.Fatalf("Get err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func ownerAccessFor() domain.Access {
+	return domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true}
+}
+
+func TestLockPending(t *testing.T) {
+	f := newChangeRequestFixture()
+	f.requests.requests[1] = domain.ChangeRequest{Id: 1, ProjectId: 5, Status: domain.ChangeRequestPending}
+	f.requests.requests[2] = domain.ChangeRequest{Id: 2, ProjectId: 5, Status: domain.ChangeRequestApplied}
+	f.requests.requests[3] = domain.ChangeRequest{Id: 3, ProjectId: 5, Status: domain.ChangeRequestClosed}
+	f.requests.requests[4] = domain.ChangeRequest{Id: 4, ProjectId: 5, Status: domain.ChangeRequestPending, EnvironmentId: new(uint64(4))}
+	tests := []struct {
+		name   string
+		id     uint64
+		access domain.Access
+		want   error
+	}{
+		{"pending", 1, ownerAccessFor(), nil},
+		{"applied", 2, ownerAccessFor(), domain.ErrChangeRequestNotPending},
+		{"closed", 3, ownerAccessFor(), domain.ErrChangeRequestNotPending},
+		{"environment the user can't read", 4, changeRequestAccess([]string{domain.ChangeRequestApprove}, productionResource), domain.ErrNotFound},
+		{"unknown", 99, ownerAccessFor(), domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := f.svc.LockPending(context.Background(), tt.access, tt.id); !errors.Is(err, tt.want) {
+				t.Fatalf("LockPending err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAuthorizeApproval(t *testing.T) {
+	segmentRequest := domain.ChangeRequest{Id: 9, ProjectId: 5, Type: domain.ChangeRequestSegmentUpdate, CreatedBy: 3}
+	approve := []string{domain.ChangeRequestApprove}
+	tests := []struct {
+		name         string
+		access       domain.Access
+		userId       uint64
+		request      domain.ChangeRequest
+		environments []domain.Environment
+		want         error
+	}{
+		{"approver in the environment", changeRequestAccess(approve, productionResource), 8, productionRequest(3), nil, nil},
+		{"author with the action", changeRequestAccess(approve, productionResource), 3, productionRequest(3), nil, domain.ErrForbidden},
+		{"author who is an owner", ownerAccessFor(), 3, productionRequest(3), nil, nil},
+		{"another owner", ownerAccessFor(), 8, productionRequest(3), nil, nil},
+		{"approver in another environment", changeRequestAccess(approve, stagingResource), 8, productionRequest(3), nil, domain.ErrForbidden},
+		{"no action", changeRequestAccess([]string{domain.FlagUpdate}, productionResource), 8, productionRequest(3), nil, domain.ErrForbidden},
+		{"segment in the approver's environment", changeRequestAccess(approve, productionResource), 8, segmentRequest, []domain.Environment{production}, nil},
+		{"segment in every approver's environment", changeRequestAccess(approve, productionResource, stagingResource), 8, segmentRequest, []domain.Environment{production, staging}, nil},
+		{"segment also in another protected environment", changeRequestAccess(approve, productionResource), 8, segmentRequest, []domain.Environment{production, staging}, domain.ErrForbidden},
+		{"segment no longer used, with segment:manage", changeRequestAccess([]string{domain.SegmentManage}, "project/checkout"), 8, segmentRequest, nil, nil},
+		{"segment no longer used, without it", changeRequestAccess(approve, productionResource), 8, segmentRequest, nil, domain.ErrForbidden},
+		{"segment author", changeRequestAccess(approve, productionResource), 3, segmentRequest, []domain.Environment{production}, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newChangeRequestFixture()
+			if err := f.svc.AuthorizeApproval(context.Background(), tt.access, tt.userId, tt.request, tt.environments); !errors.Is(err, tt.want) {
+				t.Fatalf("AuthorizeApproval err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAuthorizeClose(t *testing.T) {
+	tests := []struct {
+		name   string
+		access domain.Access
+		userId uint64
+		want   error
+	}{
+		{"author without the action", changeRequestAccess([]string{domain.FlagUpdate}, productionResource), 3, nil},
+		{"approver", changeRequestAccess([]string{domain.ChangeRequestApprove}, productionResource), 8, nil},
+		{"owner", ownerAccessFor(), 8, nil},
+		{"someone else", changeRequestAccess([]string{domain.FlagUpdate}, productionResource), 8, domain.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newChangeRequestFixture()
+			if err := f.svc.AuthorizeClose(context.Background(), tt.access, tt.userId, productionRequest(3), nil); !errors.Is(err, tt.want) {
+				t.Fatalf("AuthorizeClose err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveChangeRequest(t *testing.T) {
+	f := newChangeRequestFixture()
+	f.requests.requests[9] = productionRequest(3)
+	resolved, err := f.svc.Resolve(context.Background(), f.requests.requests[9], domain.ChangeRequestApplied, 8)
+	if err != nil || resolved.Status != domain.ChangeRequestApplied || *resolved.UpdatedBy != 8 {
+		t.Fatalf("Resolve = %+v, %v, want applied by user 8", resolved, err)
+	}
+}
+
+func TestCheckUnchanged(t *testing.T) {
+	stored := domain.Flag{Id: 1, EnvironmentId: 4, Key: "dark", Version: 3, Enabled: false, Temporary: true, Tags: []string{"web"}}
+	expected := []domain.ChangeRequestFlag{{Id: 1, Key: "dark", Version: 3}}
+	tests := []struct {
+		name     string
+		expected []domain.ChangeRequestFlag
+		before   *domain.FlagPatch
+		want     error
+	}{
+		{"same version", expected, nil, nil},
+		{"new version", []domain.ChangeRequestFlag{{Id: 1, Key: "dark", Version: 2}}, nil, domain.ErrFlagChanged},
+		{"flag gone", []domain.ChangeRequestFlag{{Id: 99, Key: "gone", Version: 1}}, nil, domain.ErrFlagChanged},
+		{"same patched fields", expected, &domain.FlagPatch{Enabled: new(false), Tags: []string{"web"}, Temporary: new(true)}, nil},
+		{"turned on since", expected, &domain.FlagPatch{Enabled: new(true)}, domain.ErrFlagChanged},
+		{"tags changed since", expected, &domain.FlagPatch{Tags: []string{}}, domain.ErrFlagChanged},
+		{"lifetime changed since", expected, &domain.FlagPatch{Temporary: new(false)}, domain.ErrFlagChanged},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			f.flags.flags[1] = stored
+			if err := f.svc.CheckUnchanged(context.Background(), 4, tt.expected, tt.before); !errors.Is(err, tt.want) {
+				t.Fatalf("CheckUnchanged err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestFlagChecks_ValidateWithoutWriting(t *testing.T) {
+	archived := now
+	stored := map[uint64]domain.Flag{
+		1: {Id: 1, EnvironmentId: 4, Key: "dark", Name: "Dark", Type: domain.BOOLEAN, Version: 3, StartsAt: now},
+		2: {Id: 2, EnvironmentId: 4, Key: "old", Name: "Old", Type: domain.BOOLEAN, Version: 1, StartsAt: now, ArchivedAt: &archived},
+		3: {Id: 3, EnvironmentId: 4, Key: "on", Name: "On", Type: domain.BOOLEAN, Version: 1, StartsAt: now, Enabled: true},
+	}
+	update := func(version uint64, flagId uint64) domain.UpdateFlagCommand {
+		return domain.UpdateFlagCommand{UserId: 3, ProjectId: 5, EnvironmentId: 4, FlagId: flagId, Version: version, Name: "New", Rules: []domain.FlagRule{{Value: "true"}}, StartsAt: now}
+	}
+	patch := domain.FlagPatch{Enabled: new(true)}
+	tests := []struct {
+		name  string
+		check func(f flagFixture) error
+		want  error
+	}{
+		{"create", func(f flagFixture) error {
+			return f.svc.CheckCreate(context.Background(), createFlagCommand("new", domain.BOOLEAN, "true"))
+		}, nil},
+		{"create with a taken key", func(f flagFixture) error {
+			return f.svc.CheckCreate(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+		}, domain.ErrFlagKeyTaken},
+		{"create with a wrong value", func(f flagFixture) error {
+			return f.svc.CheckCreate(context.Background(), createFlagCommand("new", domain.BOOLEAN, `"text"`))
+		}, domain.ErrInvalidInput},
+		{"update", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(3, 1)); return err }, nil},
+		{"update from a stale version", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(2, 1)); return err }, domain.ErrFlagChanged},
+		{"update of an archived flag", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(1, 2)); return err }, domain.ErrFlagArchived},
+		{"patch", func(f flagFixture) error {
+			_, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 1, Patch: patch})
+			return err
+		}, nil},
+		{"patch of an archived flag", func(f flagFixture) error {
+			_, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 2, Patch: patch})
+			return err
+		}, domain.ErrFlagArchived},
+		{"patch with a bad tag", func(f flagFixture) error {
+			_, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 1, Patch: domain.FlagPatch{Tags: []string{"NOT VALID"}}})
+			return err
+		}, domain.ErrInvalidInput},
+		{"archive", func(f flagFixture) error {
+			_, err := f.svc.CheckArchive(context.Background(), domain.ArchiveFlagsCommand{EnvironmentId: 4, FlagIds: []uint64{1}})
+			return err
+		}, nil},
+		{"archive of a flag that is on", func(f flagFixture) error {
+			_, err := f.svc.CheckArchive(context.Background(), domain.ArchiveFlagsCommand{EnvironmentId: 4, FlagIds: []uint64{3}})
+			return err
+		}, domain.ErrFlagEnabled},
+		{"unarchive", func(f flagFixture) error {
+			_, err := f.svc.CheckUnarchive(context.Background(), domain.UnarchiveFlagsCommand{EnvironmentId: 4, FlagIds: []uint64{2}})
+			return err
+		}, nil},
+		{"delete", func(f flagFixture) error {
+			_, err := f.svc.CheckDelete(context.Background(), domain.DeleteFlagCommand{EnvironmentId: 4, FlagId: 1})
+			return err
+		}, nil},
+		{"delete of an unknown flag", func(f flagFixture) error {
+			_, err := f.svc.CheckDelete(context.Background(), domain.DeleteFlagCommand{EnvironmentId: 4, FlagId: 99})
+			return err
+		}, domain.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			f.flags.flags = maps.Clone(stored)
+			f.flags.nextId = 3
+			if err := tt.check(f); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if len(f.flags.flags) != len(stored) || f.flags.flags[1].Name != "Dark" || f.flags.flags[1].Enabled || f.flags.flags[2].ArchivedAt == nil || f.flags.flags[1].ArchivedAt != nil || len(f.versions.versions) != 0 {
+				t.Fatalf("flags = %+v, versions = %+v, want nothing written", f.flags.flags, f.versions.versions)
+			}
+		})
+	}
+}
+
+func TestProtected(t *testing.T) {
+	f := newFlagFixture()
+	f.environments.environments[4] = domain.Environment{Id: 4, ProjectId: 5, Key: "production", Protected: true}
+	if protected, err := f.svc.Protected(context.Background(), 5, 4); err != nil || !protected {
+		t.Fatalf("Protected(production) = %v, %v, want true", protected, err)
+	}
+	if protected, err := f.svc.Protected(context.Background(), 5, 6); err != nil || protected {
+		t.Fatalf("Protected(staging) = %v, %v, want false", protected, err)
+	}
+	if _, err := f.svc.Protected(context.Background(), 5, 99); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Protected(unknown) err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestApprovedRollout(t *testing.T) {
+	past, future := now.Add(-72*time.Hour), now.Add(time.Hour)
+	gradual := func(startsAt *time.Time) *domain.FlagRollout {
+		return &domain.FlagRollout{Type: domain.GRADUAL, StartsAt: startsAt}
+	}
+	tests := []struct {
+		name    string
+		rollout *domain.FlagRollout
+		flagId  uint64
+		stored  *domain.FlagRollout
+		want    *time.Time
+	}{
+		{"new ramp whose start has passed starts at approval", gradual(&past), 1, nil, &now},
+		{"new flag's ramp whose start has passed starts at approval", gradual(&past), 0, nil, &now},
+		{"changed ramp whose start has passed starts at approval", gradual(&past), 1, gradual(new(past.Add(-time.Hour))), &now},
+		{"future start stays", gradual(&future), 1, nil, &future},
+		{"the flag's own start stays", gradual(&past), 1, gradual(&past), &past},
+		{"a percentage rollout has no start", &domain.FlagRollout{Type: domain.PERCENTAGE}, 1, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			f.flags.flags[1] = domain.Flag{Id: 1, EnvironmentId: 4, Rollout: tt.stored}
+			rollout, err := f.svc.ApprovedRollout(context.Background(), 4, tt.flagId, tt.rollout)
+			if err != nil {
+				t.Fatalf("ApprovedRollout: %v", err)
+			}
+			if (rollout.StartsAt == nil) != (tt.want == nil) || (tt.want != nil && !rollout.StartsAt.Equal(*tt.want)) {
+				t.Fatalf("starts_at = %v, want %v", rollout.StartsAt, tt.want)
+			}
+		})
+	}
+	f := newFlagFixture()
+	if rollout, err := f.svc.ApprovedRollout(context.Background(), 4, 0, nil); err != nil || rollout != nil {
+		t.Fatalf("no rollout = %v, %v, want nil", rollout, err)
+	}
+}
+
+func TestProtectedEnvironments(t *testing.T) {
+	uses, other := `in segment "beta-riders"`, `Rider.plan == "pro"`
+	tests := []struct {
+		name      string
+		protected []uint64
+		flags     map[uint64]domain.Flag
+		want      []uint64
+	}{
+		{"used in a protected environment", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}}}, []uint64{2}},
+		{"used by an archived flag there", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, ArchivedAt: new(now), Rules: []domain.FlagRule{{Expression: &uses}}}}, []uint64{2}},
+		{"used in both, both protected", []uint64{1, 2}, map[uint64]domain.Flag{
+			1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
+			2: {Id: 2, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
+		}, []uint64{1, 2}},
+		{"used only outside the protected environment", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
+		{"not used there", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &other}}}}, nil},
+		{"nothing protected", nil, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
+		{"used by a deleted flag", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, IsDeleted: true, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newSegmentFixture()
+			segment := f.create(t, "beta-riders")
+			for _, id := range tt.protected {
+				environment := f.environments.environments[id]
+				environment.Protected = true
+				f.environments.environments[id] = environment
+			}
+			f.flags.flags = tt.flags
+			environments, err := f.svc.ProtectedEnvironments(context.Background(), 5, segment.Id)
+			if err != nil {
+				t.Fatalf("ProtectedEnvironments: %v", err)
+			}
+			got := []uint64{}
+			for _, environment := range environments {
+				got = append(got, environment.Id)
+			}
+			if !slices.Equal(got, append([]uint64{}, tt.want...)) {
+				t.Fatalf("environments = %v, want %v", got, tt.want)
+			}
+			if !slices.Equal(f.segments.locked, []uint64{segment.Id}) {
+				t.Fatalf("locked %v, want the segment locked", f.segments.locked)
+			}
+		})
+	}
+	f := newSegmentFixture()
+	if _, err := f.svc.ProtectedEnvironments(context.Background(), 5, 99); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown segment err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestCheckSegmentUpdate_ValidatesWithoutWriting(t *testing.T) {
+	f := newSegmentFixture()
+	segment := f.create(t, "beta-riders")
+	command := domain.UpdateSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id, Version: 1, Name: "Beta", Expression: `Rider.beta == false`}
+	stored, err := f.svc.CheckUpdate(context.Background(), command)
+	if err != nil || stored.Key != "beta-riders" {
+		t.Fatalf("CheckUpdate = %+v, %v, want the stored segment", stored, err)
+	}
+	if got := f.segments.segments[segment.Id]; got.Name != "Beta riders" || got.Version != 1 {
+		t.Fatalf("segment = %+v, want it unchanged", got)
+	}
+	stale := command
+	stale.Version = 7
+	if _, err := f.svc.CheckUpdate(context.Background(), stale); !errors.Is(err, domain.ErrSegmentChanged) {
+		t.Fatalf("stale version err = %v, want %v", err, domain.ErrSegmentChanged)
+	}
+	nested := command
+	nested.Expression = `in segment "staff"`
+	if _, err := f.svc.CheckUpdate(context.Background(), nested); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("nested segment err = %v, want %v", err, domain.ErrInvalidInput)
+	}
+}
+
+func TestSetEnvironmentProtection(t *testing.T) {
+	f := newEnvironmentFixture()
+	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
+	command := domain.SetEnvironmentProtectionCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id, Protected: true}
+
+	environment, changed, err := f.svc.SetProtection(context.Background(), command)
+	if err != nil || !changed || !environment.Protected || environment.Version != created.Version {
+		t.Fatalf("SetProtection = %+v, %v, %v, want protected at the same version", environment, changed, err)
+	}
+	if _, changed, err = f.svc.SetProtection(context.Background(), command); err != nil || changed {
+		t.Fatalf("SetProtection again = %v, %v, want no change", changed, err)
+	}
+	command.EnvironmentId = 99
+	if _, _, err = f.svc.SetProtection(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestDeleteEnvironment_Protected(t *testing.T) {
+	f := newEnvironmentFixture()
+	created, _ := f.svc.Create(context.Background(), domain.CreateEnvironmentCommand{UserId: 3, ProjectId: 2, Name: "Production"})
+	if _, _, err := f.svc.SetProtection(context.Background(), domain.SetEnvironmentProtectionCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id, Protected: true}); err != nil {
+		t.Fatalf("SetProtection: %v", err)
+	}
+
+	_, err := f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id})
+	if !errors.Is(err, domain.ErrEnvironmentProtected) || f.environments.environments[created.Id].IsDeleted || len(f.flags.deletedEnvironments) != 0 || len(f.changeRequests.deletedEnvironments) != 0 {
+		t.Fatalf("Delete err = %v, environment = %+v, want it refused and nothing deleted", err, f.environments.environments[created.Id])
+	}
+
+	if _, _, err := f.svc.SetProtection(context.Background(), domain.SetEnvironmentProtectionCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id}); err != nil {
+		t.Fatalf("SetProtection off: %v", err)
+	}
+	if _, err := f.svc.Delete(context.Background(), domain.DeleteEnvironmentCommand{UserId: 3, ProjectId: 2, EnvironmentId: created.Id}); err != nil {
+		t.Fatalf("Delete after turning protection off: %v", err)
+	}
+	if !slices.Equal(f.changeRequests.deletedEnvironments, []uint64{created.Id}) {
+		t.Fatalf("deleted requests of environments %v, want [%d]", f.changeRequests.deletedEnvironments, created.Id)
+	}
+}

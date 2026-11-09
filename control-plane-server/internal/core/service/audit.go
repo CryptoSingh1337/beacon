@@ -53,6 +53,17 @@ func (s *AuditDomainService) RecordFlagEvent(ctx context.Context, projectId uint
 	})
 }
 
+func (s *AuditDomainService) RecordChangeRequestEvent(ctx context.Context, eventType domain.AuditEventType, request domain.ChangeRequest, userId uint64) error {
+	return s.record(ctx, domain.AuditEvent{
+		ProjectId:     &request.ProjectId,
+		EnvironmentId: request.EnvironmentId,
+		Type:          eventType,
+		TargetId:      request.Id,
+		TargetName:    request.TargetName,
+		CreatedBy:     userId,
+	})
+}
+
 func (s *AuditDomainService) record(ctx context.Context, event domain.AuditEvent) error {
 	event.ApiKeyId = domain.ApiKeyIdFrom(ctx)
 	event.Mcp = domain.McpFrom(ctx)

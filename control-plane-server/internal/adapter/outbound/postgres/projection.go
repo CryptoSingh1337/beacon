@@ -28,6 +28,7 @@ type TargetProjection struct {
 	EnvironmentKey         *string    `db:"environment_key"`
 	EnvironmentName        *string    `db:"environment_name"`
 	EnvironmentDescription *string    `db:"environment_description"`
+	EnvironmentProtected   *bool      `db:"environment_protected"`
 	EnvironmentVersion     *uint64    `db:"environment_version"`
 	EnvironmentCreatedBy   *uint64    `db:"environment_created_by"`
 	EnvironmentUpdatedBy   *uint64    `db:"environment_updated_by"`
@@ -189,4 +190,14 @@ type OAuthGrantProjection struct {
 	OAuthGrantEntity
 	ClientKey  string `db:"client_key"`
 	ClientName string `db:"client_name"`
+}
+
+type ChangeRequestWithActorsProjection struct {
+	ChangeRequestEntity
+	AuthorName    string  `db:"author_name"`
+	AuthorEmail   string  `db:"author_email"`
+	AuthorImage   string  `db:"author_image"`
+	ResolverName  *string `db:"resolver_name"`
+	ResolverEmail *string `db:"resolver_email"`
+	ResolverImage *string `db:"resolver_image"`
 }

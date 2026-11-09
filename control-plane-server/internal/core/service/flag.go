@@ -42,7 +42,34 @@ func NewFlagDomainService(flags port.FlagRepository, versions port.FlagVersionRe
 	return &FlagDomainService{flags: flags, versions: versions, environments: environments, attributes: attributes, segments: segments, engine: engine, now: time.Now}
 }
 
+func (s *FlagDomainService) Protected(ctx context.Context, projectId uint64, environmentId uint64) (bool, error) {
+	environment, err := s.environments.FindById(ctx, projectId, environmentId)
+	return environment.Protected, err
+}
+
 func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
+	flag, err := s.checkCreate(ctx, command)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	return s.create(ctx, flag)
+}
+
+func (s *FlagDomainService) CheckCreate(ctx context.Context, command domain.CreateFlagCommand) error {
+	if _, err := s.checkCreate(ctx, command); err != nil {
+		return err
+	}
+	existing, err := s.flags.FindByKeys(ctx, command.EnvironmentId, []string{command.Key})
+	if err != nil {
+		return err
+	}
+	if len(existing) > 0 {
+		return domain.ErrFlagKeyTaken
+	}
+	return nil
+}
+
+func (s *FlagDomainService) checkCreate(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
 	if err := validateKey(command.Key); err != nil {
 		return domain.Flag{}, err
 	}
@@ -91,7 +118,7 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	if err := s.checkSegments(ctx, command.ProjectId, flag.Rules); err != nil {
 		return domain.Flag{}, err
 	}
-	return s.create(ctx, flag)
+	return flag, nil
 }
 
 func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
@@ -157,18 +184,31 @@ func (s *FlagDomainService) Test(ctx context.Context, query domain.TestFlagQuery
 }
 
 func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
-	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
+	_, flag, err := s.checkUpdate(ctx, command)
 	if err != nil {
 		return domain.Flag{}, err
 	}
+	return s.update(ctx, flag)
+}
+
+func (s *FlagDomainService) CheckUpdate(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
+	stored, _, err := s.checkUpdate(ctx, command)
+	return stored, err
+}
+
+func (s *FlagDomainService) checkUpdate(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, domain.Flag, error) {
+	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
+	if err != nil {
+		return domain.Flag{}, domain.Flag{}, err
+	}
 	if stored.ArchivedAt != nil {
-		return domain.Flag{}, domain.ErrFlagArchived
+		return domain.Flag{}, domain.Flag{}, domain.ErrFlagArchived
 	}
 	if stored.Version != command.Version {
-		return domain.Flag{}, domain.ErrFlagChanged
+		return domain.Flag{}, domain.Flag{}, domain.ErrFlagChanged
 	}
 	if err := validateDescription(command.Description); err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
 	flag, err := s.validate(ctx, domain.Flag{
 		Id:            command.FlagId,
@@ -184,15 +224,15 @@ func (s *FlagDomainService) Update(ctx context.Context, command domain.UpdateFla
 		UpdatedBy:     &command.UserId,
 	}, stored.Rules)
 	if err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
 	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, stored.Rollout); err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
 	if err := s.checkSegments(ctx, command.ProjectId, flag.Rules); err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
-	return s.update(ctx, flag)
+	return stored, flag, nil
 }
 
 func (s *FlagDomainService) ListVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
@@ -203,26 +243,39 @@ func (s *FlagDomainService) ListVersions(ctx context.Context, query domain.ListF
 }
 
 func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
-	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
+	_, flag, err := s.checkRestore(ctx, command)
 	if err != nil {
 		return domain.Flag{}, err
 	}
+	return s.update(ctx, flag)
+}
+
+func (s *FlagDomainService) CheckRestore(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+	stored, _, err := s.checkRestore(ctx, command)
+	return stored, err
+}
+
+func (s *FlagDomainService) checkRestore(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, domain.Flag, error) {
+	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
+	if err != nil {
+		return domain.Flag{}, domain.Flag{}, err
+	}
 	if stored.ArchivedAt != nil {
-		return domain.Flag{}, domain.ErrFlagArchived
+		return domain.Flag{}, domain.Flag{}, domain.ErrFlagArchived
 	}
 	if stored.Version != command.Version {
-		return domain.Flag{}, domain.ErrFlagChanged
+		return domain.Flag{}, domain.Flag{}, domain.ErrFlagChanged
 	}
 	if command.RestoreVersion > stored.Version {
-		return domain.Flag{}, domain.ErrNotFound
+		return domain.Flag{}, domain.Flag{}, domain.ErrNotFound
 	}
 	version, err := s.versions.FindByVersion(ctx, command.FlagId, command.RestoreVersion)
 	if err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
 	snapshot := version.Snapshot
 	if snapshot.Schema != domain.FlagSnapshotSchema {
-		return domain.Flag{}, fmt.Errorf("unsupported flag snapshot schema %q", snapshot.Schema)
+		return domain.Flag{}, domain.Flag{}, fmt.Errorf("unsupported flag snapshot schema %q", snapshot.Schema)
 	}
 	flag, err := s.validate(ctx, domain.Flag{
 		Id:            command.FlagId,
@@ -238,15 +291,15 @@ func (s *FlagDomainService) Restore(ctx context.Context, command domain.RestoreF
 		UpdatedBy:     &command.UserId,
 	}, snapshot.Rules)
 	if err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
 	if err := validateFlagRollout(ctx, s.attributes, command.ProjectId, flag.Rollout, stored.Rollout); err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
 	if err := s.checkSegments(ctx, command.ProjectId, flag.Rules); err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.Flag{}, err
 	}
-	return s.update(ctx, flag)
+	return stored, flag, nil
 }
 
 func (s *FlagDomainService) create(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
@@ -299,6 +352,58 @@ func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) e
 	})
 }
 
+func (s *FlagDomainService) CheckPatch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+	if command.Patch.Tags != nil {
+		if _, err := validateTags(command.Patch.Tags); err != nil {
+			return domain.Flag{}, err
+		}
+	}
+	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	if stored.ArchivedAt != nil {
+		return domain.Flag{}, domain.ErrFlagArchived
+	}
+	return stored, nil
+}
+
+func (s *FlagDomainService) CheckUnchanged(ctx context.Context, environmentId uint64, expected []domain.ChangeRequestFlag, before *domain.FlagPatch) error {
+	ids := make([]uint64, 0, len(expected))
+	for _, flag := range expected {
+		ids = append(ids, flag.Id)
+	}
+	flags, err := s.flags.LockByIds(ctx, environmentId, ids)
+	if err != nil {
+		return err
+	}
+	for _, flag := range expected {
+		index := slices.IndexFunc(flags, func(locked domain.Flag) bool { return locked.Id == flag.Id })
+		if index < 0 || flags[index].Version != flag.Version || (before != nil && patchedSince(flags[index], *before)) {
+			return fmt.Errorf("%s: %w", flag.Key, domain.ErrFlagChanged)
+		}
+	}
+	return nil
+}
+
+func patchedSince(flag domain.Flag, before domain.FlagPatch) bool {
+	return (before.Enabled != nil && *before.Enabled != flag.Enabled) ||
+		(before.Temporary != nil && *before.Temporary != flag.Temporary) ||
+		(before.Tags != nil && !slices.Equal(before.Tags, flag.Tags))
+}
+
+func (s *FlagDomainService) ApprovedRollout(ctx context.Context, environmentId uint64, flagId uint64, rollout *domain.FlagRollout) (*domain.FlagRollout, error) {
+	var stored *domain.FlagRollout
+	if flagId != 0 {
+		flag, err := s.flags.FindById(ctx, environmentId, flagId)
+		if err != nil {
+			return nil, err
+		}
+		stored = flag.Rollout
+	}
+	return approvedRollout(rollout, stored, s.now()), nil
+}
+
 func (s *FlagDomainService) Patch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
 	patch := command.Patch
 	if patch.Tags != nil {
@@ -319,6 +424,17 @@ func (s *FlagDomainService) Patch(ctx context.Context, command domain.PatchFlagC
 }
 
 func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
+	flags, err := s.CheckArchive(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt != nil }), nil
+}
+
+func (s *FlagDomainService) CheckArchive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
 	flags, err := s.lock(ctx, command.EnvironmentId, command.FlagIds)
 	if err != nil {
 		return nil, err
@@ -328,14 +444,15 @@ func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveF
 			return nil, fmt.Errorf("flag %s is on: %w", flag.Key, domain.ErrFlagEnabled)
 		}
 	}
-	if err := s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt != nil }), nil
+	return flags, nil
+}
+
+func (s *FlagDomainService) CheckUnarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
+	return s.lock(ctx, command.EnvironmentId, command.FlagIds)
 }
 
 func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
-	flags, err := s.lock(ctx, command.EnvironmentId, command.FlagIds)
+	flags, err := s.CheckUnarchive(ctx, command)
 	if err != nil {
 		return nil, err
 	}
@@ -395,6 +512,27 @@ func (s *FlagDomainService) Compare(ctx context.Context, query domain.CompareFla
 }
 
 func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+	promoted, err := s.checkPromote(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	written := make([]domain.Flag, 0, len(promoted))
+	for _, flag := range promoted {
+		saved, err := s.writePromoted(ctx, flag, command.UserId)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", flag.Key, err)
+		}
+		written = append(written, saved)
+	}
+	return written, nil
+}
+
+func (s *FlagDomainService) CheckPromote(ctx context.Context, command domain.PromoteFlagsCommand) error {
+	_, err := s.checkPromote(ctx, command)
+	return err
+}
+
+func (s *FlagDomainService) checkPromote(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
 	if len(command.Flags) > maxPromotedFlags {
 		return nil, fmt.Errorf("%w: flags holds at most %d flags", domain.ErrInvalidInput, maxPromotedFlags)
 	}
@@ -470,15 +608,7 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 		}
 		promoted = append(promoted, flag)
 	}
-	written := make([]domain.Flag, 0, len(promoted))
-	for _, flag := range promoted {
-		saved, err := s.writePromoted(ctx, flag, command.UserId)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", flag.Key, err)
-		}
-		written = append(written, saved)
-	}
-	return written, nil
+	return promoted, nil
 }
 
 func (s *FlagDomainService) promotionTarget(ctx context.Context, access domain.Access, sourceId uint64, targetId uint64) (domain.Environment, error) {
@@ -561,6 +691,10 @@ func flagsByKey(flags []domain.Flag) map[string]domain.Flag {
 
 func (s *FlagDomainService) Delete(ctx context.Context, command domain.DeleteFlagCommand) (domain.Flag, error) {
 	return s.flags.Delete(ctx, command.EnvironmentId, command.FlagId, command.UserId)
+}
+
+func (s *FlagDomainService) CheckDelete(ctx context.Context, command domain.DeleteFlagCommand) (domain.Flag, error) {
+	return s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
 }
 
 func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag, stored []domain.FlagRule) (domain.Flag, error) {

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -10,30 +11,70 @@ import (
 )
 
 type FlagApplicationService struct {
-	flags      *service.FlagDomainService
-	audit      *service.AuditDomainService
-	transactor port.Transactor
+	flags          *service.FlagDomainService
+	changeRequests *service.ChangeRequestDomainService
+	audit          *service.AuditDomainService
+	transactor     port.Transactor
 }
 
-func NewFlagApplicationService(flags *service.FlagDomainService, audit *service.AuditDomainService, transactor port.Transactor) *FlagApplicationService {
-	return &FlagApplicationService{flags: flags, audit: audit, transactor: transactor}
+func NewFlagApplicationService(flags *service.FlagDomainService, changeRequests *service.ChangeRequestDomainService, audit *service.AuditDomainService, transactor port.Transactor) *FlagApplicationService {
+	return &FlagApplicationService{flags: flags, changeRequests: changeRequests, audit: audit, transactor: transactor}
 }
 
-func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
+func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		flag, err = s.flags.Create(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagCreated, flag, command.UserId)
+		if !protected {
+			flag, err = s.applyCreate(ctx, command)
+			return err
+		}
+		if err := s.flags.CheckCreate(ctx, command); err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagCreate,
+			TargetName:    command.Key,
+			Change: domain.ChangeRequestChange{
+				Key:         command.Key,
+				Name:        command.Name,
+				Description: command.Description,
+				Type:        command.Type,
+				Enabled:     &command.Enabled,
+				Tags:        command.Tags,
+				Temporary:   command.Temporary,
+				Rules:       command.Rules,
+				Rollout:     command.Rollout,
+				StartsAt:    command.StartsAt,
+				EndsAt:      command.EndsAt,
+			},
+			CreatedBy: command.UserId,
+		})
+		return err
 	})
+	if err != nil {
+		return domain.Flag{}, nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return domain.Flag{}, request, nil
+	}
+	slog.InfoContext(ctx, "Created flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "flag_key", flag.Key)
+	return flag, nil, nil
+}
+
+func (s *FlagApplicationService) applyCreate(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
+	flag, err := s.flags.Create(ctx, command)
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	slog.InfoContext(ctx, "Created flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "flag_key", flag.Key)
-	return flag, nil
+	return flag, s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagCreated, flag, command.UserId)
 }
 
 func (s *FlagApplicationService) ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
@@ -52,142 +93,463 @@ func (s *FlagApplicationService) TestFlag(ctx context.Context, query domain.Test
 	return s.flags.Test(ctx, query)
 }
 
-func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
+func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		flag, err = s.flags.Update(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagUpdated, flag, command.UserId)
+		if !protected {
+			flag, err = s.applyUpdate(ctx, command)
+			return err
+		}
+		stored, err := s.flags.CheckUpdate(ctx, command)
+		if err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagUpdate,
+			TargetName:    stored.Key,
+			Change: domain.ChangeRequestChange{
+				FlagId:      command.FlagId,
+				Version:     command.Version,
+				Name:        command.Name,
+				Description: command.Description,
+				Rules:       command.Rules,
+				Rollout:     command.Rollout,
+				StartsAt:    &command.StartsAt,
+				EndsAt:      command.EndsAt,
+			},
+			CreatedBy: command.UserId,
+		})
+		return err
 	})
+	if err != nil {
+		return domain.Flag{}, nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return domain.Flag{}, request, nil
+	}
+	slog.InfoContext(ctx, "Updated flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "version", flag.Version)
+	return flag, nil, nil
+}
+
+func (s *FlagApplicationService) applyUpdate(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
+	flag, err := s.flags.Update(ctx, command)
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	slog.InfoContext(ctx, "Updated flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "version", flag.Version)
-	return flag, nil
+	return flag, s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagUpdated, flag, command.UserId)
 }
 
 func (s *FlagApplicationService) ListFlagVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
 	return s.flags.ListVersions(ctx, query)
 }
 
-func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		flag, err = s.flags.Restore(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagRestored, flag, command.UserId)
+		if !protected {
+			flag, err = s.applyRestore(ctx, command)
+			return err
+		}
+		stored, err := s.flags.CheckRestore(ctx, command)
+		if err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagRestore,
+			TargetName:    stored.Key,
+			Change:        domain.ChangeRequestChange{FlagId: command.FlagId, Version: command.Version, RestoreVersion: command.RestoreVersion},
+			CreatedBy:     command.UserId,
+		})
+		return err
 	})
+	if err != nil {
+		return domain.Flag{}, nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return domain.Flag{}, request, nil
+	}
+	slog.InfoContext(ctx, "Restored flag version", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "restored_version", command.RestoreVersion, "version", flag.Version)
+	return flag, nil, nil
+}
+
+func (s *FlagApplicationService) applyRestore(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+	flag, err := s.flags.Restore(ctx, command)
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	slog.InfoContext(ctx, "Restored flag version", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "restored_version", command.RestoreVersion, "version", flag.Version)
-	return flag, nil
+	return flag, s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagRestored, flag, command.UserId)
 }
 
-func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		flag, err = s.flags.Patch(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		if command.Patch.Enabled != nil {
-			eventType := domain.AuditFlagDisabled
-			if *command.Patch.Enabled {
-				eventType = domain.AuditFlagEnabled
-			}
-			if err := s.audit.RecordFlagEvent(ctx, command.ProjectId, eventType, flag, command.UserId); err != nil {
-				return err
-			}
+		if !protected {
+			flag, err = s.applyPatch(ctx, command)
+			return err
 		}
-		if command.Patch.Tags != nil || command.Patch.Temporary != nil {
-			return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagUpdated, flag, command.UserId)
+		stored, err := s.flags.CheckPatch(ctx, command)
+		if err != nil {
+			return err
 		}
-		return nil
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagPatch,
+			TargetName:    stored.Key,
+			Change: domain.ChangeRequestChange{
+				FlagId:    command.FlagId,
+				Version:   stored.Version,
+				Enabled:   command.Patch.Enabled,
+				Tags:      command.Patch.Tags,
+				Temporary: command.Patch.Temporary,
+				Before:    patchBefore(stored, command.Patch),
+			},
+			CreatedBy: command.UserId,
+		})
+		return err
 	})
 	if err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return domain.Flag{}, request, nil
 	}
 	slog.InfoContext(ctx, "Changed flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "enabled", flag.Enabled,
 		"temporary", flag.Temporary, "tags", flag.Tags)
+	return flag, nil, nil
+}
+
+func (s *FlagApplicationService) applyPatch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+	flag, err := s.flags.Patch(ctx, command)
+	if err != nil {
+		return domain.Flag{}, err
+	}
+	if command.Patch.Enabled != nil {
+		eventType := domain.AuditFlagDisabled
+		if *command.Patch.Enabled {
+			eventType = domain.AuditFlagEnabled
+		}
+		if err := s.audit.RecordFlagEvent(ctx, command.ProjectId, eventType, flag, command.UserId); err != nil {
+			return domain.Flag{}, err
+		}
+	}
+	if command.Patch.Tags != nil || command.Patch.Temporary != nil {
+		return flag, s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagUpdated, flag, command.UserId)
+	}
 	return flag, nil
 }
 
-func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) error {
+func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		flags, err := s.flags.Archive(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		return s.recordEach(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
+		if !protected {
+			return s.applyArchive(ctx, command)
+		}
+		flags, err := s.flags.CheckArchive(ctx, command)
+		if err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagArchive,
+			TargetName:    flagsTargetName(flags),
+			Change:        domain.ChangeRequestChange{Flags: changeRequestFlags(flags)},
+			CreatedBy:     command.UserId,
+		})
+		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return request, nil
 	}
 	slog.InfoContext(ctx, "Archived flags", "environment_id", command.EnvironmentId, "flag_ids", command.FlagIds)
-	return nil
+	return nil, nil
 }
 
-func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		flags, err := s.flags.Unarchive(ctx, command)
-		if err != nil {
-			return err
-		}
-		return s.recordEach(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
-	})
+func (s *FlagApplicationService) applyArchive(ctx context.Context, command domain.ArchiveFlagsCommand) error {
+	flags, err := s.flags.Archive(ctx, command)
 	if err != nil {
 		return err
 	}
+	return s.recordEach(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
+}
+
+func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
+	var request *domain.ChangeRequestWithActors
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
+		if err != nil {
+			return err
+		}
+		if !protected {
+			return s.applyUnarchive(ctx, command)
+		}
+		flags, err := s.flags.CheckUnarchive(ctx, command)
+		if err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagUnarchive,
+			TargetName:    flagsTargetName(flags),
+			Change:        domain.ChangeRequestChange{Flags: changeRequestFlags(flags)},
+			CreatedBy:     command.UserId,
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return request, nil
+	}
 	slog.InfoContext(ctx, "Unarchived flags", "environment_id", command.EnvironmentId, "flag_ids", command.FlagIds)
-	return nil
+	return nil, nil
+}
+
+func (s *FlagApplicationService) applyUnarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
+	flags, err := s.flags.Unarchive(ctx, command)
+	if err != nil {
+		return err
+	}
+	return s.recordEach(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
 }
 
 func (s *FlagApplicationService) CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
 	return s.flags.Compare(ctx, query)
 }
 
-func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flags []domain.Flag
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		flags, err = s.flags.Promote(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.Access.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		return s.recordEach(ctx, command.Access.ProjectId, domain.AuditFlagPromoted, flags, command.UserId)
+		if !protected {
+			flags, err = s.applyPromote(ctx, command)
+			return err
+		}
+		if err := s.flags.CheckPromote(ctx, command); err != nil {
+			return err
+		}
+		promotions := make([]domain.ChangeRequestFlag, 0, len(command.Flags))
+		for _, promotion := range command.Flags {
+			promotions = append(promotions, domain.ChangeRequestFlag{Key: promotion.Key, Version: promotion.Version, TargetVersion: promotion.TargetVersion})
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.Access.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagPromote,
+			TargetName:    changeRequestFlagsTargetName(promotions),
+			Change:        domain.ChangeRequestChange{SourceEnvironmentId: command.SourceEnvironmentId, Flags: promotions},
+			CreatedBy:     command.UserId,
+		})
+		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return nil, request, nil
 	}
 	flagIds := make([]uint64, 0, len(flags))
 	for _, flag := range flags {
 		flagIds = append(flagIds, flag.Id)
 	}
 	slog.InfoContext(ctx, "Promoted flags", "source_environment_id", command.SourceEnvironmentId, "environment_id", command.EnvironmentId, "flag_ids", flagIds)
-	return flags, nil
+	return flags, nil, nil
 }
 
-func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error {
+func (s *FlagApplicationService) applyPromote(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+	flags, err := s.flags.Promote(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	return flags, s.recordEach(ctx, command.Access.ProjectId, domain.AuditFlagPromoted, flags, command.UserId)
+}
+
+func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) (*domain.ChangeRequestWithActors, error) {
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		flag, err := s.flags.Delete(ctx, command)
+		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagDeleted, flag, command.UserId)
+		if !protected {
+			return s.applyDelete(ctx, command)
+		}
+		stored, err := s.flags.CheckDelete(ctx, command)
+		if err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:     command.ProjectId,
+			EnvironmentId: &command.EnvironmentId,
+			Type:          domain.ChangeRequestFlagDelete,
+			TargetName:    stored.Key,
+			Change:        domain.ChangeRequestChange{FlagId: command.FlagId, Key: stored.Key, Version: stored.Version},
+			CreatedBy:     command.UserId,
+		})
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return request, nil
+	}
+	slog.InfoContext(ctx, "Deleted flag", "environment_id", command.EnvironmentId, "flag_id", command.FlagId)
+	return nil, nil
+}
+
+func (s *FlagApplicationService) applyDelete(ctx context.Context, command domain.DeleteFlagCommand) error {
+	flag, err := s.flags.Delete(ctx, command)
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "Deleted flag", "environment_id", command.EnvironmentId, "flag_id", command.FlagId)
-	return nil
+	return s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagDeleted, flag, command.UserId)
+}
+
+func (s *FlagApplicationService) applyChange(ctx context.Context, request domain.ChangeRequest, access domain.Access) error {
+	change := request.Change
+	environmentId := *request.EnvironmentId
+	expected := []domain.ChangeRequestFlag{{Id: change.FlagId, Key: request.TargetName, Version: change.Version}}
+	switch request.Type {
+	case domain.ChangeRequestFlagCreate:
+		rollout, err := s.flags.ApprovedRollout(ctx, environmentId, 0, change.Rollout)
+		if err != nil {
+			return err
+		}
+		_, err = s.applyCreate(ctx, domain.CreateFlagCommand{
+			UserId:        request.CreatedBy,
+			ProjectId:     request.ProjectId,
+			EnvironmentId: environmentId,
+			Key:           change.Key,
+			Name:          change.Name,
+			Description:   change.Description,
+			Type:          change.Type,
+			Enabled:       change.Enabled != nil && *change.Enabled,
+			Tags:          change.Tags,
+			Temporary:     change.Temporary,
+			Rules:         change.Rules,
+			Rollout:       rollout,
+			StartsAt:      change.StartsAt,
+			EndsAt:        change.EndsAt,
+		})
+		return err
+	case domain.ChangeRequestFlagUpdate:
+		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
+			return err
+		}
+		rollout, err := s.flags.ApprovedRollout(ctx, environmentId, change.FlagId, change.Rollout)
+		if err != nil {
+			return err
+		}
+		_, err = s.applyUpdate(ctx, domain.UpdateFlagCommand{
+			UserId:        request.CreatedBy,
+			ProjectId:     request.ProjectId,
+			EnvironmentId: environmentId,
+			FlagId:        change.FlagId,
+			Version:       change.Version,
+			Name:          change.Name,
+			Description:   change.Description,
+			Rules:         change.Rules,
+			Rollout:       rollout,
+			StartsAt:      *change.StartsAt,
+			EndsAt:        change.EndsAt,
+		})
+		return err
+	case domain.ChangeRequestFlagPatch:
+		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, change.Before); err != nil {
+			return err
+		}
+		_, err := s.applyPatch(ctx, domain.PatchFlagCommand{
+			UserId:        request.CreatedBy,
+			ProjectId:     request.ProjectId,
+			EnvironmentId: environmentId,
+			FlagId:        change.FlagId,
+			Patch:         domain.FlagPatch{Enabled: change.Enabled, Tags: change.Tags, Temporary: change.Temporary},
+		})
+		return err
+	case domain.ChangeRequestFlagRestore:
+		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
+			return err
+		}
+		_, err := s.applyRestore(ctx, domain.RestoreFlagVersionCommand{
+			UserId:         request.CreatedBy,
+			ProjectId:      request.ProjectId,
+			EnvironmentId:  environmentId,
+			FlagId:         change.FlagId,
+			Version:        change.Version,
+			RestoreVersion: change.RestoreVersion,
+		})
+		return err
+	case domain.ChangeRequestFlagArchive:
+		if err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
+			return err
+		}
+		return s.applyArchive(ctx, domain.ArchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
+	case domain.ChangeRequestFlagUnarchive:
+		if err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
+			return err
+		}
+		return s.applyUnarchive(ctx, domain.UnarchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
+	case domain.ChangeRequestFlagPromote:
+		promotions := make([]domain.FlagPromotion, 0, len(change.Flags))
+		for _, flag := range change.Flags {
+			promotions = append(promotions, domain.FlagPromotion{Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion})
+		}
+		_, err := s.applyPromote(ctx, domain.PromoteFlagsCommand{
+			UserId:              request.CreatedBy,
+			Access:              domain.Access{ProjectId: access.ProjectId, ProjectKey: access.ProjectKey, Owner: true},
+			EnvironmentId:       environmentId,
+			SourceEnvironmentId: change.SourceEnvironmentId,
+			Flags:               promotions,
+		})
+		return err
+	case domain.ChangeRequestFlagDelete:
+		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
+			return err
+		}
+		return s.applyDelete(ctx, domain.DeleteFlagCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagId: change.FlagId})
+	}
+	return fmt.Errorf("unknown change request type %q", request.Type)
 }
 
 func (s *FlagApplicationService) recordEach(ctx context.Context, projectId uint64, eventType domain.AuditEventType, flags []domain.Flag, userId uint64) error {
@@ -197,4 +559,45 @@ func (s *FlagApplicationService) recordEach(ctx context.Context, projectId uint6
 		}
 	}
 	return nil
+}
+
+func patchBefore(flag domain.Flag, patch domain.FlagPatch) *domain.FlagPatch {
+	var before domain.FlagPatch
+	if patch.Enabled != nil {
+		before.Enabled = &flag.Enabled
+	}
+	if patch.Tags != nil {
+		before.Tags = flag.Tags
+	}
+	if patch.Temporary != nil {
+		before.Temporary = &flag.Temporary
+	}
+	return &before
+}
+
+func changeRequestFlags(flags []domain.Flag) []domain.ChangeRequestFlag {
+	changes := make([]domain.ChangeRequestFlag, 0, len(flags))
+	for _, flag := range flags {
+		changes = append(changes, domain.ChangeRequestFlag{Id: flag.Id, Key: flag.Key, Version: flag.Version})
+	}
+	return changes
+}
+
+func changeRequestFlagIds(flags []domain.ChangeRequestFlag) []uint64 {
+	ids := make([]uint64, 0, len(flags))
+	for _, flag := range flags {
+		ids = append(ids, flag.Id)
+	}
+	return ids
+}
+
+func flagsTargetName(flags []domain.Flag) string {
+	return changeRequestFlagsTargetName(changeRequestFlags(flags))
+}
+
+func changeRequestFlagsTargetName(flags []domain.ChangeRequestFlag) string {
+	if len(flags) == 1 {
+		return flags[0].Key
+	}
+	return fmt.Sprintf("%d flags", len(flags))
 }

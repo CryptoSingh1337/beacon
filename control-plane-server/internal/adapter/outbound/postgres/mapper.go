@@ -384,6 +384,7 @@ func toEnvironmentDomain(e EnvironmentEntity) domain.Environment {
 		Key:         e.Key,
 		Name:        e.Name,
 		Description: e.Description,
+		Protected:   e.Protected,
 		Version:     e.Version,
 		IsDeleted:   e.IsDeleted,
 		CreatedBy:   e.CreatedBy,
@@ -400,6 +401,7 @@ func toEnvironmentEntity(d domain.Environment) EnvironmentEntity {
 		Key:         d.Key,
 		Name:        d.Name,
 		Description: d.Description,
+		Protected:   d.Protected,
 		Version:     d.Version,
 		IsDeleted:   d.IsDeleted,
 		CreatedBy:   d.CreatedBy,
@@ -407,6 +409,115 @@ func toEnvironmentEntity(d domain.Environment) EnvironmentEntity {
 		CreatedAt:   d.CreatedAt,
 		UpdatedAt:   d.UpdatedAt,
 	}
+}
+
+func toChangeRequestDomain(e ChangeRequestEntity) domain.ChangeRequest {
+	return domain.ChangeRequest{
+		Id:            e.Id,
+		ProjectId:     e.ProjectId,
+		EnvironmentId: e.EnvironmentId,
+		Type:          e.Type,
+		Status:        e.Status,
+		TargetName:    e.TargetName,
+		Change:        toChangeRequestChangeDomain(e.Change),
+		IsDeleted:     e.IsDeleted,
+		CreatedBy:     e.CreatedBy,
+		UpdatedBy:     e.UpdatedBy,
+		CreatedAt:     e.CreatedAt,
+		UpdatedAt:     e.UpdatedAt,
+	}
+}
+
+func toChangeRequestEntity(d domain.ChangeRequest) ChangeRequestEntity {
+	return ChangeRequestEntity{
+		Id:            d.Id,
+		ProjectId:     d.ProjectId,
+		EnvironmentId: d.EnvironmentId,
+		Type:          d.Type,
+		Status:        d.Status,
+		TargetName:    d.TargetName,
+		Change:        toChangeRequestChangeEntity(d.Change),
+		IsDeleted:     d.IsDeleted,
+		CreatedBy:     d.CreatedBy,
+		UpdatedBy:     d.UpdatedBy,
+		CreatedAt:     d.CreatedAt,
+		UpdatedAt:     d.UpdatedAt,
+	}
+}
+
+func toChangeRequestChangeDomain(e ChangeRequestChangeEntity) domain.ChangeRequestChange {
+	change := domain.ChangeRequestChange{
+		Schema:              e.Schema,
+		FlagId:              e.FlagId,
+		SegmentId:           e.SegmentId,
+		Version:             e.Version,
+		RestoreVersion:      e.RestoreVersion,
+		SourceEnvironmentId: e.SourceEnvironmentId,
+		Key:                 e.Key,
+		Name:                e.Name,
+		Description:         e.Description,
+		Type:                e.Type,
+		Enabled:             e.Enabled,
+		Tags:                e.Tags,
+		Temporary:           e.Temporary,
+		Rollout:             toFlagRolloutDomain(e.Rollout),
+		StartsAt:            utc(e.StartsAt),
+		EndsAt:              utc(e.EndsAt),
+		Expression:          e.Expression,
+	}
+	if e.Rules != nil {
+		change.Rules = toFlagRulesDomain(e.Rules)
+	}
+	for _, flag := range e.Flags {
+		change.Flags = append(change.Flags, domain.ChangeRequestFlag{Id: flag.Id, Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion})
+	}
+	if e.Before != nil {
+		change.Before = &domain.FlagPatch{Enabled: e.Before.Enabled, Tags: e.Before.Tags, Temporary: e.Before.Temporary}
+	}
+	return change
+}
+
+func toChangeRequestChangeEntity(d domain.ChangeRequestChange) ChangeRequestChangeEntity {
+	change := ChangeRequestChangeEntity{
+		Schema:              d.Schema,
+		FlagId:              d.FlagId,
+		SegmentId:           d.SegmentId,
+		Version:             d.Version,
+		RestoreVersion:      d.RestoreVersion,
+		SourceEnvironmentId: d.SourceEnvironmentId,
+		Key:                 d.Key,
+		Name:                d.Name,
+		Description:         d.Description,
+		Type:                d.Type,
+		Enabled:             d.Enabled,
+		Tags:                d.Tags,
+		Temporary:           d.Temporary,
+		Rollout:             toFlagRolloutEntity(d.Rollout),
+		StartsAt:            utc(d.StartsAt),
+		EndsAt:              utc(d.EndsAt),
+		Expression:          d.Expression,
+	}
+	if d.Rules != nil {
+		change.Rules = toFlagRulesEntity(d.Rules)
+	}
+	for _, flag := range d.Flags {
+		change.Flags = append(change.Flags, ChangeRequestFlagEntity{Id: flag.Id, Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion})
+	}
+	if d.Before != nil {
+		change.Before = &FlagPatchEntity{Enabled: d.Before.Enabled, Tags: d.Before.Tags, Temporary: d.Before.Temporary}
+	}
+	return change
+}
+
+func toChangeRequestWithActorsDomain(p ChangeRequestWithActorsProjection) domain.ChangeRequestWithActors {
+	request := domain.ChangeRequestWithActors{
+		ChangeRequest: toChangeRequestDomain(p.ChangeRequestEntity),
+		Author:        domain.AuditActor{UserId: p.CreatedBy, Name: p.AuthorName, Email: p.AuthorEmail, Image: p.AuthorImage},
+	}
+	if p.UpdatedBy != nil {
+		request.Resolver = &domain.AuditActor{UserId: *p.UpdatedBy, Name: *p.ResolverName, Email: *p.ResolverEmail, Image: *p.ResolverImage}
+	}
+	return request
 }
 
 func toFlagDomain(e FlagEntity) domain.Flag {
@@ -793,6 +904,7 @@ func toTargetDomain(p TargetProjection) domain.Target {
 			Key:         *p.EnvironmentKey,
 			Name:        *p.EnvironmentName,
 			Description: p.EnvironmentDescription,
+			Protected:   *p.EnvironmentProtected,
 			Version:     *p.EnvironmentVersion,
 			CreatedBy:   *p.EnvironmentCreatedBy,
 			UpdatedBy:   p.EnvironmentUpdatedBy,

@@ -31,6 +31,7 @@ type Services struct {
 	ContextAttribute       *ContextAttributeDomainService
 	RolloutStrategy        *RolloutStrategyDomainService
 	Segment                *SegmentDomainService
+	ChangeRequest          *ChangeRequestDomainService
 	Audit                  *AuditDomainService
 }
 
@@ -68,10 +69,12 @@ func New(deps Dependencies) Services {
 			deps.Repositories.ContextAttributeRepository,
 			deps.Repositories.RolloutStrategyRepository,
 			deps.Repositories.SegmentRepository,
+			deps.Repositories.ChangeRequestRepository,
 		),
 		Environment: NewEnvironmentDomainService(
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
+			deps.Repositories.ChangeRequestRepository,
 		),
 		Flag: NewFlagDomainService(
 			deps.Repositories.FlagRepository,
@@ -141,6 +144,10 @@ func New(deps Dependencies) Services {
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
 			deps.EvaluationEngine,
+		),
+		ChangeRequest: NewChangeRequestDomainService(
+			deps.Repositories.ChangeRequestRepository,
+			deps.Repositories.EnvironmentRepository,
 		),
 		Audit: NewAuditDomainService(deps.Repositories.AuditEventRepository),
 	}

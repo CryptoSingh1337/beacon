@@ -22,6 +22,9 @@ production, and each environment holds its own flags: a flag key exists separate
   version from get_flag. Send each rule's id back to keep it. On "flag was changed since you read it", read the flag
   again. patch_flag turns a flag on or off, or sets its tags or temporary mark, without a new version.
 - Test with test_flag, which evaluates rules even while the flag is off, before turning a flag on.
+- In a protected environment ("protected": true in list_environments), a flag write, or an edit to a segment its flags
+  use, doesn't apply yet. The tool returns a change request with "status": "PENDING" instead of the flag or segment, and
+  a person must approve it in Beacon; you can't. Tell the user it is waiting, and check it with get_change_request.
 - Times are RFC 3339, such as 2026-11-08T09:00:00Z.
 - A failed call starts with an HTTP status: 400 invalid input, 403 your key isn't allowed the action, 404 the project,
   environment or flag doesn't exist or isn't visible to you, 409 a conflict such as a stale version.

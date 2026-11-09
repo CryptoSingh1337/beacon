@@ -14,16 +14,17 @@ on the hosted Free plan and run Enterprise on their own infrastructure.
 
 ### FEAT-023 · Change requests
 
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
+**Area:** server, client · **Status:** In progress · **Added:** 2026-10-29
 
-- **Goal:** In a protected environment, flag changes wait for someone else's approval before they apply.
-- **Scope:** A protected setting on environments, a request holding each proposed flag change and the version it
-  started from, an approve action, approval that applies the request or fails if a flag changed since, and a promotion
-  into a protected environment as one request.
-- **Out of scope:** Multi-step approvals and scheduled requests.
+- **Goal:** In a protected environment, every flag change, including turning a flag on or off, and edits to the
+  segments its flags use wait for approval before they apply.
+- **Scope:** An owner-only protected setting on environments, a request holding each proposed flag or segment change
+  and the version it started from, and a promotion into a protected environment as one request. A session-only approve
+  action, open to a request's author only if they're an owner or organization admin, applies the request or fails if
+  its target changed since; a protected environment can't be deleted.
+- **Out of scope:** Multi-step approvals, scheduled requests, restricting it by plan, a project-level protected
+  setting, and approval for attribute and rollout strategy edits, which don't change what an environment serves.
 - **Depends on:** `FEAT-012`, `FEAT-020`.
-- **Open questions:** Whether turning a flag on or off skips approval, whether authors can approve their own requests,
-  and whether the Free plan includes it.
 
 ### FEAT-024 · Webhooks and Slack notifications
 

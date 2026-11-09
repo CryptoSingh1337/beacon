@@ -19,6 +19,7 @@ type stubEnvironments struct {
 	create       domain.CreateEnvironmentCommand
 	list         domain.ListEnvironmentsQuery
 	update       domain.UpdateEnvironmentCommand
+	protection   domain.SetEnvironmentProtectionCommand
 	delete       domain.DeleteEnvironmentCommand
 }
 
@@ -35,6 +36,13 @@ func (s *stubEnvironments) ListEnvironments(_ context.Context, query domain.List
 func (s *stubEnvironments) UpdateEnvironment(_ context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
 	s.called, s.update = true, command
 	return s.environment(command.EnvironmentId, command.ProjectId, command.Name)
+}
+
+func (s *stubEnvironments) SetEnvironmentProtection(_ context.Context, command domain.SetEnvironmentProtectionCommand) (domain.Environment, error) {
+	s.called, s.protection = true, command
+	environment, err := s.environment(command.EnvironmentId, command.ProjectId, "Production")
+	environment.Protected = command.Protected
+	return environment, err
 }
 
 func (s *stubEnvironments) DeleteEnvironment(_ context.Context, command domain.DeleteEnvironmentCommand) error {
@@ -58,6 +66,7 @@ func serveEnvironments[T any](t *testing.T, environments *stubEnvironments, meth
 	e.GET("/projects/:projectKey/environments", h.List, signedIn, inProject)
 	e.PUT("/projects/:projectKey/environments/:environmentId", h.Update, signedIn, inProject, inEnvironment)
 	e.DELETE("/projects/:projectKey/environments/:environmentId", h.Delete, signedIn, inProject, inEnvironment)
+	e.PUT("/projects/:projectKey/environment-protection", h.SetProtection, signedIn, inProject)
 	return serve[T](t, e, jsonRequest(method, path, body))
 }
 

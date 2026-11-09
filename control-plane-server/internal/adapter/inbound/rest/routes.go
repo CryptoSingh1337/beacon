@@ -112,6 +112,13 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 	e.GET("/projects/:projectKey/environments", v1(environments.List), can(domain.ProjectRead))
 	e.PUT("/projects/:projectKey/environments/:environmentId", v1(environments.Update), can(domain.EnvironmentUpdate))
 	e.DELETE("/projects/:projectKey/environments/:environmentId", v1(environments.Delete), can(domain.EnvironmentDelete))
+	e.PUT("/projects/:projectKey/environment-protection", v1(environments.SetProtection), SessionOnly, can(domain.EnvironmentProtect))
+
+	changeRequests := handlers.NewChangeRequestHandler(services.ChangeRequestService)
+	e.GET("/projects/:projectKey/change-requests", v1(changeRequests.List), can(domain.ProjectRead))
+	e.GET("/projects/:projectKey/change-requests/:changeRequestId", v1(changeRequests.Get), can(domain.ProjectRead))
+	e.POST("/projects/:projectKey/change-requests/:changeRequestId/approve", v1(changeRequests.Approve), SessionOnly, can(domain.ProjectRead))
+	e.POST("/projects/:projectKey/change-requests/:changeRequestId/close", v1(changeRequests.Close), SessionOnly, can(domain.ProjectRead))
 
 	flags := handlers.NewFlagHandler(services.FlagService)
 	e.POST("/projects/:projectKey/environments/:environmentId/flags", v1(flags.Create), can(domain.FlagCreate))

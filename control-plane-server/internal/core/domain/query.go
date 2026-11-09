@@ -213,6 +213,18 @@ type ListSegmentFlagsQuery struct {
 	Page      PageRequest
 }
 
+type ListChangeRequestsQuery struct {
+	Access        Access
+	Status        ChangeRequestStatus
+	EnvironmentId *uint64
+	Page          PageRequest
+}
+
+type GetChangeRequestQuery struct {
+	Access          Access
+	ChangeRequestId uint64
+}
+
 type CheckOAuthAuthorizationQuery struct {
 	ClientId            string
 	RedirectUri         string

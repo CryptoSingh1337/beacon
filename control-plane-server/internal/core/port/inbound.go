@@ -28,6 +28,7 @@ type Services struct {
 	ContextAttributeService       ContextAttributeService
 	RolloutStrategyService        RolloutStrategyService
 	SegmentService                SegmentService
+	ChangeRequestService          ChangeRequestService
 	AuditService                  AuditService
 }
 
@@ -85,24 +86,32 @@ type EnvironmentService interface {
 	CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error)
 	ListEnvironments(ctx context.Context, query domain.ListEnvironmentsQuery) (domain.Page[domain.Environment], error)
 	UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error)
+	SetEnvironmentProtection(ctx context.Context, command domain.SetEnvironmentProtectionCommand) (domain.Environment, error)
 	DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error
 }
 
 type FlagService interface {
-	CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error)
+	CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error)
 	ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error)
 	ListFlagTags(ctx context.Context, query domain.ListFlagTagsQuery) ([]string, error)
 	GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error)
 	TestFlag(ctx context.Context, query domain.TestFlagQuery) (domain.FlagTest, error)
-	UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, error)
+	UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error)
 	ListFlagVersions(ctx context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error)
-	RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error)
-	PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error)
-	ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) error
-	UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) error
+	RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, *domain.ChangeRequestWithActors, error)
+	PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error)
+	ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) (*domain.ChangeRequestWithActors, error)
+	UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error)
 	CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error)
-	PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error)
-	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) error
+	PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error)
+	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) (*domain.ChangeRequestWithActors, error)
+}
+
+type ChangeRequestService interface {
+	ListChangeRequests(ctx context.Context, query domain.ListChangeRequestsQuery) (domain.Page[domain.ChangeRequestWithActors], error)
+	GetChangeRequest(ctx context.Context, query domain.GetChangeRequestQuery) (domain.ChangeRequestWithActors, error)
+	ApproveChangeRequest(ctx context.Context, command domain.ApproveChangeRequestCommand) (domain.ChangeRequestWithActors, error)
+	CloseChangeRequest(ctx context.Context, command domain.CloseChangeRequestCommand) (domain.ChangeRequestWithActors, error)
 }
 
 type InvitationService interface {
@@ -139,7 +148,7 @@ type RolloutStrategyService interface {
 type SegmentService interface {
 	ListSegments(ctx context.Context, query domain.ListSegmentsQuery) (domain.Page[domain.Segment], error)
 	CreateSegment(ctx context.Context, command domain.CreateSegmentCommand) (domain.Segment, error)
-	UpdateSegment(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error)
+	UpdateSegment(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, *domain.ChangeRequestWithActors, error)
 	DeleteSegment(ctx context.Context, command domain.DeleteSegmentCommand) error
 	ListSegmentFlags(ctx context.Context, query domain.ListSegmentFlagsQuery) (domain.Page[domain.FlagRef], error)
 }

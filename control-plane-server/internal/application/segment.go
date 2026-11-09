@@ -10,13 +10,14 @@ import (
 )
 
 type SegmentApplicationService struct {
-	segments   *service.SegmentDomainService
-	audit      *service.AuditDomainService
-	transactor port.Transactor
+	segments       *service.SegmentDomainService
+	changeRequests *service.ChangeRequestDomainService
+	audit          *service.AuditDomainService
+	transactor     port.Transactor
 }
 
-func NewSegmentApplicationService(segments *service.SegmentDomainService, audit *service.AuditDomainService, transactor port.Transactor) *SegmentApplicationService {
-	return &SegmentApplicationService{segments: segments, audit: audit, transactor: transactor}
+func NewSegmentApplicationService(segments *service.SegmentDomainService, changeRequests *service.ChangeRequestDomainService, audit *service.AuditDomainService, transactor port.Transactor) *SegmentApplicationService {
+	return &SegmentApplicationService{segments: segments, changeRequests: changeRequests, audit: audit, transactor: transactor}
 }
 
 func (s *SegmentApplicationService) ListSegments(ctx context.Context, query domain.ListSegmentsQuery) (domain.Page[domain.Segment], error) {
@@ -40,21 +41,68 @@ func (s *SegmentApplicationService) CreateSegment(ctx context.Context, command d
 	return segment, nil
 }
 
-func (s *SegmentApplicationService) UpdateSegment(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error) {
+func (s *SegmentApplicationService) UpdateSegment(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, *domain.ChangeRequestWithActors, error) {
 	var segment domain.Segment
+	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		segment, err = s.segments.Update(ctx, command)
+		environments, err := s.segments.ProtectedEnvironments(ctx, command.ProjectId, command.SegmentId)
 		if err != nil {
 			return err
 		}
-		return s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditSegmentUpdated, segment.Id, segment.Key, command.UserId)
+		if len(environments) == 0 {
+			segment, err = s.applyUpdate(ctx, command)
+			return err
+		}
+		stored, err := s.segments.CheckUpdate(ctx, command)
+		if err != nil {
+			return err
+		}
+		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
+			ProjectId:  command.ProjectId,
+			Type:       domain.ChangeRequestSegmentUpdate,
+			TargetName: stored.Key,
+			Change: domain.ChangeRequestChange{
+				SegmentId:   command.SegmentId,
+				Version:     command.Version,
+				Name:        command.Name,
+				Description: command.Description,
+				Expression:  command.Expression,
+			},
+			CreatedBy: command.UserId,
+		})
+		return err
 	})
+	if err != nil {
+		return domain.Segment{}, nil, err
+	}
+	if request != nil {
+		logRaised(ctx, *request)
+		return domain.Segment{}, request, nil
+	}
+	slog.InfoContext(ctx, "Updated segment", "project_id", command.ProjectId, "segment_id", segment.Id, "version", segment.Version)
+	return segment, nil, nil
+}
+
+func (s *SegmentApplicationService) applyUpdate(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error) {
+	segment, err := s.segments.Update(ctx, command)
 	if err != nil {
 		return domain.Segment{}, err
 	}
-	slog.InfoContext(ctx, "Updated segment", "project_id", command.ProjectId, "segment_id", segment.Id, "version", segment.Version)
-	return segment, nil
+	return segment, s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditSegmentUpdated, segment.Id, segment.Key, command.UserId)
+}
+
+func (s *SegmentApplicationService) applyChange(ctx context.Context, request domain.ChangeRequest) error {
+	change := request.Change
+	_, err := s.applyUpdate(ctx, domain.UpdateSegmentCommand{
+		UserId:      request.CreatedBy,
+		ProjectId:   request.ProjectId,
+		SegmentId:   change.SegmentId,
+		Version:     change.Version,
+		Name:        change.Name,
+		Description: change.Description,
+		Expression:  change.Expression,
+	})
+	return err
 }
 
 func (s *SegmentApplicationService) DeleteSegment(ctx context.Context, command domain.DeleteSegmentCommand) error {

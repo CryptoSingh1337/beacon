@@ -78,6 +78,11 @@ const (
 	AuditEnvironmentCreated     AuditEventType = "environment.created"
 	AuditEnvironmentUpdated     AuditEventType = "environment.updated"
 	AuditEnvironmentDeleted     AuditEventType = "environment.deleted"
+	AuditEnvironmentProtected   AuditEventType = "environment.protected"
+	AuditEnvironmentUnprotected AuditEventType = "environment.unprotected"
+	AuditChangeRequestCreated   AuditEventType = "change_request.created"
+	AuditChangeRequestApproved  AuditEventType = "change_request.approved"
+	AuditChangeRequestClosed    AuditEventType = "change_request.closed"
 	AuditMemberJoined           AuditEventType = "member.joined"
 	AuditMemberRolesChanged     AuditEventType = "member.roles_changed"
 	AuditMemberPolicyChanged    AuditEventType = "member.policy_changed"
@@ -161,15 +166,17 @@ const (
 	RolloutStrategyManage = "rollout_strategy:manage"
 	SegmentManage         = "segment:manage"
 	ProjectAuditLogRead   = "project_audit_log:read"
+	ChangeRequestApprove  = "change_request:approve"
 )
 
 const (
-	RoleManage   = "role:manage"
-	PolicyManage = "policy:manage"
-	MemberManage = "member:manage"
-	ApiKeyRead   = "api_key:read"
-	ApiKeyCreate = "api_key:create"
-	ApiKeyRevoke = "api_key:revoke"
+	RoleManage         = "role:manage"
+	PolicyManage       = "policy:manage"
+	MemberManage       = "member:manage"
+	ApiKeyRead         = "api_key:read"
+	ApiKeyCreate       = "api_key:create"
+	ApiKeyRevoke       = "api_key:revoke"
+	EnvironmentProtect = "environment:protect"
 )
 
 const (
@@ -204,11 +211,14 @@ var ActionResourceTypes = map[string]ResourceType{
 	FlagCreate:            ENVIRONMENT,
 	FlagUpdate:            ENVIRONMENT,
 	FlagDelete:            ENVIRONMENT,
+	ChangeRequestApprove:  ENVIRONMENT,
 }
 
 const PolicySchema = "v1"
 
 const FlagSnapshotSchema = "v1"
+
+const ChangeRequestSchema = "v1"
 
 const RolloutConfigSchema = "v1"
 
@@ -569,12 +579,92 @@ type Environment struct {
 	Key         string
 	Name        string
 	Description *string
+	Protected   bool
 	Version     uint64
 	IsDeleted   bool
 	CreatedBy   uint64
 	UpdatedBy   *uint64
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
+}
+
+type ChangeRequestType string
+
+const (
+	ChangeRequestFlagCreate    ChangeRequestType = "FLAG_CREATE"
+	ChangeRequestFlagUpdate    ChangeRequestType = "FLAG_UPDATE"
+	ChangeRequestFlagPatch     ChangeRequestType = "FLAG_PATCH"
+	ChangeRequestFlagRestore   ChangeRequestType = "FLAG_RESTORE"
+	ChangeRequestFlagArchive   ChangeRequestType = "FLAG_ARCHIVE"
+	ChangeRequestFlagUnarchive ChangeRequestType = "FLAG_UNARCHIVE"
+	ChangeRequestFlagPromote   ChangeRequestType = "FLAG_PROMOTE"
+	ChangeRequestFlagDelete    ChangeRequestType = "FLAG_DELETE"
+	ChangeRequestSegmentUpdate ChangeRequestType = "SEGMENT_UPDATE"
+)
+
+type ChangeRequestStatus string
+
+const (
+	ChangeRequestPending ChangeRequestStatus = "PENDING"
+	ChangeRequestApplied ChangeRequestStatus = "APPLIED"
+	ChangeRequestClosed  ChangeRequestStatus = "CLOSED"
+)
+
+type ChangeRequest struct {
+	Id            uint64
+	ProjectId     uint64
+	EnvironmentId *uint64
+	Type          ChangeRequestType
+	Status        ChangeRequestStatus
+	TargetName    string
+	Change        ChangeRequestChange
+	IsDeleted     bool
+	CreatedBy     uint64
+	UpdatedBy     *uint64
+	CreatedAt     time.Time
+	UpdatedAt     *time.Time
+}
+
+type ChangeRequestChange struct {
+	Schema              string
+	FlagId              uint64
+	SegmentId           uint64
+	Version             uint64
+	RestoreVersion      uint64
+	SourceEnvironmentId uint64
+	Flags               []ChangeRequestFlag
+	Key                 string
+	Name                string
+	Description         *string
+	Type                FlagType
+	Enabled             *bool
+	Tags                []string
+	Temporary           *bool
+	Rules               []FlagRule
+	Rollout             *FlagRollout
+	StartsAt            *time.Time
+	EndsAt              *time.Time
+	Expression          string
+	Before              *FlagPatch
+}
+
+type ChangeRequestFlag struct {
+	Id            uint64
+	Key           string
+	Version       uint64
+	TargetVersion *uint64
+}
+
+type ChangeRequestWithActors struct {
+	ChangeRequest
+	Author   AuditActor
+	Resolver *AuditActor
+}
+
+type ChangeRequestFilter struct {
+	Status                 ChangeRequestStatus
+	EnvironmentId          *uint64
+	ReadableEnvironmentIds []uint64
 }
 
 type Flag struct {

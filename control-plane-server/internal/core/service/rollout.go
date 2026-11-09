@@ -108,6 +108,18 @@ func validateFlagRollout(ctx context.Context, attributes port.ContextAttributeRe
 	return nil
 }
 
+func approvedRollout(rollout *domain.FlagRollout, stored *domain.FlagRollout, now time.Time) *domain.FlagRollout {
+	if rollout == nil || rollout.Type != domain.GRADUAL || rollout.StartsAt == nil || !rollout.StartsAt.Before(now) {
+		return rollout
+	}
+	if stored != nil && stored.StartsAt != nil && stored.StartsAt.Equal(*rollout.StartsAt) {
+		return rollout
+	}
+	approved := *rollout
+	approved.StartsAt = &now
+	return &approved
+}
+
 func rolloutPercentage(rollout domain.FlagRollout, now time.Time) float64 {
 	if rollout.Type == domain.PERCENTAGE {
 		return *rollout.Config.Percentage

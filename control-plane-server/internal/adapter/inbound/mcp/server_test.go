@@ -132,15 +132,15 @@ func TestNewHandler_ListsTheTools(t *testing.T) {
 	slices.Sort(destructive)
 
 	wantNames := []string{
-		"archive_flags", "check_rules", "compare_flags", "create_flag", "delete_flag", "get_flag", "get_project",
-		"list_attributes", "list_environments", "list_flag_tags", "list_flag_versions", "list_flags", "list_projects",
-		"list_rollout_strategies", "list_segments", "patch_flag", "promote_flags", "restore_flag_version", "test_flag",
-		"unarchive_flags", "update_flag",
+		"archive_flags", "check_rules", "compare_flags", "create_flag", "delete_flag", "get_change_request", "get_flag",
+		"get_project", "list_attributes", "list_change_requests", "list_environments", "list_flag_tags",
+		"list_flag_versions", "list_flags", "list_projects", "list_rollout_strategies", "list_segments", "patch_flag",
+		"promote_flags", "restore_flag_version", "test_flag", "unarchive_flags", "update_flag",
 	}
 	wantReadOnly := []string{
-		"check_rules", "compare_flags", "get_flag", "get_project", "list_attributes", "list_environments",
-		"list_flag_tags", "list_flag_versions", "list_flags", "list_projects", "list_rollout_strategies",
-		"list_segments", "test_flag",
+		"check_rules", "compare_flags", "get_change_request", "get_flag", "get_project", "list_attributes",
+		"list_change_requests", "list_environments", "list_flag_tags", "list_flag_versions", "list_flags",
+		"list_projects", "list_rollout_strategies", "list_segments", "test_flag",
 	}
 	wantDestructive := []string{"delete_flag", "promote_flags", "restore_flag_version", "update_flag"}
 	if !slices.Equal(names, wantNames) {
@@ -170,6 +170,9 @@ func TestNewHandler_CallsTheToolsRoute(t *testing.T) {
 		{"list_attributes", map[string]any{"project_key": "checkout", "limit": 100}, http.MethodGet, "/projects/checkout/attributes?limit=100", ""},
 		{"list_segments", map[string]any{"project_key": "checkout"}, http.MethodGet, "/projects/checkout/segments", ""},
 		{"list_rollout_strategies", map[string]any{"project_key": "checkout"}, http.MethodGet, "/projects/checkout/rollout-strategies", ""},
+		{"list_change_requests", map[string]any{"project_key": "checkout", "status": "PENDING", "environment_id": 2, "limit": 10}, http.MethodGet,
+			"/projects/checkout/change-requests?environment_id=2&limit=10&status=PENDING", ""},
+		{"get_change_request", map[string]any{"project_key": "checkout", "change_request_id": 9}, http.MethodGet, "/projects/checkout/change-requests/9", ""},
 		{"check_rules", map[string]any{"project_key": "checkout", "expressions": []string{"Rider.age > 20"}},
 			http.MethodPost, "/projects/checkout/attributes/check", `{"expressions": ["Rider.age > 20"]}`},
 		{"list_flags", map[string]any{"project_key": "checkout", "environment_id": 2, "q": "checkout", "tags": []string{"web", "pricing"}, "archived": true},

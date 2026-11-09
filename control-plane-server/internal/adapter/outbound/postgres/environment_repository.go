@@ -8,7 +8,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
-const environmentColumns = `id, project_id, key, name, description, version, is_deleted, created_by, updated_by, created_at, updated_at`
+const environmentColumns = `id, project_id, key, name, description, protected, version, is_deleted, created_by, updated_by, created_at, updated_at`
 
 const projectEnvironments = `SELECT ` + environmentColumns + ` FROM environments
 	WHERE project_id = $1 AND NOT is_deleted`
@@ -56,10 +56,19 @@ func (r *EnvironmentRepository) Update(ctx context.Context, environment domain.E
 	)
 }
 
+func (r *EnvironmentRepository) SetProtected(ctx context.Context, projectId uint64, id uint64, protected bool, updatedBy uint64) (domain.Environment, error) {
+	return queryOne(ctx, r.pool, toEnvironmentDomain, `
+		UPDATE environments SET protected = $3, updated_by = $4
+		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		RETURNING `+environmentColumns,
+		id, projectId, protected, updatedBy,
+	)
+}
+
 func (r *EnvironmentRepository) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error) {
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `
 		UPDATE environments SET is_deleted = TRUE, updated_by = $3
-		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
+		WHERE id = $1 AND project_id = $2 AND NOT protected AND NOT is_deleted
 		RETURNING `+environmentColumns,
 		id, projectId, deletedBy,
 	)

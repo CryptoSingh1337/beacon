@@ -53,7 +53,7 @@ const targetColumns = `pr.id AS project_id, pr.key AS project_key, pr.name AS pr
 	pr.description AS project_description, pr.organization_id, pr.created_by AS project_created_by,
 	pr.updated_by AS project_updated_by, pr.created_at AS project_created_at, pr.updated_at AS project_updated_at,
 	e.id AS environment_id, e.key AS environment_key, e.name AS environment_name,
-	e.description AS environment_description, e.version AS environment_version, e.created_by AS environment_created_by,
+	e.description AS environment_description, e.protected AS environment_protected, e.version AS environment_version, e.created_by AS environment_created_by,
 	e.updated_by AS environment_updated_by, e.created_at AS environment_created_at, e.updated_at AS environment_updated_at`
 
 type AccessRepository struct {

@@ -209,9 +209,12 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 		StartsAt:      req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
-	flag, err := h.flags.CreateFlag(c.Request().Context(), command)
+	flag, request, err := h.flags.CreateFlag(c.Request().Context(), command)
 	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusCreated, Response{Data: newFlagResponse(flag)})
@@ -361,9 +364,12 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 		StartsAt:      *req.StartsAt,
 		EndsAt:        req.EndsAt,
 	}
-	updated, err := h.flags.UpdateFlag(c.Request().Context(), command)
+	updated, request, err := h.flags.UpdateFlag(c.Request().Context(), command)
 	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
@@ -438,9 +444,12 @@ func (h *FlagHandler) RestoreVersion(c *echo.Context) error {
 		Version:        req.Version,
 		RestoreVersion: restoreVersion,
 	}
-	restored, err := h.flags.RestoreFlagVersion(c.Request().Context(), command)
+	restored, request, err := h.flags.RestoreFlagVersion(c.Request().Context(), command)
 	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(restored)})
@@ -477,9 +486,12 @@ func (h *FlagHandler) Patch(c *echo.Context) error {
 		FlagId:        flagId,
 		Patch:         domain.FlagPatch{Enabled: req.Enabled, Tags: req.Tags, Temporary: req.Temporary},
 	}
-	updated, err := h.flags.PatchFlag(c.Request().Context(), command)
+	updated, request, err := h.flags.PatchFlag(c.Request().Context(), command)
 	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 	return c.JSON(http.StatusOK, Response{Data: newFlagResponse(updated)})
 }
@@ -509,8 +521,12 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 	}
 
 	command := domain.ArchiveFlagsCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
-	if err := h.flags.ArchiveFlags(c.Request().Context(), command); err != nil {
+	request, err := h.flags.ArchiveFlags(c.Request().Context(), command)
+	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusOK, Response{})
@@ -541,8 +557,12 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 	}
 
 	command := domain.UnarchiveFlagsCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
-	if err := h.flags.UnarchiveFlags(c.Request().Context(), command); err != nil {
+	request, err := h.flags.UnarchiveFlags(c.Request().Context(), command)
+	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusOK, Response{})
@@ -644,9 +664,12 @@ func (h *FlagHandler) Promote(c *echo.Context) error {
 		SourceEnvironmentId: req.SourceEnvironmentId,
 		Flags:               promotions,
 	}
-	flags, err := h.flags.PromoteFlags(c.Request().Context(), command)
+	flags, request, err := h.flags.PromoteFlags(c.Request().Context(), command)
 	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	responses := make([]FlagResponse, 0, len(flags))
@@ -675,8 +698,12 @@ func (h *FlagHandler) Delete(c *echo.Context) error {
 	}
 
 	command := domain.DeleteFlagCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagId: flagId}
-	if err := h.flags.DeleteFlag(c.Request().Context(), command); err != nil {
+	request, err := h.flags.DeleteFlag(c.Request().Context(), command)
+	if err != nil {
 		return err
+	}
+	if request != nil {
+		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
 	return c.JSON(http.StatusOK, Response{})

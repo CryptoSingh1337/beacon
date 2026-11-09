@@ -15,6 +15,8 @@ type Dependencies struct {
 }
 
 func New(deps Dependencies) port.Services {
+	flags := NewFlagApplicationService(deps.DomainServices.Flag, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor)
+	segments := NewSegmentApplicationService(deps.DomainServices.Segment, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor)
 	return port.Services{
 		EvaluatorService: NewEvaluatorApplicationService(deps.DomainServices.Evaluator),
 		AuthService: NewAuthApplicationService(
@@ -51,7 +53,7 @@ func New(deps Dependencies) port.Services {
 		AuthorizationService:          NewAuthorizationApplicationService(deps.DomainServices.Authorization),
 		ProjectService:                NewProjectApplicationService(deps.DomainServices.Project, deps.DomainServices.Audit, deps.Transactor),
 		EnvironmentService:            NewEnvironmentApplicationService(deps.DomainServices.Environment, deps.DomainServices.Audit, deps.Transactor),
-		FlagService:                   NewFlagApplicationService(deps.DomainServices.Flag, deps.DomainServices.Audit, deps.Transactor),
+		FlagService:                   flags,
 		InvitationService:             NewInvitationApplicationService(deps.DomainServices.Invitation, deps.DomainServices.Audit, deps.Transactor, deps.Mailer),
 		MemberService:                 NewMemberApplicationService(deps.DomainServices.Member, deps.DomainServices.Audit, deps.Transactor),
 		PolicyService:                 NewPolicyApplicationService(deps.DomainServices.Policy, deps.DomainServices.Audit, deps.Transactor),
@@ -64,7 +66,8 @@ func New(deps Dependencies) port.Services {
 		OrganizationInvitationService: NewOrganizationInvitationApplicationService(deps.DomainServices.OrganizationInvitation, deps.DomainServices.Audit, deps.Transactor, deps.Mailer),
 		ContextAttributeService:       NewContextAttributeApplicationService(deps.DomainServices.ContextAttribute, deps.DomainServices.Audit, deps.Transactor),
 		RolloutStrategyService:        NewRolloutStrategyApplicationService(deps.DomainServices.RolloutStrategy, deps.DomainServices.Audit, deps.Transactor),
-		SegmentService:                NewSegmentApplicationService(deps.DomainServices.Segment, deps.DomainServices.Audit, deps.Transactor),
+		SegmentService:                segments,
+		ChangeRequestService:          NewChangeRequestApplicationService(deps.DomainServices.ChangeRequest, deps.DomainServices.Segment, flags, segments, deps.DomainServices.Audit, deps.Transactor),
 		AuditService:                  NewAuditApplicationService(deps.DomainServices.Audit),
 	}
 }

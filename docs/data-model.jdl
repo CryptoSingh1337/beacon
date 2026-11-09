@@ -138,7 +138,7 @@ entity OrganizationAttribute {
 }
 
 /**
- * Deleting a project soft-deletes its environments, flags, context attributes, rollout strategies, segments, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
+ * Deleting a project soft-deletes its environments, flags, change requests, context attributes, rollout strategies, segments, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
  */
 entity Project {
     id Long
@@ -366,8 +366,38 @@ entity Environment {
     name String required
     description String
     projectId Long required
+    /** While true, flag writes here, and edits to segments its flags use, wait in a ChangeRequest. Set by owners alone, on its own like Flag.enabled; does not bump version. A protected environment can't be deleted. */
+    protected Boolean required
     /** Starts at 1 and goes up by 1 on every update; an update names the version it read and fails if it changed. */
     version Integer required
+    isDeleted Boolean required
+    createdBy Long required
+    updatedBy Long
+    createdAt Instant required
+    updatedAt Instant
+}
+
+/**
+ * A proposed change to a protected environment's flags, or to a segment one of them uses, waiting for approval.
+ * Approving applies it in one transaction, or fails if its target changed since it was raised. Deleting an environment or project soft-deletes its requests.
+ * createdBy is the author, whom the applied change is recorded as; updatedBy is whoever approved or closed it. It outlives the author's access.
+ */
+entity ChangeRequest {
+    id Long
+    projectId Long required
+    /** The environment of the flags it changes; null for a segment request, which can reach several. */
+    environmentId Long
+    type ChangeRequestType required
+    status ChangeRequestStatus required
+    /** A snapshot taken when it is raised: the flag or segment key, or the number of flags, such as 3 flags. */
+    targetName String required
+    /**
+     * JSONB with a required "schema" key ("v1") naming its layout, otherwise by type. Times are in UTC.
+     * FLAG_CREATE: the POST body. FLAG_UPDATE: flag_id, version and the PUT body. FLAG_PATCH: flag_id, version, the PATCH body and before, those fields' values when raised.
+     * FLAG_RESTORE: flag_id, version, restore_version. FLAG_ARCHIVE and FLAG_UNARCHIVE: flags [{id, key, version}]. FLAG_DELETE: flag_id, key, version.
+     * FLAG_PROMOTE: the POST body. SEGMENT_UPDATE: segment_id, version and the PUT body.
+     */
+    change TextBlob required
     isDeleted Boolean required
     createdBy Long required
     updatedBy Long
@@ -509,7 +539,7 @@ entity Segment {
 
 /**
  * Append-only: who did what to which thing and when, written in the same transaction as the change, never changed or deleted, and kept after its project, environment, target or user is deleted. Denied requests aren't recorded.
- * A project event sets projectId and an organization event sets organizationId; project.created and project.deleted set both. Flag events also set environmentId.
+ * A project event sets projectId and an organization event sets organizationId; project.created and project.deleted set both. Flag events, and change request events about flags, also set environmentId.
  */
 entity AuditEvent {
     id Long
@@ -548,6 +578,14 @@ enum RolloutStrategyType {
     PERCENTAGE, GRADUAL
 }
 
+enum ChangeRequestType {
+    FLAG_CREATE, FLAG_UPDATE, FLAG_PATCH, FLAG_RESTORE, FLAG_ARCHIVE, FLAG_UNARCHIVE, FLAG_PROMOTE, FLAG_DELETE, SEGMENT_UPDATE
+}
+
+enum ChangeRequestStatus {
+    PENDING, APPLIED, CLOSED
+}
+
 relationship OneToMany {
     User{id} to UserIdentity{userId}
     User{id} to UserMetadata{userId}
@@ -581,6 +619,8 @@ relationship OneToMany {
     Project{id} to Invitation{projectId}
     ApiKey{id} to ApiKeyScope{apiKeyId}
     Environment{id} to Flag{environmentId}
+    Project{id} to ChangeRequest{projectId}
+    Environment{id} to ChangeRequest{environmentId}
     Flag{id} to FlagVersion{flagId}
     Organization{id} to AuditEvent{organizationId}
     Project{id} to AuditEvent{projectId}

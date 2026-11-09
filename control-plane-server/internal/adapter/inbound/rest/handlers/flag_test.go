@@ -15,6 +15,7 @@ import (
 
 type stubFlags struct {
 	err         error
+	request     *domain.ChangeRequestWithActors
 	called      bool
 	flags       []domain.Flag
 	next        *uint64
@@ -38,11 +39,11 @@ type stubFlags struct {
 	delete      domain.DeleteFlagCommand
 }
 
-func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
+func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.create = true, command
 	flag, err := s.flag(9, command.EnvironmentId, command.Key, command.Rules)
 	flag.Rollout = command.Rollout
-	return flag, err
+	return flag, s.request, err
 }
 
 func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
@@ -65,11 +66,11 @@ func (s *stubFlags) TestFlag(_ context.Context, query domain.TestFlagQuery) (dom
 	return s.result, s.err
 }
 
-func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagCommand) (domain.Flag, error) {
+func (s *stubFlags) UpdateFlag(_ context.Context, command domain.UpdateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.update = true, command
 	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", command.Rules)
 	flag.Rollout = command.Rollout
-	return flag, err
+	return flag, s.request, err
 }
 
 func (s *stubFlags) ListFlagVersions(_ context.Context, query domain.ListFlagVersionsQuery) (domain.Page[domain.FlagVersionWithAuthor], error) {
@@ -77,30 +78,30 @@ func (s *stubFlags) ListFlagVersions(_ context.Context, query domain.ListFlagVer
 	return domain.Page[domain.FlagVersionWithAuthor]{Items: s.versions, NextCursor: s.next}, s.err
 }
 
-func (s *stubFlags) RestoreFlagVersion(_ context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, error) {
+func (s *stubFlags) RestoreFlagVersion(_ context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.restore = true, command
 	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", []domain.FlagRule{{Id: "r1", Value: "true"}})
 	flag.Version = command.Version + 1
-	return flag, err
+	return flag, s.request, err
 }
 
-func (s *stubFlags) PatchFlag(_ context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
+func (s *stubFlags) PatchFlag(_ context.Context, command domain.PatchFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.patch = true, command
 	flag, err := s.flag(command.FlagId, command.EnvironmentId, "dark", []domain.FlagRule{{Id: "r1", Value: "true"}})
 	if command.Patch.Enabled != nil {
 		flag.Enabled = *command.Patch.Enabled
 	}
-	return flag, err
+	return flag, s.request, err
 }
 
-func (s *stubFlags) ArchiveFlags(_ context.Context, command domain.ArchiveFlagsCommand) error {
+func (s *stubFlags) ArchiveFlags(_ context.Context, command domain.ArchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
 	s.called, s.archive = true, command
-	return s.err
+	return s.request, s.err
 }
 
-func (s *stubFlags) UnarchiveFlags(_ context.Context, command domain.UnarchiveFlagsCommand) error {
+func (s *stubFlags) UnarchiveFlags(_ context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
 	s.called, s.unarchive = true, command
-	return s.err
+	return s.request, s.err
 }
 
 func (s *stubFlags) CompareFlags(_ context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
@@ -108,17 +109,17 @@ func (s *stubFlags) CompareFlags(_ context.Context, query domain.CompareFlagsQue
 	return domain.Page[domain.FlagComparison]{Items: s.comparisons, NextCursor: s.next}, s.err
 }
 
-func (s *stubFlags) PromoteFlags(_ context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+func (s *stubFlags) PromoteFlags(_ context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.promote = true, command
 	if s.err != nil {
-		return nil, s.err
+		return nil, nil, s.err
 	}
-	return s.flags, nil
+	return s.flags, s.request, nil
 }
 
-func (s *stubFlags) DeleteFlag(_ context.Context, command domain.DeleteFlagCommand) error {
+func (s *stubFlags) DeleteFlag(_ context.Context, command domain.DeleteFlagCommand) (*domain.ChangeRequestWithActors, error) {
 	s.called, s.delete = true, command
-	return s.err
+	return s.request, s.err
 }
 
 func (s *stubFlags) flag(id uint64, environmentId uint64, key string, rules []domain.FlagRule) (domain.Flag, error) {

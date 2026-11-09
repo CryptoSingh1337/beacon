@@ -57,6 +57,28 @@ func (s *EnvironmentApplicationService) UpdateEnvironment(ctx context.Context, c
 	return environment, nil
 }
 
+func (s *EnvironmentApplicationService) SetEnvironmentProtection(ctx context.Context, command domain.SetEnvironmentProtectionCommand) (domain.Environment, error) {
+	var environment domain.Environment
+	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		var changed bool
+		var err error
+		environment, changed, err = s.environments.SetProtection(ctx, command)
+		if err != nil || !changed {
+			return err
+		}
+		eventType := domain.AuditEnvironmentUnprotected
+		if command.Protected {
+			eventType = domain.AuditEnvironmentProtected
+		}
+		return s.audit.RecordProjectEvent(ctx, command.ProjectId, eventType, environment.Id, environment.Name, command.UserId)
+	})
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	slog.InfoContext(ctx, "Set environment protection", "project_id", command.ProjectId, "environment_id", environment.Id, "protected", environment.Protected)
+	return environment, nil
+}
+
 func (s *EnvironmentApplicationService) DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error {
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		environment, err := s.environments.Delete(ctx, command)

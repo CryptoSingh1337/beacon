@@ -125,14 +125,9 @@ func (h *AuditHandler) ListOrganization(c *echo.Context) error {
 
 func newAuditEventResponse(event domain.AuditEventWithActor) AuditEventResponse {
 	response := AuditEventResponse{
-		Id:   event.Id,
-		Type: event.Type,
-		Actor: AuditActorResponse{
-			UserId: event.Actor.UserId,
-			Name:   event.Actor.Name,
-			Email:  event.Actor.Email,
-			Image:  event.Actor.Image,
-		},
+		Id:        event.Id,
+		Type:      event.Type,
+		Actor:     newAuditActorResponse(event.Actor),
 		Target:    AuditTargetResponse{Id: event.TargetId, Name: event.TargetName},
 		CreatedAt: event.CreatedAt,
 	}
@@ -146,4 +141,8 @@ func newAuditEventResponse(event domain.AuditEventWithActor) AuditEventResponse 
 		response.Environment = &AuditEnvironmentResponse{Id: event.Environment.Id, Key: event.Environment.Key, Name: event.Environment.Name}
 	}
 	return response
+}
+
+func newAuditActorResponse(actor domain.AuditActor) AuditActorResponse {
+	return AuditActorResponse{UserId: actor.UserId, Name: actor.Name, Email: actor.Email, Image: actor.Image}
 }

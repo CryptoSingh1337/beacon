@@ -67,10 +67,23 @@ func (f *fakeEnvironments) Update(ctx context.Context, environment domain.Enviro
 	return stored, nil
 }
 
+func (f *fakeEnvironments) SetProtected(ctx context.Context, projectId uint64, id uint64, protected bool, updatedBy uint64) (domain.Environment, error) {
+	stored, err := f.FindById(ctx, projectId, id)
+	if err != nil {
+		return domain.Environment{}, err
+	}
+	stored.Protected, stored.UpdatedBy = protected, &updatedBy
+	f.environments[id] = stored
+	return stored, nil
+}
+
 func (f *fakeEnvironments) Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error) {
 	stored, err := f.FindById(ctx, projectId, id)
 	if err != nil {
 		return domain.Environment{}, err
+	}
+	if stored.Protected {
+		return domain.Environment{}, domain.ErrNotFound
 	}
 	stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
 	f.environments[id] = stored
@@ -88,17 +101,19 @@ func (f *fakeEnvironments) DeleteByProject(_ context.Context, projectId uint64, 
 }
 
 type environmentFixture struct {
-	svc          *EnvironmentDomainService
-	environments *fakeEnvironments
-	flags        *fakeFlags
+	svc            *EnvironmentDomainService
+	environments   *fakeEnvironments
+	flags          *fakeFlags
+	changeRequests *fakeChangeRequests
 }
 
 func newEnvironmentFixture() environmentFixture {
 	f := environmentFixture{
-		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
-		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
+		environments:   &fakeEnvironments{environments: map[uint64]domain.Environment{}},
+		flags:          &fakeFlags{flags: map[uint64]domain.Flag{}},
+		changeRequests: &fakeChangeRequests{requests: map[uint64]domain.ChangeRequest{}},
 	}
-	f.svc = NewEnvironmentDomainService(f.environments, f.flags)
+	f.svc = NewEnvironmentDomainService(f.environments, f.flags, f.changeRequests)
 	f.svc.now = func() time.Time { return now }
 	return f
 }

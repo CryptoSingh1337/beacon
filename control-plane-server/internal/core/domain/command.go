@@ -199,6 +199,25 @@ type DeleteFlagCommand struct {
 	FlagId        uint64
 }
 
+type SetEnvironmentProtectionCommand struct {
+	UserId        uint64
+	ProjectId     uint64
+	EnvironmentId uint64
+	Protected     bool
+}
+
+type ApproveChangeRequestCommand struct {
+	UserId          uint64
+	Access          Access
+	ChangeRequestId uint64
+}
+
+type CloseChangeRequestCommand struct {
+	UserId          uint64
+	Access          Access
+	ChangeRequestId uint64
+}
+
 type InviteMemberCommand struct {
 	UserId uint64
 	Access Access

@@ -26,6 +26,7 @@ var betaRiders = domain.Segment{
 
 type stubSegments struct {
 	err      error
+	request  *domain.ChangeRequestWithActors
 	called   bool
 	segments []domain.Segment
 	flags    []domain.FlagRef
@@ -46,9 +47,9 @@ func (s *stubSegments) CreateSegment(_ context.Context, command domain.CreateSeg
 	return betaRiders, s.err
 }
 
-func (s *stubSegments) UpdateSegment(_ context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error) {
+func (s *stubSegments) UpdateSegment(_ context.Context, command domain.UpdateSegmentCommand) (domain.Segment, *domain.ChangeRequestWithActors, error) {
 	s.called, s.update = true, command
-	return betaRiders, s.err
+	return betaRiders, s.request, s.err
 }
 
 func (s *stubSegments) DeleteSegment(_ context.Context, command domain.DeleteSegmentCommand) error {

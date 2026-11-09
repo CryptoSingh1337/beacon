@@ -192,8 +192,8 @@ curl 'localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?cursor
 - `next_cursor` is `null` on the last page. Pass it back as `cursor` as it is: some lists page by an id the response
   doesn't hold.
 - Pages keep each list's order: by `id`, except organizations and members, which follow the order users joined,
-  context attributes, which are by `path`, and [flag versions](#version-history) and the [audit log](#audit-log),
-  newest first.
+  context attributes, which are by `path`, and [flag versions](#version-history), the [audit log](#audit-log) and
+  [change requests](#change-requests), newest first.
 - Paging is by keyset, so a row added or deleted between two requests never shifts the rest into a repeat or a gap.
 - `GET /projects` and `GET /organizations/:orgKey/projects` drop the projects the user can't read after reading a page,
   so a page can hold fewer than `limit` items, even none, while `next_cursor` is set. Only `null` means the end.
@@ -313,9 +313,10 @@ curl localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags \
   the `/me/api-keys` routes, `GET` and `POST /oauth/authorize`, the `/me/oauth-grants` routes, the project
   [API key](#api-keys) routes, and the routes that can give someone more access, which would outlast a short-lived key:
   sending an [invitation](#invitations), changing a [member's](#members) roles or inline policy or an
-  [organization member's](#organizations) role, and `PUT` on a [role](#roles) or [policy](#policies).
-  `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside projects and organizations that
-  doesn't say whether it needs one.
+  [organization member's](#organizations) role, and `PUT` on a [role](#roles) or [policy](#policies). So are
+  [setting an environment's protection and approving or closing a change request](#change-requests), so a script or AI
+  tool can't approve its own change. `TestRegisterRoutes_SessionOnlyRoutes` lists them, and fails for a route outside
+  projects and organizations that doesn't say whether it needs one.
 - **A personal key** acts as its user on every other route, with their current access, and passes the same checks
   as an access token except `version`. Signing out everywhere or changing the password leaves it working; deleting the
   account revokes it. It skips the TOTP step, since only a signed-in session can create one.
@@ -569,25 +570,26 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 A project is created in an organization with `POST /organizations/:orgKey/projects`
 (see [Organizations](#organizations)).
 
-| Route                                                      | Body                           | Action               | Success                                             |
-|------------------------------------------------------------|--------------------------------|----------------------|-----------------------------------------------------|
-| `GET /projects`                                            |                                |                      | `200` with a page of the projects the user may read |
-| `GET /projects/:projectKey`                                |                                | `project:read`       | `200` with the project                              |
-| `PUT /projects/:projectKey`                                | `{name, description}`          | `project:update`     | `200` with the project                              |
-| `DELETE /projects/:projectKey`                             |                                | `project:delete`     | `200` with no data                                  |
-| `GET /projects/access`                                     |                                |                      | `200` with the user's access on each project        |
-| `GET /projects/:projectKey/access`                         |                                | `project:read`       | `200` with the user's access on the project         |
-| `POST /projects/:projectKey/environments`                  | `{name, description}`          | `environment:create` | `201` with the environment                          |
-| `GET /projects/:projectKey/environments`                   |                                | `project:read`       | `200` with a page of the project's environments     |
-| `PUT /projects/:projectKey/environments/:environmentId`    | `{version, name, description}` | `environment:update` | `200` with the environment                          |
-| `DELETE /projects/:projectKey/environments/:environmentId` |                                | `environment:delete` | `200` with no data                                  |
+| Route                                                      | Body                           | Action                | Success                                             |
+|------------------------------------------------------------|--------------------------------|-----------------------|-----------------------------------------------------|
+| `GET /projects`                                            |                                |                       | `200` with a page of the projects the user may read |
+| `GET /projects/:projectKey`                                |                                | `project:read`        | `200` with the project                              |
+| `PUT /projects/:projectKey`                                | `{name, description}`          | `project:update`      | `200` with the project                              |
+| `DELETE /projects/:projectKey`                             |                                | `project:delete`      | `200` with no data                                  |
+| `GET /projects/access`                                     |                                |                       | `200` with the user's access on each project        |
+| `GET /projects/:projectKey/access`                         |                                | `project:read`        | `200` with the user's access on the project         |
+| `POST /projects/:projectKey/environments`                  | `{name, description}`          | `environment:create`  | `201` with the environment                          |
+| `GET /projects/:projectKey/environments`                   |                                | `project:read`        | `200` with a page of the project's environments     |
+| `PUT /projects/:projectKey/environments/:environmentId`    | `{version, name, description}` | `environment:update`  | `200` with the environment                          |
+| `DELETE /projects/:projectKey/environments/:environmentId` |                                | `environment:delete`  | `200` with no data                                  |
+| `PUT /projects/:projectKey/environment-protection`         | `{environment_id, protected}`  | `environment:protect` | `200` with the environment                          |
 
-| Status | When                                                                                                                                                 |
-|--------|------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` missing or over 255 characters, `version` missing on update, or a non-numeric environment id                                    |
-| `403`  | The user is a member but isn't allowed the action                                                                                                    |
-| `404`  | The user isn't a member of the project, or the project or environment doesn't exist                                                                  |
-| `409`  | The project already has an environment with that key, or `version` isn't the environment's current one (`environment was changed since you read it`) |
+| Status | When                                                                                                                                                                                                                                                              |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` missing or over 255 characters, `version` missing on update, `environment_id` or `protected` missing on protection, or a non-numeric environment id                                                                                          |
+| `403`  | The user is a member but isn't allowed the action                                                                                                                                                                                                                 |
+| `404`  | The user isn't a member of the project, or the project or environment doesn't exist                                                                                                                                                                               |
+| `409`  | The project already has an environment with that key, `version` isn't the environment's current one (`environment was changed since you read it`), or a delete names a protected environment (`environment is protected: turn protection off before deleting it`) |
 
 - A project is `{id, key, name, description, organization_id, created_at, updated_at}`. `description` is optional.
   `GET /projects` lists projects across every organization the user belongs to.
@@ -596,19 +598,26 @@ A project is created in an organization with `POST /organizations/:orgKey/projec
 - A project `key` is a random UUID v4 encoded as unpadded base64url: 22 characters of `A-Z a-z 0-9 - _`. It is unique
   across all projects, deleted ones included, and never changes. Routes take the key so URLs never show the numeric
   `id`; responses keep `id` and `project_id` for clients to use internally.
-- An environment is `{id, project_id, key, name, description, version, created_at, updated_at}`. `version` starts at
-  1 and goes up by 1 on every update, and a PUT names the version it read, so of two concurrent edits the later fails.
+- An environment is `{id, project_id, key, name, description, protected, version, created_at, updated_at}`. `version`
+  starts at 1 and goes up by 1 on every update, and a PUT names the version it read, so of two concurrent edits the
+  later fails.
+- `protected` starts `false`. While it is `true`, changes that reach the environment wait in a
+  [change request](#change-requests), and the environment can't be deleted. `PUT .../environment-protection` sets it
+  and leaves `version` alone; PUT on the environment ignores it. Only owners can set it, in a signed-in session, and
+  the route takes the id in its body because its action is owner-only, not an `ENVIRONMENT` action.
 - An environment `key` is derived from its name on creation: lowercased, with each whitespace run replaced by `_`. It
   allows only `a-z 0-9 _ -`, is at most 64 characters, is unique within the project and never changes, even on rename.
 - An `:environmentId` must belong to `:projectKey`, or the route answers `404` before any authorization.
-- Deletes are soft. Deleting a project also deletes its environments, flags, context attributes, rollout strategies,
-  segments, pending invitations, API keys, members, and its own roles and policies. Deleting an environment deletes its
-  flags and frees its key;
+- Deletes are soft. Deleting a project also deletes its environments, protected ones included, flags, change requests,
+  context attributes, rollout strategies, segments, pending invitations, API keys, members, and its own roles and
+  policies. Deleting an environment deletes its flags and change requests and frees its key;
   statements naming the key stay, so an environment created later with that key falls under them.
 
 ### Flags
 
-A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes.
+A flag lives in one environment. Flag routes take the environment's numeric id, like the environment routes. In a
+protected environment, each route that writes answers `202` with a [change request](#change-requests) instead of
+applying.
 
 | Route                                                                                            | Body                                                                                           | Action             | Success                                                                    |
 |--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|--------------------|----------------------------------------------------------------------------|
@@ -1031,7 +1040,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/rollout-strategies \
 
 A project keeps segments: named audiences, such as "Beta riders", that rules in any of its environments refer to with
 `in segment "<key>"` (see the engine's [segments](../evaluation-engine/README.md#segments)). Changing a segment changes
-every flag that uses it.
+every flag that uses it, so PUT on a segment that a flag in a protected environment uses answers `202` with a
+[change request](#change-requests) instead of applying.
 
 | Route                                                 | Body                                       | Action           | Success                                                    |
 |-------------------------------------------------------|--------------------------------------------|------------------|------------------------------------------------------------|
@@ -1086,6 +1096,89 @@ with a rule that refers to the segment.
   key's text in a rule's expression (`FlagRepository.FindBySegmentText`), then confirmed with the engine's `Inspect`,
   which drops `in segment "beta-riders-2"` and `Rider.plan == "beta-riders"` for the key `beta-riders`. A key literal
   can't contain escapes, so a reference always contains the quoted key.
+
+### Change requests
+
+In a [protected environment](#projects-and-environments), a change waits as a request until someone allowed to approve
+it does so. The route that makes the change is the same: it keeps its body and action, and answers `202` with the
+request instead of `200` or `201`.
+
+| Change                                                                                                             | In a protected environment           |
+|--------------------------------------------------------------------------------------------------------------------|--------------------------------------|
+| Flag create, PUT, PATCH (`enabled`, `tags`, `temporary`), delete, restore, archive and unarchive                   | Raises a request                     |
+| [Promotion](#promoting-flags) into the environment                                                                 | Raises one request for all its flags |
+| Segment PUT, when a non-deleted flag in a protected environment uses the segment, archived flags included          | Raises a request                     |
+| Segment create and delete, segment PUT with no such flag, and writes to context attributes and rollout strategies  | Applies directly                     |
+
+| Route                                                                 | Query                                  | Action                              | Success                                     |
+|-----------------------------------------------------------------------|----------------------------------------|-------------------------------------|---------------------------------------------|
+| `GET /projects/:projectKey/change-requests`                           | `status`, `environment_id`, pagination | `project:read`                      | `200` with a page of requests, newest first |
+| `GET /projects/:projectKey/change-requests/:changeRequestId`          |                                        | `project:read`                      | `200` with the request                      |
+| `POST /projects/:projectKey/change-requests/:changeRequestId/approve` |                                        | `project:read`, then in the service | `200` with the applied request              |
+| `POST /projects/:projectKey/change-requests/:changeRequestId/close`   |                                        | `project:read`, then in the service | `200` with the closed request               |
+
+```json
+{"data": {"id": 9, "project_id": 5, "environment_id": 2, "type": "FLAG_PATCH", "status": "PENDING",
+  "target_name": "checkout-v2",
+  "change": {"schema": "v1", "flag_id": 7, "version": 3, "enabled": true, "before": {"enabled": false}},
+  "created_by": {"user_id": 4, "name": "Ben", "email": "ben@example.com", "image": "https://..."},
+  "updated_by": null, "created_at": "2026-11-09T14:02:11Z", "updated_at": null}}
+```
+
+| `type`                           | Raised by                                   | `change` holds                                                                     |
+|----------------------------------|---------------------------------------------|------------------------------------------------------------------------------------|
+| `FLAG_CREATE`                    | `POST .../flags`                            | The body                                                                           |
+| `FLAG_UPDATE`                    | `PUT .../flags/:flagId`                     | `flag_id`, `version` and the body                                                  |
+| `FLAG_PATCH`                     | `PATCH .../flags/:flagId`                   | `flag_id`, `version`, the body, and `before` with those fields' values when raised |
+| `FLAG_RESTORE`                   | `POST .../versions/:version/restore`        | `flag_id`, `version`, `restore_version`                                            |
+| `FLAG_ARCHIVE`, `FLAG_UNARCHIVE` | `POST .../flags/archive`, `.../unarchive`   | `flags`, each `{id, key, version}`                                                 |
+| `FLAG_PROMOTE`                   | `POST .../flags/promote`                    | The body                                                                           |
+| `FLAG_DELETE`                    | `DELETE .../flags/:flagId`                  | `flag_id`, `key`, `version`                                                        |
+| `SEGMENT_UPDATE`                 | `PUT .../segments/:segmentId`               | `segment_id`, `version` and the body                                               |
+
+| Status | When                                                                                                                                                                                                                      |
+|--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | `status` other than `PENDING`, `APPLIED` or `CLOSED`, a non-numeric `environment_id` or id, or, on approve, a change that no longer validates, such as a rule naming a deleted segment                                    |
+| `403`  | Any key or OAuth token on approve or close (`this route needs a signed-in session`), a missing action, closing someone else's request without being allowed to approve it, or `you can't approve your own change request` |
+| `404`  | The user isn't a member of the project, the request doesn't exist or belongs to another project, or it is a flag request in an environment the user can't read                                                            |
+| `409`  | The request isn't pending (`change request is no longer pending`), or its target changed or is gone (`checkout-v2: flag was changed since you read it`, `segment was changed since you read it`)                          |
+
+- `status` is `PENDING`, `APPLIED` or `CLOSED`. `created_by` is the author, and `updated_by` is whoever approved or
+  closed it. `environment_id` is `null` on a segment request, which can reach several environments.
+- `target_name` is taken when the request is raised: the flag or segment key, or the number of flags, such as `3 flags`.
+- Raising runs every check the direct write runs, so bad input and a stale `version` answer as they do there and raise
+  nothing. It writes only the request. A create also checks that the key is free.
+- Approving locks the request and applies it in one transaction, through the same code as a direct write, so versions
+  are saved and rules validated as usual.
+- Approving fails if any target's `version` changed since the request was raised. A `FLAG_PATCH` also fails if a
+  `before` value changed, because PATCH doesn't bump `version`. A failed approval leaves the request `PENDING`: its
+  author or an approver closes it, and the author raises a new one.
+- The applied change is recorded as the author's: `updated_by`, the [version history](#version-history) and the flag's
+  or segment's audit event name them. The approver is on the request and on its `change_request.approved` event.
+- A `GRADUAL` rollout a request sets starts at approval if its `starts_at` has passed by then, so a late approval
+  doesn't jump to a later step. A future `starts_at`, or the one the flag already has, stays (`approvedRollout` in
+  `internal/core/service/rollout.go`). Restoring keeps the version's `starts_at`, as a direct restore does.
+- Whether a segment is in use is checked under the same lock as [deleting one](#deleting-a-segment), so a flag save
+  can't start using it during the check (`SegmentDomainService.ProtectedEnvironments`). A pending flag request doesn't
+  count as using a segment.
+- A request stays pending if protection is turned off, and outlives its author's access, like an invitation.
+
+**Who can do what**
+
+- Raising needs the route's own action, such as `flag:update` or `segment:manage`. API keys and [MCP](#mcp) tools can
+  raise and read requests.
+- Approving a flag request needs `change_request:approve` in its environment and `environment:read` to see it. Owners
+  and organization admins have it; the built-in `EDITOR` role doesn't, and a [policy](#policies) can grant it on chosen
+  environments.
+- Approving a segment request needs `change_request:approve` in every protected environment using the segment at
+  approval time, or `segment:manage` if none does any more.
+- An author can't approve their own request unless they're an owner or organization admin, who can raise and approve a
+  change straight away. A project key's author is its creator.
+- Closing needs the same permission as approving, or being the author.
+- Approve and close are [session-only](#api-key-authentication), so a project key can hold `change_request:approve` as a
+  scope but can't use it.
+- Lists leave out flag requests in environments the user can't read; `environment_id` narrows a list to one environment
+  and leaves out segment requests.
 
 ### Invitations
 
@@ -1348,25 +1441,27 @@ who did what to which thing, and when, in the same transaction as the change. A 
 
 A project's log holds these events:
 
-| `type`                                                                             | Written by                                                                                                          |
-|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| `project.created`                                                                  | `POST /organizations/:orgKey/projects`; it is also in the organization's log                                        |
-| `project.updated`                                                                  | `PUT /projects/:projectKey`                                                                                         |
-| `environment.created`, `environment.updated`, `environment.deleted`                | The [environment](#projects-and-environments) routes                                                                |
-| `member.joined`                                                                    | `POST /accept-invitation`, with the invitee as the actor                                                            |
-| `member.roles_changed`, `member.policy_changed`                                    | `PUT .../members/:userId/roles`; `PUT` and `DELETE .../members/:userId/policy`; a `DELETE` with no policy gets none |
-| `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`; leaving or removal from the organization                     |
-| `invitation.created`, `invitation.revoked`                                         | The [invitation](#invitations) routes; inviting an email again is another `invitation.created`                      |
-| `role.created`, `role.updated`, `role.deleted`                                     | The [role](#roles) routes                                                                                           |
-| `policy.created`, `policy.updated`, `policy.deleted`                               | The [policy](#policies) routes                                                                                      |
-| `api_key.created`, `api_key.revoked`                                               | The [API key](#api-keys) routes                                                                                     |
-| `attribute.created`, `attribute.updated`, `attribute.deleted`                      | The [context attribute](#context-attributes) routes; an import writes one `attribute.created` per attribute it adds |
-| `rollout_strategy.created`, `rollout_strategy.updated`, `rollout_strategy.deleted` | The [rollout strategy](#rollout-strategies) routes                                                                  |
-| `segment.created`, `segment.updated`, `segment.deleted`                            | The [segment](#segments) routes                                                                                     |
-| `flag.created`, `flag.updated`, `flag.restored`, `flag.deleted`                    | Flag create, PUT, restore and DELETE; a PATCH of `tags` or `temporary` is a `flag.updated`                          |
-| `flag.enabled`, `flag.disabled`                                                    | A PATCH of `enabled`. One that also sends `tags` or `temporary` writes a `flag.updated` too                         |
-| `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag it archives or unarchives; a flag already in that state gets none             |
-| `flag.promoted`                                                                    | [Promotion](#promoting-flags), one per flag in the target environment, created or updated                           |
+| `type`                                                                             | Written by                                                                                                                    |
+|------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| `project.created`                                                                  | `POST /organizations/:orgKey/projects`; it is also in the organization's log                                                  |
+| `project.updated`                                                                  | `PUT /projects/:projectKey`                                                                                                   |
+| `environment.created`, `environment.updated`, `environment.deleted`                | The [environment](#projects-and-environments) routes                                                                          |
+| `environment.protected`, `environment.unprotected`                                 | [`PUT .../environment-protection`](#projects-and-environments), when the value changes                                        |
+| `member.joined`                                                                    | `POST /accept-invitation`, with the invitee as the actor                                                                      |
+| `member.roles_changed`, `member.policy_changed`                                    | `PUT .../members/:userId/roles`; `PUT` and `DELETE .../members/:userId/policy`; a `DELETE` with no policy gets none           |
+| `member.removed`, `member.left`                                                    | `DELETE .../members/:userId`; `DELETE .../members/me`; leaving or removal from the organization                               |
+| `invitation.created`, `invitation.revoked`                                         | The [invitation](#invitations) routes; inviting an email again is another `invitation.created`                                |
+| `role.created`, `role.updated`, `role.deleted`                                     | The [role](#roles) routes                                                                                                     |
+| `policy.created`, `policy.updated`, `policy.deleted`                               | The [policy](#policies) routes                                                                                                |
+| `api_key.created`, `api_key.revoked`                                               | The [API key](#api-keys) routes                                                                                               |
+| `attribute.created`, `attribute.updated`, `attribute.deleted`                      | The [context attribute](#context-attributes) routes; an import writes one `attribute.created` per attribute it adds           |
+| `rollout_strategy.created`, `rollout_strategy.updated`, `rollout_strategy.deleted` | The [rollout strategy](#rollout-strategies) routes                                                                            |
+| `segment.created`, `segment.updated`, `segment.deleted`                            | The [segment](#segments) routes                                                                                               |
+| `flag.created`, `flag.updated`, `flag.restored`, `flag.deleted`                    | Flag create, PUT, restore and DELETE; a PATCH of `tags` or `temporary` is a `flag.updated`                                    |
+| `flag.enabled`, `flag.disabled`                                                    | A PATCH of `enabled`. One that also sends `tags` or `temporary` writes a `flag.updated` too                                   |
+| `flag.archived`, `flag.unarchived`                                                 | [Archiving](#archiving), one per flag it archives or unarchives; a flag already in that state gets none                       |
+| `flag.promoted`                                                                    | [Promotion](#promoting-flags), one per flag in the target environment, created or updated                                     |
+| `change_request.created`, `change_request.approved`, `change_request.closed`       | A write that [raises a request](#change-requests), approving it and closing it; approving also writes the change's own events |
 
 An organization's log holds organization events only; changes inside a project stay in the project's log:
 
@@ -1435,6 +1530,8 @@ ChatGPT connectors, take just the URL and sign the user in with [OAuth](#oauth).
 | `list_flag_versions`               | `GET .../flags/:flagId/versions`                                      | `environment:read` |
 | `test_flag`                        | `POST .../flags/:flagId/test`                                         | `environment:read` |
 | `compare_flags`                    | `GET .../environments/:environmentId/flags/compare`                   | `environment:read` |
+| `list_change_requests`             | `GET /projects/:projectKey/change-requests`                           | `project:read`     |
+| `get_change_request`               | `GET /projects/:projectKey/change-requests/:changeRequestId`          | `project:read`     |
 | `create_flag`                      | `POST .../environments/:environmentId/flags`                          | `flag:create`      |
 | `update_flag`                      | `PUT .../flags/:flagId`                                               | `flag:update`      |
 | `patch_flag`                       | `PATCH .../flags/:flagId`                                             | `flag:update`      |
@@ -1443,9 +1540,9 @@ ChatGPT connectors, take just the URL and sign the user in with [OAuth](#oauth).
 | `promote_flags`                    | `POST .../environments/:environmentId/flags/promote`                  | `flag:update`      |
 | `delete_flag`                      | `DELETE .../flags/:flagId`                                            | `flag:delete`      |
 
-- Tools take the route's path ids as `project_key`, `environment_id` and `flag_id`, its query as arguments of the same
-  name (`tags` for `tag`), and its body fields as they are. `restore_flag_version` takes the version to restore as
-  `version` and the flag's current one as `current_version`. List tools take `cursor` and `limit`.
+- Tools take the route's path ids as `project_key`, `environment_id`, `flag_id` and `change_request_id`, its query as
+  arguments of the same name (`tags` for `tag`), and its body fields as they are. `restore_flag_version` takes the
+  version to restore as `version` and the flag's current one as `current_version`. List tools take `cursor` and `limit`.
 - `internal/adapter/inbound/mcp/` builds the tools on the official
   [Go SDK](https://github.com/modelcontextprotocol/go-sdk), which infers each tool's input schema from its Go type and
   refuses a call with a missing, unknown or mistyped argument before any route runs. Tools carry annotations:
@@ -1459,8 +1556,11 @@ ChatGPT connectors, take just the URL and sign the user in with [OAuth](#oauth).
 - A route's success comes back as text holding its `data` JSON, or `Done.` when it returns none. Any other status is a
   tool error, `isError: true`, whose text is the status and message, such as `403 permission denied: flag:create` or
   `409 flag was changed since you read it`, so the model sees why it failed.
+- In a protected environment, a write tool's text holds the pending [change request](#change-requests). No tool approves
+  or closes one, since those routes are session-only.
 - The server's `instructions`, which clients pass to the model, describe projects, environments and flags, the rule
-  language and how to update and test flags (`internal/adapter/inbound/mcp/instructions.go`).
+  language, how to update and test flags, and pending change requests
+  (`internal/adapter/inbound/mcp/instructions.go`).
 - It is stateless with JSON responses: no `Mcp-Session-Id` and no event streams, so `GET` and `DELETE` answer `405`.
   `/mcp` takes no `X-API-Version`; MCP negotiates its own protocol version.
 - A personal key acts as its user, a session's access token works too, an [OAuth token](#oauth) acts as the user who
@@ -1597,7 +1697,7 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 | Resource type | Actions                                                                                                                                                                                               | Resource                                    |
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|
 | `PROJECT`     | `project:read`, `project:update`, `project:delete`, `environment:create`, `member:invite`, `member:remove`, `attribute:manage`, `rollout_strategy:manage`, `segment:manage`, `project_audit_log:read` | `project/<projectKey>`                      |
-| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`                                                                                           | `project/<projectKey>/environment/<envKey>` |
+| `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`, `change_request:approve`                                                                 | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
 - A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
@@ -1605,8 +1705,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 - `environment:read` reads an environment's flags; listing environments needs only `project:read`.
 - [Promotion](#promoting-flags) acts on the target environment's resource and checks the source environment's in the
   service.
-- `role:manage`, `policy:manage`, `member:manage`, `api_key:read`, `api_key:create` and `api_key:revoke` aren't in the
-  catalog: they belong to owners alone.
+- [Approving a change request](#change-requests) has no environment in its route, so its guard checks `project:read` and
+  the service checks `change_request:approve` on each environment's resource.
+- `role:manage`, `policy:manage`, `member:manage`, `api_key:read`, `api_key:create`, `api_key:revoke` and
+  `environment:protect` aren't in the catalog: they belong to owners alone.
 
 ### Policy documents
 

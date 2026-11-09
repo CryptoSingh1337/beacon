@@ -207,12 +207,64 @@ type EnvironmentEntity struct {
 	Key         string     `db:"key"`
 	Name        string     `db:"name"`
 	Description *string    `db:"description"`
+	Protected   bool       `db:"protected"`
 	Version     uint64     `db:"version"`
 	IsDeleted   bool       `db:"is_deleted"`
 	CreatedBy   uint64     `db:"created_by"`
 	UpdatedBy   *uint64    `db:"updated_by"`
 	CreatedAt   time.Time  `db:"created_at"`
 	UpdatedAt   *time.Time `db:"updated_at"`
+}
+
+type ChangeRequestEntity struct {
+	Id            uint64                     `db:"id"`
+	ProjectId     uint64                     `db:"project_id"`
+	EnvironmentId *uint64                    `db:"environment_id"`
+	Type          domain.ChangeRequestType   `db:"type"`
+	Status        domain.ChangeRequestStatus `db:"status"`
+	TargetName    string                     `db:"target_name"`
+	Change        ChangeRequestChangeEntity  `db:"change"`
+	IsDeleted     bool                       `db:"is_deleted"`
+	CreatedBy     uint64                     `db:"created_by"`
+	UpdatedBy     *uint64                    `db:"updated_by"`
+	CreatedAt     time.Time                  `db:"created_at"`
+	UpdatedAt     *time.Time                 `db:"updated_at"`
+}
+
+type ChangeRequestChangeEntity struct {
+	Schema              string                    `json:"schema"`
+	FlagId              uint64                    `json:"flag_id,omitzero"`
+	SegmentId           uint64                    `json:"segment_id,omitzero"`
+	Version             uint64                    `json:"version,omitzero"`
+	RestoreVersion      uint64                    `json:"restore_version,omitzero"`
+	SourceEnvironmentId uint64                    `json:"source_environment_id,omitzero"`
+	Flags               []ChangeRequestFlagEntity `json:"flags,omitzero"`
+	Key                 string                    `json:"key,omitzero"`
+	Name                string                    `json:"name,omitzero"`
+	Description         *string                   `json:"description,omitzero"`
+	Type                domain.FlagType           `json:"type,omitzero"`
+	Enabled             *bool                     `json:"enabled,omitzero"`
+	Tags                []string                  `json:"tags,omitzero"`
+	Temporary           *bool                     `json:"temporary,omitzero"`
+	Rules               []FlagRuleEntity          `json:"rules,omitzero"`
+	Rollout             *FlagRolloutEntity        `json:"rollout,omitzero"`
+	StartsAt            *time.Time                `json:"starts_at,omitzero"`
+	EndsAt              *time.Time                `json:"ends_at,omitzero"`
+	Expression          string                    `json:"expression,omitzero"`
+	Before              *FlagPatchEntity          `json:"before,omitzero"`
+}
+
+type ChangeRequestFlagEntity struct {
+	Id            uint64  `json:"id,omitzero"`
+	Key           string  `json:"key"`
+	Version       uint64  `json:"version"`
+	TargetVersion *uint64 `json:"target_version,omitzero"`
+}
+
+type FlagPatchEntity struct {
+	Enabled   *bool    `json:"enabled,omitzero"`
+	Tags      []string `json:"tags,omitzero"`
+	Temporary *bool    `json:"temporary,omitzero"`
 }
 
 type FlagEntity struct {
