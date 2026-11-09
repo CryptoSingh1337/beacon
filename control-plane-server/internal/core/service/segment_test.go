@@ -129,6 +129,7 @@ type segmentFixture struct {
 	segments     *fakeSegments
 	environments *fakeEnvironments
 	flags        *fakeFlags
+	engine       *fakeEngine
 }
 
 func newSegmentFixture() segmentFixture {
@@ -138,9 +139,10 @@ func newSegmentFixture() segmentFixture {
 			1: {Id: 1, ProjectId: 5, Key: "staging"},
 			2: {Id: 2, ProjectId: 5, Key: "production"},
 		}},
-		flags: &fakeFlags{flags: map[uint64]domain.Flag{}},
+		flags:  &fakeFlags{flags: map[uint64]domain.Flag{}},
+		engine: &fakeEngine{},
 	}
-	f.svc = NewSegmentDomainService(f.segments, f.environments, f.flags, &fakeEngine{})
+	f.svc = NewSegmentDomainService(f.segments, f.environments, f.flags, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -254,6 +256,23 @@ func TestDeleteSegment(t *testing.T) {
 				t.Fatalf("stored = %+v, deleted = %+v, want deleted only when unused", stored, deleted)
 			}
 		})
+	}
+}
+
+func TestDeleteSegment_StopsAtTheFirstFlagUsingIt(t *testing.T) {
+	f := newSegmentFixture()
+	segment := f.create(t, "beta-riders")
+	uses := `in segment "beta-riders"`
+	f.flags.flags = map[uint64]domain.Flag{
+		1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
+		2: {Id: 2, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
+	}
+	f.engine.inspected = nil
+	if _, err := f.svc.Delete(context.Background(), domain.DeleteSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id}); !errors.Is(err, domain.ErrSegmentInUse) {
+		t.Fatalf("Delete err = %v, want %v", err, domain.ErrSegmentInUse)
+	}
+	if len(f.engine.inspected) != 1 {
+		t.Fatalf("inspected %v, want the first flag only", f.engine.inspected)
 	}
 }
 

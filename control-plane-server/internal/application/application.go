@@ -67,7 +67,7 @@ func New(deps Dependencies) port.Services {
 		ContextAttributeService:       NewContextAttributeApplicationService(deps.DomainServices.ContextAttribute, deps.DomainServices.Audit, deps.Transactor),
 		RolloutStrategyService:        NewRolloutStrategyApplicationService(deps.DomainServices.RolloutStrategy, deps.DomainServices.Audit, deps.Transactor),
 		SegmentService:                segments,
-		ChangeRequestService:          NewChangeRequestApplicationService(deps.DomainServices.ChangeRequest, deps.DomainServices.Segment, flags, segments, deps.DomainServices.Audit, deps.Transactor),
+		ChangeRequestService:          NewChangeRequestApplicationService(deps.DomainServices.ChangeRequest, flags, segments, deps.DomainServices.Audit, deps.Transactor),
 		AuditService:                  NewAuditApplicationService(deps.DomainServices.Audit),
 	}
 }

@@ -50,15 +50,15 @@ func (f *fakeChangeRequests) LockById(ctx context.Context, projectId uint64, id 
 	return found.ChangeRequest, err
 }
 
-func (f *fakeChangeRequests) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) (domain.ChangeRequest, error) {
+func (f *fakeChangeRequests) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error {
 	found, err := f.FindById(ctx, projectId, id)
 	if err != nil {
-		return domain.ChangeRequest{}, err
+		return err
 	}
 	stored := found.ChangeRequest
 	stored.Status, stored.UpdatedBy = status, &updatedBy
 	f.requests[id] = stored
-	return stored, nil
+	return nil
 }
 
 func (f *fakeChangeRequests) DeleteByEnvironment(_ context.Context, environmentId uint64, _ uint64) error {
@@ -283,10 +283,30 @@ func TestCheckUnchanged(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFlagFixture()
 			f.flags.flags[1] = stored
-			if err := f.svc.CheckUnchanged(context.Background(), 4, tt.expected, tt.before); !errors.Is(err, tt.want) {
+			locked, err := f.svc.CheckUnchanged(context.Background(), 4, tt.expected, tt.before)
+			if !errors.Is(err, tt.want) {
 				t.Fatalf("CheckUnchanged err = %v, want %v", err, tt.want)
 			}
+			if tt.want == nil && (len(locked) != 1 || locked[0].Key != "dark") {
+				t.Fatalf("CheckUnchanged = %+v, want the locked flag", locked)
+			}
 		})
+	}
+}
+
+func TestFlagChecks_CarryTheStoredKey(t *testing.T) {
+	f := newFlagFixture()
+	created, err := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	update := domain.UpdateFlagCommand{UserId: 3, ProjectId: 5, EnvironmentId: 4, FlagId: created.Id, Version: created.Version, Name: "New", Rules: []domain.FlagRule{{Value: "true"}}, StartsAt: now}
+	if checked, err := f.svc.CheckUpdate(context.Background(), update); err != nil || checked.Key != "dark" {
+		t.Fatalf("CheckUpdate = %+v, %v, want the flag's key", checked, err)
+	}
+	restore := domain.RestoreFlagVersionCommand{UserId: 3, ProjectId: 5, EnvironmentId: 4, FlagId: created.Id, Version: created.Version, RestoreVersion: created.Version}
+	if checked, err := f.svc.CheckRestore(context.Background(), restore); err != nil || checked.Key != "dark" {
+		t.Fatalf("CheckRestore = %+v, %v, want the flag's key", checked, err)
 	}
 }
 
@@ -388,33 +408,25 @@ func TestApprovedRollout(t *testing.T) {
 	tests := []struct {
 		name    string
 		rollout *domain.FlagRollout
-		flagId  uint64
 		stored  *domain.FlagRollout
 		want    *time.Time
 	}{
-		{"new ramp whose start has passed starts at approval", gradual(&past), 1, nil, &now},
-		{"new flag's ramp whose start has passed starts at approval", gradual(&past), 0, nil, &now},
-		{"changed ramp whose start has passed starts at approval", gradual(&past), 1, gradual(new(past.Add(-time.Hour))), &now},
-		{"future start stays", gradual(&future), 1, nil, &future},
-		{"the flag's own start stays", gradual(&past), 1, gradual(&past), &past},
-		{"a percentage rollout has no start", &domain.FlagRollout{Type: domain.PERCENTAGE}, 1, nil, nil},
+		{"new ramp whose start has passed starts at approval", gradual(&past), nil, &now},
+		{"changed ramp whose start has passed starts at approval", gradual(&past), gradual(new(past.Add(-time.Hour))), &now},
+		{"future start stays", gradual(&future), nil, &future},
+		{"the flag's own start stays", gradual(&past), gradual(&past), &past},
+		{"a percentage rollout has no start", &domain.FlagRollout{Type: domain.PERCENTAGE}, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newFlagFixture()
-			f.flags.flags[1] = domain.Flag{Id: 1, EnvironmentId: 4, Rollout: tt.stored}
-			rollout, err := f.svc.ApprovedRollout(context.Background(), 4, tt.flagId, tt.rollout)
-			if err != nil {
-				t.Fatalf("ApprovedRollout: %v", err)
-			}
+			rollout := newFlagFixture().svc.ApprovedRollout(tt.rollout, tt.stored)
 			if (rollout.StartsAt == nil) != (tt.want == nil) || (tt.want != nil && !rollout.StartsAt.Equal(*tt.want)) {
 				t.Fatalf("starts_at = %v, want %v", rollout.StartsAt, tt.want)
 			}
 		})
 	}
-	f := newFlagFixture()
-	if rollout, err := f.svc.ApprovedRollout(context.Background(), 4, 0, nil); err != nil || rollout != nil {
-		t.Fatalf("no rollout = %v, %v, want nil", rollout, err)
+	if rollout := newFlagFixture().svc.ApprovedRollout(nil, nil); rollout != nil {
+		t.Fatalf("no rollout = %v, want nil", rollout)
 	}
 }
 
@@ -469,13 +481,38 @@ func TestProtectedEnvironments(t *testing.T) {
 	}
 }
 
+func TestProtectedEnvironments_StopsOnceEveryOneIsFound(t *testing.T) {
+	f := newSegmentFixture()
+	segment := f.create(t, "beta-riders")
+	for _, id := range []uint64{1, 2} {
+		environment := f.environments.environments[id]
+		environment.Protected = true
+		f.environments.environments[id] = environment
+	}
+	uses := `in segment "beta-riders"`
+	f.flags.flags = map[uint64]domain.Flag{
+		1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
+		2: {Id: 2, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
+		3: {Id: 3, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
+		4: {Id: 4, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
+	}
+	f.engine.inspected = nil
+	environments, err := f.svc.ProtectedEnvironments(context.Background(), 5, segment.Id)
+	if err != nil || len(environments) != 2 {
+		t.Fatalf("ProtectedEnvironments = %+v, %v, want both environments", environments, err)
+	}
+	if len(f.engine.inspected) != 2 {
+		t.Fatalf("inspected %v, want flags 1 and 3 only", f.engine.inspected)
+	}
+}
+
 func TestCheckSegmentUpdate_ValidatesWithoutWriting(t *testing.T) {
 	f := newSegmentFixture()
 	segment := f.create(t, "beta-riders")
 	command := domain.UpdateSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id, Version: 1, Name: "Beta", Expression: `Rider.beta == false`}
-	stored, err := f.svc.CheckUpdate(context.Background(), command)
-	if err != nil || stored.Key != "beta-riders" {
-		t.Fatalf("CheckUpdate = %+v, %v, want the stored segment", stored, err)
+	checked, err := f.svc.CheckUpdate(context.Background(), command)
+	if err != nil || checked.Key != "beta-riders" {
+		t.Fatalf("CheckUpdate = %+v, %v, want the segment's key", checked, err)
 	}
 	if got := f.segments.segments[segment.Id]; got.Name != "Beta riders" || got.Version != 1 {
 		t.Fatalf("segment = %+v, want it unchanged", got)

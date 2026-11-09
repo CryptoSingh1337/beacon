@@ -84,7 +84,7 @@ func (s *ChangeRequestDomainService) AuthorizeClose(ctx context.Context, access 
 }
 
 func (s *ChangeRequestDomainService) Resolve(ctx context.Context, request domain.ChangeRequest, status domain.ChangeRequestStatus, userId uint64) (domain.ChangeRequestWithActors, error) {
-	if _, err := s.requests.SetStatus(ctx, request.ProjectId, request.Id, status, userId); err != nil {
+	if err := s.requests.SetStatus(ctx, request.ProjectId, request.Id, status, userId); err != nil {
 		return domain.ChangeRequestWithActors{}, err
 	}
 	return s.requests.FindById(ctx, request.ProjectId, request.Id)

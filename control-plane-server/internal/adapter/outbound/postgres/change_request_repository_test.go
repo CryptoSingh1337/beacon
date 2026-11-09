@@ -152,13 +152,15 @@ func TestChangeRequestRepository(t *testing.T) {
 		t.Fatalf("next page = %v, want the older two", ids)
 	}
 
-	applied, err := requests.SetStatus(ctx, project.Id, created.Id, domain.ChangeRequestApplied, approver.Id)
-	if err != nil || applied.Status != domain.ChangeRequestApplied || *applied.UpdatedBy != approver.Id || applied.UpdatedAt == nil {
-		t.Fatalf("SetStatus = %+v, %v, want applied by Bob", applied, err)
+	if err := requests.SetStatus(ctx, project.Id, created.Id, domain.ChangeRequestApplied, approver.Id); err != nil {
+		t.Fatalf("SetStatus: %v", err)
 	}
 	resolved, err := requests.FindById(ctx, project.Id, created.Id)
-	if err != nil || resolved.Resolver == nil || resolved.Resolver.UserId != approver.Id || resolved.Resolver.Email != "bob@example.com" || resolved.Author.UserId != user.Id {
-		t.Fatalf("resolved = %+v, %v, want Alice as the author and Bob as the resolver", resolved, err)
+	if err != nil || resolved.Status != domain.ChangeRequestApplied || *resolved.UpdatedBy != approver.Id || resolved.UpdatedAt == nil {
+		t.Fatalf("resolved = %+v, %v, want applied by Bob", resolved, err)
+	}
+	if resolved.Resolver == nil || resolved.Resolver.UserId != approver.Id || resolved.Resolver.Email != "bob@example.com" || resolved.Author.UserId != user.Id {
+		t.Fatalf("resolved = %+v, want Alice as the author and Bob as the resolver", resolved)
 	}
 	if ids := page(domain.ChangeRequestFilter{ReadableEnvironmentIds: both, Status: domain.ChangeRequestApplied}, all); !reflect.DeepEqual(ids, []uint64{created.Id}) {
 		t.Fatalf("applied = %v, want the applied request", ids)

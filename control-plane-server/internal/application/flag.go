@@ -105,7 +105,7 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 			flag, err = s.applyUpdate(ctx, command)
 			return err
 		}
-		stored, err := s.flags.CheckUpdate(ctx, command)
+		checked, err := s.flags.CheckUpdate(ctx, command)
 		if err != nil {
 			return err
 		}
@@ -113,7 +113,7 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 			ProjectId:     command.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
 			Type:          domain.ChangeRequestFlagUpdate,
-			TargetName:    stored.Key,
+			TargetName:    checked.Key,
 			Change: domain.ChangeRequestChange{
 				FlagId:      command.FlagId,
 				Version:     command.Version,
@@ -163,7 +163,7 @@ func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command
 			flag, err = s.applyRestore(ctx, command)
 			return err
 		}
-		stored, err := s.flags.CheckRestore(ctx, command)
+		checked, err := s.flags.CheckRestore(ctx, command)
 		if err != nil {
 			return err
 		}
@@ -171,7 +171,7 @@ func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command
 			ProjectId:     command.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
 			Type:          domain.ChangeRequestFlagRestore,
-			TargetName:    stored.Key,
+			TargetName:    checked.Key,
 			Change:        domain.ChangeRequestChange{FlagId: command.FlagId, Version: command.Version, RestoreVersion: command.RestoreVersion},
 			CreatedBy:     command.UserId,
 		})
@@ -275,12 +275,13 @@ func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domai
 		if err != nil {
 			return err
 		}
+		changes := changeRequestFlags(flags)
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
 			ProjectId:     command.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
 			Type:          domain.ChangeRequestFlagArchive,
-			TargetName:    flagsTargetName(flags),
-			Change:        domain.ChangeRequestChange{Flags: changeRequestFlags(flags)},
+			TargetName:    changeRequestFlagsTargetName(changes),
+			Change:        domain.ChangeRequestChange{Flags: changes},
 			CreatedBy:     command.UserId,
 		})
 		return err
@@ -318,12 +319,13 @@ func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command dom
 		if err != nil {
 			return err
 		}
+		changes := changeRequestFlags(flags)
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
 			ProjectId:     command.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
 			Type:          domain.ChangeRequestFlagUnarchive,
-			TargetName:    flagsTargetName(flags),
-			Change:        domain.ChangeRequestChange{Flags: changeRequestFlags(flags)},
+			TargetName:    changeRequestFlagsTargetName(changes),
+			Change:        domain.ChangeRequestChange{Flags: changes},
 			CreatedBy:     command.UserId,
 		})
 		return err
@@ -452,11 +454,7 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 	expected := []domain.ChangeRequestFlag{{Id: change.FlagId, Key: request.TargetName, Version: change.Version}}
 	switch request.Type {
 	case domain.ChangeRequestFlagCreate:
-		rollout, err := s.flags.ApprovedRollout(ctx, environmentId, 0, change.Rollout)
-		if err != nil {
-			return err
-		}
-		_, err = s.applyCreate(ctx, domain.CreateFlagCommand{
+		_, err := s.applyCreate(ctx, domain.CreateFlagCommand{
 			UserId:        request.CreatedBy,
 			ProjectId:     request.ProjectId,
 			EnvironmentId: environmentId,
@@ -468,16 +466,13 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 			Tags:          change.Tags,
 			Temporary:     change.Temporary,
 			Rules:         change.Rules,
-			Rollout:       rollout,
+			Rollout:       s.flags.ApprovedRollout(change.Rollout, nil),
 			StartsAt:      change.StartsAt,
 			EndsAt:        change.EndsAt,
 		})
 		return err
 	case domain.ChangeRequestFlagUpdate:
-		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
-			return err
-		}
-		rollout, err := s.flags.ApprovedRollout(ctx, environmentId, change.FlagId, change.Rollout)
+		locked, err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil)
 		if err != nil {
 			return err
 		}
@@ -490,13 +485,13 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 			Name:          change.Name,
 			Description:   change.Description,
 			Rules:         change.Rules,
-			Rollout:       rollout,
+			Rollout:       s.flags.ApprovedRollout(change.Rollout, locked[0].Rollout),
 			StartsAt:      *change.StartsAt,
 			EndsAt:        change.EndsAt,
 		})
 		return err
 	case domain.ChangeRequestFlagPatch:
-		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, change.Before); err != nil {
+		if _, err := s.flags.CheckUnchanged(ctx, environmentId, expected, change.Before); err != nil {
 			return err
 		}
 		_, err := s.applyPatch(ctx, domain.PatchFlagCommand{
@@ -508,7 +503,7 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		})
 		return err
 	case domain.ChangeRequestFlagRestore:
-		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
+		if _, err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
 			return err
 		}
 		_, err := s.applyRestore(ctx, domain.RestoreFlagVersionCommand{
@@ -521,12 +516,12 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		})
 		return err
 	case domain.ChangeRequestFlagArchive:
-		if err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
+		if _, err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
 			return err
 		}
 		return s.applyArchive(ctx, domain.ArchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
 	case domain.ChangeRequestFlagUnarchive:
-		if err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
+		if _, err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
 			return err
 		}
 		return s.applyUnarchive(ctx, domain.UnarchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
@@ -544,7 +539,7 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		})
 		return err
 	case domain.ChangeRequestFlagDelete:
-		if err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
+		if _, err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil); err != nil {
 			return err
 		}
 		return s.applyDelete(ctx, domain.DeleteFlagCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagId: change.FlagId})
@@ -589,10 +584,6 @@ func changeRequestFlagIds(flags []domain.ChangeRequestFlag) []uint64 {
 		ids = append(ids, flag.Id)
 	}
 	return ids
-}
-
-func flagsTargetName(flags []domain.Flag) string {
-	return changeRequestFlagsTargetName(changeRequestFlags(flags))
 }
 
 func changeRequestFlagsTargetName(flags []domain.ChangeRequestFlag) string {

@@ -56,7 +56,7 @@ func (s *SegmentDomainService) Create(ctx context.Context, command domain.Create
 }
 
 func (s *SegmentDomainService) Update(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error) {
-	_, segment, err := s.checkUpdate(ctx, command)
+	segment, err := s.CheckUpdate(ctx, command)
 	if err != nil {
 		return domain.Segment{}, err
 	}
@@ -68,32 +68,28 @@ func (s *SegmentDomainService) Update(ctx context.Context, command domain.Update
 }
 
 func (s *SegmentDomainService) CheckUpdate(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, error) {
-	stored, _, err := s.checkUpdate(ctx, command)
-	return stored, err
-}
-
-func (s *SegmentDomainService) checkUpdate(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, domain.Segment, error) {
 	stored, err := s.segments.FindById(ctx, command.ProjectId, command.SegmentId)
 	if err != nil {
-		return domain.Segment{}, domain.Segment{}, err
+		return domain.Segment{}, err
 	}
 	if stored.Version != command.Version {
-		return domain.Segment{}, domain.Segment{}, domain.ErrSegmentChanged
+		return domain.Segment{}, domain.ErrSegmentChanged
 	}
 	name, err := validateName(command.Name)
 	if err != nil {
-		return domain.Segment{}, domain.Segment{}, err
+		return domain.Segment{}, err
 	}
 	if err := validateDescription(command.Description); err != nil {
-		return domain.Segment{}, domain.Segment{}, err
+		return domain.Segment{}, err
 	}
 	expression, err := s.validateExpression(ctx, command.Expression)
 	if err != nil {
-		return domain.Segment{}, domain.Segment{}, err
+		return domain.Segment{}, err
 	}
-	return stored, domain.Segment{
+	return domain.Segment{
 		Id:          command.SegmentId,
 		ProjectId:   command.ProjectId,
+		Key:         stored.Key,
 		Name:        name,
 		Description: command.Description,
 		Expression:  expression,
@@ -115,7 +111,7 @@ func (s *SegmentDomainService) ProtectedEnvironments(ctx context.Context, projec
 	if len(protected) == 0 {
 		return nil, nil
 	}
-	using, err := s.environmentsUsing(ctx, protected, segment.Key)
+	using, err := s.environmentsUsing(ctx, protected, segment.Key, len(protected))
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +127,7 @@ func (s *SegmentDomainService) Delete(ctx context.Context, command domain.Delete
 	if err != nil {
 		return domain.Segment{}, err
 	}
-	using, err := s.environmentsUsing(ctx, environments, segment.Key)
+	using, err := s.environmentsUsing(ctx, environments, segment.Key, 1)
 	if err != nil {
 		return domain.Segment{}, err
 	}
@@ -141,7 +137,7 @@ func (s *SegmentDomainService) Delete(ctx context.Context, command domain.Delete
 	return s.segments.Delete(ctx, command.ProjectId, command.SegmentId, command.UserId)
 }
 
-func (s *SegmentDomainService) environmentsUsing(ctx context.Context, environments []domain.Environment, key string) (map[uint64]bool, error) {
+func (s *SegmentDomainService) environmentsUsing(ctx context.Context, environments []domain.Environment, key string, stopAt int) (map[uint64]bool, error) {
 	environmentIds := make([]uint64, 0, len(environments))
 	for _, environment := range environments {
 		environmentIds = append(environmentIds, environment.Id)
@@ -154,12 +150,18 @@ func (s *SegmentDomainService) environmentsUsing(ctx context.Context, environmen
 			return nil, err
 		}
 		for _, flag := range flags.Items {
+			if using[flag.EnvironmentId] {
+				continue
+			}
 			uses, err := s.usesSegment(ctx, flag, key)
 			if err != nil {
 				return nil, err
 			}
 			if uses {
 				using[flag.EnvironmentId] = true
+				if len(using) == stopAt {
+					return using, nil
+				}
 			}
 		}
 		if flags.NextCursor == nil {

@@ -69,11 +69,10 @@ func (r *ChangeRequestRepository) LockById(ctx context.Context, projectId uint64
 	)
 }
 
-func (r *ChangeRequestRepository) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) (domain.ChangeRequest, error) {
-	return queryOne(ctx, r.pool, toChangeRequestDomain, `
+func (r *ChangeRequestRepository) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error {
+	return exec(ctx, r.pool, `
 		UPDATE change_requests SET status = $3, updated_by = $4
-		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
-		RETURNING `+changeRequestColumns,
+		WHERE id = $1 AND project_id = $2 AND NOT is_deleted`,
 		id, projectId, status, updatedBy,
 	)
 }

@@ -12,15 +12,14 @@ import (
 
 type ChangeRequestApplicationService struct {
 	changeRequests *service.ChangeRequestDomainService
-	segmentChecks  *service.SegmentDomainService
 	flags          *FlagApplicationService
 	segments       *SegmentApplicationService
 	audit          *service.AuditDomainService
 	transactor     port.Transactor
 }
 
-func NewChangeRequestApplicationService(changeRequests *service.ChangeRequestDomainService, segmentChecks *service.SegmentDomainService, flags *FlagApplicationService, segments *SegmentApplicationService, audit *service.AuditDomainService, transactor port.Transactor) *ChangeRequestApplicationService {
-	return &ChangeRequestApplicationService{changeRequests: changeRequests, segmentChecks: segmentChecks, flags: flags, segments: segments, audit: audit, transactor: transactor}
+func NewChangeRequestApplicationService(changeRequests *service.ChangeRequestDomainService, flags *FlagApplicationService, segments *SegmentApplicationService, audit *service.AuditDomainService, transactor port.Transactor) *ChangeRequestApplicationService {
+	return &ChangeRequestApplicationService{changeRequests: changeRequests, flags: flags, segments: segments, audit: audit, transactor: transactor}
 }
 
 func (s *ChangeRequestApplicationService) ListChangeRequests(ctx context.Context, query domain.ListChangeRequestsQuery) (domain.Page[domain.ChangeRequestWithActors], error) {
@@ -100,7 +99,7 @@ func (s *ChangeRequestApplicationService) segmentEnvironments(ctx context.Contex
 	if request.Type != domain.ChangeRequestSegmentUpdate {
 		return nil, nil
 	}
-	return s.segmentChecks.ProtectedEnvironments(ctx, request.ProjectId, request.Change.SegmentId)
+	return s.segments.protectedEnvironments(ctx, request)
 }
 
 func raiseChangeRequest(ctx context.Context, changeRequests *service.ChangeRequestDomainService, audit *service.AuditDomainService, request domain.ChangeRequest) (*domain.ChangeRequestWithActors, error) {

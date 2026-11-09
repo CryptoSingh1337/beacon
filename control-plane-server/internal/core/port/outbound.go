@@ -112,7 +112,7 @@ type ChangeRequestRepository interface {
 	FindPageByProject(ctx context.Context, projectId uint64, filter domain.ChangeRequestFilter, page domain.PageRequest) (domain.Page[domain.ChangeRequestWithActors], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequestWithActors, error)
 	LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error)
-	SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) (domain.ChangeRequest, error)
+	SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }

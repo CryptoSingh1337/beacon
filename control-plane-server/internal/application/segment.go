@@ -53,14 +53,14 @@ func (s *SegmentApplicationService) UpdateSegment(ctx context.Context, command d
 			segment, err = s.applyUpdate(ctx, command)
 			return err
 		}
-		stored, err := s.segments.CheckUpdate(ctx, command)
+		checked, err := s.segments.CheckUpdate(ctx, command)
 		if err != nil {
 			return err
 		}
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
 			ProjectId:  command.ProjectId,
 			Type:       domain.ChangeRequestSegmentUpdate,
-			TargetName: stored.Key,
+			TargetName: checked.Key,
 			Change: domain.ChangeRequestChange{
 				SegmentId:   command.SegmentId,
 				Version:     command.Version,
@@ -89,6 +89,10 @@ func (s *SegmentApplicationService) applyUpdate(ctx context.Context, command dom
 		return domain.Segment{}, err
 	}
 	return segment, s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditSegmentUpdated, segment.Id, segment.Key, command.UserId)
+}
+
+func (s *SegmentApplicationService) protectedEnvironments(ctx context.Context, request domain.ChangeRequest) ([]domain.Environment, error) {
+	return s.segments.ProtectedEnvironments(ctx, request.ProjectId, request.Change.SegmentId)
 }
 
 func (s *SegmentApplicationService) applyChange(ctx context.Context, request domain.ChangeRequest) error {
