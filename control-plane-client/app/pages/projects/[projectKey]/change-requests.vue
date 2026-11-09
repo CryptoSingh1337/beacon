@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core'
+import type { TableColumn } from '@nuxt/ui'
 
 definePageMeta({
   refreshKey: ['change-requests']
@@ -16,7 +16,6 @@ const router = useRouter()
 const { environmentsQuery } = useEnvironments()
 const { changeRequestsQuery } = useChangeRequests()
 const access = useProjectAccess()
-const wide = useMediaQuery('(min-width: 80rem)')
 const { data: environments } = useQuery(environmentsQuery(project.key))
 
 const status = computed(() => changeRequestStatusItems.find(item => item.value.toLowerCase() === route.query.status)?.value ?? 'PENDING')
@@ -39,28 +38,50 @@ const requestedId = computed(() => {
   const requested = Number(route.query.request)
   return Number.isInteger(requested) && requested > 0 ? requested : undefined
 })
-const selectedId = computed(() => requestedId.value ?? requests.value[0]?.id)
-const selectedRequest = computed(() => requests.value.find(request => request.id === selectedId.value))
+const shownId = ref(requestedId.value)
+watch(requestedId, (id) => {
+  if (id !== undefined) {
+    shownId.value = id
+  }
+})
+const shownRequest = computed(() => requests.value.find(request => request.id === shownId.value))
 
-const detailOpen = ref(!!requestedId.value)
-
-function select(request: ChangeRequest) {
+function openRequest(request: ChangeRequest) {
   router.replace({ query: { ...route.query, request: String(request.id) } })
-  detailOpen.value = true
+}
+
+function setOpen(open: boolean) {
+  if (!open) {
+    router.replace({ query: { ...route.query, request: undefined } })
+  }
+}
+
+const columns = computed<TableColumn<ChangeRequest>[]>(() => [
+  { id: 'change', header: 'Change' },
+  { id: 'environment', header: 'Environment' },
+  { id: 'author', header: 'Requested by' },
+  { id: 'requested', header: 'Requested', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  ...(status.value === 'PENDING'
+    ? []
+    : [
+        { id: 'resolver', header: status.value === 'APPLIED' ? 'Approved by' : 'Closed by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+        { id: 'resolved', header: status.value === 'APPLIED' ? 'Approved' : 'Closed', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
+      ])
+])
+
+const section = useTemplateRef('section')
+const rowHeight = 45
+const virtualize = {
+  estimateSize: rowHeight,
+  initialRect: { width: 0, height: requests.value.length * rowHeight },
+  getScrollElement: () => section.value?.scroller ?? null
 }
 
 function environmentName(request: ChangeRequest) {
   if (request.environment_id === null) {
-    return 'Segment'
+    return null
   }
   return environments.value?.find(environment => environment.id === request.environment_id)?.name ?? 'Deleted environment'
-}
-
-function resolution(request: ChangeRequest) {
-  if (!request.updated_by) {
-    return ''
-  }
-  return request.status === 'APPLIED' ? ` · Approved by ${request.updated_by.name}` : ` · Closed by ${request.updated_by.name}`
 }
 
 const emptyStates: Record<ChangeRequestStatus, { title: string, description: string }> = {
@@ -85,7 +106,7 @@ const empty = computed(() => {
 </script>
 
 <template>
-  <UDashboardPanel :ui="{ body: 'overflow-hidden' }">
+  <UDashboardPanel>
     <template #header>
       <UPageHeader
         title="Change requests"
@@ -94,110 +115,125 @@ const empty = computed(() => {
     </template>
 
     <template #body>
-      <div class="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <PanelSection
-          title="Requests"
-          scroll
-          :fill="!requests.length"
-          class="min-w-0 xl:max-h-full xl:flex-[2]"
-          :class="{ 'xl:self-start': requests.length }"
+      <PanelSection
+        ref="section"
+        title="Requests"
+        scroll
+        :fill="!requests.length"
+      >
+        <template #actions>
+          <UTabs
+            v-model="view"
+            :items="changeRequestStatusItems"
+            :content="false"
+            variant="pill"
+            color="neutral"
+            size="xs"
+          />
+        </template>
+
+        <UTable
+          v-if="requests.length"
+          :data="requests"
+          :columns="columns"
+          :virtualize="virtualize"
+          @select="(_, row) => openRequest(row.original)"
         >
-          <template #actions>
-            <UTabs
-              v-model="view"
-              :items="changeRequestStatusItems"
-              :content="false"
-              variant="pill"
-              color="neutral"
-              size="xs"
+          <template #change-cell="{ row }">
+            <ChangeRequestTitle
+              :title="changeRequestTitle(row.original, environments ?? [])"
+              class="font-semibold text-highlighted"
             />
           </template>
 
-          <ul
-            v-if="requests.length"
-            class="divide-y divide-default border-t border-default"
-          >
-            <li
-              v-for="request in requests"
-              :key="request.id"
-            >
-              <button
-                type="button"
-                class="relative flex w-full items-start gap-3 px-4 py-2.5 text-start hover:bg-muted sm:px-6"
-                :class="{ 'bg-selected after:absolute after:inset-y-0 after:start-0 after:w-0.5 after:bg-primary hover:bg-selected': request.id === selectedId }"
-                :aria-current="request.id === selectedId ? 'true' : undefined"
-                @click="select(request)"
-              >
-                <UAvatar
-                  :src="request.created_by.image"
-                  :alt="request.created_by.name"
-                  size="xs"
-                  class="mt-0.5"
-                />
-                <span class="flex min-w-0 flex-1 flex-col">
-                  <span class="flex items-center gap-2">
-                    <ChangeRequestTitle
-                      :title="changeRequestTitle(request, environments ?? [])"
-                      class="truncate font-semibold text-highlighted"
-                    />
-                    <NuxtTime
-                      :datetime="request.created_at"
-                      date-style="medium"
-                      time-style="short"
-                      class="ms-auto shrink-0 text-xs text-muted"
-                    />
-                  </span>
-                  <span class="truncate text-xs text-muted">
-                    {{ environmentName(request) }} · {{ request.created_by.name }}{{ resolution(request) }}
-                  </span>
-                </span>
-              </button>
-            </li>
-          </ul>
+          <template #environment-cell="{ row }">
+            <span
+              v-if="environmentName(row.original)"
+              class="text-highlighted"
+            >{{ environmentName(row.original) }}</span>
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
+          </template>
 
-          <UEmpty
-            v-else
-            :title="empty.title"
-            :description="empty.description"
-            :actions="empty.actions"
-          />
+          <template #author-cell="{ row }">
+            <UUser
+              :name="row.original.created_by.name"
+              :description="row.original.created_by.email"
+              :avatar="{ src: row.original.created_by.image, alt: row.original.created_by.name }"
+            />
+          </template>
 
-          <ListMore
-            :has-next-page="hasNextPage"
-            :loading="isLoading"
-            @load="loadNextPage()"
-          />
-        </PanelSection>
+          <template #requested-cell="{ row }">
+            <NuxtTime
+              :datetime="row.original.created_at"
+              date-style="medium"
+              time-style="short"
+              class="text-muted"
+            />
+          </template>
 
-        <template v-if="selectedId">
+          <template #resolver-cell="{ row }">
+            <UUser
+              v-if="row.original.updated_by"
+              :name="row.original.updated_by.name"
+              :description="row.original.updated_by.email"
+              :avatar="{ src: row.original.updated_by.image, alt: row.original.updated_by.name }"
+            />
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
+          </template>
+
+          <template #resolved-cell="{ row }">
+            <NuxtTime
+              v-if="row.original.updated_at"
+              :datetime="row.original.updated_at"
+              date-style="medium"
+              time-style="short"
+              class="text-muted"
+            />
+            <span
+              v-else
+              class="text-muted"
+            >—</span>
+          </template>
+        </UTable>
+
+        <UEmpty
+          v-else
+          :title="empty.title"
+          :description="empty.description"
+          :actions="empty.actions"
+        />
+
+        <ListMore
+          :has-next-page="hasNextPage"
+          :loading="isLoading"
+          @load="loadNextPage()"
+        />
+      </PanelSection>
+
+      <USlideover
+        :open="requestedId !== undefined"
+        title="Change request"
+        :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
+        @update:open="setOpen"
+      >
+        <template #body>
           <ChangeRequestDetail
-            :key="selectedId"
+            v-if="shownId"
+            :key="shownId"
             :project="project"
             :environments="environments ?? []"
-            :request-id="selectedId"
-            :initial="selectedRequest"
-            class="max-xl:hidden xl:max-h-full xl:min-w-0 xl:flex-[3] xl:self-start xl:overflow-y-auto xl:border-s xl:border-default"
+            :request-id="shownId"
+            :initial="shownRequest"
+            class="text-sm"
           />
-
-          <USlideover
-            :open="detailOpen && !wide"
-            title="Change request"
-            :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
-            @update:open="detailOpen = $event"
-          >
-            <template #body>
-              <ChangeRequestDetail
-                :key="selectedId"
-                :project="project"
-                :environments="environments ?? []"
-                :request-id="selectedId"
-                :initial="selectedRequest"
-                class="text-sm"
-              />
-            </template>
-          </USlideover>
         </template>
-      </div>
+      </USlideover>
     </template>
   </UDashboardPanel>
 </template>

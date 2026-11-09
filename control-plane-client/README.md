@@ -748,10 +748,11 @@ it. The rules are in the server's [Change requests](../control-plane-server/READ
   - the confirmations for archive, delete and restore, and the promotion preview, say the change waits for approval.
 - **Waiting.** While its environment is protected, the flag page shows a notice above the tabs for the pending requests
   that touch the flag, with View request (`pendingChangeRequestsQuery`, filtered by `changeRequestTouchesFlag`).
-- **The page.** `change-requests.vue` lists requests beside the selected one, like [History](#flag-history):
-  - Pending | Applied | Closed lives in `?status=`, the selection in `?request=`. Rows show the author, a title such as
-    "Turn on `checkout-v2`" (`changeRequestTitle` in `app/utils/change-requests.ts`), the environment or Segment, the
-    time, and who resolved it.
+- **The page.** `change-requests.vue` is a table of requests, with Pending | Applied | Closed in `?status=`:
+  - Rows show a title such as "Turn on `checkout-v2`" (`changeRequestTitle` in `app/utils/change-requests.ts`), the
+    environment (`—` for a segment), the author and when; Applied and Closed add who resolved it and when.
+  - A row opens the request in a slideover, kept in `?request=`, so a link or a reload opens it again; closing it
+    removes the parameter. Switching the status closes it.
   - The detail (`ChangeRequestDetail.vue`) holds the facts, then what changes (`ChangeRequestChanges.vue`): an edit
     against the version it started from, a restore's two versions, a PATCH's fields from `before`, a new flag in full,
     the flags an archive, unarchive or delete names, a promotion's flags with a Compare link, and a segment against

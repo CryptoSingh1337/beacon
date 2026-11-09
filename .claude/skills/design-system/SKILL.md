@@ -179,7 +179,7 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   button in the header opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so
   its state survives closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It
   sits outside the form's `UForm`, so a read-only form doesn't disable it.
-- **List and detail** (the flag page's History, Change requests): a titled `scroll` section holding a list of
+- **List and detail** (the flag page's History): a titled `scroll` section holding a list of
   `<button>` rows, beside the selected item's section, in the same wrapper as a side panel with the list
   `xl:flex-[2]` and the detail `xl:flex-[3] xl:border-s xl:border-default`. Rows are two lines with hairlines between
   them; the selected one is `bg-selected` with the nav's 2px amber bar (`after:absolute after:inset-y-0
@@ -228,8 +228,10 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   wrap or expand a row.
 - **Row click:** `@select="(_, row) => navigateTo(...)"` opens the row's page. Without one it opens a modal: a details
   modal (API keys, members), or the edit form for those who may edit and a read-only view for the rest (roles,
-  policies). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a pointer cursor and a hover
-  tint (table defaults, from `data-selectable`), so never add either on a page.
+  policies). A detail too long for a modal, with before and after and its own actions (Change requests), opens in a
+  `USlideover` from the right (`sm:max-w-2xl`, body `p-0`) that is open while the row's id is in the query, set and
+  cleared with `router.replace`. Buttons inside the row, such as copy, don't trigger it. A clickable row shows a pointer
+  cursor and a hover tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
 - **Long lists** (the flags list and the audit logs, which can reach thousands of rows) virtualize, so only the rows in
   view are in the DOM. Put a `ref` on the `scroll` section and give `UTable` a `virtualize` of `estimateSize: 37`,

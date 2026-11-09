@@ -207,21 +207,23 @@ async function confirmClose() {
       v-if="request && pending"
       class="sticky bottom-0 z-10 -mt-px flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-default bg-default px-4 py-3 sm:px-6"
     >
-      <p class="min-w-0 flex-1 basis-64 text-xs text-muted">
-        {{ staleNote }}
-      </p>
-
-      <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
+      <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-xs text-muted">
+        <p>
+          {{ staleNote }}
+        </p>
         <p
           v-if="!canApprove"
-          class="flex items-center gap-1.5 text-xs text-muted"
+          class="flex items-start gap-1.5"
         >
           <UIcon
             name="i-lucide-lock"
-            class="size-3.5 shrink-0"
+            class="mt-px size-3.5 shrink-0"
           />
           {{ approveNote }}
         </p>
+      </div>
+
+      <div class="ms-auto flex flex-wrap items-center justify-end gap-2">
         <UButton
           v-if="canClose"
           label="Close request"
