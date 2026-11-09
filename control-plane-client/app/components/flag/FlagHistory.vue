@@ -33,11 +33,13 @@ const rows = computed<VersionRow[]>(() => versions.value.map((version, index) =>
   return { ...version, summary }
 }))
 
+const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
+
 const columns: TableColumn<VersionRow>[] = [
   { id: 'version', header: 'Version' },
   { id: 'summary', header: 'Changes' },
-  { id: 'author', header: 'Changed by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-  { id: 'created', header: 'When', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
+  { id: 'author', header: 'Changed by', meta: hiddenOnPhones },
+  { id: 'created', header: 'When', meta: hiddenOnPhones }
 ]
 
 const requestedVersion = computed(() => {
@@ -64,9 +66,13 @@ function openVersion(version: number) {
   router.replace({ query: { ...route.query, version: String(version) } })
 }
 
+function closeVersion() {
+  return router.replace({ query: { ...route.query, version: undefined } })
+}
+
 function setOpen(open: boolean) {
   if (!open) {
-    router.replace({ query: { ...route.query, version: undefined } })
+    closeVersion()
   }
 }
 
@@ -85,7 +91,7 @@ const { mutate: restore, isLoading: restoring } = useMutation({
     }
     notifySuccess(`Version ${version.version} restored as version ${restored.version}`)
     await refreshFlag()
-    await router.replace({ query: { ...route.query, version: undefined } })
+    await closeVersion()
   },
   onError: async (error) => {
     if (isVersionConflict(error)) {
@@ -117,7 +123,6 @@ async function confirmRestore(version: FlagVersion) {
       title="Versions"
       description="Each save of the flag's settings."
       scroll
-      class="min-w-0"
     >
       <UTable
         v-if="rows.length"

@@ -56,16 +56,18 @@ function setOpen(open: boolean) {
   }
 }
 
+const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
+
 const columns = computed<TableColumn<ChangeRequest>[]>(() => [
   { id: 'change', header: 'Change' },
   { id: 'environment', header: 'Environment' },
   { id: 'author', header: 'Requested by' },
-  { id: 'requested', header: 'Requested', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'requested', header: 'Requested', meta: hiddenOnPhones },
   ...(status.value === 'PENDING'
     ? []
     : [
-        { id: 'resolver', header: status.value === 'APPLIED' ? 'Approved by' : 'Closed by', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
-        { id: 'resolved', header: status.value === 'APPLIED' ? 'Approved' : 'Closed', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } }
+        { id: 'resolver', header: status.value === 'APPLIED' ? 'Approved by' : 'Closed by', meta: hiddenOnPhones },
+        { id: 'resolved', header: status.value === 'APPLIED' ? 'Approved' : 'Closed', meta: hiddenOnPhones }
       ])
 ])
 
@@ -79,7 +81,7 @@ const virtualize = {
 
 function environmentName(request: ChangeRequest) {
   if (request.environment_id === null) {
-    return null
+    return '—'
   }
   return environments.value?.find(environment => environment.id === request.environment_id)?.name ?? 'Deleted environment'
 }
@@ -147,14 +149,7 @@ const empty = computed(() => {
           </template>
 
           <template #environment-cell="{ row }">
-            <span
-              v-if="environmentName(row.original)"
-              class="text-highlighted"
-            >{{ environmentName(row.original) }}</span>
-            <span
-              v-else
-              class="text-muted"
-            >—</span>
+            <span :class="row.original.environment_id === null ? 'text-muted' : 'text-highlighted'">{{ environmentName(row.original) }}</span>
           </template>
 
           <template #author-cell="{ row }">

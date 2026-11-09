@@ -167,6 +167,10 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   band.
 - **Long forms** (the flag page): one section per group, fields filling the section, and a sticky action bar after
   the last one: `sticky bottom-0 z-10 -mt-px border-y border-default bg-default px-4 py-3 sm:px-6`.
+- **Action bar with notes** (a version's or a change request's detail): the sticky bar adds `flex flex-wrap
+  items-center justify-between gap-x-4 gap-y-2`, its notes, a lock note included, stack in a
+  `flex min-w-0 flex-1 basis-64 flex-col gap-1 text-xs text-muted` column on the left, and only the buttons sit on
+  the right (`ms-auto`), so a wrapped bar never leaves a note right-aligned under another.
 - **Columns that scroll on their own** (the flag page): the page's panel doesn't scroll
   (`UDashboardPanel :ui="{ body: 'overflow-hidden' }"`), and its `UTabs` fill the rest of it, as link tabs do by
   default, so the header band and the tab bar stay put. Each tab's content
@@ -224,9 +228,9 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   modal (API keys, members), or the edit form for those who may edit and a read-only view for the rest (roles,
   policies). A detail too long for a modal, with before and after and its own actions (Change requests, the flag
   page's History), opens in a `USlideover` from the right (`sm:max-w-2xl`, body `p-0`) that is open while the row's id
-  is in the query, set and cleared with `router.replace`. Its sticky action bar stacks its notes on the left, a lock
-  note included, with the buttons on the right. Buttons inside the row, such as copy, don't trigger it. A clickable
-  row shows a pointer cursor and a hover tint (table defaults, from `data-selectable`), so never add either on a page.
+  is in the query, set and cleared with `router.replace`; its detail ends in an
+  [action bar with notes](#sections). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a
+  pointer cursor and a hover tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
 - **Long lists** (the flags list and the audit logs, which can reach thousands of rows) virtualize, so only the rows in
   view are in the DOM. Put a `ref` on the `scroll` section and give `UTable` a `virtualize` of `estimateSize: 37`,

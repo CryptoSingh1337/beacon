@@ -25,6 +25,7 @@ watch(() => version, () => {
 })
 
 const isCurrent = computed(() => version === flag.version)
+const restorable = computed(() => !isCurrent.value && canRestore)
 const selected = computed(() => data.value?.version)
 const previous = computed(() => data.value?.previous ?? null)
 
@@ -161,7 +162,7 @@ const origin = computed(() => version === 1 ? 'Version 1 created the flag.' : 'H
         <p>
           Turning the flag on or off doesn't create a version.
         </p>
-        <p v-if="!isCurrent && canRestore && sameAsCurrent">
+        <p v-if="restorable && sameAsCurrent">
           Same as the current version, so there's nothing to restore.
         </p>
         <p
@@ -177,7 +178,7 @@ const origin = computed(() => version === 1 ? 'Version 1 created the flag.' : 'H
       </div>
 
       <UButton
-        v-if="!isCurrent && canRestore"
+        v-if="restorable"
         :label="`Restore version ${version}`"
         icon="i-lucide-history"
         :disabled="!selected || sameAsCurrent"

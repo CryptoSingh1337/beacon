@@ -204,7 +204,7 @@ async function confirmClose() {
     </div>
 
     <div
-      v-if="request && pending"
+      v-if="pending"
       class="sticky bottom-0 z-10 -mt-px flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-default bg-default px-4 py-3 sm:px-6"
     >
       <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-xs text-muted">
