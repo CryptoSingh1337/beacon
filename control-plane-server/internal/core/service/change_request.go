@@ -47,9 +47,8 @@ func (s *ChangeRequestDomainService) Raise(ctx context.Context, request domain.C
 }
 
 func sharedTarget(request domain.ChangeRequest, waiting domain.ChangeRequest) (string, bool) {
-	if request.Type == domain.ChangeRequestSegmentUpdate || waiting.Type == domain.ChangeRequestSegmentUpdate {
-		shared := request.Type == waiting.Type && request.Change.SegmentId == waiting.Change.SegmentId
-		return waiting.TargetName, shared
+	if request.Type == domain.ChangeRequestSegmentUpdate {
+		return waiting.TargetName, request.Change.SegmentId == waiting.Change.SegmentId
 	}
 	waitingKeys := changeRequestFlagKeys(waiting)
 	for _, key := range changeRequestFlagKeys(request) {

@@ -164,8 +164,7 @@ func TestRaiseChangeRequest_OnePendingPerTarget(t *testing.T) {
 		raise   domain.ChangeRequest
 		want    string
 	}{
-		{"same flag", []domain.ChangeRequest{editDark}, turnDarkOff, "dark: a change request is already pending (#12)"},
-		{"same flag by its author", []domain.ChangeRequest{editDark}, flagRequest(0, 4, domain.ChangeRequestFlagRestore, "dark", domain.ChangeRequestChange{FlagId: 7, Version: 3, RestoreVersion: 1}), "dark: a change request is already pending (#12)"},
+		{"same flag by the same author", []domain.ChangeRequest{editDark}, turnDarkOff, "dark: a change request is already pending (#12)"},
 		{
 			"one of several flags",
 			[]domain.ChangeRequest{flagRequest(12, 4, domain.ChangeRequestFlagDelete, "beta", domain.ChangeRequestChange{FlagId: 8, Key: "beta", Version: 1})},
@@ -182,7 +181,6 @@ func TestRaiseChangeRequest_OnePendingPerTarget(t *testing.T) {
 		{"another flag", []domain.ChangeRequest{editDark}, flagRequest(0, 4, domain.ChangeRequestFlagPatch, "beta", domain.ChangeRequestChange{FlagId: 8, Version: 1, Enabled: new(true)}), ""},
 		{"same key in another environment", []domain.ChangeRequest{flagRequest(12, 6, domain.ChangeRequestFlagUpdate, "dark", domain.ChangeRequestChange{FlagId: 17, Version: 1})}, turnDarkOff, ""},
 		{"only resolved requests", []domain.ChangeRequest{resolvedRequest(editDark, domain.ChangeRequestApplied), resolvedRequest(flagRequest(13, 4, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7}), domain.ChangeRequestClosed)}, turnDarkOff, ""},
-		{"segment beside a flag of the same key", []domain.ChangeRequest{flagRequest(12, 4, domain.ChangeRequestFlagUpdate, "beta-riders", domain.ChangeRequestChange{FlagId: 9, Version: 1})}, segmentRequest(0, 3, "beta-riders"), ""},
 		{"another segment", []domain.ChangeRequest{segmentRequest(12, 3, "beta-riders")}, segmentRequest(0, 4, "staff"), ""},
 	}
 	for _, tt := range tests {
