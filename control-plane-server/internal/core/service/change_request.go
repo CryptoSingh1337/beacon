@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -21,6 +22,20 @@ func NewChangeRequestDomainService(requests port.ChangeRequestRepository, enviro
 }
 
 func (s *ChangeRequestDomainService) Raise(ctx context.Context, request domain.ChangeRequest) (domain.ChangeRequestWithActors, error) {
+	if request.EnvironmentId != nil {
+		if _, err := s.environments.LockById(ctx, request.ProjectId, *request.EnvironmentId); err != nil {
+			return domain.ChangeRequestWithActors{}, err
+		}
+	}
+	pending, err := s.requests.FindPending(ctx, request.ProjectId, request.EnvironmentId)
+	if err != nil {
+		return domain.ChangeRequestWithActors{}, err
+	}
+	for _, waiting := range pending {
+		if target, shared := sharedTarget(request, waiting); shared {
+			return domain.ChangeRequestWithActors{}, fmt.Errorf("%s: %w (#%d)", target, domain.ErrChangeRequestPending, waiting.Id)
+		}
+	}
 	request.Status = domain.ChangeRequestPending
 	request.Change.Schema = domain.ChangeRequestSchema
 	request.CreatedAt = s.now()
@@ -29,6 +44,34 @@ func (s *ChangeRequestDomainService) Raise(ctx context.Context, request domain.C
 		return domain.ChangeRequestWithActors{}, err
 	}
 	return s.requests.FindById(ctx, created.ProjectId, created.Id)
+}
+
+func sharedTarget(request domain.ChangeRequest, waiting domain.ChangeRequest) (string, bool) {
+	if request.Type == domain.ChangeRequestSegmentUpdate || waiting.Type == domain.ChangeRequestSegmentUpdate {
+		shared := request.Type == waiting.Type && request.Change.SegmentId == waiting.Change.SegmentId
+		return waiting.TargetName, shared
+	}
+	waitingKeys := changeRequestFlagKeys(waiting)
+	for _, key := range changeRequestFlagKeys(request) {
+		if slices.Contains(waitingKeys, key) {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+func changeRequestFlagKeys(request domain.ChangeRequest) []string {
+	switch request.Type {
+	case domain.ChangeRequestFlagCreate:
+		return []string{request.Change.Key}
+	case domain.ChangeRequestFlagArchive, domain.ChangeRequestFlagUnarchive, domain.ChangeRequestFlagPromote:
+		keys := make([]string, 0, len(request.Change.Flags))
+		for _, flag := range request.Change.Flags {
+			keys = append(keys, flag.Key)
+		}
+		return keys
+	}
+	return []string{request.TargetName}
 }
 
 func (s *ChangeRequestDomainService) List(ctx context.Context, query domain.ListChangeRequestsQuery) (domain.Page[domain.ChangeRequestWithActors], error) {

@@ -169,11 +169,47 @@ func TestChangeRequestRepository(t *testing.T) {
 		t.Fatalf("pending = %v, want the other two", ids)
 	}
 
+	closed, err := requests.Create(ctx, request(project.Id, &production.Id, "dark"))
+	if err != nil {
+		t.Fatalf("Create the request to close: %v", err)
+	}
+	if err := requests.SetStatus(ctx, project.Id, closed.Id, domain.ChangeRequestClosed, user.Id); err != nil {
+		t.Fatalf("SetStatus closed: %v", err)
+	}
+	waiting, err := requests.Create(ctx, request(project.Id, &production.Id, "light"))
+	if err != nil {
+		t.Fatalf("Create the waiting request: %v", err)
+	}
+	pending := func(environmentId *uint64) []uint64 {
+		t.Helper()
+		found, err := requests.FindPending(ctx, project.Id, environmentId)
+		if err != nil {
+			t.Fatalf("FindPending: %v", err)
+		}
+		ids := []uint64{}
+		for _, item := range found {
+			ids = append(ids, item.Id)
+		}
+		return ids
+	}
+	if ids := pending(&production.Id); !reflect.DeepEqual(ids, []uint64{waiting.Id}) {
+		t.Fatalf("pending in production = %v, want only the waiting request, not the applied or closed one", ids)
+	}
+	if ids := pending(&staging.Id); !reflect.DeepEqual(ids, []uint64{stagingRequest.Id}) {
+		t.Fatalf("pending in staging = %v, want the staging request", ids)
+	}
+	if ids := pending(nil); !reflect.DeepEqual(ids, []uint64{segmentRequest.Id}) {
+		t.Fatalf("pending segment requests = %v, want this project's segment request", ids)
+	}
+
 	if err := requests.DeleteByEnvironment(ctx, staging.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByEnvironment: %v", err)
 	}
 	if _, err := requests.FindById(ctx, project.Id, stagingRequest.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("deleted with its environment err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if ids := pending(&staging.Id); len(ids) != 0 {
+		t.Fatalf("pending in staging after its deletion = %v, want none", ids)
 	}
 	if err := requests.DeleteByProject(ctx, project.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
@@ -200,6 +236,12 @@ func TestEnvironmentRepository_Protection(t *testing.T) {
 	}
 	if created.Protected {
 		t.Fatalf("created = %+v, want it unprotected", created)
+	}
+	if locked, err := environments.LockById(ctx, project.Id, created.Id); err != nil || locked.Id != created.Id {
+		t.Fatalf("LockById = %+v, %v, want the environment", locked, err)
+	}
+	if _, err := environments.LockById(ctx, other.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("LockById in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
 
 	protected, err := environments.SetProtected(ctx, project.Id, created.Id, true, user.Id)
@@ -228,5 +270,8 @@ func TestEnvironmentRepository_Protection(t *testing.T) {
 	}
 	if _, err := environments.Delete(ctx, project.Id, created.Id, user.Id); err != nil {
 		t.Fatalf("Delete after turning protection off: %v", err)
+	}
+	if _, err := environments.LockById(ctx, project.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

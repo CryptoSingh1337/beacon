@@ -379,6 +379,7 @@ entity Environment {
 
 /**
  * A proposed change to a protected environment's flags, or to a segment one of them uses, waiting for approval.
+ * At most one PENDING request per flag key in an environment, or per segment: raising another is refused until it is approved or closed.
  * Approving applies it in one transaction, or fails if its target changed since it was raised. Deleting an environment or project soft-deletes its requests.
  * createdBy is the author, whom the applied change is recorded as; updatedBy is whoever approved or closed it. It outlives the author's access.
  */

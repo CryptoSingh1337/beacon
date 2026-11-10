@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -575,6 +576,7 @@ func TestFlags_Error(t *testing.T) {
 		{"patch tags not a list", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"tags": "beta"}`, nil, http.StatusBadRequest, "invalid request body", false},
 		{"patch invalid tag", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"tags": ["Beta"]}`, domain.ErrInvalidInput, http.StatusBadRequest, domain.ErrInvalidInput.Error(), true},
 		{"patch archived", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrFlagArchived, http.StatusConflict, "flag is archived", true},
+		{"patch pending", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": false}`, fmt.Errorf("dark: %w (#12)", domain.ErrChangeRequestPending), http.StatusConflict, "dark: a change request is already pending (#12)", true},
 		{"patch missing", http.MethodPatch, "/projects/checkout/environments/4/flags/9", `{"enabled": true}`, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"update archived", http.MethodPut, "/projects/checkout/environments/4/flags/9", update, domain.ErrFlagArchived, http.StatusConflict, "flag is archived", true},
 		{"restore archived", http.MethodPost, "/projects/checkout/environments/4/flags/9/versions/2/restore", `{"version": 5}`, domain.ErrFlagArchived, http.StatusConflict, "flag is archived", true},

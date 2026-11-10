@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -191,6 +192,7 @@ func TestSegments_Error(t *testing.T) {
 		{"update missing version", http.MethodPut, "/projects/checkout/segments/7", create, nil, http.StatusBadRequest, "version, name and expression are required", false},
 		{"update non-numeric id", http.MethodPut, "/projects/checkout/segments/beta", update, nil, http.StatusBadRequest, "invalid segmentId", false},
 		{"update changed", http.MethodPut, "/projects/checkout/segments/7", update, domain.ErrSegmentChanged, http.StatusConflict, domain.ErrSegmentChanged.Error(), true},
+		{"update pending", http.MethodPut, "/projects/checkout/segments/7", update, fmt.Errorf("beta: %w (#12)", domain.ErrChangeRequestPending), http.StatusConflict, "beta: a change request is already pending (#12)", true},
 		{"update missing", http.MethodPut, "/projects/checkout/segments/7", update, domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},
 		{"delete in use", http.MethodDelete, "/projects/checkout/segments/7", "", domain.ErrSegmentInUse, http.StatusConflict, domain.ErrSegmentInUse.Error(), true},
 		{"delete missing", http.MethodDelete, "/projects/checkout/segments/7", "", domain.ErrNotFound, http.StatusNotFound, domain.ErrNotFound.Error(), true},

@@ -60,6 +60,15 @@ func (r *ChangeRequestRepository) FindById(ctx context.Context, projectId uint64
 	return queryOne(ctx, r.pool, toChangeRequestWithActorsDomain, projectChangeRequests+` AND r.id = $2`, projectId, id)
 }
 
+func (r *ChangeRequestRepository) FindPending(ctx context.Context, projectId uint64, environmentId *uint64) ([]domain.ChangeRequest, error) {
+	return queryAll(ctx, r.pool, toChangeRequestDomain, `
+		SELECT `+changeRequestColumns+` FROM change_requests
+		WHERE project_id = $1 AND environment_id IS NOT DISTINCT FROM $2::bigint AND status = $3 AND NOT is_deleted
+		ORDER BY id`,
+		projectId, environmentId, domain.ChangeRequestPending,
+	)
+}
+
 func (r *ChangeRequestRepository) LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error) {
 	return queryOne(ctx, r.pool, toChangeRequestDomain, `
 		SELECT `+changeRequestColumns+` FROM change_requests

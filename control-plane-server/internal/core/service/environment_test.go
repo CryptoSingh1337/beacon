@@ -16,6 +16,7 @@ type fakeEnvironments struct {
 	environments map[uint64]domain.Environment
 	nextId       uint64
 	updateErr    error
+	locked       []uint64
 }
 
 func (f *fakeEnvironments) Create(_ context.Context, environment domain.Environment) (domain.Environment, error) {
@@ -51,6 +52,11 @@ func (f *fakeEnvironments) FindById(_ context.Context, projectId uint64, id uint
 		return domain.Environment{}, domain.ErrNotFound
 	}
 	return stored, nil
+}
+
+func (f *fakeEnvironments) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error) {
+	f.locked = append(f.locked, id)
+	return f.FindById(ctx, projectId, id)
 }
 
 func (f *fakeEnvironments) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {

@@ -45,6 +45,18 @@ func (f *fakeChangeRequests) FindById(_ context.Context, projectId uint64, id ui
 	return domain.ChangeRequestWithActors{ChangeRequest: stored, Author: domain.AuditActor{UserId: stored.CreatedBy}}, nil
 }
 
+func (f *fakeChangeRequests) FindPending(_ context.Context, projectId uint64, environmentId *uint64) ([]domain.ChangeRequest, error) {
+	var pending []domain.ChangeRequest
+	for _, id := range slices.Sorted(maps.Keys(f.requests)) {
+		stored := f.requests[id]
+		sameEnvironment := (stored.EnvironmentId == nil && environmentId == nil) || (stored.EnvironmentId != nil && environmentId != nil && *stored.EnvironmentId == *environmentId)
+		if !stored.IsDeleted && stored.ProjectId == projectId && sameEnvironment && stored.Status == domain.ChangeRequestPending {
+			pending = append(pending, stored)
+		}
+	}
+	return pending, nil
+}
+
 func (f *fakeChangeRequests) LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error) {
 	found, err := f.FindById(ctx, projectId, id)
 	return found.ChangeRequest, err
@@ -72,17 +84,21 @@ func (f *fakeChangeRequests) DeleteByProject(_ context.Context, projectId uint64
 }
 
 type changeRequestFixture struct {
-	svc      *ChangeRequestDomainService
-	requests *fakeChangeRequests
+	svc          *ChangeRequestDomainService
+	requests     *fakeChangeRequests
+	environments *fakeEnvironments
 }
 
 func newChangeRequestFixture() changeRequestFixture {
-	f := changeRequestFixture{requests: &fakeChangeRequests{requests: map[uint64]domain.ChangeRequest{}}}
-	f.svc = NewChangeRequestDomainService(f.requests, &fakeEnvironments{environments: map[uint64]domain.Environment{
-		4: {Id: 4, ProjectId: 5, Key: "production", Protected: true},
-		6: {Id: 6, ProjectId: 5, Key: "staging", Protected: true},
-		7: {Id: 7, ProjectId: 5, Key: "dev"},
-	}})
+	f := changeRequestFixture{
+		requests: &fakeChangeRequests{requests: map[uint64]domain.ChangeRequest{}},
+		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{
+			4: {Id: 4, ProjectId: 5, Key: "production", Protected: true},
+			6: {Id: 6, ProjectId: 5, Key: "staging", Protected: true},
+			7: {Id: 7, ProjectId: 5, Key: "dev"},
+		}},
+	}
+	f.svc = NewChangeRequestDomainService(f.requests, f.environments)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -123,6 +139,93 @@ func TestRaiseChangeRequest(t *testing.T) {
 	}
 	if raised.Id == 0 || raised.Status != domain.ChangeRequestPending || raised.Change.Schema != domain.ChangeRequestSchema || !raised.CreatedAt.Equal(now) || raised.Author.UserId != 3 {
 		t.Fatalf("raised = %+v, want a pending v1 request by user 3 at now", raised)
+	}
+}
+
+func flagRequest(id uint64, environmentId uint64, requestType domain.ChangeRequestType, targetName string, change domain.ChangeRequestChange) domain.ChangeRequest {
+	return domain.ChangeRequest{Id: id, ProjectId: 5, EnvironmentId: new(environmentId), Type: requestType, Status: domain.ChangeRequestPending, TargetName: targetName, Change: change, CreatedBy: 3}
+}
+
+func segmentRequest(id uint64, segmentId uint64, key string) domain.ChangeRequest {
+	return domain.ChangeRequest{Id: id, ProjectId: 5, Type: domain.ChangeRequestSegmentUpdate, Status: domain.ChangeRequestPending, TargetName: key, Change: domain.ChangeRequestChange{SegmentId: segmentId}, CreatedBy: 3}
+}
+
+func resolvedRequest(request domain.ChangeRequest, status domain.ChangeRequestStatus) domain.ChangeRequest {
+	request.Status = status
+	return request
+}
+
+func TestRaiseChangeRequest_OnePendingPerTarget(t *testing.T) {
+	editDark := flagRequest(12, 4, domain.ChangeRequestFlagUpdate, "dark", domain.ChangeRequestChange{FlagId: 7, Version: 3})
+	turnDarkOff := flagRequest(0, 4, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7, Version: 3, Enabled: new(false)})
+	tests := []struct {
+		name    string
+		waiting []domain.ChangeRequest
+		raise   domain.ChangeRequest
+		want    string
+	}{
+		{"same flag", []domain.ChangeRequest{editDark}, turnDarkOff, "dark: a change request is already pending (#12)"},
+		{"same flag by its author", []domain.ChangeRequest{editDark}, flagRequest(0, 4, domain.ChangeRequestFlagRestore, "dark", domain.ChangeRequestChange{FlagId: 7, Version: 3, RestoreVersion: 1}), "dark: a change request is already pending (#12)"},
+		{
+			"one of several flags",
+			[]domain.ChangeRequest{flagRequest(12, 4, domain.ChangeRequestFlagDelete, "beta", domain.ChangeRequestChange{FlagId: 8, Key: "beta", Version: 1})},
+			flagRequest(0, 4, domain.ChangeRequestFlagArchive, "2 flags", domain.ChangeRequestChange{Flags: []domain.ChangeRequestFlag{{Id: 7, Key: "dark", Version: 3}, {Id: 8, Key: "beta", Version: 1}}}),
+			"beta: a change request is already pending (#12)",
+		},
+		{
+			"create of a key being promoted",
+			[]domain.ChangeRequest{flagRequest(12, 4, domain.ChangeRequestFlagPromote, "dark", domain.ChangeRequestChange{SourceEnvironmentId: 6, Flags: []domain.ChangeRequestFlag{{Key: "dark", Version: 2}}})},
+			flagRequest(0, 4, domain.ChangeRequestFlagCreate, "dark", domain.ChangeRequestChange{Key: "dark"}),
+			"dark: a change request is already pending (#12)",
+		},
+		{"same segment", []domain.ChangeRequest{segmentRequest(12, 3, "beta-riders")}, segmentRequest(0, 3, "beta-riders"), "beta-riders: a change request is already pending (#12)"},
+		{"another flag", []domain.ChangeRequest{editDark}, flagRequest(0, 4, domain.ChangeRequestFlagPatch, "beta", domain.ChangeRequestChange{FlagId: 8, Version: 1, Enabled: new(true)}), ""},
+		{"same key in another environment", []domain.ChangeRequest{flagRequest(12, 6, domain.ChangeRequestFlagUpdate, "dark", domain.ChangeRequestChange{FlagId: 17, Version: 1})}, turnDarkOff, ""},
+		{"only resolved requests", []domain.ChangeRequest{resolvedRequest(editDark, domain.ChangeRequestApplied), resolvedRequest(flagRequest(13, 4, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7}), domain.ChangeRequestClosed)}, turnDarkOff, ""},
+		{"segment beside a flag of the same key", []domain.ChangeRequest{flagRequest(12, 4, domain.ChangeRequestFlagUpdate, "beta-riders", domain.ChangeRequestChange{FlagId: 9, Version: 1})}, segmentRequest(0, 3, "beta-riders"), ""},
+		{"another segment", []domain.ChangeRequest{segmentRequest(12, 3, "beta-riders")}, segmentRequest(0, 4, "staff"), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newChangeRequestFixture()
+			f.requests.nextId = 20
+			for _, waiting := range tt.waiting {
+				f.requests.requests[waiting.Id] = waiting
+			}
+			_, err := f.svc.Raise(context.Background(), tt.raise)
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("Raise: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, domain.ErrChangeRequestPending) || err.Error() != tt.want {
+				t.Fatalf("Raise err = %v, want %q", err, tt.want)
+			}
+			if len(f.requests.requests) != len(tt.waiting) {
+				t.Fatalf("requests = %+v, want nothing raised", f.requests.requests)
+			}
+		})
+	}
+}
+
+func TestRaiseChangeRequest_LocksTheFlagEnvironment(t *testing.T) {
+	f := newChangeRequestFixture()
+	if _, err := f.svc.Raise(context.Background(), segmentRequest(0, 3, "beta-riders")); err != nil {
+		t.Fatalf("Raise segment: %v", err)
+	}
+	if len(f.environments.locked) != 0 {
+		t.Fatalf("locked = %v after a segment request, want none", f.environments.locked)
+	}
+	if _, err := f.svc.Raise(context.Background(), flagRequest(0, 6, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7, Enabled: new(true)})); err != nil {
+		t.Fatalf("Raise flag: %v", err)
+	}
+	if !slices.Equal(f.environments.locked, []uint64{6}) {
+		t.Fatalf("locked = %v, want [6]", f.environments.locked)
+	}
+	request := flagRequest(0, 99, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7, Enabled: new(true)})
+	if _, err := f.svc.Raise(context.Background(), request); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Raise in a missing environment err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
 

@@ -101,6 +101,7 @@ type EnvironmentRepository interface {
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
+	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	SetProtected(ctx context.Context, projectId uint64, id uint64, protected bool, updatedBy uint64) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
@@ -111,6 +112,7 @@ type ChangeRequestRepository interface {
 	Create(ctx context.Context, request domain.ChangeRequest) (domain.ChangeRequest, error)
 	FindPageByProject(ctx context.Context, projectId uint64, filter domain.ChangeRequestFilter, page domain.PageRequest) (domain.Page[domain.ChangeRequestWithActors], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequestWithActors, error)
+	FindPending(ctx context.Context, projectId uint64, environmentId *uint64) ([]domain.ChangeRequest, error)
 	LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error)
 	SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error

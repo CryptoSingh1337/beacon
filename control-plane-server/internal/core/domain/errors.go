@@ -18,6 +18,7 @@ var (
 	ErrEnvironmentChanged        = errors.New("environment was changed since you read it")
 	ErrEnvironmentProtected      = errors.New("environment is protected: turn protection off before deleting it")
 	ErrChangeRequestNotPending   = errors.New("change request is no longer pending")
+	ErrChangeRequestPending      = errors.New("a change request is already pending")
 	ErrAlreadyMember             = errors.New("user is already a member of the project")
 	ErrInvitationPending         = errors.New("an invitation to this email is already pending")
 	ErrLastOwner                 = errors.New("a project must keep at least one owner")

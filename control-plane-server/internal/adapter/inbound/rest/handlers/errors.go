@@ -28,7 +28,7 @@ func statusFor(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrEmailTaken), errors.Is(err, domain.ErrEnvironmentKeyTaken),
 		errors.Is(err, domain.ErrEnvironmentChanged), errors.Is(err, domain.ErrEnvironmentProtected), errors.Is(err, domain.ErrChangeRequestNotPending),
-		errors.Is(err, domain.ErrAlreadyMember), errors.Is(err, domain.ErrInvitationPending),
+		errors.Is(err, domain.ErrChangeRequestPending), errors.Is(err, domain.ErrAlreadyMember), errors.Is(err, domain.ErrInvitationPending),
 		errors.Is(err, domain.ErrLastOwner), errors.Is(err, domain.ErrFlagKeyTaken), errors.Is(err, domain.ErrFlagChanged),
 		errors.Is(err, domain.ErrFlagArchived), errors.Is(err, domain.ErrFlagEnabled), errors.Is(err, domain.ErrFlagTypeDiffers),
 		errors.Is(err, domain.ErrRoleNameTaken), errors.Is(err, domain.ErrPolicyNameTaken),
