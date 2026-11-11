@@ -57,11 +57,15 @@ export function changeRequestStatusLabel(status: ChangeRequestStatus) {
 }
 
 export function changeRequestTouchesFlag(request: ChangeRequest, flag: Flag) {
-  const { change } = request
-  if (change.flag_id === flag.id) {
-    return true
+  switch (request.type) {
+    case 'FLAG_CREATE':
+      return request.change.key === flag.key
+    case 'FLAG_ARCHIVE':
+    case 'FLAG_UNARCHIVE':
+    case 'FLAG_PROMOTE':
+      return !!request.change.flags?.some(item => item.key === flag.key)
   }
-  return !!change.flags?.some(item => item.id === flag.id || (request.type === 'FLAG_PROMOTE' && item.key === flag.key))
+  return request.target_name === flag.key
 }
 
 export function proposedSnapshot(change: ChangeRequestChange): FlagSnapshot {

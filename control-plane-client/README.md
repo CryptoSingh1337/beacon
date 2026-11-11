@@ -606,8 +606,9 @@ flag, a `403`.
   (`slugFromText` in `app/utils/flags.ts`). A new flag's Details hold the same two fields, Temporary by default.
 - **Archived:** a notice above the tabs offers Unarchive. The switch, the form and History's restore are disabled
   until then, as the server refuses changes to an archived flag.
-- **Protected environment:** a `Protected` badge follows the environment's, a notice above the tabs lists the pending
-  requests that touch the flag, and the action bar's button reads Request approval. See
+- **Protected environment:** a `Protected` badge follows the environment's, and the action bar's button reads Request
+  approval. While a request touching the flag is pending, a notice above the tabs offers View request, and the switch,
+  the form, the ⋯ menu and History's restore are locked as on an archived flag. See
   [Change requests](#change-requests).
 - **Tabs:** Settings and [History](#flag-history), kept in `?tab=`. `UTabs` keeps hidden panels mounted
   (`:unmount-on-hide="false"`), so unsaved edits and Test's data survive a look at History; History itself renders only
@@ -746,8 +747,13 @@ it. The rules are in the server's [Change requests](../control-plane-server/READ
     the request; a create opens the request;
   - Edit tags and the segment modal close;
   - the confirmations for archive, delete and restore, and the promotion preview, say the change waits for approval.
-- **Waiting.** While its environment is protected, the flag page shows a notice above the tabs for the pending requests
-  that touch the flag, with View request (`pendingChangeRequestsQuery`, filtered by `changeRequestTouchesFlag`).
+- **One at a time.** Beacon refuses a request for a flag or segment that already has one pending, with a `409` naming
+  it: `dark: a change request is already pending (#12)`. The toast adds View request, which opens #12
+  (`pendingChangeRequestId` in `app/utils/errors.ts`, read in `notifyFailure`), and the segment modal closes.
+- **Waiting.** While its environment is protected, the flag page finds the pending request that touches the flag
+  (`pendingChangeRequestsQuery`, matched by `changeRequestTouchesFlag` on the flag's key, as Beacon matches). A notice
+  above the tabs offers View request, and every write on the page is locked until the request is approved or closed.
+  Test still runs.
 - **The page.** `change-requests.vue` is a table of requests, with Pending | Applied | Closed in `?status=`:
   - Rows show a title such as "Turn on `checkout-v2`" (`changeRequestTitle` in `app/utils/change-requests.ts`), the
     environment (`—` for a segment), the author and when; Applied and Closed add who resolved it and when.

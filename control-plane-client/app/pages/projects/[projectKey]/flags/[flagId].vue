@@ -53,9 +53,16 @@ const tab = computed({
   set: (value: string | number) => router.replace({ query: { ...route.query, tab: String(value), version: undefined } })
 })
 
+const { data: pendingRequests } = useQuery(() => ({
+  ...pendingChangeRequestsQuery(project.key, environment.id),
+  enabled: environment.protected
+}))
+const pendingRequest = computed(() => flag.value ? pendingRequests.value?.find(request => changeRequestTouchesFlag(request, flag.value!)) : undefined)
+const waitsForApproval = environment.protected ? ` ${environment.name} is protected, so this waits for approval.` : ''
+
 const testing = ref(false)
-const canUpdate = computed(() => access.can(project, 'flag:update', environment.key))
-const canDelete = computed(() => access.can(project, 'flag:delete', environment.key))
+const canUpdate = computed(() => access.can(project, 'flag:update', environment.key) && !pendingRequest.value)
+const canDelete = computed(() => access.can(project, 'flag:delete', environment.key) && !pendingRequest.value)
 const archived = computed(() => !!flag.value?.archived_at)
 const editable = computed(() => canUpdate.value && !archived.value)
 
@@ -74,14 +81,6 @@ const actions = computed(() => {
   }
   return groups
 })
-
-const { data: pendingRequests } = useQuery(() => ({
-  ...pendingChangeRequestsQuery(project.key, environment.id),
-  enabled: environment.protected
-}))
-const flagRequests = computed(() => flag.value ? (pendingRequests.value ?? []).filter(request => changeRequestTouchesFlag(request, flag.value!)) : [])
-const changeRequestsPath = `/projects/${project.key}/change-requests`
-const waitsForApproval = environment.protected ? ` ${environment.name} is protected, so this waits for approval.` : ''
 
 const { mutate: toggle, isLoading: toggling } = useMutation({
   mutation: (enabled: boolean) => patchFlag(project.key, environment.id, flagId, { enabled }),
@@ -264,16 +263,14 @@ async function confirmDeleteFlag() {
         />
       </PanelSection>
 
-      <PanelSection v-if="flagRequests.length">
+      <PanelSection v-if="pendingRequest">
         <UAlert
-          :title="flagRequests.length === 1 ? 'A change to this flag is waiting for approval' : `${flagRequests.length} changes to this flag are waiting for approval`"
-          :description="`${environment.name} is protected, so changes apply once someone approves them.`"
+          title="A change to this flag is waiting for approval"
+          :description="`${environment.name} is protected, so it applies once someone approves it. The flag can't change again until the request is approved or closed.`"
           icon="i-lucide-git-pull-request-arrow"
           color="warning"
           variant="subtle"
-          :actions="[flagRequests.length === 1
-            ? { label: 'View request', color: 'warning', variant: 'outline', to: { path: changeRequestsPath, query: { request: String(flagRequests[0]!.id) } } }
-            : { label: 'View requests', color: 'warning', variant: 'outline', to: changeRequestsPath }]"
+          :actions="[{ label: 'View request', color: 'warning', variant: 'outline', to: { path: `/projects/${project.key}/change-requests`, query: { request: String(pendingRequest.id) } } }]"
         />
       </PanelSection>
 
