@@ -16,19 +16,15 @@ export function useNotify() {
     toast.add({ title, description, color: 'success', icon: 'i-lucide-circle-check' })
   }
 
-  function notifyError(message: string) {
-    toast.add({ id: message, title: message, color: 'error', icon: 'i-lucide-circle-alert' })
+  function notifyError(message: string, actions?: ReturnType<typeof viewRequestAction>[]) {
+    toast.add({ id: message, title: message, color: 'error', icon: 'i-lucide-circle-alert', actions })
   }
 
   function notifyFailure(error: unknown) {
     const message = (error as { data?: { message?: string } }).data?.message ?? 'Something went wrong. Please try again.'
     const pendingId = pendingChangeRequestId(error)
     const projectKey = route.params.projectKey
-    if (pendingId && typeof projectKey === 'string') {
-      toast.add({ id: message, title: message, color: 'error', icon: 'i-lucide-circle-alert', actions: [viewRequestAction(projectKey, pendingId)] })
-      return
-    }
-    notifyError(message)
+    notifyError(message, pendingId && typeof projectKey === 'string' ? [viewRequestAction(projectKey, pendingId)] : undefined)
   }
 
   function notifyChangeRequest(projectKey: string, request: ChangeRequest) {

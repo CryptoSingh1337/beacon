@@ -69,11 +69,11 @@ const { mutate: save, isLoading } = useMutation({
       notifyError('This segment changed since you opened it. Open it again to edit the latest version.')
       await queryCache.invalidateQueries({ key: segmentsKey(props.projectKey) })
       emit('close')
-    } else if (pendingChangeRequestId(error)) {
-      notifyFailure(error)
-      emit('close')
     } else {
       notifyFailure(error)
+      if (pendingChangeRequestId(error)) {
+        emit('close')
+      }
     }
   }
 })
