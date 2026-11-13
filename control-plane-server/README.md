@@ -534,6 +534,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 | `403`  | The user's role doesn't allow the action, an admin grants, changes or removes `OWNER` or invites as `OWNER`, or the user accepts an invitation sent to another email                                                                               |
 | `404`  | The user isn't a member of the organization, or the organization, member or invitation doesn't exist, or the invitation was revoked or accepted, or has expired                                                                                    |
 | `409`  | The email belongs to a member, another invitation to it was created at the same moment, the user accepting is already a member, the change would leave no `OWNER`, or the member's role changed meanwhile (`member was changed since you read it`) |
+| `429`  | The user sent 50 invitation emails, or the email received 5, in the last 24 hours, counting project invitations too (see [Invitations](#invitations))                                                                                              |
 
 - An organization is `{id, key, name, created_at, updated_at}`.
 - A member is `{user_id, name, email, image, role, joined_at}`; `:userId` is its `user_id`.
@@ -557,7 +558,8 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
   (`AccessRepository.DeleteMembershipsInOrganization`), even as a project's last `OWNER`.
 - Invitations work like [project invitations](#invitations): the email links to
   `mail.accept_organization_invitation_url?token=<token>`, the token expires after 7 days, inviting the same email again
-  resends, and the invitee accepts while signed in with the invited email.
+  resends, and the invitee accepts while signed in with the invited email. Both kinds share the invitation email
+  limits.
 - Sending an invitation and changing a member's role are [session-only](#api-key-authentication). A personal key can
   still list and revoke invitations and remove members.
 - Deleting an organization deletes its projects as deleting a project does, then its members and pending invitations,
@@ -1205,6 +1207,7 @@ request instead of `200` or `201`.
 | `403`  | The user isn't allowed `member:invite`, invites with `OWNER` without being an owner or with a role granting more than they have (`permission denied: the role grants <action> on <resource>`), or accepts an invitation sent to another email |
 | `404`  | The user isn't a member of the project, or the invitation doesn't exist, was revoked or accepted, or has expired                                                                                                                              |
 | `409`  | The email belongs to a project member, or another invitation to it was created at the same moment                                                                                                                                             |
+| `429`  | The user sent 50 invitation emails, or the email received 5, in the last 24 hours (`too many invitation emails, try again later`)                                                                                                             |
 
 - An invitation is `{id, project_id, email, role_id, role, invited_by, expires_at, created_at}`. `role_id` is a role
   from `GET /projects/:projectKey/roles` and `role` its name; `invited_by` is the inviter's name.
@@ -1222,6 +1225,15 @@ request instead of `200` or `201`.
   it.
 - Inviting an email that already has a pending invitation revokes it and creates a new one with a new link, role and
   expiry. That is how to resend.
+- In any 24 hours, a user sends at most 50 invitation emails and an email receives at most 5, from all inviters
+  together. Project and [organization](#organizations) invitations share both counts (`maxInviterInvitationEmails`,
+  `maxAddressInvitationEmails` and `invitationEmailWindow` in `internal/core/service/invitation.go`).
+- Every invitation created counts, including resent, revoked and accepted ones and those whose email failed
+  (`InvitationRepository.CountSentBy` and `CountSentTo`). Past either limit, inviting answers `429` and changes
+  nothing: a pending invitation stays as it was.
+- Inviting locks the inviter's row (`UserRepository.LockById`, `FOR NO KEY UPDATE`) before counting, so parallel
+  invitations from one user stop at their limit. Parallel invitations from different users to one email aren't
+  serialized, so each can take its last slot.
 - The invitee accepts while signed in with the invited email, so a new user signs up with it first. Accepting makes
   them a member with the role, with the inviter as `created_by`, and works once. It also makes them a `MEMBER` of the
   project's organization if they aren't one.

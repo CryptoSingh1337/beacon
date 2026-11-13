@@ -49,6 +49,26 @@ func (f *fakeInvitations) FindPendingByTokenHash(_ context.Context, tokenHash st
 	return domain.Invitation{}, domain.ErrNotFound
 }
 
+func (f *fakeInvitations) CountSentBy(_ context.Context, userId uint64, since time.Time) (int, error) {
+	count := 0
+	for _, invitation := range f.invitations {
+		if invitation.CreatedBy == userId && invitation.CreatedAt.After(since) {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (f *fakeInvitations) CountSentTo(_ context.Context, email string, since time.Time) (int, error) {
+	count := 0
+	for _, invitation := range f.invitations {
+		if strings.EqualFold(invitation.Email, email) && invitation.CreatedAt.After(since) {
+			count++
+		}
+	}
+	return count, nil
+}
+
 func (f *fakeInvitations) Accept(_ context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error) {
 	invitation, ok := f.invitations[id]
 	if !ok || !pending(invitation) {
@@ -106,7 +126,10 @@ func newInvitationFixture() invitationFixture {
 		1: {Id: 1, ProjectId: 5, Key: "production"},
 		2: {Id: 2, ProjectId: 5, Key: "staging"},
 	}}
-	users := &fakeUsers{users: map[uint64]domain.User{9: {Id: 9, Name: "Bob", Email: "bob@example.com"}}}
+	users := &fakeUsers{users: map[uint64]domain.User{
+		3: {Id: 3, Name: "Alice", Email: "alice@example.com"},
+		9: {Id: 9, Name: "Bob", Email: "bob@example.com"},
+	}}
 	roles := builtInRoles()
 	roles.roles = append(roles.roles,
 		domain.Role{Id: releaseRoleId, ProjectId: new(uint64(5)), Name: "Release manager"},
@@ -198,6 +221,51 @@ func TestInvite_Invalid(t *testing.T) {
 			}
 			if len(f.invitations.invitations) != 0 {
 				t.Fatalf("created %d invitations, want none", len(f.invitations.invitations))
+			}
+		})
+	}
+}
+
+func TestInvite_EmailLimits(t *testing.T) {
+	recent, old := now.Add(-invitationEmailWindow+time.Second), now.Add(-invitationEmailWindow)
+	tests := []struct {
+		name    string
+		sent    int
+		sentAt  time.Time
+		inviter uint64
+		email   string
+		want    string
+	}{
+		{"inviter at the limit", maxInviterInvitationEmails, recent, 3, "", "you can send 50 a day"},
+		{"inviter's emails older than a day", maxInviterInvitationEmails, old, 3, "", ""},
+		{"address at the limit from others", maxAddressInvitationEmails, recent, 7, "Carol@example.com", "carol@example.com can receive 5 a day"},
+		{"address under the limit", maxAddressInvitationEmails - 1, recent, 7, "carol@example.com", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newInvitationFixture()
+			for i := range tt.sent {
+				email := tt.email
+				if email == "" {
+					email = fmt.Sprintf("guest%d@example.com", i)
+				}
+				f.addInvitation(domain.Invitation{Id: uint64(i + 1), ProjectId: 6, Email: email, CreatedBy: tt.inviter, CreatedAt: tt.sentAt, IsDeleted: i%2 == 0})
+			}
+			f.addInvitation(domain.Invitation{Id: 100, ProjectId: 5, Email: "carol@example.com", TokenHash: "old", CreatedBy: 3})
+			access := domain.Access{ProjectId: 5, ProjectKey: "k5", Owner: true}
+
+			_, _, err := f.svc.Invite(context.Background(), domain.InviteMemberCommand{UserId: 3, Access: access, Email: "carol@example.com", RoleId: editorRoleId})
+			if tt.want == "" {
+				if err != nil || len(f.invitations.invitations) != tt.sent+2 {
+					t.Fatalf("Invite = %v with %d invitations, want a new one", err, len(f.invitations.invitations))
+				}
+				return
+			}
+			if !errors.Is(err, domain.ErrTooManyInvitations) || !strings.HasSuffix(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %v ending in %q", err, domain.ErrTooManyInvitations, tt.want)
+			}
+			if len(f.invitations.invitations) != tt.sent+1 || f.invitations.invitations[100].IsDeleted {
+				t.Fatalf("invitations = %d, pending %+v, want none created and the pending one kept", len(f.invitations.invitations), f.invitations.invitations[100])
 			}
 		})
 	}

@@ -17,7 +17,12 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
-const invitationLifetime = 7 * 24 * time.Hour
+const (
+	invitationLifetime         = 7 * 24 * time.Hour
+	invitationEmailWindow      = 24 * time.Hour
+	maxInviterInvitationEmails = 50
+	maxAddressInvitationEmails = 5
+)
 
 type InvitationDomainService struct {
 	invitations   port.InvitationRepository
@@ -53,6 +58,10 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err := s.checkNotMember(ctx, command.Access.ProjectId, email); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
+	now := s.now()
+	if err := checkInvitationEmails(ctx, s.users, s.invitations, command.UserId, email, now); err != nil {
+		return domain.PendingInvitation{}, "", err
+	}
 	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.Access.ProjectId, email, command.UserId)
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
@@ -61,7 +70,6 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 		slog.InfoContext(ctx, "Revoking earlier pending invitation", "project_id", command.Access.ProjectId, "invitation_ids", revoked)
 	}
 	token := rand.Text()
-	now := s.now()
 	invitation, err := s.invitations.Create(ctx, domain.Invitation{
 		ProjectId: command.Access.ProjectId,
 		Email:     email,
@@ -255,6 +263,30 @@ func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId 
 		return nil
 	}
 	return err
+}
+
+func checkInvitationEmails(ctx context.Context, users port.UserRepository, invitations port.InvitationRepository, inviterId uint64, email string, now time.Time) error {
+	if _, err := users.LockById(ctx, inviterId); err != nil {
+		return err
+	}
+	since := now.Add(-invitationEmailWindow)
+	sent, err := invitations.CountSentBy(ctx, inviterId, since)
+	if err != nil {
+		return err
+	}
+	if sent >= maxInviterInvitationEmails {
+		slog.WarnContext(ctx, "Invitation refused: the inviter reached the email limit", "user_id", inviterId)
+		return fmt.Errorf("%w: you can send %d a day", domain.ErrTooManyInvitations, maxInviterInvitationEmails)
+	}
+	received, err := invitations.CountSentTo(ctx, email, since)
+	if err != nil {
+		return err
+	}
+	if received >= maxAddressInvitationEmails {
+		slog.WarnContext(ctx, "Invitation refused: the address reached the email limit", "user_id", inviterId)
+		return fmt.Errorf("%w: %s can receive %d a day", domain.ErrTooManyInvitations, email, maxAddressInvitationEmails)
+	}
+	return nil
 }
 
 func hashToken(token string) string {

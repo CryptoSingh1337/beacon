@@ -176,6 +176,13 @@ func TestUserRepository(t *testing.T) {
 	if _, err := users.FindById(ctx, 999); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindById missing err = %v, want %v", err, domain.ErrNotFound)
 	}
+
+	if locked, err := users.LockById(ctx, created.Id); err != nil || locked.Id != created.Id {
+		t.Fatalf("LockById = %+v, %v, want user %d", locked, err, created.Id)
+	}
+	if _, err := users.LockById(ctx, 999); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("LockById missing err = %v, want %v", err, domain.ErrNotFound)
+	}
 }
 
 func TestUserRepository_UpdateProfile(t *testing.T) {
@@ -284,6 +291,9 @@ func TestUserRepository_Delete(t *testing.T) {
 	}
 	if _, err := users.FindByEmail(ctx, "alice@example.com"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindByEmail after Delete err = %v, want %v", err, domain.ErrNotFound)
+	}
+	if _, err := users.LockById(ctx, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	again, err := users.Create(ctx, newUser("Alice@example.com"))
 	if err != nil || again.Id == created.Id {

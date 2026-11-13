@@ -49,6 +49,7 @@ type Transactor interface {
 type UserRepository interface {
 	FindById(ctx context.Context, id uint64) (domain.User, error)
 	FindByEmail(ctx context.Context, email string) (domain.User, error)
+	LockById(ctx context.Context, id uint64) (domain.User, error)
 	Create(ctx context.Context, user domain.User) (domain.User, error)
 	Update(ctx context.Context, user domain.User) (domain.User, error)
 	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
@@ -239,6 +240,8 @@ type InvitationRepository interface {
 	Create(ctx context.Context, invitation domain.Invitation) (domain.PendingInvitation, error)
 	FindPendingByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.PendingInvitation], error)
 	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.Invitation, error)
+	CountSentBy(ctx context.Context, userId uint64, since time.Time) (int, error)
+	CountSentTo(ctx context.Context, email string, since time.Time) (int, error)
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
 	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) ([]uint64, error)

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -118,5 +119,90 @@ func TestInvitationRepository(t *testing.T) {
 	}
 	if _, err := invitations.FindPendingByTokenHash(ctx, "hash-bob-search"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindPendingByTokenHash after DeleteByProject err = %v, want %v", err, domain.ErrNotFound)
+	}
+}
+
+func TestInvitationRepository_CountSent(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	users := NewUserRepository(pool)
+	alice, err := users.Create(ctx, newUser("alice@example.com"))
+	if err != nil {
+		t.Fatalf("Create alice: %v", err)
+	}
+	dave, err := users.Create(ctx, newUser("dave@example.com"))
+	if err != nil {
+		t.Fatalf("Create dave: %v", err)
+	}
+	editor, err := NewRoleRepository(pool).FindByName(ctx, 0, domain.EditorRole)
+	if err != nil {
+		t.Fatalf("FindByName: %v", err)
+	}
+	checkout := newProject(t, pool, alice.Id, "Checkout")
+	search := newProject(t, pool, alice.Id, "Search")
+	invitations := NewInvitationRepository(pool)
+	organizationInvitations := NewOrganizationInvitationRepository(pool)
+	now := time.Now().UTC()
+	since := now.Add(-24 * time.Hour)
+	tokens := 0
+	invite := func(projectId uint64, email string, by uint64, at time.Time) domain.PendingInvitation {
+		t.Helper()
+		tokens++
+		invitation, err := invitations.Create(ctx, domain.Invitation{ProjectId: projectId, Email: email, RoleId: editor.Id, TokenHash: fmt.Sprintf("project-%d", tokens), ExpiresAt: at.Add(time.Hour), CreatedBy: by, CreatedAt: at})
+		if err != nil {
+			t.Fatalf("Create invitation: %v", err)
+		}
+		return invitation
+	}
+	inviteToOrganization := func(organizationId uint64, email string, by uint64, at time.Time) {
+		t.Helper()
+		tokens++
+		invitation := domain.OrganizationInvitation{OrganizationId: organizationId, Email: email, Role: domain.MEMBER, TokenHash: fmt.Sprintf("organization-%d", tokens), ExpiresAt: at.Add(time.Hour), CreatedBy: by, CreatedAt: at}
+		if _, err := organizationInvitations.Create(ctx, invitation); err != nil {
+			t.Fatalf("Create organization invitation: %v", err)
+		}
+	}
+
+	accepted := invite(checkout.Id, "bob@example.com", alice.Id, now.Add(-time.Hour))
+	if _, err := invitations.Accept(ctx, accepted.Id, alice.Id, now); err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	revoked := invite(search.Id, "BOB@example.com", alice.Id, now.Add(-time.Hour))
+	if _, err := invitations.Delete(ctx, search.Id, revoked.Id, alice.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	invite(checkout.Id, "carol@example.com", alice.Id, now.Add(-25*time.Hour))
+	inviteToOrganization(checkout.OrganizationId, "bob@example.com", alice.Id, now.Add(-time.Minute))
+	inviteToOrganization(search.OrganizationId, "Bob@Example.com", dave.Id, now.Add(-time.Minute))
+
+	sentBy := []struct {
+		userId uint64
+		since  time.Time
+		want   int
+	}{
+		{alice.Id, since, 3},
+		{alice.Id, now.Add(-26 * time.Hour), 4},
+		{dave.Id, since, 1},
+		{999, since, 0},
+	}
+	for _, tt := range sentBy {
+		if count, err := invitations.CountSentBy(ctx, tt.userId, tt.since); err != nil || count != tt.want {
+			t.Fatalf("CountSentBy(%d, %v) = %d, %v, want %d", tt.userId, tt.since, count, err, tt.want)
+		}
+	}
+	sentTo := []struct {
+		email string
+		since time.Time
+		want  int
+	}{
+		{"BOB@EXAMPLE.COM", since, 4},
+		{"carol@example.com", since, 0},
+		{"carol@example.com", now.Add(-26 * time.Hour), 1},
+		{"nobody@example.com", since, 0},
+	}
+	for _, tt := range sentTo {
+		if count, err := invitations.CountSentTo(ctx, tt.email, tt.since); err != nil || count != tt.want {
+			t.Fatalf("CountSentTo(%q, %v) = %d, %v, want %d", tt.email, tt.since, count, err, tt.want)
+		}
 	}
 }

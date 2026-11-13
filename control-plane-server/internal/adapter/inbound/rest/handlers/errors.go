@@ -42,7 +42,7 @@ func statusFor(err error) int {
 		errors.Is(err, domain.ErrTotpEnabled), errors.Is(err, domain.ErrTotpDisabled),
 		errors.Is(err, domain.ErrIdentityLinked), errors.Is(err, domain.ErrAccountChanged):
 		return http.StatusConflict
-	case errors.Is(err, domain.ErrTooManyAttempts), errors.Is(err, domain.ErrTooManyCodeAttempts):
+	case errors.Is(err, domain.ErrTooManyAttempts), errors.Is(err, domain.ErrTooManyCodeAttempts), errors.Is(err, domain.ErrTooManyInvitations):
 		return http.StatusTooManyRequests
 	}
 	if status := echo.StatusCode(err); status != 0 {

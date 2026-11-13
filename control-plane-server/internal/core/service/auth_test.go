@@ -39,6 +39,14 @@ func (f *fakeUsers) FindByEmail(_ context.Context, email string) (domain.User, e
 	return domain.User{}, domain.ErrNotFound
 }
 
+func (f *fakeUsers) LockById(ctx context.Context, id uint64) (domain.User, error) {
+	user, err := f.FindById(ctx, id)
+	if err != nil || user.IsDeleted {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return user, nil
+}
+
 func (f *fakeUsers) Create(ctx context.Context, user domain.User) (domain.User, error) {
 	if f.createErr != nil {
 		return domain.User{}, f.createErr

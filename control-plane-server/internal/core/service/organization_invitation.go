@@ -14,14 +14,15 @@ import (
 )
 
 type OrganizationInvitationDomainService struct {
-	invitations   port.OrganizationInvitationRepository
-	organizations port.OrganizationRepository
-	users         port.UserRepository
-	now           func() time.Time
+	invitations        port.OrganizationInvitationRepository
+	projectInvitations port.InvitationRepository
+	organizations      port.OrganizationRepository
+	users              port.UserRepository
+	now                func() time.Time
 }
 
-func NewOrganizationInvitationDomainService(invitations port.OrganizationInvitationRepository, organizations port.OrganizationRepository, users port.UserRepository) *OrganizationInvitationDomainService {
-	return &OrganizationInvitationDomainService{invitations: invitations, organizations: organizations, users: users, now: time.Now}
+func NewOrganizationInvitationDomainService(invitations port.OrganizationInvitationRepository, projectInvitations port.InvitationRepository, organizations port.OrganizationRepository, users port.UserRepository) *OrganizationInvitationDomainService {
+	return &OrganizationInvitationDomainService{invitations: invitations, projectInvitations: projectInvitations, organizations: organizations, users: users, now: time.Now}
 }
 
 func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, command domain.InviteOrganizationMemberCommand) (domain.PendingOrganizationInvitation, string, error) {
@@ -40,6 +41,10 @@ func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, comman
 	if err := s.checkNotMember(ctx, command.OrganizationId, email); err != nil {
 		return domain.PendingOrganizationInvitation{}, "", err
 	}
+	now := s.now()
+	if err := checkInvitationEmails(ctx, s.users, s.projectInvitations, command.UserId, email, now); err != nil {
+		return domain.PendingOrganizationInvitation{}, "", err
+	}
 	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.OrganizationId, email, command.UserId)
 	if err != nil {
 		return domain.PendingOrganizationInvitation{}, "", err
@@ -48,7 +53,6 @@ func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, comman
 		slog.InfoContext(ctx, "Revoking earlier pending organization invitation", "organization_id", command.OrganizationId, "invitation_ids", revoked)
 	}
 	token := rand.Text()
-	now := s.now()
 	invitation, err := s.invitations.Create(ctx, domain.OrganizationInvitation{
 		OrganizationId: command.OrganizationId,
 		Email:          email,

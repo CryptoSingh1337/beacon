@@ -124,6 +124,7 @@ func New(deps Dependencies) Services {
 		),
 		OrganizationInvitation: NewOrganizationInvitationDomainService(
 			deps.Repositories.OrganizationInvitationRepository,
+			deps.Repositories.InvitationRepository,
 			deps.Repositories.OrganizationRepository,
 			deps.Repositories.UserRepository,
 		),

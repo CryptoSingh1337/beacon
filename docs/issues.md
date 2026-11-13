@@ -62,20 +62,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-093 · Invitation emails have no send limit
-
-**Type:** Security · **Area:** server/invitations · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `POST /projects/:projectKey/invitations` and `POST /organizations/:orgKey/invitations` send an email on
-  every call, with no limit per inviter or per address. Inviting an address again revokes the pending invitation and
-  sends a new email.
-- **Where:** The two routes in `internal/adapter/inbound/rest/routes.go`; `InvitationDomainService.Invite` and
-  `OrganizationInvitationDomainService.Invite` in `internal/core/service/`.
-- **Impact:** Any verified user can loop invitations from their own project to flood one inbox, or many, from Beacon's
-  sender address, which also puts the sending domain's reputation at risk.
-- **Fix:** Limit invitation emails per inviter and per recipient, as ISS-049 did for password reset emails.
-- **Notes:** The email quotes names the inviter chose (ISS-102).
-
 ### ISS-094 · Policies per role and roles per member have no cap
 
 **Type:** Security · **Area:** server/authorization · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
@@ -203,7 +189,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** `POST /sign-up` with someone else's address, or an invitation, delivers the sender's wording from
   Beacon's own address, which suits phishing. The template escapes HTML, so only text gets through.
 - **Fix:** Leave the name out of mail to an unverified address, and shorten or drop the names in invitation emails.
-- **Notes:** ISS-093 covers how many of these one user can send.
+- **Notes:** Invitation emails are capped at 50 per inviter and 5 per address a day (ISS-093).
 
 ### ISS-103 · The invitation role check skips environments that don't exist yet
 
@@ -540,6 +526,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-093 | Invitation emails have no send limit                                                       | Fixed                                          | 2026-11-14 |
 | ISS-092 | Several pending change requests can target one flag, and only one of them can apply        | Fixed                                          | 2026-11-11 |
 | ISS-091 | A short-lived personal key can raise an existing member's access for good                  | Fixed                                          | 2026-11-08 |
 | ISS-090 | A short-lived API key can grant lasting access through an invitation                       | Fixed                                          | 2026-11-08 |

@@ -62,6 +62,22 @@ func (r *InvitationRepository) FindPendingByTokenHash(ctx context.Context, token
 	)
 }
 
+func (r *InvitationRepository) CountSentBy(ctx context.Context, userId uint64, since time.Time) (int, error) {
+	return queryOne(ctx, r.pool, func(p CountProjection) int { return p.Count }, `
+		SELECT ((SELECT count(*) FROM invitations WHERE created_by = $1 AND created_at > $2)
+			+ (SELECT count(*) FROM organization_invitations WHERE created_by = $1 AND created_at > $2))::integer AS count`,
+		userId, since,
+	)
+}
+
+func (r *InvitationRepository) CountSentTo(ctx context.Context, email string, since time.Time) (int, error) {
+	return queryOne(ctx, r.pool, func(p CountProjection) int { return p.Count }, `
+		SELECT ((SELECT count(*) FROM invitations WHERE lower(email) = lower($1) AND created_at > $2)
+			+ (SELECT count(*) FROM organization_invitations WHERE lower(email) = lower($1) AND created_at > $2))::integer AS count`,
+		email, since,
+	)
+}
+
 func (r *InvitationRepository) Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error) {
 	return queryOne(ctx, r.pool, toInvitationDomain, `
 		UPDATE invitations SET accepted_at = $3, updated_by = $2

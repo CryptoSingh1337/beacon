@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -89,18 +90,27 @@ func (f *fakeOrganizationInvitations) DeleteByOrganization(_ context.Context, or
 }
 
 type organizationInvitationFixture struct {
-	svc           *OrganizationInvitationDomainService
-	invitations   *fakeOrganizationInvitations
-	organizations *fakeOrganizations
+	svc                *OrganizationInvitationDomainService
+	invitations        *fakeOrganizationInvitations
+	projectInvitations *fakeInvitations
+	organizations      *fakeOrganizations
 }
 
 func newOrganizationInvitationFixture() organizationInvitationFixture {
-	f := organizationInvitationFixture{invitations: newFakeOrganizationInvitations(), organizations: newFakeOrganizations()}
+	f := organizationInvitationFixture{
+		invitations:        newFakeOrganizationInvitations(),
+		projectInvitations: &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
+		organizations:      newFakeOrganizations(),
+	}
 	f.organizations.organizations[4] = domain.Organization{Id: 4, Key: "acme", Name: "Acme"}
 	f.organizations.addMember(4, 3, domain.OWNER)
 	f.organizations.addMember(4, 5, domain.ADMIN)
-	users := &fakeUsers{users: map[uint64]domain.User{9: {Id: 9, Name: "Bob", Email: "bob@example.com"}}}
-	f.svc = NewOrganizationInvitationDomainService(f.invitations, f.organizations, users)
+	users := &fakeUsers{users: map[uint64]domain.User{
+		3: {Id: 3, Name: "Alice", Email: "alice@example.com"},
+		5: {Id: 5, Name: "Erin", Email: "erin@example.com"},
+		9: {Id: 9, Name: "Bob", Email: "bob@example.com"},
+	}}
+	f.svc = NewOrganizationInvitationDomainService(f.invitations, f.projectInvitations, f.organizations, users)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -167,6 +177,38 @@ func TestInviteToOrganization_Rejected(t *testing.T) {
 			command := domain.InviteOrganizationMemberCommand{UserId: tt.userId, OrganizationId: 4, Email: tt.email, Role: tt.role}
 			if _, _, err := f.svc.Invite(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if len(f.invitations.invitations) != 0 {
+				t.Fatalf("created %d invitations, want none", len(f.invitations.invitations))
+			}
+		})
+	}
+}
+
+func TestInviteToOrganization_EmailLimits(t *testing.T) {
+	tests := []struct {
+		name  string
+		sent  int
+		email string
+		want  string
+	}{
+		{"inviter at the limit with project invitations", maxInviterInvitationEmails, "", "you can send 50 a day"},
+		{"address at the limit", maxAddressInvitationEmails, "carol@example.com", "carol@example.com can receive 5 a day"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOrganizationInvitationFixture()
+			for i := range tt.sent {
+				email := tt.email
+				if email == "" {
+					email = fmt.Sprintf("guest%d@example.com", i)
+				}
+				f.projectInvitations.invitations[uint64(i+1)] = domain.Invitation{Id: uint64(i + 1), ProjectId: 6, Email: email, CreatedBy: 5, CreatedAt: now.Add(-time.Hour)}
+			}
+			command := domain.InviteOrganizationMemberCommand{UserId: 5, OrganizationId: 4, Email: "carol@example.com", Role: domain.MEMBER}
+			_, _, err := f.svc.Invite(context.Background(), command)
+			if !errors.Is(err, domain.ErrTooManyInvitations) || !strings.HasSuffix(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %v ending in %q", err, domain.ErrTooManyInvitations, tt.want)
 			}
 			if len(f.invitations.invitations) != 0 {
 				t.Fatalf("created %d invitations, want none", len(f.invitations.invitations))

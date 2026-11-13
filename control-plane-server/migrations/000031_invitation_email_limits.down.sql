@@ -1,0 +1,4 @@
+DROP INDEX IF EXISTS organization_invitations_email_created_at_idx;
+DROP INDEX IF EXISTS organization_invitations_created_by_created_at_idx;
+DROP INDEX IF EXISTS invitations_email_created_at_idx;
+DROP INDEX IF EXISTS invitations_created_by_created_at_idx;

@@ -21,6 +21,7 @@ var (
 	ErrChangeRequestPending      = errors.New("a change request is already pending")
 	ErrAlreadyMember             = errors.New("user is already a member of the project")
 	ErrInvitationPending         = errors.New("an invitation to this email is already pending")
+	ErrTooManyInvitations        = errors.New("too many invitation emails, try again later")
 	ErrLastOwner                 = errors.New("a project must keep at least one owner")
 	ErrFlagKeyTaken              = errors.New("a flag with this key already exists in the environment")
 	ErrFlagChanged               = errors.New("flag was changed since you read it")

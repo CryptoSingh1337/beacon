@@ -27,6 +27,10 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domain.
 	return queryOne(ctx, r.pool, toUserDomain, `SELECT `+userColumns+` FROM users WHERE lower(email) = lower($1) AND NOT is_deleted`, email)
 }
 
+func (r *UserRepository) LockById(ctx context.Context, id uint64) (domain.User, error) {
+	return queryOne(ctx, r.pool, toUserDomain, `SELECT `+userColumns+` FROM users WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, id)
+}
+
 func (r *UserRepository) Create(ctx context.Context, user domain.User) (domain.User, error) {
 	e := toUserEntity(user)
 	return queryOne(ctx, r.pool, toUserDomain, `

@@ -141,6 +141,7 @@ func TestOrganizationInvitations_Error(t *testing.T) {
 	}{
 		{"create missing role", http.MethodPost, "/organizations/acme/invitations", `{"email": "bob@example.com"}`, nil, http.StatusBadRequest, "email and role are required", false},
 		{"create already a member", http.MethodPost, "/organizations/acme/invitations", `{"email": "bob@example.com", "role": "MEMBER"}`, domain.ErrAlreadyOrganizationMember, http.StatusConflict, domain.ErrAlreadyOrganizationMember.Error(), true},
+		{"create too many emails", http.MethodPost, "/organizations/acme/invitations", `{"email": "bob@example.com", "role": "MEMBER"}`, domain.ErrTooManyInvitations, http.StatusTooManyRequests, domain.ErrTooManyInvitations.Error(), true},
 		{"revoke non-numeric id", http.MethodDelete, "/organizations/acme/invitations/x", "", nil, http.StatusBadRequest, "invalid invitationId", false},
 		{"accept missing token", http.MethodPost, "/accept-organization-invitation", `{}`, nil, http.StatusBadRequest, "token is required", false},
 		{"accept as a member", http.MethodPost, "/accept-organization-invitation", `{"token": "secret"}`, domain.ErrAlreadyOrganizationMember, http.StatusConflict, domain.ErrAlreadyOrganizationMember.Error(), true},
