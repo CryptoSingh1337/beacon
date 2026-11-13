@@ -125,19 +125,9 @@ func TestInvitationRepository(t *testing.T) {
 func TestInvitationRepository_CountSent(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
-	users := NewUserRepository(pool)
-	alice, err := users.Create(ctx, newUser("alice@example.com"))
-	if err != nil {
-		t.Fatalf("Create alice: %v", err)
-	}
-	dave, err := users.Create(ctx, newUser("dave@example.com"))
-	if err != nil {
-		t.Fatalf("Create dave: %v", err)
-	}
-	editor, err := NewRoleRepository(pool).FindByName(ctx, 0, domain.EditorRole)
-	if err != nil {
-		t.Fatalf("FindByName: %v", err)
-	}
+	alice := createUser(t, pool, "alice@example.com")
+	dave := createUser(t, pool, "dave@example.com")
+	editor := builtInRole(t, pool, domain.EditorRole)
 	checkout := newProject(t, pool, alice.Id, "Checkout")
 	search := newProject(t, pool, alice.Id, "Search")
 	invitations := NewInvitationRepository(pool)
@@ -176,33 +166,45 @@ func TestInvitationRepository_CountSent(t *testing.T) {
 	inviteToOrganization(search.OrganizationId, "Bob@Example.com", dave.Id, now.Add(-time.Minute))
 
 	sentBy := []struct {
-		userId uint64
-		since  time.Time
-		want   int
+		userId       uint64
+		since        time.Time
+		project      int
+		organization int
 	}{
-		{alice.Id, since, 3},
-		{alice.Id, now.Add(-26 * time.Hour), 4},
-		{dave.Id, since, 1},
-		{999, since, 0},
+		{alice.Id, since, 2, 1},
+		{alice.Id, now.Add(-26 * time.Hour), 3, 1},
+		{dave.Id, since, 0, 1},
+		{999, since, 0, 0},
 	}
 	for _, tt := range sentBy {
-		if count, err := invitations.CountSentBy(ctx, tt.userId, tt.since); err != nil || count != tt.want {
-			t.Fatalf("CountSentBy(%d, %v) = %d, %v, want %d", tt.userId, tt.since, count, err, tt.want)
+		project, err := invitations.CountSentBy(ctx, tt.userId, tt.since)
+		if err != nil || project != tt.project {
+			t.Fatalf("CountSentBy(%d, %v) = %d, %v, want %d", tt.userId, tt.since, project, err, tt.project)
+		}
+		organization, err := organizationInvitations.CountSentBy(ctx, tt.userId, tt.since)
+		if err != nil || organization != tt.organization {
+			t.Fatalf("organization CountSentBy(%d, %v) = %d, %v, want %d", tt.userId, tt.since, organization, err, tt.organization)
 		}
 	}
 	sentTo := []struct {
-		email string
-		since time.Time
-		want  int
+		email        string
+		since        time.Time
+		project      int
+		organization int
 	}{
-		{"BOB@EXAMPLE.COM", since, 4},
-		{"carol@example.com", since, 0},
-		{"carol@example.com", now.Add(-26 * time.Hour), 1},
-		{"nobody@example.com", since, 0},
+		{"BOB@EXAMPLE.COM", since, 2, 2},
+		{"carol@example.com", since, 0, 0},
+		{"carol@example.com", now.Add(-26 * time.Hour), 1, 0},
+		{"nobody@example.com", since, 0, 0},
 	}
 	for _, tt := range sentTo {
-		if count, err := invitations.CountSentTo(ctx, tt.email, tt.since); err != nil || count != tt.want {
-			t.Fatalf("CountSentTo(%q, %v) = %d, %v, want %d", tt.email, tt.since, count, err, tt.want)
+		project, err := invitations.CountSentTo(ctx, tt.email, tt.since)
+		if err != nil || project != tt.project {
+			t.Fatalf("CountSentTo(%q, %v) = %d, %v, want %d", tt.email, tt.since, project, err, tt.project)
+		}
+		organization, err := organizationInvitations.CountSentTo(ctx, tt.email, tt.since)
+		if err != nil || organization != tt.organization {
+			t.Fatalf("organization CountSentTo(%q, %v) = %d, %v, want %d", tt.email, tt.since, organization, err, tt.organization)
 		}
 	}
 }

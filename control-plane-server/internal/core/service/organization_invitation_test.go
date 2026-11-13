@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +49,26 @@ func (f *fakeOrganizationInvitations) FindPendingByTokenHash(_ context.Context, 
 		}
 	}
 	return domain.OrganizationInvitation{}, domain.ErrNotFound
+}
+
+func (f *fakeOrganizationInvitations) CountSentBy(_ context.Context, userId uint64, since time.Time) (int, error) {
+	count := 0
+	for _, invitation := range f.invitations {
+		if invitation.CreatedBy == userId && invitation.CreatedAt.After(since) {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (f *fakeOrganizationInvitations) CountSentTo(_ context.Context, email string, since time.Time) (int, error) {
+	count := 0
+	for _, invitation := range f.invitations {
+		if strings.EqualFold(invitation.Email, email) && invitation.CreatedAt.After(since) {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func (f *fakeOrganizationInvitations) Accept(_ context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.OrganizationInvitation, error) {
@@ -185,35 +204,22 @@ func TestInviteToOrganization_Rejected(t *testing.T) {
 	}
 }
 
-func TestInviteToOrganization_EmailLimits(t *testing.T) {
-	tests := []struct {
-		name  string
-		sent  int
-		email string
-		want  string
-	}{
-		{"inviter at the limit with project invitations", maxInviterInvitationEmails, "", "you can send 50 a day"},
-		{"address at the limit", maxAddressInvitationEmails, "carol@example.com", "carol@example.com can receive 5 a day"},
+func TestInviteToOrganization_SharedEmailLimit(t *testing.T) {
+	f := newOrganizationInvitationFixture()
+	half := maxInviterInvitationEmails / 2
+	for i := range half {
+		id := uint64(i + 1)
+		f.projectInvitations.invitations[id] = domain.Invitation{Id: id, ProjectId: 6, Email: "dan@example.com", CreatedBy: 5, CreatedAt: now.Add(-time.Hour)}
+		f.addInvitation(domain.OrganizationInvitation{Id: id, OrganizationId: 7, Email: "dan@example.com", CreatedBy: 5, CreatedAt: now.Add(-time.Hour)})
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newOrganizationInvitationFixture()
-			for i := range tt.sent {
-				email := tt.email
-				if email == "" {
-					email = fmt.Sprintf("guest%d@example.com", i)
-				}
-				f.projectInvitations.invitations[uint64(i+1)] = domain.Invitation{Id: uint64(i + 1), ProjectId: 6, Email: email, CreatedBy: 5, CreatedAt: now.Add(-time.Hour)}
-			}
-			command := domain.InviteOrganizationMemberCommand{UserId: 5, OrganizationId: 4, Email: "carol@example.com", Role: domain.MEMBER}
-			_, _, err := f.svc.Invite(context.Background(), command)
-			if !errors.Is(err, domain.ErrTooManyInvitations) || !strings.HasSuffix(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %v ending in %q", err, domain.ErrTooManyInvitations, tt.want)
-			}
-			if len(f.invitations.invitations) != 0 {
-				t.Fatalf("created %d invitations, want none", len(f.invitations.invitations))
-			}
-		})
+
+	command := domain.InviteOrganizationMemberCommand{UserId: 5, OrganizationId: 4, Email: "carol@example.com", Role: domain.MEMBER}
+	_, _, err := f.svc.Invite(context.Background(), command)
+	if !errors.Is(err, domain.ErrTooManyInvitations) || !strings.HasSuffix(err.Error(), "you can send 50 a day") {
+		t.Fatalf("err = %v, want %v for %d project and %d organization invitations", err, domain.ErrTooManyInvitations, half, half)
+	}
+	if len(f.invitations.invitations) != half {
+		t.Fatalf("organization invitations = %d, want %d and none created", len(f.invitations.invitations), half)
 	}
 }
 

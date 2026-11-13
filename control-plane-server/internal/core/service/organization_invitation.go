@@ -42,7 +42,7 @@ func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, comman
 		return domain.PendingOrganizationInvitation{}, "", err
 	}
 	now := s.now()
-	if err := checkInvitationEmails(ctx, s.users, s.projectInvitations, command.UserId, email, now); err != nil {
+	if err := checkInvitationEmails(ctx, s.users, s.projectInvitations, s.invitations, command.UserId, email, now); err != nil {
 		return domain.PendingOrganizationInvitation{}, "", err
 	}
 	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.OrganizationId, email, command.UserId)

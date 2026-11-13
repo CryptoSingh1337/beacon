@@ -272,6 +272,8 @@ type OrganizationInvitationRepository interface {
 	Create(ctx context.Context, invitation domain.OrganizationInvitation) (domain.PendingOrganizationInvitation, error)
 	FindPendingByOrganization(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.PendingOrganizationInvitation], error)
 	FindPendingByTokenHash(ctx context.Context, tokenHash string) (domain.OrganizationInvitation, error)
+	CountSentBy(ctx context.Context, userId uint64, since time.Time) (int, error)
+	CountSentTo(ctx context.Context, email string, since time.Time) (int, error)
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.OrganizationInvitation, error)
 	Delete(ctx context.Context, organizationId uint64, id uint64, deletedBy uint64) (domain.OrganizationInvitation, error)
 	DeletePendingByEmail(ctx context.Context, organizationId uint64, email string, deletedBy uint64) ([]uint64, error)

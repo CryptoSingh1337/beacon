@@ -109,17 +109,19 @@ func (f *fakeInvitations) DeleteByProject(_ context.Context, projectId uint64, _
 const flagEditorRoleId uint64 = 23
 
 type invitationFixture struct {
-	svc           *InvitationDomainService
-	invitations   *fakeInvitations
-	access        *fakeAccess
-	organizations *fakeOrganizations
+	svc                     *InvitationDomainService
+	invitations             *fakeInvitations
+	organizationInvitations *fakeOrganizationInvitations
+	access                  *fakeAccess
+	organizations           *fakeOrganizations
 }
 
 func newInvitationFixture() invitationFixture {
 	f := invitationFixture{
-		invitations:   &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
-		access:        &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, ProjectKey: "k5", Owner: true}}},
-		organizations: newFakeOrganizations(),
+		invitations:             &fakeInvitations{invitations: map[uint64]domain.Invitation{}},
+		organizationInvitations: newFakeOrganizationInvitations(),
+		access:                  &fakeAccess{accesses: map[uint64]domain.Access{5: {ProjectId: 5, ProjectKey: "k5", Owner: true}}},
+		organizations:           newFakeOrganizations(),
 	}
 	projects := &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Name: "Checkout", OrganizationId: 4}}}
 	environments := &fakeEnvironments{environments: map[uint64]domain.Environment{
@@ -147,7 +149,7 @@ func newInvitationFixture() invitationFixture {
 		})},
 		domain.Policy{Id: 51, ProjectId: new(uint64(5)), Name: "Flags", Document: document(statement(domain.ALLOW, domain.FlagUpdate, "project/*/environment/*"))},
 	)
-	f.svc = NewInvitationDomainService(f.invitations, projects, environments, users, roles, policies, f.access, f.organizations)
+	f.svc = NewInvitationDomainService(f.invitations, f.organizationInvitations, projects, environments, users, roles, policies, f.access, f.organizations)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -229,27 +231,22 @@ func TestInvite_Invalid(t *testing.T) {
 func TestInvite_EmailLimits(t *testing.T) {
 	recent, old := now.Add(-invitationEmailWindow+time.Second), now.Add(-invitationEmailWindow)
 	tests := []struct {
-		name    string
-		sent    int
-		sentAt  time.Time
-		inviter uint64
-		email   string
-		want    string
+		name   string
+		sent   int
+		sentAt time.Time
+		email  string
+		want   string
 	}{
-		{"inviter at the limit", maxInviterInvitationEmails, recent, 3, "", "you can send 50 a day"},
-		{"inviter's emails older than a day", maxInviterInvitationEmails, old, 3, "", ""},
-		{"address at the limit from others", maxAddressInvitationEmails, recent, 7, "Carol@example.com", "carol@example.com can receive 5 a day"},
-		{"address under the limit", maxAddressInvitationEmails - 1, recent, 7, "carol@example.com", ""},
+		{"inviter at the limit", maxInviterInvitationEmails, recent, "dan@example.com", "you can send 50 a day"},
+		{"inviter's emails older than a day", maxInviterInvitationEmails, old, "dan@example.com", ""},
+		{"address at the limit", maxAddressInvitationEmails, recent, "Carol@example.com", "carol@example.com can receive 5 a day"},
+		{"address under the limit", maxAddressInvitationEmails - 1, recent, "carol@example.com", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newInvitationFixture()
 			for i := range tt.sent {
-				email := tt.email
-				if email == "" {
-					email = fmt.Sprintf("guest%d@example.com", i)
-				}
-				f.addInvitation(domain.Invitation{Id: uint64(i + 1), ProjectId: 6, Email: email, CreatedBy: tt.inviter, CreatedAt: tt.sentAt, IsDeleted: i%2 == 0})
+				f.addInvitation(domain.Invitation{Id: uint64(i + 1), ProjectId: 6, Email: tt.email, CreatedBy: 3, CreatedAt: tt.sentAt})
 			}
 			f.addInvitation(domain.Invitation{Id: 100, ProjectId: 5, Email: "carol@example.com", TokenHash: "old", CreatedBy: 3})
 			access := domain.Access{ProjectId: 5, ProjectKey: "k5", Owner: true}

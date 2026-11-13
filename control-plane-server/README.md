@@ -1228,9 +1228,9 @@ request instead of `200` or `201`.
 - In any 24 hours, a user sends at most 50 invitation emails and an email receives at most 5, from all inviters
   together. Project and [organization](#organizations) invitations share both counts (`maxInviterInvitationEmails`,
   `maxAddressInvitationEmails` and `invitationEmailWindow` in `internal/core/service/invitation.go`).
-- Every invitation created counts, including resent, revoked and accepted ones and those whose email failed
-  (`InvitationRepository.CountSentBy` and `CountSentTo`). Past either limit, inviting answers `429` and changes
-  nothing: a pending invitation stays as it was.
+- Every invitation created counts, including resent, revoked and accepted ones and those whose email failed. Each
+  invitation repository counts its own table (`CountSentBy` and `CountSentTo`), and `checkInvitationEmails` adds them.
+  Past either limit, inviting answers `429` and changes nothing: a pending invitation stays as it was.
 - Inviting locks the inviter's row (`UserRepository.LockById`, `FOR NO KEY UPDATE`) before counting, so parallel
   invitations from one user stop at their limit. Parallel invitations from different users to one email aren't
   serialized, so each can take its last slot.

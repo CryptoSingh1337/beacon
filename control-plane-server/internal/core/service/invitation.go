@@ -25,19 +25,20 @@ const (
 )
 
 type InvitationDomainService struct {
-	invitations   port.InvitationRepository
-	projects      port.ProjectRepository
-	environments  port.EnvironmentRepository
-	users         port.UserRepository
-	roles         port.RoleRepository
-	policies      port.PolicyRepository
-	access        port.AccessRepository
-	organizations port.OrganizationRepository
-	now           func() time.Time
+	invitations             port.InvitationRepository
+	organizationInvitations port.OrganizationInvitationRepository
+	projects                port.ProjectRepository
+	environments            port.EnvironmentRepository
+	users                   port.UserRepository
+	roles                   port.RoleRepository
+	policies                port.PolicyRepository
+	access                  port.AccessRepository
+	organizations           port.OrganizationRepository
+	now                     func() time.Time
 }
 
-func NewInvitationDomainService(invitations port.InvitationRepository, projects port.ProjectRepository, environments port.EnvironmentRepository, users port.UserRepository, roles port.RoleRepository, policies port.PolicyRepository, access port.AccessRepository, organizations port.OrganizationRepository) *InvitationDomainService {
-	return &InvitationDomainService{invitations: invitations, projects: projects, environments: environments, users: users, roles: roles, policies: policies, access: access, organizations: organizations, now: time.Now}
+func NewInvitationDomainService(invitations port.InvitationRepository, organizationInvitations port.OrganizationInvitationRepository, projects port.ProjectRepository, environments port.EnvironmentRepository, users port.UserRepository, roles port.RoleRepository, policies port.PolicyRepository, access port.AccessRepository, organizations port.OrganizationRepository) *InvitationDomainService {
+	return &InvitationDomainService{invitations: invitations, organizationInvitations: organizationInvitations, projects: projects, environments: environments, users: users, roles: roles, policies: policies, access: access, organizations: organizations, now: time.Now}
 }
 
 func (s *InvitationDomainService) Invite(ctx context.Context, command domain.InviteMemberCommand) (domain.PendingInvitation, string, error) {
@@ -59,7 +60,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 		return domain.PendingInvitation{}, "", err
 	}
 	now := s.now()
-	if err := checkInvitationEmails(ctx, s.users, s.invitations, command.UserId, email, now); err != nil {
+	if err := checkInvitationEmails(ctx, s.users, s.invitations, s.organizationInvitations, command.UserId, email, now); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
 	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.Access.ProjectId, email, command.UserId)
@@ -265,24 +266,32 @@ func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId 
 	return err
 }
 
-func checkInvitationEmails(ctx context.Context, users port.UserRepository, invitations port.InvitationRepository, inviterId uint64, email string, now time.Time) error {
+func checkInvitationEmails(ctx context.Context, users port.UserRepository, projectInvitations port.InvitationRepository, organizationInvitations port.OrganizationInvitationRepository, inviterId uint64, email string, now time.Time) error {
 	if _, err := users.LockById(ctx, inviterId); err != nil {
 		return err
 	}
 	since := now.Add(-invitationEmailWindow)
-	sent, err := invitations.CountSentBy(ctx, inviterId, since)
+	projectSent, err := projectInvitations.CountSentBy(ctx, inviterId, since)
 	if err != nil {
 		return err
 	}
-	if sent >= maxInviterInvitationEmails {
+	organizationSent, err := organizationInvitations.CountSentBy(ctx, inviterId, since)
+	if err != nil {
+		return err
+	}
+	if projectSent+organizationSent >= maxInviterInvitationEmails {
 		slog.WarnContext(ctx, "Invitation refused: the inviter reached the email limit", "user_id", inviterId)
 		return fmt.Errorf("%w: you can send %d a day", domain.ErrTooManyInvitations, maxInviterInvitationEmails)
 	}
-	received, err := invitations.CountSentTo(ctx, email, since)
+	projectReceived, err := projectInvitations.CountSentTo(ctx, email, since)
 	if err != nil {
 		return err
 	}
-	if received >= maxAddressInvitationEmails {
+	organizationReceived, err := organizationInvitations.CountSentTo(ctx, email, since)
+	if err != nil {
+		return err
+	}
+	if projectReceived+organizationReceived >= maxAddressInvitationEmails {
 		slog.WarnContext(ctx, "Invitation refused: the address reached the email limit", "user_id", inviterId)
 		return fmt.Errorf("%w: %s can receive %d a day", domain.ErrTooManyInvitations, email, maxAddressInvitationEmails)
 	}
