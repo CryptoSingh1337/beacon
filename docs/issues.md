@@ -480,6 +480,43 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Rare. The invitee is told they're a member when they aren't, and has to open the link again.
 - **Fix:** Show "already a member" only for that message, and fall through to the server's message with Retry.
 
+### ISS-131 · Archive and unarchive answer with no data
+
+**Type:** Gap · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** `POST .../flags/archive` and `.../unarchive` answer `200 {}`. Every other flag write returns the row
+  it changed in `data`, but these drop the flags the domain service returns.
+- **Where:** `FlagHandler` in `internal/adapter/inbound/rest/handlers/flag.go`, which answers `Response{}`;
+  `FlagApplicationService.ArchiveFlags` and `UnarchiveFlags`, which return only the change request; the route table in
+  `control-plane-server/README.md`.
+- **Impact:** The client and MCP callers fetch the list again to see `archived_at`, and an MCP tool result says
+  nothing about which flags changed.
+- **Fix:** Return the flags the call archived or unarchived in `data`, and update the README route table.
+
+### ISS-132 · Deleted roles and memberships leave their rows behind forever
+
+**Type:** Gap · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** Deleting a role soft-deletes its `role_policies` rows, and leaving and rejoining a project adds a new
+  `project_members` row beside the soft-deleted one. Nothing ever purges soft-deleted rows.
+- **Where:** `RoleRepository.Delete` in `internal/adapter/outbound/postgres/role_repository.go`;
+  `AccessRepository.DeleteMember` and `CreateMember` in `access_repository.go`.
+- **Impact:** Storage and index growth only. Every query filters on `is_deleted`, so nothing reads the old rows.
+- **Fix:** Decide how long soft-deleted rows are kept, then purge them on a schedule.
+
+### ISS-133 · A raised change request's new rules have no ids
+
+**Type:** Gap · **Area:** server/change-requests · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** A flag request stores the rules as sent, so a rule sent without `id` is stored with `"id": ""`. The
+  flag gets a new id for it only when the request is applied (`validateRules` in `internal/core/service/flag.go`).
+- **Where:** `FlagApplicationService.CreateFlag` and `UpdateFlag` in `internal/application/flag.go`, which copy
+  `command.Rules` into the request; `app/utils/change-requests.ts` in `control-plane-client`, which invents
+  `new-<index>` placeholders.
+- **Impact:** A reviewer can't tie a new rule in a pending request to the rule the flag ends up with, and the
+  client's comparison keys new rules by position.
+- **Fix:** Assign ids to new rules when the request is raised, and apply them as stored.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
