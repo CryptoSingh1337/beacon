@@ -1,18 +1,13 @@
 package mailer
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
 	"embed"
-	"errors"
 	"fmt"
 	"html/template"
-	"mime/quotedprintable"
-	"net"
 	"net/mail"
-	"net/smtp"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -76,11 +71,18 @@ var (
 	}
 )
 
+type Message struct {
+	From    *mail.Address
+	To      *mail.Address
+	Subject string
+	Html    string
+}
+
+type Sender interface {
+	Send(ctx context.Context, msg Message) error
+}
+
 type Config struct {
-	Host                            string
-	Port                            string
-	Username                        string
-	Password                        string
 	From                            string
 	VerifyUrl                       string
 	ResetPasswordUrl                string
@@ -93,10 +95,11 @@ type Mailer struct {
 	cfg      Config
 	from     *mail.Address
 	template *template.Template
+	sender   Sender
 	timeout  time.Duration
 }
 
-func New(cfg Config) (*Mailer, error) {
+func New(cfg Config, sender Sender) (*Mailer, error) {
 	from, err := mail.ParseAddress(cfg.From)
 	if err != nil {
 		return nil, fmt.Errorf("invalid mail from address: %w", err)
@@ -105,7 +108,7 @@ func New(cfg Config) (*Mailer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Mailer{cfg: cfg, from: from, template: parsed, timeout: sendTimeout}, nil
+	return &Mailer{cfg: cfg, from: from, template: parsed, sender: sender, timeout: sendTimeout}, nil
 }
 
 func (m *Mailer) SendVerificationEmail(ctx context.Context, user domain.User, token string) error {
@@ -177,68 +180,15 @@ func (m *Mailer) send(ctx context.Context, to *mail.Address, e email, link strin
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.timeout)
 	defer cancel()
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(m.cfg.Host, m.cfg.Port))
-	if err != nil {
-		return err
-	}
-	stop := context.AfterFunc(ctx, func() {
-		conn.SetDeadline(time.Now())
-	})
-	defer stop()
-	client, err := smtp.NewClient(conn, m.cfg.Host)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-	if ok, _ := client.Extension("STARTTLS"); ok {
-		if err := client.StartTLS(&tls.Config{ServerName: m.cfg.Host}); err != nil {
-			return err
-		}
-	}
-	if ok, _ := client.Extension("AUTH"); !ok {
-		return errors.New("smtp: server doesn't support AUTH")
-	}
-	if err := client.Auth(smtp.PlainAuth("", m.cfg.Username, m.cfg.Password, m.cfg.Host)); err != nil {
-		return err
-	}
-	if err := client.Mail(m.from.Address); err != nil {
-		return err
-	}
-	if err := client.Rcpt(to.Address); err != nil {
-		return err
-	}
-	w, err := client.Data()
-	if err != nil {
-		return err
-	}
-	if _, err := w.Write(msg); err != nil {
-		return err
-	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	return client.Quit()
+	return m.sender.Send(ctx, msg)
 }
 
-func (m *Mailer) message(to *mail.Address, e email, link string) ([]byte, error) {
-	var msg bytes.Buffer
-	fmt.Fprintf(&msg, "From: %s\r\n", m.from)
-	fmt.Fprintf(&msg, "To: %s\r\n", to)
-	fmt.Fprintf(&msg, "Subject: %s\r\n", e.Subject)
-	fmt.Fprintf(&msg, "Date: %s\r\n", time.Now().Format(time.RFC1123Z))
-	msg.WriteString("MIME-Version: 1.0\r\n")
-	msg.WriteString("Content-Type: text/html; charset=UTF-8\r\n")
-	msg.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
-
-	body := quotedprintable.NewWriter(&msg)
+func (m *Mailer) message(to *mail.Address, e email, link string) (Message, error) {
+	var body strings.Builder
 	e.Name = to.Name
 	e.Link = link
-	if err := m.template.Execute(body, e); err != nil {
-		return nil, err
+	if err := m.template.Execute(&body, e); err != nil {
+		return Message{}, err
 	}
-	if err := body.Close(); err != nil {
-		return nil, err
-	}
-	return msg.Bytes(), nil
+	return Message{From: m.from, To: to, Subject: e.Subject, Html: body.String()}, nil
 }

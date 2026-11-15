@@ -16,7 +16,9 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/otpgenerator"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/passwordhasher"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/postgres"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/resendsender"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/secretcipher"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/smtpsender"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/tokenissuer"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/application"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/config"
@@ -76,18 +78,29 @@ func NewApp() *App {
 	})
 	totpSecrets := util.MustFatalWithReturn(secretcipher.New(app.Config.Api.Totp.EncryptionKey))
 	mailCfg := app.Config.Mail
+	var sender mailer.Sender
+	switch mailCfg.Provider {
+	case config.MailProviderResend:
+		if mailCfg.Resend.ApiKey == "" {
+			app.Logger.Warn("Every email will fail: mail.resend.api_key is empty")
+		}
+		sender = resendsender.New(mailCfg.Resend.ApiKey)
+	case config.MailProviderSmtp:
+		sender = smtpsender.New(smtpsender.Config{
+			Host:     mailCfg.Smtp.Host,
+			Port:     mailCfg.Smtp.Port,
+			Username: mailCfg.Smtp.Username,
+			Password: mailCfg.Smtp.Password,
+		})
+	}
 	mails := util.MustFatalWithReturn(mailer.New(mailer.Config{
-		Host:                            mailCfg.Host,
-		Port:                            mailCfg.Port,
-		Username:                        mailCfg.Username,
-		Password:                        mailCfg.Password,
 		From:                            mailCfg.From,
 		VerifyUrl:                       mailCfg.VerifyUrl,
 		ResetPasswordUrl:                mailCfg.ResetPasswordUrl,
 		ForgotPasswordUrl:               mailCfg.ForgotPasswordUrl,
 		AcceptInvitationUrl:             mailCfg.AcceptInvitationUrl,
 		AcceptOrganizationInvitationUrl: mailCfg.AcceptOrganizationInvitationUrl,
-	}))
+	}, sender))
 	app.Tasks = util.MustFatalWithReturn(executor.New(executor.Config{
 		NoOfWorkers: 4,
 		QueueSize:   64,

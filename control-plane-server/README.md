@@ -57,14 +57,15 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
   underscores (`database.url` → `DATABASE_URL`). To set a key from the environment, list it in the file, even empty.
 - The server refuses to start if a required key is empty: the server address and port, `api.public_url`,
   `database.url`, `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`,
-  `api.oauth.authorize_url`, and every `mail.*` key except the credentials. `config-prod.yaml` leaves these empty, so
-  they come from the environment in production.
+  `api.oauth.authorize_url`, `mail.provider`, `mail.from`, the five `mail.*_url` keys, and with the `smtp` provider
+  `mail.smtp.host` and `mail.smtp.port`. `config-prod.yaml` leaves these empty, so they come from the environment in
+  production. A `mail.provider` other than `resend` or `smtp` also stops it.
 - It also refuses a JWT secret shorter than 32 bytes, the minimum HS256 needs, old secrets kept for
   [rotation](#key-rotation) included. `openssl rand -base64 32` makes one.
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
-  `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.password`, and any password in
-  `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the line shows which are
-  missing.
+  `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.resend.api_key`, `mail.smtp.password`,
+  and any password in `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the
+  line shows which are missing.
 
 | Key                                            | Description                                                       |
 |------------------------------------------------|-------------------------------------------------------------------|
@@ -92,9 +93,11 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `database.idle_in_transaction_session_timeout` | Milliseconds a transaction may sit between statements             |
 | `database.transaction_timeout`                 | Milliseconds a transaction, or a statement outside one, may last  |
 | `engine.max_compiled_rules`                    | Compiled expressions the evaluation engine keeps in memory        |
-| `mail.host`, `mail.port`                       | SMTP server                                                       |
-| `mail.username`, `mail.password`               | SMTP credentials, if the server needs them                        |
-| `mail.from`                                    | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
+| `mail.provider`                                | How email is sent: `resend` or `smtp`                             |
+| `mail.from`                                    | Sender, such as `Beacon <no-reply@beacon.saransh.pro>`            |
+| `mail.resend.api_key`                          | Resend API key: a sending-only key for the `mail.from` domain     |
+| `mail.smtp.host`, `.port`                      | SMTP server                                                       |
+| `mail.smtp.username`, `.password`              | SMTP credentials, if the server needs them                        |
 | `mail.verify_url`                              | Client page for email verification links (`?token=` appended)     |
 | `mail.reset_password_url`                      | Client page for password reset links (`?token=` appended)         |
 | `mail.forgot_password_url`                     | Client page the "password changed" email links to                 |
@@ -137,6 +140,15 @@ tokens are issued for. `api.oauth.authorize_url` is the web app's consent page, 
 `https://app.example.com/oauth/authorize`. `config-dev.yaml` sets `http://localhost:9090` and
 `http://localhost:3000/oauth/authorize`. Both files list the five public OAuth paths in `api.whitelisted_path`, so an
 `API_WHITELISTED_PATH` override must keep them.
+
+Both config files send through [Resend](https://resend.com) (`mail.provider: resend`), from a domain verified in the
+Resend account. Set `MAIL_RESEND_API_KEY` to a sending-only key for that domain. Without it the server warns at startup,
+and every send fails and is only logged. Before the domain is verified, `MAIL_FROM='Beacon <onboarding@resend.dev>'`
+sends to the Resend account's own address only.
+
+`MAIL_PROVIDER=smtp` sends over SMTP instead. `config-dev.yaml` points `mail.smtp.*` at a Mailtrap sandbox: set
+`MAIL_SMTP_USERNAME` and `MAIL_SMTP_PASSWORD` to send through it. With `mail.smtp.username` empty the mailer sends
+without SMTP `AUTH`, for a relay that needs none.
 
 ## API
 
@@ -189,7 +201,10 @@ Conventions that hold for every route:
 - Emails are sent after the database work commits, and the request waits for them, except
   [forgot password](#password-reset-change-and-sign-out-everywhere)'s. A failed send is logged and the request still
   succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`), and
-  only then: a client that disconnects first doesn't stop it.
+  only then: a client that disconnects first doesn't stop it. Within those 10 seconds Resend gets up to 3 attempts
+  (`resendsender`): a `429` waits its `retry-after`, a `5xx` or network error waits 1 then 2 seconds, and any other
+  `4xx` fails at once, as does a wait that would pass the 10 seconds. Every attempt of one send carries the same
+  `Idempotency-Key`, so a retry never sends the email twice.
 - Every response has `Cache-Control: no-store`, so nothing, including a one-time API key secret, is cached.
 
 ### Lists
@@ -1910,6 +1925,7 @@ Ports and adapters (hexagonal).
 | `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                                                                        |
 | `internal/adapter/inbound/mcp/`           | The [MCP](#mcp) server: tools that each run one REST route in-process, marked as tool calls, and the instructions sent to clients                          |
 | `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine`, `otpgenerator` (TOTP), `secretcipher` (AES-GCM) |
+| `internal/adapter/outbound/mailer/`       | The emails, sent by `resendsender` (Resend) or `smtpsender` (SMTP) as `mail.provider` says                                                                  |
 | `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                                        |
 
 `cmd/init.go` wires the layers, and dependencies flow one way:

@@ -80,11 +80,17 @@ type Config struct {
 		MaxCompiledRules int `mapstructure:"max_compiled_rules"`
 	} `mapstructure:"engine"`
 	Mail struct {
-		Host                            string `mapstructure:"host"`
-		Port                            string `mapstructure:"port"`
-		Username                        string `mapstructure:"username"`
-		Password                        string `mapstructure:"password"`
-		From                            string `mapstructure:"from"`
+		Provider string `mapstructure:"provider"`
+		From     string `mapstructure:"from"`
+		Resend   struct {
+			ApiKey string `mapstructure:"api_key"`
+		} `mapstructure:"resend"`
+		Smtp struct {
+			Host     string `mapstructure:"host"`
+			Port     string `mapstructure:"port"`
+			Username string `mapstructure:"username"`
+			Password string `mapstructure:"password"`
+		} `mapstructure:"smtp"`
 		VerifyUrl                       string `mapstructure:"verify_url"`
 		ResetPasswordUrl                string `mapstructure:"reset_password_url"`
 		ForgotPasswordUrl               string `mapstructure:"forgot_password_url"`
@@ -92,6 +98,11 @@ type Config struct {
 		AcceptOrganizationInvitationUrl string `mapstructure:"accept_organization_invitation_url"`
 	} `mapstructure:"mail"`
 }
+
+const (
+	MailProviderResend = "resend"
+	MailProviderSmtp   = "smtp"
+)
 
 func Load() *Config {
 	viperCfg := viper.New()
@@ -131,8 +142,9 @@ func validate(cfg *Config) error {
 		{"api.jwt.password_reset.secrets", validSecrets(jwt.PasswordReset.Secrets)},
 		{"api.jwt.mfa.secrets", validSecrets(jwt.Mfa.Secrets)},
 		{"api.totp.encryption_key", cfg.Api.Totp.EncryptionKey != ""},
-		{"mail.host", mail.Host != ""},
-		{"mail.port", mail.Port != ""},
+		{"mail.provider", mail.Provider != ""},
+		{"mail.smtp.host", mail.Provider != MailProviderSmtp || mail.Smtp.Host != ""},
+		{"mail.smtp.port", mail.Provider != MailProviderSmtp || mail.Smtp.Port != ""},
 		{"mail.from", mail.From != ""},
 		{"mail.verify_url", mail.VerifyUrl != ""},
 		{"mail.reset_password_url", mail.ResetPasswordUrl != ""},
@@ -148,6 +160,10 @@ func validate(cfg *Config) error {
 	}
 	if len(missing) > 0 {
 		return errors.New("invalid configuration: missing or empty " + strings.Join(missing, ", "))
+	}
+	if mail.Provider != MailProviderResend && mail.Provider != MailProviderSmtp {
+		return fmt.Errorf("invalid configuration: mail.provider (MAIL_PROVIDER) is %q, which isn't %s or %s",
+			mail.Provider, MailProviderResend, MailProviderSmtp)
 	}
 	secrets := []struct {
 		key    string
@@ -206,7 +222,8 @@ func redacted(cfg Config) Config {
 	jwt.Mfa.Secrets = redactAll(jwt.Mfa.Secrets)
 	cfg.Api.Totp.EncryptionKey = redact(cfg.Api.Totp.EncryptionKey)
 	cfg.Api.Proxy.Secret = redact(cfg.Api.Proxy.Secret)
-	cfg.Mail.Password = redact(cfg.Mail.Password)
+	cfg.Mail.Resend.ApiKey = redact(cfg.Mail.Resend.ApiKey)
+	cfg.Mail.Smtp.Password = redact(cfg.Mail.Smtp.Password)
 	cfg.Database.Url = redactDatabaseUrl(cfg.Database.Url)
 	return cfg
 }

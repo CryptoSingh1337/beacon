@@ -63,11 +63,15 @@ database:
 engine:
   max_compiled_rules: 1000
 mail:
-  host: sandbox.smtp.mailtrap.io
-  port: 587
-  username: ""
-  password: ""
-  from: Beacon <no-reply@beacon.dev>
+  provider: resend
+  from: Beacon <no-reply@beacon.saransh.pro>
+  resend:
+    api_key: ""
+  smtp:
+    host: sandbox.smtp.mailtrap.io
+    port: 587
+    username: ""
+    password: ""
   verify_url: http://localhost:3000/verify-email
   reset_password_url: http://localhost:3000/reset-password
   forgot_password_url: http://localhost:3000/forgot-password

@@ -21,7 +21,8 @@ const today = [
   'Segments',
   'MCP server for AI tools',
   'OAuth for AI connectors',
-  'Change requests and approvals'
+  'Change requests and approvals',
+  'Resend email delivery'
 ]
 
 const milestones = [{

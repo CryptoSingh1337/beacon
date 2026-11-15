@@ -63,11 +63,15 @@ database:
 engine:
   max_compiled_rules: 1000
 mail:
-  host: ""
-  port: 587
-  username: ""
-  password: ""
+  provider: resend
   from: ""
+  resend:
+    api_key: ""
+  smtp:
+    host: ""
+    port: 587
+    username: ""
+    password: ""
   verify_url: ""
   reset_password_url: ""
   forgot_password_url: ""

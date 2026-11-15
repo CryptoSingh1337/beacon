@@ -268,18 +268,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** The organization audit log shows role changes that didn't happen.
 - **Fix:** Return early when the role is unchanged.
 
-### ISS-109 · The mailer refuses SMTP servers that don't offer AUTH
-
-**Type:** Bug · **Area:** server/mail · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `Mailer.send` fails unless the server advertises `AUTH`, and always authenticates. `mail.username` and
-  `mail.password` aren't required, and the README describes them as "if the server needs them".
-- **Repro:** Point `mail.host` at a relay that doesn't advertise `AUTH` and sign up: the log shows
-  `smtp: server doesn't support AUTH` and no email arrives.
-- **Where:** `Mailer.send` in `internal/adapter/outbound/mailer/mailer.go`.
-- **Impact:** A self-hosted install behind an internal relay, or a local test without credentials, can't send mail.
-- **Fix:** Skip `AUTH` when `mail.username` is empty.
-
 ### ISS-112 · An organization invitation can't be accepted after joining through a project invitation
 
 **Type:** Gap · **Area:** server/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -493,6 +481,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-109 | The mailer refuses SMTP servers that don't offer AUTH                                      | Fixed                                          | 2026-11-15 |
 | ISS-115 | No statement or request timeout bounds database work                                       | Fixed                                          | 2026-11-15 |
 | ISS-123 | Batch writes run one statement per item                                                    | Fixed                                          | 2026-11-15 |
 | ISS-122 | Segment and attribute usage checks scan every flag's rules                                 | Fixed                                          | 2026-11-15 |

@@ -54,14 +54,14 @@ go build -o "$E2E/migrate" ./cmd/migrate
 
 - **Where to run it:** start the server from `control-plane-server/`, because it reads `./config-$GO_ENV.yaml`.
 - **Config overrides:** every dotted config key can be overridden by an upper-case environment variable with `_` in place of each dot, so `api.server.port` becomes `API_SERVER_PORT`.
-- **Mail:** `config-dev.yaml` points at a real SMTP sandbox with the developer's credentials. Point `MAIL_HOST` and `MAIL_PORT` at a closed local port, so every send fails at once and nothing leaves the machine. Otherwise each sign-up, invite and password email logs in to that account, failed logins get it locked out, and every request that sends mail waits seconds on SMTP.
+- **Mail:** never let a run send real mail. Set `MAIL_PROVIDER=smtp` and point `MAIL_SMTP_HOST` and `MAIL_SMTP_PORT` at a closed local port, so every send fails at once and nothing leaves the machine. Otherwise each sign-up, invite and password email goes to Resend (the default provider) with whatever key the shell holds, or logs in to whatever SMTP account the config names, and every request that sends mail waits on it.
 - **OAuth:** point `api.public_url` at the E2E control plane, so the OAuth metadata, the `/mcp` `401` header and the
   `resource` check name it.
 - **Run it in the background** with its output going to a log file.
 
 ```sh
 cd control-plane-server && GO_ENV=dev API_SERVER_PORT=18080 API_PUBLIC_URL=http://localhost:18080 \
-  DATABASE_URL="$DB_URL" MAIL_HOST=127.0.0.1 MAIL_PORT=1 \
+  DATABASE_URL="$DB_URL" MAIL_PROVIDER=smtp MAIL_SMTP_HOST=127.0.0.1 MAIL_SMTP_PORT=1 \
   "$E2E/control-plane-server" > "$E2E/control-plane-server.log" 2>&1
 ```
 

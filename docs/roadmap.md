@@ -145,6 +145,7 @@ attributes they use.
 
 | ID       | Title                                 | Date       |
 |----------|---------------------------------------|------------|
+| FEAT-034 | Resend email delivery                 | 2026-11-15 |
 | FEAT-023 | Change requests                       | 2026-11-09 |
 | FEAT-033 | MCP OAuth sign-in                     | 2026-11-08 |
 | FEAT-019 | MCP server                            | 2026-11-08 |

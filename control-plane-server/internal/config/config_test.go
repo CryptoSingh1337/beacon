@@ -80,6 +80,42 @@ func TestValidate_PublicUrl(t *testing.T) {
 	}
 }
 
+func TestValidate_MailProvider(t *testing.T) {
+	tests := []struct {
+		name     string
+		provider string
+		smtpHost string
+		smtpPort string
+		wantErr  []string
+	}{
+		{"resend needs no SMTP server", MailProviderResend, "", "", nil},
+		{"smtp with a server", MailProviderSmtp, "localhost", "587", nil},
+		{"smtp without a server", MailProviderSmtp, "", "", []string{"mail.smtp.host (MAIL_SMTP_HOST)", "mail.smtp.port (MAIL_SMTP_PORT)"}},
+		{"no provider", "", "", "", []string{"mail.provider (MAIL_PROVIDER)"}},
+		{"unknown provider", "sendgrid", "", "", []string{`mail.provider (MAIL_PROVIDER) is "sendgrid", which isn't resend or smtp`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Mail.Provider = tt.provider
+			cfg.Mail.Smtp.Host = tt.smtpHost
+			cfg.Mail.Smtp.Port = tt.smtpPort
+			err := validate(cfg)
+			if tt.wantErr == nil {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			for _, want := range tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("error = %v, want one holding %s", err, want)
+				}
+			}
+		})
+	}
+}
+
 func TestValidate_RequiresTotpKeys(t *testing.T) {
 	cfg := validConfig()
 	cfg.Api.Jwt.Mfa.Secrets = nil
@@ -149,14 +185,15 @@ func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	cfg.Api.Jwt.Mfa.Secrets = []string{"mfa-secret"}
 	cfg.Api.Totp.EncryptionKey = "totp-key-secret"
 	cfg.Api.Proxy.Secret = "proxy-secret"
-	cfg.Mail.Username = "mail-user"
-	cfg.Mail.Password = "mail-secret"
+	cfg.Mail.Smtp.Username = "mail-user"
+	cfg.Mail.Smtp.Password = "mail-secret"
+	cfg.Mail.Resend.ApiKey = "re_resend-secret"
 	cfg.Database.Url = "postgres://beacon:db-secret@localhost:5432/beacon?sslmode=disable&sslpassword=key-secret"
 
 	var line bytes.Buffer
 	slog.New(slog.NewTextHandler(&line, nil)).Info("Configuration loaded", "config", redacted(*cfg))
 
-	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "proxy-secret", "mail-secret", "db-secret", "key-secret"} {
+	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "proxy-secret", "mail-secret", "resend-secret", "db-secret", "key-secret"} {
 		if strings.Contains(line.String(), secret) {
 			t.Errorf("log line holds %q: %s", secret, line.String())
 		}
@@ -166,7 +203,8 @@ func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 			t.Errorf("log line lacks %q: %s", kept, line.String())
 		}
 	}
-	if cfg.Api.Jwt.AccessToken.Secrets[0] != "access-secret-new" || cfg.Mail.Password != "mail-secret" {
+	if cfg.Api.Jwt.AccessToken.Secrets[0] != "access-secret-new" || cfg.Mail.Smtp.Password != "mail-secret" ||
+		cfg.Mail.Resend.ApiKey != "re_resend-secret" {
 		t.Fatal("redacting changed the loaded configuration")
 	}
 }
@@ -207,8 +245,7 @@ func validConfig() *Config {
 	cfg.Api.Jwt.PasswordReset.Secrets = []string{strings.Repeat("p", 32)}
 	cfg.Api.Jwt.Mfa.Secrets = []string{strings.Repeat("m", 32)}
 	cfg.Api.Totp.EncryptionKey = "a2V5"
-	cfg.Mail.Host = "localhost"
-	cfg.Mail.Port = "587"
+	cfg.Mail.Provider = MailProviderResend
 	cfg.Mail.From = "Beacon <no-reply@beacon.dev>"
 	cfg.Mail.VerifyUrl = "http://localhost:3000/verify-email"
 	cfg.Mail.ResetPasswordUrl = "http://localhost:3000/reset-password"
