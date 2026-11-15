@@ -57,18 +57,19 @@ func (s *FlagDomainService) Create(ctx context.Context, command domain.CreateFla
 	return s.create(ctx, flag)
 }
 
-func (s *FlagDomainService) CheckCreate(ctx context.Context, command domain.CreateFlagCommand) error {
-	if _, err := s.checkCreate(ctx, command); err != nil {
-		return err
+func (s *FlagDomainService) CheckCreate(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
+	flag, err := s.checkCreate(ctx, command)
+	if err != nil {
+		return domain.Flag{}, err
 	}
 	existing, err := s.flags.FindByKeys(ctx, command.EnvironmentId, []string{command.Key})
 	if err != nil {
-		return err
+		return domain.Flag{}, err
 	}
 	if len(existing) > 0 {
-		return domain.ErrFlagKeyTaken
+		return domain.Flag{}, domain.ErrFlagKeyTaken
 	}
-	return nil
+	return flag, nil
 }
 
 func (s *FlagDomainService) checkCreate(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, error) {
@@ -539,9 +540,27 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 	return written, nil
 }
 
-func (s *FlagDomainService) CheckPromote(ctx context.Context, command domain.PromoteFlagsCommand) error {
-	_, err := s.checkPromote(ctx, command)
-	return err
+func (s *FlagDomainService) CheckPromote(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
+	return s.checkPromote(ctx, command)
+}
+
+func (s *FlagDomainService) CheckSourcesUnchanged(ctx context.Context, sourceEnvironmentId uint64, expected []domain.ChangeRequestFlag) error {
+	keys := make([]string, 0, len(expected))
+	for _, flag := range expected {
+		keys = append(keys, flag.Key)
+	}
+	sources, err := s.flags.FindByKeys(ctx, sourceEnvironmentId, keys)
+	if err != nil {
+		return err
+	}
+	sourceByKey := flagsByKey(sources)
+	for _, flag := range expected {
+		source, ok := sourceByKey[flag.Key]
+		if !ok || source.Version != flag.Version || source.Temporary != flag.Temporary || !slices.Equal(source.Tags, flag.Tags) {
+			return fmt.Errorf("%s: %w", flag.Key, domain.ErrFlagChanged)
+		}
+	}
+	return nil
 }
 
 func (s *FlagDomainService) checkPromote(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, error) {
@@ -819,6 +838,41 @@ func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64,
 		return err
 	}
 	return unknownSegment(keys, positions, segments)
+}
+
+func (s *FlagDomainService) SegmentVersions(ctx context.Context, projectId uint64, keys []string) ([]domain.ChangeRequestSegment, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	segments, err := s.segments.FindByKeys(ctx, projectId, keys)
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]domain.ChangeRequestSegment, 0, len(segments))
+	for _, segment := range segments {
+		versions = append(versions, domain.ChangeRequestSegment{Id: segment.Id, Key: segment.Key, Version: segment.Version})
+	}
+	return versions, nil
+}
+
+func (s *FlagDomainService) CheckSegmentsUnchanged(ctx context.Context, projectId uint64, expected []domain.ChangeRequestSegment) error {
+	if len(expected) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(expected))
+	for _, segment := range expected {
+		keys = append(keys, segment.Key)
+	}
+	segments, err := s.segments.FindByKeys(ctx, projectId, keys)
+	if err != nil {
+		return err
+	}
+	for _, segment := range expected {
+		if !slices.ContainsFunc(segments, func(stored domain.Segment) bool { return stored.Id == segment.Id && stored.Version == segment.Version }) {
+			return fmt.Errorf("%s: %w", segment.Key, domain.ErrSegmentChanged)
+		}
+	}
+	return nil
 }
 
 func unknownSegment(keys []string, positions map[string]int, segments []domain.Segment) error {

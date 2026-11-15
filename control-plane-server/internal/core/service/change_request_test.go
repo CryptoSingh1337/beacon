@@ -370,6 +370,115 @@ func TestCheckUnchanged(t *testing.T) {
 	}
 }
 
+func TestSegmentVersions(t *testing.T) {
+	f := newFlagFixture()
+	versions, err := f.svc.SegmentVersions(context.Background(), 5, []string{"beta-riders"})
+	if err != nil || !slices.Equal(versions, []domain.ChangeRequestSegment{{Id: 1, Key: "beta-riders", Version: 1}}) {
+		t.Fatalf("SegmentVersions = %+v, %v, want beta-riders at version 1", versions, err)
+	}
+	none, err := f.svc.SegmentVersions(context.Background(), 5, nil)
+	if err != nil || len(none) != 0 || len(f.segments.keyLookups) != 1 {
+		t.Fatalf("SegmentVersions without keys = %+v, %v after %d lookups, want nothing and no lookup", none, err, len(f.segments.keyLookups))
+	}
+}
+
+func TestCheckSegmentsUnchanged(t *testing.T) {
+	recorded := []domain.ChangeRequestSegment{{Id: 1, Key: "beta-riders", Version: 1}}
+	tests := []struct {
+		name     string
+		expected []domain.ChangeRequestSegment
+		change   func(segments *fakeSegments)
+		want     error
+	}{
+		{"same version", recorded, func(*fakeSegments) {}, nil},
+		{"none recorded", nil, func(segments *fakeSegments) { segments.segments = map[uint64]domain.Segment{} }, nil},
+		{"edited since", recorded, func(segments *fakeSegments) {
+			segment := segments.segments[1]
+			segment.Version = 2
+			segments.segments[1] = segment
+		}, domain.ErrSegmentChanged},
+		{"deleted since", recorded, func(segments *fakeSegments) {
+			segment := segments.segments[1]
+			segment.IsDeleted = true
+			segments.segments[1] = segment
+		}, domain.ErrSegmentChanged},
+		{"deleted and created again", recorded, func(segments *fakeSegments) {
+			segment := segments.segments[1]
+			segment.IsDeleted = true
+			segments.segments[1] = segment
+			segment.Id, segment.IsDeleted = 2, false
+			segments.segments[2] = segment
+			segments.nextId = 2
+		}, domain.ErrSegmentChanged},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFlagFixture()
+			tt.change(f.segments)
+			err := f.svc.CheckSegmentsUnchanged(context.Background(), 5, tt.expected)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("CheckSegmentsUnchanged err = %v, want %v", err, tt.want)
+			}
+			if tt.want != nil && err.Error() != "beta-riders: segment was changed since you read it" {
+				t.Fatalf("CheckSegmentsUnchanged err = %q, want it to name the segment", err)
+			}
+		})
+	}
+}
+
+func TestCheckSourcesUnchanged(t *testing.T) {
+	recorded := []domain.ChangeRequestFlag{
+		{Key: "checkout", Version: 4, TargetVersion: new(uint64(2)), Tags: []string{"pricing"}},
+		{Key: "tips", Version: 1, Temporary: true},
+	}
+	tests := []struct {
+		name   string
+		change func(source *domain.Flag)
+		want   error
+	}{
+		{"unchanged", func(*domain.Flag) {}, nil},
+		{"tags changed since", func(source *domain.Flag) { source.Tags = []string{"pricing", "web"} }, domain.ErrFlagChanged},
+		{"lifetime changed since", func(source *domain.Flag) { source.Temporary = true }, domain.ErrFlagChanged},
+		{"updated since", func(source *domain.Flag) { source.Version = 5 }, domain.ErrFlagChanged},
+		{"deleted since", func(source *domain.Flag) { source.IsDeleted = true }, domain.ErrFlagChanged},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPromotionFixture()
+			source := f.flags.flags[1]
+			tt.change(&source)
+			f.flags.flags[1] = source
+			err := f.svc.CheckSourcesUnchanged(context.Background(), 6, recorded)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("CheckSourcesUnchanged err = %v, want %v", err, tt.want)
+			}
+			if tt.want != nil && err.Error() != "checkout: flag was changed since you read it" {
+				t.Fatalf("CheckSourcesUnchanged err = %q, want it to name the flag", err)
+			}
+		})
+	}
+}
+
+func TestFlagChecks_ReturnWhatARequestRecords(t *testing.T) {
+	f := newFlagFixture()
+	command := createFlagCommand("beta", domain.BOOLEAN, "true")
+	command.ProjectId = 5
+	command.Rules = []domain.FlagRule{{Expression: new(`in segment "beta-riders"`), Value: "true"}, {Value: "false"}}
+	checked, err := f.svc.CheckCreate(context.Background(), command)
+	if err != nil || !slices.Equal(checked.SegmentKeys, []string{"beta-riders"}) {
+		t.Fatalf("CheckCreate = %+v, %v, want the segments its rules name", checked, err)
+	}
+	p := newPromotionFixture()
+	promoted, err := p.svc.CheckPromote(context.Background(), promoteCommand())
+	if err != nil || len(promoted) != 2 || promoted[0].Key != "checkout" || !slices.Equal(promoted[0].Tags, []string{"pricing"}) || promoted[0].Temporary ||
+		promoted[1].Key != "tips" || !promoted[1].Temporary {
+		t.Fatalf("CheckPromote = %+v, %v, want the sources' tags and lifetimes in request order", promoted, err)
+	}
+	if len(p.flags.flags) != 3 || len(p.versions.versions) != 0 {
+		t.Fatalf("flags = %+v, versions = %+v, want nothing written", p.flags.flags, p.versions.versions)
+	}
+}
+
 func TestFlagChecks_CarryTheStoredKey(t *testing.T) {
 	f := newFlagFixture()
 	created, err := f.svc.Create(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
@@ -403,13 +512,16 @@ func TestFlagChecks_ValidateWithoutWriting(t *testing.T) {
 		want  error
 	}{
 		{"create", func(f flagFixture) error {
-			return f.svc.CheckCreate(context.Background(), createFlagCommand("new", domain.BOOLEAN, "true"))
+			_, err := f.svc.CheckCreate(context.Background(), createFlagCommand("new", domain.BOOLEAN, "true"))
+			return err
 		}, nil},
 		{"create with a taken key", func(f flagFixture) error {
-			return f.svc.CheckCreate(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+			_, err := f.svc.CheckCreate(context.Background(), createFlagCommand("dark", domain.BOOLEAN, "true"))
+			return err
 		}, domain.ErrFlagKeyTaken},
 		{"create with a wrong value", func(f flagFixture) error {
-			return f.svc.CheckCreate(context.Background(), createFlagCommand("new", domain.BOOLEAN, `"text"`))
+			_, err := f.svc.CheckCreate(context.Background(), createFlagCommand("new", domain.BOOLEAN, `"text"`))
+			return err
 		}, domain.ErrInvalidInput},
 		{"update", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(3, 1)); return err }, nil},
 		{"update from a stale version", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(2, 1)); return err }, domain.ErrFlagChanged},

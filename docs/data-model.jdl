@@ -385,7 +385,8 @@ entity ChangeRequest {
      * JSONB with a required "schema" key ("v1") naming its layout, otherwise by type. Times are in UTC.
      * FLAG_CREATE: the POST body. FLAG_UPDATE: flag_id, version and the PUT body. FLAG_PATCH: flag_id, version, the PATCH body and before, those fields' values when raised.
      * FLAG_RESTORE: flag_id, version, restore_version. FLAG_ARCHIVE and FLAG_UNARCHIVE: flags [{id, key, version}]. FLAG_DELETE: flag_id, key, version.
-     * FLAG_PROMOTE: the POST body. SEGMENT_UPDATE: segment_id, version and the PUT body.
+     * FLAG_PROMOTE: the POST body, each of its flags with the source's tags and temporary when raised. SEGMENT_UPDATE: segment_id, version and the PUT body.
+     * FLAG_CREATE, FLAG_UPDATE, FLAG_RESTORE and FLAG_PROMOTE also hold segments [{id, key, version}], the segments their rules name when raised; approving fails if one changed.
      */
     change TextBlob required
     isDeleted Boolean required

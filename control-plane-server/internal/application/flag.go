@@ -33,7 +33,12 @@ func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.
 			flag, err = s.applyCreate(ctx, command)
 			return err
 		}
-		if err := s.flags.CheckCreate(ctx, command); err != nil {
+		checked, err := s.flags.CheckCreate(ctx, command)
+		if err != nil {
+			return err
+		}
+		segments, err := s.flags.SegmentVersions(ctx, command.ProjectId, checked.SegmentKeys)
+		if err != nil {
 			return err
 		}
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
@@ -53,6 +58,7 @@ func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.
 				Rollout:     command.Rollout,
 				StartsAt:    command.StartsAt,
 				EndsAt:      command.EndsAt,
+				Segments:    segments,
 			},
 			CreatedBy: command.UserId,
 		})
@@ -109,6 +115,10 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 		if err != nil {
 			return err
 		}
+		segments, err := s.flags.SegmentVersions(ctx, command.ProjectId, checked.SegmentKeys)
+		if err != nil {
+			return err
+		}
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
 			ProjectId:     command.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
@@ -123,6 +133,7 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 				Rollout:     command.Rollout,
 				StartsAt:    &command.StartsAt,
 				EndsAt:      command.EndsAt,
+				Segments:    segments,
 			},
 			CreatedBy: command.UserId,
 		})
@@ -167,12 +178,16 @@ func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command
 		if err != nil {
 			return err
 		}
+		segments, err := s.flags.SegmentVersions(ctx, command.ProjectId, checked.SegmentKeys)
+		if err != nil {
+			return err
+		}
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
 			ProjectId:     command.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
 			Type:          domain.ChangeRequestFlagRestore,
 			TargetName:    checked.Key,
-			Change:        domain.ChangeRequestChange{FlagId: command.FlagId, Version: command.Version, RestoreVersion: command.RestoreVersion},
+			Change:        domain.ChangeRequestChange{FlagId: command.FlagId, Version: command.Version, RestoreVersion: command.RestoreVersion, Segments: segments},
 			CreatedBy:     command.UserId,
 		})
 		return err
@@ -378,19 +393,32 @@ func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domai
 			flags, err = s.applyPromote(ctx, command)
 			return err
 		}
-		if err := s.flags.CheckPromote(ctx, command); err != nil {
+		promoted, err := s.flags.CheckPromote(ctx, command)
+		if err != nil {
 			return err
 		}
 		promotions := make([]domain.ChangeRequestFlag, 0, len(command.Flags))
-		for _, promotion := range command.Flags {
-			promotions = append(promotions, domain.ChangeRequestFlag{Key: promotion.Key, Version: promotion.Version, TargetVersion: promotion.TargetVersion})
+		var segmentKeys []string
+		for i, promotion := range command.Flags {
+			promotions = append(promotions, domain.ChangeRequestFlag{
+				Key:           promotion.Key,
+				Version:       promotion.Version,
+				TargetVersion: promotion.TargetVersion,
+				Tags:          promoted[i].Tags,
+				Temporary:     promoted[i].Temporary,
+			})
+			segmentKeys = append(segmentKeys, promoted[i].SegmentKeys...)
+		}
+		segments, err := s.flags.SegmentVersions(ctx, command.Access.ProjectId, segmentKeys)
+		if err != nil {
+			return err
 		}
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
 			ProjectId:     command.Access.ProjectId,
 			EnvironmentId: &command.EnvironmentId,
 			Type:          domain.ChangeRequestFlagPromote,
 			TargetName:    changeRequestFlagsTargetName(promotions),
-			Change:        domain.ChangeRequestChange{SourceEnvironmentId: command.SourceEnvironmentId, Flags: promotions},
+			Change:        domain.ChangeRequestChange{SourceEnvironmentId: command.SourceEnvironmentId, Flags: promotions, Segments: segments},
 			CreatedBy:     command.UserId,
 		})
 		return err
@@ -465,6 +493,9 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 	change := request.Change
 	environmentId := *request.EnvironmentId
 	expected := []domain.ChangeRequestFlag{{Id: change.FlagId, Key: request.TargetName, Version: change.Version}}
+	if err := s.flags.CheckSegmentsUnchanged(ctx, request.ProjectId, change.Segments); err != nil {
+		return err
+	}
 	switch request.Type {
 	case domain.ChangeRequestFlagCreate:
 		_, err := s.applyCreate(ctx, domain.CreateFlagCommand{
@@ -541,6 +572,9 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		_, err := s.applyUnarchive(ctx, domain.UnarchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
 		return err
 	case domain.ChangeRequestFlagPromote:
+		if err := s.flags.CheckSourcesUnchanged(ctx, change.SourceEnvironmentId, change.Flags); err != nil {
+			return err
+		}
 		promotions := make([]domain.FlagPromotion, 0, len(change.Flags))
 		for _, flag := range change.Flags {
 			promotions = append(promotions, domain.FlagPromotion{Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion})

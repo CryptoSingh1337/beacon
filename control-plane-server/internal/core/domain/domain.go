@@ -646,6 +646,7 @@ type ChangeRequestChange struct {
 	EndsAt              *time.Time
 	Expression          string
 	Before              *FlagPatch
+	Segments            []ChangeRequestSegment
 }
 
 type ChangeRequestFlag struct {
@@ -653,6 +654,14 @@ type ChangeRequestFlag struct {
 	Key           string
 	Version       uint64
 	TargetVersion *uint64
+	Tags          []string
+	Temporary     bool
+}
+
+type ChangeRequestSegment struct {
+	Id      uint64
+	Key     string
+	Version uint64
 }
 
 type ChangeRequestWithActors struct {

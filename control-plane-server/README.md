@@ -1203,10 +1203,10 @@ request instead of `200` or `201`.
 
 | Status | When                                                                                                                                                                                                                      |
 |--------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | `status` other than `PENDING`, `APPLIED` or `CLOSED`, a non-numeric `environment_id` or id, or, on approve, a change that no longer validates, such as a rule naming a deleted segment                                    |
+| `400`  | `status` other than `PENDING`, `APPLIED` or `CLOSED`, a non-numeric `environment_id` or id, or, on approve, a change that no longer validates, such as a new rollout attribute that is no longer an identifier            |
 | `403`  | Any key or OAuth token on approve or close (`this route needs a signed-in session`), a missing action, closing someone else's request without being allowed to approve it, or `you can't approve your own change request` |
 | `404`  | The user isn't a member of the project, the request doesn't exist or belongs to another project, or it is a flag request in an environment the user can't read                                                            |
-| `409`  | The request isn't pending (`change request is no longer pending`), or its target changed or is gone (`checkout-v2: flag was changed since you read it`, `segment was changed since you read it`)                          |
+| `409`  | The request isn't pending (`change request is no longer pending`), or its target or a segment it names changed or is gone (`dark: flag was changed since you read it`, `beta: segment was changed since you read it`)     |
 
 - `status` is `PENDING`, `APPLIED` or `CLOSED`. `created_by` is the author, and `updated_by` is whoever approved or
   closed it. `environment_id` is `null` on a segment request, which can reach several environments.
@@ -1227,6 +1227,10 @@ request instead of `200` or `201`.
   while protection was off. A `FLAG_PATCH` also fails if a `before` value changed, because PATCH doesn't bump
   `version`. A failed approval leaves the request `PENDING`: its author or an approver closes it, and the author
   raises a new one.
+- A create, PUT, restore or promote request keeps the `id` and `version` of each segment its rules name, and approving
+  fails if one changed or was deleted, even if it was then created again
+  (`FlagDomainService.CheckSegmentsUnchanged`). A promote request also keeps each source flag's `tags` and
+  `temporary`, and fails if they changed (`CheckSourcesUnchanged`). These aren't in the response's `change`.
 - The applied change is recorded as the author's: `updated_by`, the [version history](#version-history) and the flag's
   or segment's audit event name them. The approver is on the request and on its `change_request.approved` event.
 - A `GRADUAL` rollout a request sets starts at approval if its `starts_at` has passed by then, so a late approval
@@ -1234,7 +1238,8 @@ request instead of `200` or `201`.
   `internal/core/service/rollout.go`). Restoring keeps the version's `starts_at`, as a direct restore does.
 - Whether a segment is in use is checked under the project's lock, as for [deleting one](#deleting-a-segment), so a
   flag save can't start using it during the check (`SegmentDomainService.ProtectedEnvironments`). A pending flag
-  request doesn't count as using a segment.
+  request doesn't count as using a segment: an edit to one only a pending request names applies directly, and that
+  request can then no longer be approved.
 - A request stays pending if protection is turned off, and outlives its author's access, like an invitation.
 
 **Who can do what**

@@ -232,33 +232,42 @@ type ChangeRequestEntity struct {
 }
 
 type ChangeRequestChangeEntity struct {
-	Schema              string                    `json:"schema"`
-	FlagId              uint64                    `json:"flag_id,omitzero"`
-	SegmentId           uint64                    `json:"segment_id,omitzero"`
-	Version             uint64                    `json:"version,omitzero"`
-	RestoreVersion      uint64                    `json:"restore_version,omitzero"`
-	SourceEnvironmentId uint64                    `json:"source_environment_id,omitzero"`
-	Flags               []ChangeRequestFlagEntity `json:"flags,omitzero"`
-	Key                 string                    `json:"key,omitzero"`
-	Name                string                    `json:"name,omitzero"`
-	Description         *string                   `json:"description,omitzero"`
-	Type                domain.FlagType           `json:"type,omitzero"`
-	Enabled             *bool                     `json:"enabled,omitzero"`
-	Tags                []string                  `json:"tags,omitzero"`
-	Temporary           *bool                     `json:"temporary,omitzero"`
-	Rules               []FlagRuleEntity          `json:"rules,omitzero"`
-	Rollout             *FlagRolloutEntity        `json:"rollout,omitzero"`
-	StartsAt            *time.Time                `json:"starts_at,omitempty"`
-	EndsAt              *time.Time                `json:"ends_at,omitempty"`
-	Expression          string                    `json:"expression,omitzero"`
-	Before              *FlagPatchEntity          `json:"before,omitzero"`
+	Schema              string                       `json:"schema"`
+	FlagId              uint64                       `json:"flag_id,omitzero"`
+	SegmentId           uint64                       `json:"segment_id,omitzero"`
+	Version             uint64                       `json:"version,omitzero"`
+	RestoreVersion      uint64                       `json:"restore_version,omitzero"`
+	SourceEnvironmentId uint64                       `json:"source_environment_id,omitzero"`
+	Flags               []ChangeRequestFlagEntity    `json:"flags,omitzero"`
+	Key                 string                       `json:"key,omitzero"`
+	Name                string                       `json:"name,omitzero"`
+	Description         *string                      `json:"description,omitzero"`
+	Type                domain.FlagType              `json:"type,omitzero"`
+	Enabled             *bool                        `json:"enabled,omitzero"`
+	Tags                []string                     `json:"tags,omitzero"`
+	Temporary           *bool                        `json:"temporary,omitzero"`
+	Rules               []FlagRuleEntity             `json:"rules,omitzero"`
+	Rollout             *FlagRolloutEntity           `json:"rollout,omitzero"`
+	StartsAt            *time.Time                   `json:"starts_at,omitempty"`
+	EndsAt              *time.Time                   `json:"ends_at,omitempty"`
+	Expression          string                       `json:"expression,omitzero"`
+	Before              *FlagPatchEntity             `json:"before,omitzero"`
+	Segments            []ChangeRequestSegmentEntity `json:"segments,omitzero"`
 }
 
 type ChangeRequestFlagEntity struct {
-	Id            uint64  `json:"id,omitzero"`
-	Key           string  `json:"key"`
-	Version       uint64  `json:"version"`
-	TargetVersion *uint64 `json:"target_version,omitzero"`
+	Id            uint64   `json:"id,omitzero"`
+	Key           string   `json:"key"`
+	Version       uint64   `json:"version"`
+	TargetVersion *uint64  `json:"target_version,omitzero"`
+	Tags          []string `json:"tags,omitzero"`
+	Temporary     bool     `json:"temporary,omitzero"`
+}
+
+type ChangeRequestSegmentEntity struct {
+	Id      uint64 `json:"id"`
+	Key     string `json:"key"`
+	Version uint64 `json:"version"`
 }
 
 type FlagPatchEntity struct {

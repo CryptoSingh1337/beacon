@@ -43,8 +43,9 @@ func TestChangeRequestRepository(t *testing.T) {
 			Schema: domain.RolloutConfigSchema, Attribute: "Rider.id", Steps: []domain.RolloutStep{{AfterMinutes: 0, Percentage: 10}},
 		}},
 		StartsAt: &startsAt,
-		Flags:    []domain.ChangeRequestFlag{{Key: "dark", Version: 2, TargetVersion: new(uint64(1))}},
+		Flags:    []domain.ChangeRequestFlag{{Key: "dark", Version: 2, TargetVersion: new(uint64(1)), Tags: []string{"web"}, Temporary: true}},
 		Before:   &domain.FlagPatch{Enabled: new(false), Tags: []string{"web"}},
+		Segments: []domain.ChangeRequestSegment{{Id: 3, Key: "beta-riders", Version: 2}},
 	}
 	request := func(projectId uint64, environmentId *uint64, targetName string) domain.ChangeRequest {
 		return domain.ChangeRequest{

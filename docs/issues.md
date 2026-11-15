@@ -62,24 +62,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-096 · A segment can change under a pending flag request that names it
-
-**Type:** Security · **Area:** server/change-requests · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** A segment edit needs approval only when a saved flag in a protected environment uses the segment. A
-  pending flag request that adds `in segment "s"` doesn't count, and approval checks only that the segment exists, so
-  the segment can be rewritten between review and approval.
-- **Where:** `SegmentDomainService.ProtectedEnvironments` in `internal/core/service/segment.go` and
-  `FlagDomainService.checkSegments` in `flag.go`.
-- **Impact:** A member with `flag:update` and `segment:manage`, which the built-in `EDITOR` has, raises a production
-  flag request targeting a segment of one tester, widens the segment to everyone with a direct `PUT`, and the approval
-  ships that audience.
-- **Fix:** Store the versions of the segments a request refers to when it is raised, and fail approval when one
-  changed.
-- **Notes:** The README says a pending flag request doesn't count as using a segment, but not this result. A
-  `FLAG_PROMOTE` request has the same gap for the source flag's `tags` and `temporary`, which are read at approval and
-  don't bump `version`.
-
 ### ISS-100 · Google sign-in links to a verified account by email alone
 
 **Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -271,6 +253,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-096 | A segment can change under a pending flag request that names it                            | Fixed                                          | 2026-11-15 |
 | ISS-094 | The invitation role check costs seconds of CPU per role in a large project                 | Fixed                                          | 2026-11-15 |
 | ISS-131 | Archive and unarchive answer with no data                                                  | Fixed                                          | 2026-11-15 |
 | ISS-107 | Patching a flag to the values it already has records an event                              | Fixed                                          | 2026-11-15 |

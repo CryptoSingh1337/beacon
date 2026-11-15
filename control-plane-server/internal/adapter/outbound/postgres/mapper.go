@@ -432,10 +432,13 @@ func toChangeRequestChangeDomain(e ChangeRequestChangeEntity) domain.ChangeReque
 		change.Rules = toFlagRulesDomain(e.Rules)
 	}
 	for _, flag := range e.Flags {
-		change.Flags = append(change.Flags, domain.ChangeRequestFlag{Id: flag.Id, Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion})
+		change.Flags = append(change.Flags, domain.ChangeRequestFlag{Id: flag.Id, Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion, Tags: flag.Tags, Temporary: flag.Temporary})
 	}
 	if e.Before != nil {
 		change.Before = &domain.FlagPatch{Enabled: e.Before.Enabled, Tags: e.Before.Tags, Temporary: e.Before.Temporary}
+	}
+	for _, segment := range e.Segments {
+		change.Segments = append(change.Segments, domain.ChangeRequestSegment{Id: segment.Id, Key: segment.Key, Version: segment.Version})
 	}
 	return change
 }
@@ -464,10 +467,13 @@ func toChangeRequestChangeEntity(d domain.ChangeRequestChange) ChangeRequestChan
 		change.Rules = toFlagRulesEntity(d.Rules)
 	}
 	for _, flag := range d.Flags {
-		change.Flags = append(change.Flags, ChangeRequestFlagEntity{Id: flag.Id, Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion})
+		change.Flags = append(change.Flags, ChangeRequestFlagEntity{Id: flag.Id, Key: flag.Key, Version: flag.Version, TargetVersion: flag.TargetVersion, Tags: flag.Tags, Temporary: flag.Temporary})
 	}
 	if d.Before != nil {
 		change.Before = &FlagPatchEntity{Enabled: d.Before.Enabled, Tags: d.Before.Tags, Temporary: d.Before.Temporary}
+	}
+	for _, segment := range d.Segments {
+		change.Segments = append(change.Segments, ChangeRequestSegmentEntity{Id: segment.Id, Key: segment.Key, Version: segment.Version})
 	}
 	return change
 }
