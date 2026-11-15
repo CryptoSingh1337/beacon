@@ -273,15 +273,76 @@ func readable(accesses []domain.Access) ([]domain.Access, error) {
 	return kept, nil
 }
 
-func actionResources(projectKey string, action string, environments []domain.Environment) []string {
-	if domain.ActionResourceTypes[action] != domain.ENVIRONMENT {
-		return []string{domain.ProjectResource(projectKey)}
-	}
-	resources := []string{domain.EnvironmentResource(projectKey, "*")}
+func checkedResources(projectKey string, environments []domain.Environment) map[domain.ResourceType][]string {
+	environmentResources := []string{domain.EnvironmentResource(projectKey, "*")}
 	for _, environment := range environments {
-		resources = append(resources, domain.EnvironmentResource(projectKey, environment.Key))
+		environmentResources = append(environmentResources, domain.EnvironmentResource(projectKey, environment.Key))
 	}
-	return resources
+	return map[domain.ResourceType][]string{
+		domain.PROJECT:     {domain.ProjectResource(projectKey)},
+		domain.ENVIRONMENT: environmentResources,
+	}
+}
+
+func allowedResources(ctx context.Context, documents []domain.PolicyDocument, resources map[domain.ResourceType][]string) (map[string][]bool, error) {
+	allowed := make(map[string][]bool, len(domain.ActionResourceTypes))
+	denied := make(map[string][]bool, len(domain.ActionResourceTypes))
+	for action, resourceType := range domain.ActionResourceTypes {
+		allowed[action] = make([]bool, len(resources[resourceType]))
+		denied[action] = make([]bool, len(resources[resourceType]))
+	}
+	for _, document := range documents {
+		if document.Schema != domain.PolicySchema {
+			return nil, fmt.Errorf("unsupported policy schema %q", document.Schema)
+		}
+		for _, statement := range document.Statements {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			cells := allowed
+			switch statement.Effect {
+			case domain.ALLOW:
+			case domain.DENY:
+				cells = denied
+			default:
+				continue
+			}
+			var actions []string
+			for action := range domain.ActionResourceTypes {
+				if slices.ContainsFunc(statement.Actions, func(pattern string) bool { return matches(pattern, action) }) {
+					actions = append(actions, action)
+				}
+			}
+			if len(actions) == 0 {
+				continue
+			}
+			covered := coveredResources(statement.Resources, resources)
+			for _, action := range actions {
+				for i, isCovered := range covered[domain.ActionResourceTypes[action]] {
+					cells[action][i] = cells[action][i] || isCovered
+				}
+			}
+		}
+	}
+	for action, cells := range allowed {
+		for i := range cells {
+			cells[i] = cells[i] && !denied[action][i]
+		}
+	}
+	return allowed, nil
+}
+
+func coveredResources(patterns []string, resources map[domain.ResourceType][]string) map[domain.ResourceType][]bool {
+	project := resources[domain.PROJECT][0]
+	onProject := slices.ContainsFunc(patterns, func(pattern string) bool { return covers(pattern, project) })
+	onEnvironments := make([]bool, len(resources[domain.ENVIRONMENT]))
+	for i, resource := range resources[domain.ENVIRONMENT] {
+		onEnvironments[i] = onProject || slices.ContainsFunc(patterns, func(pattern string) bool { return matches(pattern, resource) })
+	}
+	return map[domain.ResourceType][]bool{
+		domain.PROJECT:     {onProject},
+		domain.ENVIRONMENT: onEnvironments,
+	}
 }
 
 func covers(pattern string, resource string) bool {
@@ -297,6 +358,41 @@ func matches(pattern string, value string) bool {
 	if pattern == "*" {
 		return true
 	}
-	matched, err := path.Match(pattern, value)
-	return err == nil && matched
+	if strings.ContainsAny(pattern, `?[\`) {
+		matched, err := path.Match(pattern, value)
+		return err == nil && matched
+	}
+	for {
+		patternSegment, patternRest, patternMore := strings.Cut(pattern, "/")
+		valueSegment, valueRest, valueMore := strings.Cut(value, "/")
+		if patternMore != valueMore || !matchesSegment(patternSegment, valueSegment) {
+			return false
+		}
+		if !patternMore {
+			return true
+		}
+		pattern, value = patternRest, valueRest
+	}
+}
+
+func matchesSegment(pattern string, value string) bool {
+	prefix, pattern, starred := strings.Cut(pattern, "*")
+	if !starred {
+		return prefix == value
+	}
+	value, ok := strings.CutPrefix(value, prefix)
+	if !ok {
+		return false
+	}
+	for {
+		chunk, rest, more := strings.Cut(pattern, "*")
+		if !more {
+			return strings.HasSuffix(value, chunk)
+		}
+		i := strings.Index(value, chunk)
+		if i < 0 {
+			return false
+		}
+		value, pattern = value[i+len(chunk):], rest
+	}
 }

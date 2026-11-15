@@ -62,23 +62,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-094 · The invitation role check costs seconds of CPU per role in a large project
-
-**Type:** Security · **Area:** server/authorization · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `grantable` tests every catalog action on every environment against every statement of the role and of
-  the inviter. A role holds at most 10 policies, but the work still grows with the project's environments.
-- **Where:** `grantable` and `InvitationDomainService.ListRoles` in `internal/core/service/invitation.go`;
-  `actionResources` in `policy.go`.
-- **Impact:** A user can build roles of 10 full-size policies in their own project, then call
-  `GET .../invitations/roles` as a non-owner, such as a project key with `member:invite`. Each role costs seconds of
-  CPU and a page holds up to 100, so a few requests that stay connected occupy every core.
-- **Fix:** Cut the loop's work, such as by testing only the resources the statements name (with ISS-103), or check
-  fewer roles per page.
-- **Notes:** Timed on a copy of the loop, not a running server: about 2.5 seconds for one role of 10 full policies in
-  a project of 200 environments. The loop stops when the request is cancelled. FEAT-008 will cap environments on the
-  hosted plan.
-
 ### ISS-096 · A segment can change under a pending flag request that names it
 
 **Type:** Security · **Area:** server/change-requests · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
@@ -143,7 +126,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Problem:** `grantable` tests a role on `project/<key>/environment/*` and on each existing environment, so a
   statement naming an environment that isn't created yet, or a glob such as `dev-*`, is never compared with the
   inviter's own access to it.
-- **Where:** `grantable` in `internal/core/service/invitation.go`; `actionResources` in `policy.go`.
+- **Where:** `grantable` in `internal/core/service/invitation.go`; `checkedResources` in `policy.go`.
 - **Impact:** A member with `member:invite` can invite with a role that allows `flag:*` on `production` before
   `production` exists; once it is created the invitee can change its flags and the inviter can't. The README says an
   invitation can't give more than its inviter has.
@@ -156,8 +139,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Problem:** Only `/evaluate`, sign-up, sign-in, the code step, forgot password and client registration are rate
   limited. Every route behind a session or an API key, `POST /mcp` included, takes unlimited requests.
 - **Where:** `RegisterRoutes` in `internal/adapter/inbound/rest/routes.go`.
-- **Impact:** One session or key can keep the 10-connection pool and the CPU busy for every tenant. It is what makes
-  ISS-094 cheap to repeat.
+- **Impact:** One session or key can keep the 10-connection pool and the CPU busy for every tenant, such as by
+  repeating `GET .../invitations/roles`, whose role checks cost up to about a million pattern tests a request.
 - **Fix:** A per-user or per-key limit on authenticated routes.
 
 ### ISS-112 · An organization invitation can't be accepted after joining through a project invitation
@@ -269,10 +252,26 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Batch the per-organization reads and writes, as organization delete batches its projects' rows, so the
   statement count doesn't grow with the number of organizations.
 
+### ISS-136 · The invitation role check costs the inviter's whole access times the environments
+
+**Type:** Security · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** Before checking any role, `GET .../invitations/roles` and `POST .../invitations` evaluate the inviter's
+  own statements on every environment, and `maxRoleCheckTests` doesn't count that work.
+- **Where:** `allowedResources(ctx, inviter.Documents, ...)` in `InvitationDomainService.ListRoles` and
+  `checkGrantable`, `internal/core/service/invitation.go`.
+- **Impact:** A member who isn't an owner and holds 10 roles of 10 full-size policies makes each request cost their
+  patterns times the environments: estimated at about 8 million tests, or 0.7 seconds of CPU, in 200 environments.
+- **Fix:** Bound environments per project (FEAT-008) and requests per user (ISS-105), or evaluate the inviter only on
+  the resources the page's roles grant.
+- **Notes:** Extrapolated from the ISS-094 timings (one role of 4,000 patterns in 200 environments takes about 80 ms),
+  not measured.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-094 | The invitation role check costs seconds of CPU per role in a large project                 | Fixed                                          | 2026-11-15 |
 | ISS-131 | Archive and unarchive answer with no data                                                  | Fixed                                          | 2026-11-15 |
 | ISS-107 | Patching a flag to the values it already has records an event                              | Fixed                                          | 2026-11-15 |
 | ISS-098 | `POST /me/totp/enable` doesn't count wrong codes                                           | Fixed                                          | 2026-11-15 |

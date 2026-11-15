@@ -467,6 +467,64 @@ func TestRevokeInvitation(t *testing.T) {
 	}
 }
 
+func TestListInvitationRoles_EndsAPageAtTheCheckBudget(t *testing.T) {
+	const statements, resources, rolePolicies = 20, 20, 10
+	patterns := rolePolicies * statements * resources
+	environmentCount := maxRoleCheckTests/(2*patterns) - 1
+	environments := &fakeEnvironments{environments: map[uint64]domain.Environment{}}
+	for i := range environmentCount {
+		environments.environments[uint64(i+1)] = domain.Environment{Id: uint64(i + 1), ProjectId: 5, Key: fmt.Sprintf("env-%d", i)}
+	}
+	roles := builtInRoles()
+	roles.policies = map[uint64][]uint64{ownerRoleId: {1}, editorRoleId: {2}, viewerRoleId: {3}}
+	policies := builtInPolicies()
+	heavyRoleIds := []uint64{30, 31}
+	for _, roleId := range heavyRoleIds {
+		roles.roles = append(roles.roles, domain.Role{Id: roleId, ProjectId: new(uint64(5)), Name: fmt.Sprintf("Heavy %d", roleId)})
+		for p := range rolePolicies {
+			var document domain.PolicyDocument
+			document.Schema = domain.PolicySchema
+			for s := range statements {
+				statement := domain.Statement{Effect: domain.ALLOW, Actions: []string{domain.FlagUpdate}}
+				for r := range resources {
+					statement.Resources = append(statement.Resources, fmt.Sprintf("project/k5/environment/unused-%d-%d-%d-*", p, s, r))
+				}
+				document.Statements = append(document.Statements, statement)
+			}
+			policyId := roleId*100 + uint64(p)
+			policies.policies = append(policies.policies, domain.Policy{Id: policyId, ProjectId: new(uint64(5)), Document: document})
+			roles.policies[roleId] = append(roles.policies[roleId], policyId)
+		}
+	}
+	svc := NewInvitationDomainService(nil, nil, nil, environments, nil, roles, policies, nil, nil)
+	list := func(access domain.Access, cursor uint64) ([]uint64, *uint64) {
+		listed, err := svc.ListRoles(context.Background(), domain.ListInvitationRolesQuery{Access: access, Page: domain.PageRequest{Cursor: cursor, Limit: 50}})
+		if err != nil {
+			t.Fatalf("ListRoles from %d: %v", cursor, err)
+		}
+		ids := []uint64{}
+		for _, role := range listed.Items {
+			ids = append(ids, role.Id)
+		}
+		return ids, listed.NextCursor
+	}
+
+	editor := domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: []domain.PolicyDocument{editorDocument()}}
+	ids, cursor := list(editor, 0)
+	if want := []uint64{editorRoleId, viewerRoleId, heavyRoleIds[0]}; !slices.Equal(ids, want) || cursor == nil || *cursor != heavyRoleIds[0] {
+		t.Fatalf("first page = %v with cursor %v, want %v with cursor %d", ids, cursor, want, heavyRoleIds[0])
+	}
+	ids, cursor = list(editor, *cursor)
+	if want := []uint64{heavyRoleIds[1]}; !slices.Equal(ids, want) || cursor != nil {
+		t.Fatalf("second page = %v with cursor %v, want %v and no cursor", ids, cursor, want)
+	}
+
+	owner := domain.Access{ProjectId: 5, ProjectKey: "k5", Owner: true}
+	if ids, cursor := list(owner, 0); len(ids) != 5 || cursor != nil {
+		t.Fatalf("owner's page = %v with cursor %v, want every role and no cursor", ids, cursor)
+	}
+}
+
 func TestListInvitationRoles_StopsWhenCancelled(t *testing.T) {
 	f := newInvitationFixture()
 	ctx, cancel := context.WithCancel(context.Background())

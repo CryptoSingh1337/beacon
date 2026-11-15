@@ -119,10 +119,10 @@ func (f *fakeRoles) withPolicies(role domain.Role) domain.RoleWithPolicies {
 	return domain.RoleWithPolicies{Id: role.Id, ProjectId: role.ProjectId, Name: role.Name, Description: role.Description, Policies: policies, Version: role.Version}
 }
 
-func (f *fakeRoles) FindByProject(_ context.Context, projectId uint64, _ domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error) {
+func (f *fakeRoles) FindByProject(_ context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error) {
 	var roles []domain.RoleWithPolicies
 	for _, role := range f.roles {
-		if f.visible(role, projectId) {
+		if f.visible(role, projectId) && role.Id > page.Cursor {
 			roles = append(roles, f.withPolicies(role))
 		}
 	}

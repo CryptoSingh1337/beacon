@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -247,6 +248,84 @@ func TestMatches(t *testing.T) {
 		if got := matches(tt.pattern, tt.value); got != tt.want {
 			t.Errorf("matches(%q, %q) = %v, want %v", tt.pattern, tt.value, got, tt.want)
 		}
+	}
+}
+
+func TestMatches_SameAsPathMatch(t *testing.T) {
+	inputs := []string{""}
+	for length := 1; length <= 5; length++ {
+		for _, shorter := range inputs {
+			if len(shorter) == length-1 {
+				for _, char := range []string{"a", "b", "*", "/"} {
+					inputs = append(inputs, shorter+char)
+				}
+			}
+		}
+	}
+	patterns := append([]string{"a?", "?", "*?b", "[ab]*", "[!a]", "[", `\*`, `a\`}, inputs...)
+	for _, pattern := range patterns {
+		for _, value := range inputs {
+			matched, err := path.Match(pattern, value)
+			want := pattern == "*" || (err == nil && matched)
+			if got := matches(pattern, value); got != want {
+				t.Fatalf("matches(%q, %q) = %v, want %v", pattern, value, got, want)
+			}
+		}
+	}
+}
+
+func TestAllowedResources_AgreesWithDecide(t *testing.T) {
+	environments := []domain.Environment{{Id: 1, Key: "production"}, {Id: 2, Key: "staging"}, {Id: 3, Key: "prod-eu"}}
+	resources := checkedResources("k5", environments)
+	allowAll := statement(domain.ALLOW, "*", "*")
+	tests := []struct {
+		name      string
+		documents []domain.PolicyDocument
+	}{
+		{"no documents", nil},
+		{"full", []domain.PolicyDocument{fullDocument()}},
+		{"editor", []domain.PolicyDocument{editorDocument()}},
+		{"viewer", []domain.PolicyDocument{viewerDocument()}},
+		{"editor denied flags in production", []domain.PolicyDocument{editorDocument(), document(statement(domain.DENY, domain.FlagUpdate, "project/*/environment/production"))}},
+		{"flags on an environment glob", []domain.PolicyDocument{document(statement(domain.ALLOW, "flag:*", "project/*/environment/prod*"))}},
+		{"flags on every environment", []domain.PolicyDocument{document(statement(domain.ALLOW, "flag:*", "project/k5/environment/*"))}},
+		{"another project", []domain.PolicyDocument{document(statement(domain.ALLOW, "*", "project/other"), statement(domain.ALLOW, "*", "project/other/environment/*"))}},
+		{"one environment by name", []domain.PolicyDocument{document(
+			domain.Statement{Effect: domain.ALLOW, Actions: []string{domain.EnvironmentRead, domain.FlagUpdate}, Resources: []string{"project/k5/environment/production"}},
+			statement(domain.ALLOW, domain.ProjectRead, "project/k5"),
+		)}},
+		{"everything but environments", []domain.PolicyDocument{document(allowAll, statement(domain.DENY, "*", "project/k5/environment/*"))}},
+		{"everything but the project", []domain.PolicyDocument{document(allowAll, statement(domain.DENY, "project:*", "project/k5"))}},
+		{"deny in a second document", []domain.PolicyDocument{fullDocument(), document(statement(domain.DENY, "environment:*", "project/*/environment/staging"))}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allowed, err := allowedResources(context.Background(), tt.documents, resources)
+			if err != nil {
+				t.Fatalf("allowedResources: %v", err)
+			}
+			access := domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: tt.documents}
+			for action, resourceType := range domain.ActionResourceTypes {
+				for i, resource := range resources[resourceType] {
+					if want := decide(access, action, resource) == nil; allowed[action][i] != want {
+						t.Errorf("%s on %s = %v, want %v as decide says", action, resource, allowed[action][i], want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestAllowedResources_Fails(t *testing.T) {
+	resources := checkedResources("k5", nil)
+	unsupported := []domain.PolicyDocument{{Schema: "v0", Statements: []domain.Statement{statement(domain.ALLOW, "*", "*")}}}
+	if _, err := allowedResources(context.Background(), unsupported, resources); err == nil || !strings.Contains(err.Error(), "unsupported policy schema") {
+		t.Fatalf("allowedResources with schema v0 = %v, want an unsupported schema error", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := allowedResources(ctx, []domain.PolicyDocument{fullDocument()}, resources); !errors.Is(err, context.Canceled) {
+		t.Fatalf("allowedResources after a cancel = %v, want %v", err, context.Canceled)
 	}
 }
 

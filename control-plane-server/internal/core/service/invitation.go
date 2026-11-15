@@ -22,6 +22,7 @@ const (
 	invitationEmailWindow      = 24 * time.Hour
 	maxInviterInvitationEmails = 50
 	maxAddressInvitationEmails = 5
+	maxRoleCheckTests          = 1_000_000
 )
 
 type InvitationDomainService struct {
@@ -108,9 +109,21 @@ func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.Li
 		return domain.Page[domain.RoleWithPolicies]{}, err
 	}
 	documents := documentsById(policies)
+	resources := checkedResources(inviter.ProjectKey, environments)
+	inviterAllowed, err := allowedResources(ctx, inviter.Documents, resources)
+	if err != nil {
+		return domain.Page[domain.RoleWithPolicies]{}, err
+	}
 	kept := make([]domain.RoleWithPolicies, 0, len(page.Items))
-	for _, role := range page.Items {
-		err := grantable(ctx, inviter, role, documents, environments)
+	spent := 0
+	for i, role := range page.Items {
+		tests := roleCheckTests(role, documents, resources)
+		if i > 0 && spent+tests > maxRoleCheckTests {
+			cursor := page.Items[i-1].Id
+			return domain.Page[domain.RoleWithPolicies]{Items: kept, NextCursor: &cursor}, nil
+		}
+		spent += tests
+		err := grantable(ctx, inviterAllowed, role, documents, resources)
 		if errors.Is(err, domain.ErrForbidden) {
 			continue
 		}
@@ -200,7 +213,12 @@ func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter do
 	if err != nil {
 		return err
 	}
-	return grantable(ctx, inviter, role, documentsById(policies), environments)
+	resources := checkedResources(inviter.ProjectKey, environments)
+	inviterAllowed, err := allowedResources(ctx, inviter.Documents, resources)
+	if err != nil {
+		return err
+	}
+	return grantable(ctx, inviterAllowed, role, documentsById(policies), resources)
 }
 
 func policyIds(roles []domain.RoleWithPolicies) []uint64 {
@@ -221,34 +239,35 @@ func documentsById(policies []domain.Policy) map[uint64]domain.PolicyDocument {
 	return documents
 }
 
-func grantable(ctx context.Context, inviter domain.Access, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, environments []domain.Environment) error {
+func roleCheckTests(role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, resources map[domain.ResourceType][]string) int {
+	checked := len(resources[domain.PROJECT]) + len(resources[domain.ENVIRONMENT])
+	tests := 0
+	for _, policy := range role.Policies {
+		for _, statement := range documents[policy.Id].Statements {
+			tests += len(statement.Resources) * checked
+		}
+	}
+	return tests
+}
+
+func grantable(ctx context.Context, inviterAllowed map[string][]bool, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, resources map[domain.ResourceType][]string) error {
 	if isOwnerRole(role.ProjectId, role.Name) {
 		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
 	}
-	granted := domain.Access{ProjectId: inviter.ProjectId, ProjectKey: inviter.ProjectKey}
+	var roleDocuments []domain.PolicyDocument
 	for _, policy := range role.Policies {
 		if document, ok := documents[policy.Id]; ok {
-			granted.Documents = append(granted.Documents, document)
+			roleDocuments = append(roleDocuments, document)
 		}
 	}
+	granted, err := allowedResources(ctx, roleDocuments, resources)
+	if err != nil {
+		return err
+	}
 	for _, action := range slices.Sorted(maps.Keys(domain.ActionResourceTypes)) {
-		for _, resource := range actionResources(inviter.ProjectKey, action, environments) {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			err := decide(granted, action, resource)
-			if errors.Is(err, domain.ErrForbidden) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			err = decide(inviter, action, resource)
-			if errors.Is(err, domain.ErrForbidden) {
+		for i, resource := range resources[domain.ActionResourceTypes[action]] {
+			if granted[action][i] && !inviterAllowed[action][i] {
 				return fmt.Errorf("%w: the role grants %s on %s", domain.ErrForbidden, action, resource)
-			}
-			if err != nil {
-				return err
 			}
 		}
 	}
