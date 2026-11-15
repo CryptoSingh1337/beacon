@@ -154,7 +154,7 @@ func TestOrganizationRepository_ByUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create project: %v", err)
 	}
-	if _, err := projects.Delete(ctx, gone.Id, alice.Id); err != nil {
+	if _, err := projects.Delete(ctx, []uint64{gone.Id}, alice.Id); err != nil {
 		t.Fatalf("Delete project: %v", err)
 	}
 	shared := newProject(t, pool, alice.Id, "shared")

@@ -93,8 +93,8 @@ func (f *fakePolicies) Delete(_ context.Context, projectId uint64, id uint64, de
 	return nil
 }
 
-func (f *fakePolicies) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakePolicies) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 

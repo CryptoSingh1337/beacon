@@ -99,7 +99,7 @@ func TestSegmentRepository(t *testing.T) {
 		t.Fatalf("Create after Delete: %v, want the key freed", err)
 	}
 
-	if err := segments.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
+	if err := segments.DeleteByProjects(ctx, []uint64{checkout.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	left, err := segments.FindPageByProject(ctx, checkout.Id, firstPage)

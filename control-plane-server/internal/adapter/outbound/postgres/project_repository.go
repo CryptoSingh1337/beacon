@@ -46,15 +46,6 @@ func (r *ProjectRepository) FindByIds(ctx context.Context, ids []uint64) ([]doma
 	)
 }
 
-func (r *ProjectRepository) FindByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error) {
-	return queryAll(ctx, r.pool, toProjectDomain, `
-		SELECT `+projectColumns+` FROM projects
-		WHERE organization_id = $1 AND NOT is_deleted
-		ORDER BY id`,
-		organizationId,
-	)
-}
-
 func (r *ProjectRepository) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
 	e := toProjectEntity(project)
 	return queryOne(ctx, r.pool, toProjectDomain, `
@@ -65,11 +56,11 @@ func (r *ProjectRepository) Update(ctx context.Context, project domain.Project) 
 	)
 }
 
-func (r *ProjectRepository) Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error) {
-	return queryOne(ctx, r.pool, toProjectDomain, `
+func (r *ProjectRepository) Delete(ctx context.Context, ids []uint64, deletedBy uint64) ([]domain.Project, error) {
+	return queryAll(ctx, r.pool, toProjectDomain, `
 		UPDATE projects SET is_deleted = TRUE, updated_by = $2
-		WHERE id = $1 AND NOT is_deleted
+		WHERE id = ANY($1::bigint[]) AND NOT is_deleted
 		RETURNING `+projectColumns,
-		id, deletedBy,
+		ids, deletedBy,
 	)
 }

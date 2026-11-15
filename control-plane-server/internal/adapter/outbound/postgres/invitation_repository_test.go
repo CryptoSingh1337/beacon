@@ -111,7 +111,7 @@ func TestInvitationRepository(t *testing.T) {
 		t.Fatalf("Delete accepted err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	if err := invitations.DeleteByProject(ctx, search.Id, user.Id); err != nil {
+	if err := invitations.DeleteByProjects(ctx, []uint64{search.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if pending, _ := items(invitations.FindPendingByProject(ctx, search.Id, firstPage)); len(pending) != 0 {

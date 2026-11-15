@@ -214,7 +214,7 @@ func TestChangeRequestRepository(t *testing.T) {
 	if ids := pending(&staging.Id); len(ids) != 0 {
 		t.Fatalf("pending in staging after its deletion = %v, want none", ids)
 	}
-	if err := requests.DeleteByProject(ctx, project.Id, user.Id); err != nil {
+	if err := requests.DeleteByProjects(ctx, []uint64{project.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if ids := page(domain.ChangeRequestFilter{ReadableEnvironmentIds: both}, all); len(ids) != 0 {

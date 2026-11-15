@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -78,25 +77,16 @@ func (s *OrganizationApplicationService) DeleteOrganization(ctx context.Context,
 }
 
 func deleteOrganization(ctx context.Context, transactor port.Transactor, organizations *service.OrganizationDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, command domain.DeleteOrganizationCommand) error {
-	listed, err := projects.ListByOrganization(ctx, command.OrganizationId)
+	projectIds, err := transactor.LockOrganizationProjects(ctx, command.OrganizationId)
 	if err != nil {
 		return err
 	}
-	for _, project := range listed {
-		err := transactor.LockProject(ctx, project.Id)
-		if errors.Is(err, domain.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		deleted, err := projects.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id})
-		if err != nil {
-			return err
-		}
-		if err := audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, deleted, command.UserId); err != nil {
-			return err
-		}
+	deleted, err := projects.DeleteMany(ctx, projectIds, command.UserId)
+	if err != nil {
+		return err
+	}
+	if err := audit.RecordProjectLifecycleEvents(ctx, domain.AuditProjectDeleted, deleted, command.UserId); err != nil {
+		return err
 	}
 	organization, err := organizations.Delete(ctx, command)
 	if err != nil {

@@ -123,7 +123,7 @@ func TestFlagRepository(t *testing.T) {
 		t.Fatalf("staging FindByEnvironment = %+v, want its flag untouched", found)
 	}
 
-	if err := flags.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
+	if err := flags.DeleteByProjects(ctx, []uint64{checkout.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if found, _ := items(flags.FindByEnvironment(ctx, staging.Id, domain.FlagFilter{}, firstPage)); len(found) != 0 {
@@ -539,4 +539,67 @@ func ramp(percentage float64, startsAt time.Time) *domain.FlagRollout {
 
 func sameUTC(got *time.Time, want time.Time) bool {
 	return got != nil && got.Location() == time.UTC && got.Equal(want)
+}
+
+func TestFlagRepository_CreateManyAndUpdatePromoted(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	flags := NewFlagRepository(pool)
+	project := newProject(t, pool, user.Id, "Checkout")
+	production := newEnvironment(t, pool, user.Id, project.Id, "production")
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	rules := []domain.FlagRule{{Id: "r1", Expression: new(`in segment "staff"`), Value: `{"b":1,"a":2}`}, {Id: "r2", Value: `{"a":1}`}}
+	flag := func(key string) domain.Flag {
+		return domain.Flag{EnvironmentId: production.Id, Key: key, Name: key, Type: domain.JSON, Tags: []string{"web"}, Temporary: true, Rules: rules,
+			SegmentKeys: []string{"staff"}, AttributePaths: []string{"Rider.id"}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at}
+	}
+	ramped := flag("ramped")
+	ramped.Rollout, ramped.Description, ramped.EndsAt = ramp(10, at.In(time.FixedZone("IST", 19800))), new("Ramped"), new(at.Add(time.Hour))
+	created, err := flags.CreateMany(ctx, []domain.Flag{ramped, flag("plain"), flag("archived")})
+	if err != nil || len(created) != 3 || created[0].Key != "ramped" || created[1].Key != "plain" || created[2].Key != "archived" {
+		t.Fatalf("CreateMany = %+v, %v, want three flags in order", created, err)
+	}
+	found, err := flags.FindById(ctx, production.Id, created[0].Id)
+	if err != nil || !sameRules(found.Rules, rules) || !sameRollout(found.Rollout, ramped.Rollout) || !sameUTC(found.Rollout.StartsAt, at) ||
+		*found.Description != "Ramped" || !found.EndsAt.Equal(*ramped.EndsAt) || !slices.Equal(found.Tags, []string{"web"}) || !found.Temporary ||
+		!slices.Equal(found.SegmentKeys, []string{"staff"}) || !slices.Equal(found.AttributePaths, []string{"Rider.id"}) || found.Version != 1 {
+		t.Fatalf("FindById = %+v, %v, want every field of ramped", found, err)
+	}
+	var nullRollout bool
+	if err := pool.QueryRow(ctx, `SELECT rollout IS NULL FROM flags WHERE id = $1`, created[1].Id).Scan(&nullRollout); err != nil || !nullRollout {
+		t.Fatalf("plain rollout IS NULL = %v, %v, want SQL NULL rather than JSON null", nullRollout, err)
+	}
+	if _, err := flags.CreateMany(ctx, []domain.Flag{flag("fresh"), flag("plain")}); !errors.Is(err, domain.ErrFlagKeyTaken) {
+		t.Fatalf("CreateMany with a taken key err = %v, want %v", err, domain.ErrFlagKeyTaken)
+	}
+	if none, err := flags.CreateMany(ctx, nil); err != nil || len(none) != 0 {
+		t.Fatalf("CreateMany of none = %+v, %v, want none", none, err)
+	}
+	if err := flags.Archive(ctx, production.Id, []uint64{created[2].Id}, user.Id); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+
+	promoted := created[0]
+	promoted.Name, promoted.Tags, promoted.Temporary, promoted.Rules, promoted.Rollout = "Ramped twice", []string{"api"}, false, []domain.FlagRule{}, nil
+	promoted.SegmentKeys, promoted.AttributePaths, promoted.UpdatedBy = []string{}, []string{}, &user.Id
+	stale := created[1]
+	stale.Name, stale.Version, stale.UpdatedBy = "Stale", 7, &user.Id
+	archived := created[2]
+	archived.Name, archived.UpdatedBy = "Archived", &user.Id
+	updated, err := flags.UpdatePromoted(ctx, []domain.Flag{promoted, stale, archived})
+	if err != nil || len(updated) != 1 || updated[0].Id != promoted.Id {
+		t.Fatalf("UpdatePromoted = %+v, %v, want only the current, active flag", updated, err)
+	}
+	if got := updated[0]; got.Name != "Ramped twice" || got.Version != 2 || !slices.Equal(got.Tags, []string{"api"}) || got.Temporary || len(got.Rules) != 0 ||
+		got.Rollout != nil || len(got.SegmentKeys) != 0 || len(got.AttributePaths) != 0 || *got.UpdatedBy != user.Id {
+		t.Fatalf("updated = %+v, want the new config, tags and temporary at version 2", got)
+	}
+	if plain, _ := flags.FindById(ctx, production.Id, stale.Id); plain.Name != "plain" || plain.Version != 1 {
+		t.Fatalf("stale flag = %+v, want it untouched", plain)
+	}
+	if none, err := flags.UpdatePromoted(ctx, nil); err != nil || len(none) != 0 {
+		t.Fatalf("UpdatePromoted of none = %+v, %v, want none", none, err)
+	}
 }

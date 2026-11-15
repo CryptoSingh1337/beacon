@@ -299,7 +299,7 @@ func (s *FlagDomainService) create(ctx context.Context, flag domain.Flag) (domai
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	if err := s.saveVersion(ctx, created); err != nil {
+	if err := s.versions.Create(ctx, []domain.FlagVersion{flagVersion(created)}); err != nil {
 		return domain.Flag{}, err
 	}
 	return created, nil
@@ -313,13 +313,13 @@ func (s *FlagDomainService) update(ctx context.Context, flag domain.Flag) (domai
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	if err := s.saveVersion(ctx, updated); err != nil {
+	if err := s.versions.Create(ctx, []domain.FlagVersion{flagVersion(updated)}); err != nil {
 		return domain.Flag{}, err
 	}
 	return updated, nil
 }
 
-func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) error {
+func flagVersion(flag domain.Flag) domain.FlagVersion {
 	createdBy, createdAt := flag.CreatedBy, flag.CreatedAt
 	if flag.UpdatedBy != nil {
 		createdBy = *flag.UpdatedBy
@@ -327,7 +327,7 @@ func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) e
 	if flag.UpdatedAt != nil {
 		createdAt = *flag.UpdatedAt
 	}
-	return s.versions.Create(ctx, domain.FlagVersion{
+	return domain.FlagVersion{
 		FlagId:  flag.Id,
 		Version: flag.Version,
 		Snapshot: domain.FlagSnapshot{
@@ -341,7 +341,7 @@ func (s *FlagDomainService) saveVersion(ctx context.Context, flag domain.Flag) e
 		},
 		CreatedBy: createdBy,
 		CreatedAt: createdAt,
-	})
+	}
 }
 
 func (s *FlagDomainService) CheckPatch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
@@ -500,13 +500,35 @@ func (s *FlagDomainService) Promote(ctx context.Context, command domain.PromoteF
 	if err != nil {
 		return nil, err
 	}
-	written := make([]domain.Flag, 0, len(promoted))
+	var creates, updates []domain.Flag
 	for _, flag := range promoted {
-		saved, err := s.writePromoted(ctx, flag, command.UserId)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", flag.Key, err)
+		if flag.Id == 0 {
+			creates = append(creates, flag)
+		} else {
+			updates = append(updates, flag)
 		}
-		written = append(written, saved)
+	}
+	created, err := s.flags.CreateMany(ctx, creates)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.flags.UpdatePromoted(ctx, updates)
+	if err != nil {
+		return nil, err
+	}
+	saved := flagsByKey(append(created, updated...))
+	written := make([]domain.Flag, 0, len(promoted))
+	versions := make([]domain.FlagVersion, 0, len(promoted))
+	for _, flag := range promoted {
+		stored, ok := saved[flag.Key]
+		if !ok {
+			return nil, fmt.Errorf("%s: %w", flag.Key, domain.ErrFlagChanged)
+		}
+		written = append(written, stored)
+		versions = append(versions, flagVersion(stored))
+	}
+	if err := s.versions.Create(ctx, versions); err != nil {
+		return nil, err
 	}
 	return written, nil
 }
@@ -550,6 +572,16 @@ func (s *FlagDomainService) checkPromote(ctx context.Context, command domain.Pro
 	if err := checkFound(keys, slices.Collect(maps.Keys(sourceByKey)), "flag"); err != nil {
 		return nil, err
 	}
+	attributes := loadedAttributes{}
+	if slices.ContainsFunc(sources, func(source domain.Flag) bool { return source.Rollout != nil }) {
+		declared, err := s.attributes.FindByProject(ctx, command.Access.ProjectId)
+		if err != nil {
+			return nil, err
+		}
+		for _, attribute := range declared {
+			attributes[attribute.Path] = attribute
+		}
+	}
 	now := s.now()
 	promoted := make([]domain.Flag, 0, len(command.Flags))
 	for _, promotion := range command.Flags {
@@ -584,13 +616,31 @@ func (s *FlagDomainService) checkPromote(ctx context.Context, command domain.Pro
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
 		}
-		if err := validateFlagRollout(ctx, s.attributes, command.Access.ProjectId, flag.Rollout, to.Rollout); err != nil {
-			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
-		}
-		if err := s.checkSegments(ctx, command.Access.ProjectId, flag.Rules); err != nil {
+		if err := validateFlagRollout(ctx, attributes, command.Access.ProjectId, flag.Rollout, to.Rollout); err != nil {
 			return nil, fmt.Errorf("%s: %w", promotion.Key, err)
 		}
 		promoted = append(promoted, flag)
+	}
+	var used []string
+	for _, flag := range promoted {
+		used = append(used, flag.SegmentKeys...)
+	}
+	if len(used) == 0 {
+		return promoted, nil
+	}
+	slices.Sort(used)
+	segments, err := s.segments.FindByKeys(ctx, command.Access.ProjectId, slices.Compact(used))
+	if err != nil {
+		return nil, err
+	}
+	for _, flag := range promoted {
+		keys, positions, err := segmentKeys(ctx, s.engine, flag.Rules)
+		if err == nil {
+			err = unknownSegment(keys, positions, segments)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", flag.Key, err)
+		}
 	}
 	return promoted, nil
 }
@@ -652,17 +702,6 @@ func promotedRollout(rollout *domain.FlagRollout, stored *domain.FlagRollout, no
 		promoted.StartsAt = stored.StartsAt
 	}
 	return &promoted
-}
-
-func (s *FlagDomainService) writePromoted(ctx context.Context, flag domain.Flag, userId uint64) (domain.Flag, error) {
-	if flag.Id == 0 {
-		return s.create(ctx, flag)
-	}
-	updated, err := s.update(ctx, flag)
-	if err != nil {
-		return domain.Flag{}, err
-	}
-	return s.flags.Patch(ctx, updated.EnvironmentId, updated.Id, domain.FlagPatch{Tags: flag.Tags, Temporary: &flag.Temporary}, userId)
 }
 
 func flagsByKey(flags []domain.Flag) map[string]domain.Flag {
@@ -765,6 +804,10 @@ func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64,
 	if err != nil {
 		return err
 	}
+	return unknownSegment(keys, positions, segments)
+}
+
+func unknownSegment(keys []string, positions map[string]int, segments []domain.Segment) error {
 	for _, key := range keys {
 		if !slices.ContainsFunc(segments, func(segment domain.Segment) bool { return segment.Key == key }) {
 			return fmt.Errorf("rule %d: %w: unknown segment %q", positions[key], domain.ErrInvalidInput, key)

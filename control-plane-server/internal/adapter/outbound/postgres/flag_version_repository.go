@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"math"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,12 +20,28 @@ func NewFlagVersionRepository(pool *pgxpool.Pool) *FlagVersionRepository {
 	return &FlagVersionRepository{pool: pool}
 }
 
-func (r *FlagVersionRepository) Create(ctx context.Context, version domain.FlagVersion) error {
-	e := toFlagVersionEntity(version)
+func (r *FlagVersionRepository) Create(ctx context.Context, versions []domain.FlagVersion) error {
+	if len(versions) == 0 {
+		return nil
+	}
+	var flagIds, numbers, createdBy []uint64
+	var snapshots []string
+	var createdAt []time.Time
+	for _, version := range versions {
+		e := toFlagVersionEntity(version)
+		snapshot, err := jsonText(e.Snapshot)
+		if err != nil {
+			return err
+		}
+		flagIds, numbers, snapshots = append(flagIds, e.FlagId), append(numbers, e.Version), append(snapshots, snapshot)
+		createdBy, createdAt = append(createdBy, e.CreatedBy), append(createdAt, e.CreatedAt)
+	}
 	return exec(ctx, r.pool, `
 		INSERT INTO flag_versions (flag_id, version, snapshot, created_by, created_at)
-		VALUES ($1, $2, $3, $4, $5)`,
-		e.FlagId, e.Version, e.Snapshot, e.CreatedBy, e.CreatedAt,
+		SELECT flag_id, version, snapshot::jsonb, created_by, created_at
+		FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::bigint[], $5::timestamptz[])
+			AS v (flag_id, version, snapshot, created_by, created_at)`,
+		flagIds, numbers, snapshots, createdBy, createdAt,
 	)
 }
 

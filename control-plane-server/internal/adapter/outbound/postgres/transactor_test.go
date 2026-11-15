@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ var lockScopes = []lockScope{
 			return newProject(t, pool, owner.Id, name).Id
 		},
 		delete: func(ctx context.Context, pool *pgxpool.Pool, id uint64, deletedBy uint64) error {
-			_, err := NewProjectRepository(pool).Delete(ctx, id, deletedBy)
+			_, err := NewProjectRepository(pool).Delete(ctx, []uint64{id}, deletedBy)
 			return err
 		},
 	},
@@ -238,5 +239,62 @@ func TestTranslate_ConcurrencyErrors(t *testing.T) {
 		if err := translate(&pgconn.PgError{Code: code}); !errors.Is(err, domain.ErrConcurrentChange) {
 			t.Fatalf("translate(%s) = %v, want %v", code, err, domain.ErrConcurrentChange)
 		}
+	}
+}
+
+func TestTransactor_LockOrganizationProjects(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	owner := createUser(t, pool, "owner@example.com")
+	checkout := newProject(t, pool, owner.Id, "checkout")
+	newProject(t, pool, owner.Id, "elsewhere")
+	projects := NewProjectRepository(pool)
+	add := func(key string) domain.Project {
+		project, err := projects.Create(ctx, domain.Project{Key: key, Name: key, OrganizationId: checkout.OrganizationId, CreatedBy: owner.Id, CreatedAt: time.Now().UTC()})
+		if err != nil {
+			t.Fatalf("Create %s: %v", key, err)
+		}
+		return project
+	}
+	gone, search := add("gone"), add("search")
+	if _, err := projects.Delete(ctx, []uint64{gone.Id}, owner.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	transactor := &Transactor{pool: pool, lockTimeout: 100 * time.Millisecond}
+
+	locked, release, done := make(chan []uint64, 1), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- transactor.WithinTx(ctx, func(ctx context.Context) error {
+			ids, err := transactor.LockOrganizationProjects(ctx, checkout.OrganizationId)
+			if err != nil {
+				return err
+			}
+			locked <- ids
+			<-release
+			return nil
+		})
+	}()
+	var ids []uint64
+	select {
+	case ids = <-locked:
+	case err := <-done:
+		t.Fatalf("holder: %v", err)
+	}
+	if !slices.Equal(ids, []uint64{checkout.Id, search.Id}) {
+		t.Fatalf("locked %v, want the organization's live projects %d and %d in id order", ids, checkout.Id, search.Id)
+	}
+	held := transactor.WithinTx(ctx, func(ctx context.Context) error { return transactor.LockProject(ctx, search.Id) })
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("holder: %v", err)
+	}
+	if !errors.Is(held, domain.ErrConcurrentChange) {
+		t.Fatalf("LockProject while the organization's projects are held = %v, want %v", held, domain.ErrConcurrentChange)
+	}
+	if err := transactor.WithinTx(ctx, func(ctx context.Context) error { return transactor.LockProject(ctx, search.Id) }); err != nil {
+		t.Fatalf("LockProject after release: %v", err)
+	}
+	if _, err := transactor.LockOrganizationProjects(ctx, checkout.OrganizationId); !errors.Is(err, errNoTransaction) {
+		t.Fatalf("lock outside a transaction err = %v, want %v", err, errNoTransaction)
 	}
 }

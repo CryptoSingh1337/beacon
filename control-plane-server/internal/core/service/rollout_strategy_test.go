@@ -63,8 +63,8 @@ func (f *fakeRolloutStrategies) Delete(ctx context.Context, projectId uint64, id
 	return stored, nil
 }
 
-func (f *fakeRolloutStrategies) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeRolloutStrategies) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 

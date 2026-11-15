@@ -383,20 +383,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** The main list and the compare page slow down as an environment's flags grow.
 - **Fix:** Index `flags (environment_id, id) WHERE NOT is_deleted`.
 
-### ISS-123 · Batch writes run one statement per item
-
-**Type:** Debt · **Area:** server/db · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Promote runs about six statements per flag for up to 100 flags, attribute import inserts up to 500
-  attributes one at a time, an API key adds one scope per statement, and deleting an organization runs 11 statements
-  per project.
-- **Where:** `FlagDomainService.checkPromote` and `writePromoted`; `ContextAttributeDomainService.Import`;
-  `ApiKeyDomainService.Create`; `deleteOrganization` in `internal/application/organization.go`.
-- **Impact:** All are bounded, but a 100-flag promote is about 600 round trips in one transaction that holds the
-  project's lock throughout, so every other write in the project, turning a flag off included, waits for it.
-- **Fix:** Multi-row statements through `unnest`, as `SetMemberRoles` uses, and one segment lookup for all promoted
-  flags.
-
 ### ISS-124 · `GET /projects/access` returns every project unpaged
 
 **Type:** Debt · **Area:** server/authorization · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -508,6 +494,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-123 | Batch writes run one statement per item                                                    | Fixed                                          | 2026-11-15 |
 | ISS-122 | Segment and attribute usage checks scan every flag's rules                                 | Fixed                                          | 2026-11-15 |
 | ISS-126 | Verifying an email rewrites the whole user row                                             | Fixed                                          | 2026-11-15 |
 | ISS-121 | Change request and role lookups scan without an index                                      | Fixed                                          | 2026-11-15 |

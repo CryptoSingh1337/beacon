@@ -48,12 +48,7 @@ func (s *ContextAttributeApplicationService) ImportContextAttributes(ctx context
 		if err != nil {
 			return err
 		}
-		for _, attribute := range result.Added {
-			if err := s.audit.RecordProjectEvent(ctx, command.ProjectId, domain.AuditAttributeCreated, attribute.Id, attribute.Path, command.UserId); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.audit.RecordAttributeEvents(ctx, command.ProjectId, domain.AuditAttributeCreated, result.Added, command.UserId)
 	})
 	if err != nil {
 		return domain.ContextAttributeImport{}, err

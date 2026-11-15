@@ -49,6 +49,7 @@ type Transactor interface {
 	LockUser(ctx context.Context, userId uint64) error
 	LockOrganization(ctx context.Context, organizationId uint64) error
 	LockProject(ctx context.Context, projectId uint64) error
+	LockOrganizationProjects(ctx context.Context, organizationId uint64) ([]uint64, error)
 }
 
 type UserRepository interface {
@@ -95,9 +96,8 @@ type ProjectRepository interface {
 	FindById(ctx context.Context, id uint64) (domain.Project, error)
 	FindByKey(ctx context.Context, key string) (domain.Project, error)
 	FindByIds(ctx context.Context, ids []uint64) ([]domain.Project, error)
-	FindByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
-	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)
+	Delete(ctx context.Context, ids []uint64, deletedBy uint64) ([]domain.Project, error)
 }
 
 type EnvironmentRepository interface {
@@ -108,7 +108,7 @@ type EnvironmentRepository interface {
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	SetProtected(ctx context.Context, projectId uint64, id uint64, protected bool, updatedBy uint64) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type ChangeRequestRepository interface {
@@ -118,11 +118,12 @@ type ChangeRequestRepository interface {
 	FindPending(ctx context.Context, projectId uint64, environmentId *uint64) ([]domain.ChangeRequest, error)
 	SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error
 	DeleteByEnvironment(ctx context.Context, projectId uint64, environmentId uint64, deletedBy uint64) error
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type FlagRepository interface {
 	Create(ctx context.Context, flag domain.Flag) (domain.Flag, error)
+	CreateMany(ctx context.Context, flags []domain.Flag) ([]domain.Flag, error)
 	FindByEnvironment(ctx context.Context, environmentId uint64, filter domain.FlagFilter, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindTags(ctx context.Context, environmentId uint64) ([]string, error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
@@ -133,29 +134,31 @@ type FlagRepository interface {
 	FindEnvironmentIdsBySegment(ctx context.Context, environmentIds []uint64, key string) ([]uint64, error)
 	FindByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
+	UpdatePromoted(ctx context.Context, flags []domain.Flag) ([]domain.Flag, error)
 	Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error)
 	Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error
 	Unarchive(ctx context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) error
 	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type FlagVersionRepository interface {
-	Create(ctx context.Context, version domain.FlagVersion) error
+	Create(ctx context.Context, versions []domain.FlagVersion) error
 	FindByFlag(ctx context.Context, flagId uint64, page domain.PageRequest) (domain.Page[domain.FlagVersionWithAuthor], error)
 	FindByVersion(ctx context.Context, flagId uint64, version uint64) (domain.FlagVersion, error)
 }
 
 type ContextAttributeRepository interface {
 	Create(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error)
+	CreateMany(ctx context.Context, attributes []domain.ContextAttribute) ([]domain.ContextAttribute, error)
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.ContextAttribute, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ContextAttribute], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ContextAttribute, error)
 	FindByPath(ctx context.Context, projectId uint64, path string) (domain.ContextAttribute, error)
 	Update(ctx context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ContextAttribute, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type RolloutStrategyRepository interface {
@@ -164,7 +167,7 @@ type RolloutStrategyRepository interface {
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.RolloutStrategy, error)
 	Update(ctx context.Context, strategy domain.RolloutStrategy) (domain.RolloutStrategy, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.RolloutStrategy, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type SegmentRepository interface {
@@ -175,11 +178,11 @@ type SegmentRepository interface {
 	FindByKeys(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error)
 	Update(ctx context.Context, segment domain.Segment) (domain.Segment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Segment, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type AuditEventRepository interface {
-	Create(ctx context.Context, event domain.AuditEvent) error
+	Create(ctx context.Context, events []domain.AuditEvent) error
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error)
 	FindByOrganization(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.AuditEventWithActor], error)
 }
@@ -196,7 +199,7 @@ type PolicyRepository interface {
 	Create(ctx context.Context, policy domain.Policy) (domain.Policy, error)
 	Update(ctx context.Context, policy domain.Policy) (domain.Policy, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) error
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type RoleRepository interface {
@@ -209,7 +212,7 @@ type RoleRepository interface {
 	Update(ctx context.Context, role domain.Role) (domain.Role, error)
 	SetPolicies(ctx context.Context, roleId uint64, policyIds []uint64, setBy uint64, setAt time.Time) error
 	Delete(ctx context.Context, id uint64, deletedBy uint64) error
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type AccessRepository interface {
@@ -229,7 +232,7 @@ type AccessRepository interface {
 	RemoveMemberPolicy(ctx context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error)
 	FindProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
 	DeleteMember(ctx context.Context, projectId uint64, userId uint64, version uint64, deletedBy uint64) error
-	DeleteProjectMembers(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteProjectMembers(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 	DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error)
 }
 
@@ -242,7 +245,7 @@ type InvitationRepository interface {
 	Accept(ctx context.Context, id uint64, acceptedBy uint64, acceptedAt time.Time) (domain.Invitation, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Invitation, error)
 	DeletePendingByEmail(ctx context.Context, projectId uint64, email string, deletedBy uint64) ([]uint64, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type OrganizationRepository interface {
@@ -278,13 +281,13 @@ type OrganizationInvitationRepository interface {
 
 type ApiKeyRepository interface {
 	Create(ctx context.Context, apiKey domain.ApiKey) (domain.ApiKey, error)
-	AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error)
+	AddScopes(ctx context.Context, apiKeyId uint64, actionIds []uint64, createdBy uint64, createdAt time.Time) error
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.ScopedApiKey], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ScopedApiKey, error)
 	FindByHash(ctx context.Context, keyHash string) (domain.AuthenticatedApiKey, error)
 	MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.ApiKey, error)
-	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
+	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error
 }
 
 type UserApiKeyRepository interface {

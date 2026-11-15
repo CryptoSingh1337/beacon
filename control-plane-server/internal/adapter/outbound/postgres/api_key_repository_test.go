@@ -52,22 +52,30 @@ func TestApiKeyRepository(t *testing.T) {
 		}
 		return apiKey
 	}
-	addScope := func(apiKeyId uint64, action string) error {
-		_, err := apiKeys.AddScope(ctx, domain.ApiKeyScope{ApiKeyId: apiKeyId, ActionId: actionId(t, pool, action), CreatedBy: alice.Id, CreatedAt: time.Now().UTC()})
-		return err
+	addScopes := func(apiKeyId uint64, actions ...string) error {
+		ids := []uint64{}
+		for _, action := range actions {
+			ids = append(ids, actionId(t, pool, action))
+		}
+		return apiKeys.AddScopes(ctx, apiKeyId, ids, alice.Id, time.Now().UTC())
 	}
 
 	ci := create(checkout.Id, "ci", "hashci01", &expiresAt)
 	if ci.Id == 0 || ci.KeyHash != "hashci01" || ci.KeyPrefix != "bcn_hash" || ci.IsDeleted || !ci.ExpiresAt.Equal(expiresAt) {
 		t.Fatalf("Create = %+v", ci)
 	}
-	for _, action := range []string{domain.ProjectRead, domain.EnvironmentCreate} {
-		if err := addScope(ci.Id, action); err != nil {
-			t.Fatalf("AddScope %s: %v", action, err)
-		}
+	if err := addScopes(ci.Id, domain.ProjectRead, domain.EnvironmentCreate); err != nil {
+		t.Fatalf("AddScopes: %v", err)
 	}
-	if err := addScope(ci.Id, domain.ProjectRead); err == nil {
-		t.Fatalf("duplicate AddScope succeeded, want the unique index to reject it")
+	if err := addScopes(ci.Id, domain.ProjectRead); err == nil {
+		t.Fatalf("duplicate AddScopes succeeded, want the unique index to reject it")
+	}
+	if err := addScopes(ci.Id); err != nil {
+		t.Fatalf("AddScopes without actions: %v", err)
+	}
+	var scopes int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM api_key_scopes WHERE api_key_id = $1 AND created_by = $2`, ci.Id, alice.Id).Scan(&scopes); err != nil || scopes != 2 {
+		t.Fatalf("scopes = %d, %v, want the two from one insert", scopes, err)
 	}
 	sdk := create(checkout.Id, "sdk", "hashsdk1", nil)
 	create(search.Id, "search", "hashsrch", nil)
@@ -110,7 +118,7 @@ func TestApiKeyRepository(t *testing.T) {
 		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	if err := apiKeys.DeleteByProject(ctx, checkout.Id, alice.Id); err != nil {
+	if err := apiKeys.DeleteByProjects(ctx, []uint64{checkout.Id}, alice.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if listed, err := items(apiKeys.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 0 {
@@ -132,10 +140,8 @@ func TestApiKeyRepository_FindByHashAndMarkUsed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	for _, action := range []string{domain.ProjectRead, domain.EnvironmentRead} {
-		if _, err := apiKeys.AddScope(ctx, domain.ApiKeyScope{ApiKeyId: created.Id, ActionId: actionId(t, pool, action), CreatedBy: alice.Id, CreatedAt: time.Now().UTC()}); err != nil {
-			t.Fatalf("AddScope %s: %v", action, err)
-		}
+	if err := apiKeys.AddScopes(ctx, created.Id, []uint64{actionId(t, pool, domain.ProjectRead), actionId(t, pool, domain.EnvironmentRead)}, alice.Id, time.Now().UTC()); err != nil {
+		t.Fatalf("AddScopes: %v", err)
 	}
 
 	want := domain.AuthenticatedApiKey{Id: created.Id, Name: "ci", ProjectId: checkout.Id, ProjectKey: checkout.Key, Scopes: []string{domain.EnvironmentRead, domain.ProjectRead}, CreatedBy: alice.Id, ExpiresAt: &expiresAt}

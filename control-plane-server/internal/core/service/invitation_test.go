@@ -101,8 +101,8 @@ func (f *fakeInvitations) DeletePendingByEmail(_ context.Context, projectId uint
 	return revoked, nil
 }
 
-func (f *fakeInvitations) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeInvitations) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 

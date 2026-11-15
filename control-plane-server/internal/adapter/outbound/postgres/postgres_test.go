@@ -646,7 +646,7 @@ func TestListPages(t *testing.T) {
 	versions := NewFlagVersionRepository(pool)
 	snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "key-0", Rules: []domain.FlagRule{}, StartsAt: now}
 	for version := range uint64(5) {
-		if err := versions.Create(ctx, domain.FlagVersion{FlagId: flagPage[0], Version: version + 1, Snapshot: snapshot, CreatedBy: alice.Id, CreatedAt: now}); err != nil {
+		if err := versions.Create(ctx, []domain.FlagVersion{{FlagId: flagPage[0], Version: version + 1, Snapshot: snapshot, CreatedBy: alice.Id, CreatedAt: now}}); err != nil {
 			t.Fatalf("Create flag version: %v", err)
 		}
 	}
@@ -685,7 +685,7 @@ func TestListPages(t *testing.T) {
 	}, func(apiKey domain.UserApiKey) uint64 { return apiKey.Id })
 	audit := NewAuditEventRepository(pool)
 	for i := range uint64(5) {
-		if err := audit.Create(ctx, domain.AuditEvent{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: i + 1, TargetName: "role", CreatedBy: alice.Id}); err != nil {
+		if err := audit.Create(ctx, []domain.AuditEvent{{ProjectId: &checkout.Id, Type: domain.AuditRoleCreated, TargetId: i + 1, TargetName: "role", CreatedBy: alice.Id}}); err != nil {
 			t.Fatalf("Create audit event: %v", err)
 		}
 	}
@@ -696,7 +696,7 @@ func TestListPages(t *testing.T) {
 		t.Fatalf("audit FindByProject = %v, want the newest event first", newestEvents)
 	}
 	for i := range uint64(5) {
-		if err := audit.Create(ctx, domain.AuditEvent{OrganizationId: &checkout.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: i + 1, TargetName: "organization", CreatedBy: alice.Id}); err != nil {
+		if err := audit.Create(ctx, []domain.AuditEvent{{OrganizationId: &checkout.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: i + 1, TargetName: "organization", CreatedBy: alice.Id}}); err != nil {
 			t.Fatalf("Create organization audit event: %v", err)
 		}
 	}

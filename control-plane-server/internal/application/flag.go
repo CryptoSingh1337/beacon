@@ -302,7 +302,7 @@ func (s *FlagApplicationService) applyArchive(ctx context.Context, command domai
 	if err != nil {
 		return err
 	}
-	return s.recordEach(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
+	return s.audit.RecordFlagEvents(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
 }
 
 func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
@@ -346,7 +346,7 @@ func (s *FlagApplicationService) applyUnarchive(ctx context.Context, command dom
 	if err != nil {
 		return err
 	}
-	return s.recordEach(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
+	return s.audit.RecordFlagEvents(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
 }
 
 func (s *FlagApplicationService) CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
@@ -402,7 +402,7 @@ func (s *FlagApplicationService) applyPromote(ctx context.Context, command domai
 	if err != nil {
 		return nil, err
 	}
-	return flags, s.recordEach(ctx, command.Access.ProjectId, domain.AuditFlagPromoted, flags, command.UserId)
+	return flags, s.audit.RecordFlagEvents(ctx, command.Access.ProjectId, domain.AuditFlagPromoted, flags, command.UserId)
 }
 
 func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) (*domain.ChangeRequestWithActors, error) {
@@ -545,15 +545,6 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		return s.applyDelete(ctx, domain.DeleteFlagCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagId: change.FlagId})
 	}
 	return fmt.Errorf("unknown change request type %q", request.Type)
-}
-
-func (s *FlagApplicationService) recordEach(ctx context.Context, projectId uint64, eventType domain.AuditEventType, flags []domain.Flag, userId uint64) error {
-	for _, flag := range flags {
-		if err := s.audit.RecordFlagEvent(ctx, projectId, eventType, flag, userId); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func patchBefore(flag domain.Flag, patch domain.FlagPatch) *domain.FlagPatch {

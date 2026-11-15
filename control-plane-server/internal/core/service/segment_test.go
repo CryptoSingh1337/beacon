@@ -17,6 +17,7 @@ type fakeSegments struct {
 	nextId          uint64
 	searched        []uint64
 	deletedProjects []uint64
+	keyLookups      [][]string
 }
 
 func segmentsOf(segments ...domain.Segment) *fakeSegments {
@@ -77,6 +78,7 @@ func (f *fakeSegments) FindById(_ context.Context, projectId uint64, id uint64) 
 }
 
 func (f *fakeSegments) FindByKeys(_ context.Context, projectId uint64, keys []string) ([]domain.Segment, error) {
+	f.keyLookups = append(f.keyLookups, keys)
 	segments := []domain.Segment{}
 	for id := uint64(1); id <= f.nextId; id++ {
 		if stored, ok := f.segments[id]; ok && !stored.IsDeleted && stored.ProjectId == projectId && slices.Contains(keys, stored.Key) {
@@ -107,8 +109,8 @@ func (f *fakeSegments) Delete(ctx context.Context, projectId uint64, id uint64, 
 	return stored, nil
 }
 
-func (f *fakeSegments) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeSegments) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 

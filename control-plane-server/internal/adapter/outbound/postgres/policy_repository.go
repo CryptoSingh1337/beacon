@@ -81,15 +81,15 @@ func (r *PolicyRepository) Delete(ctx context.Context, projectId uint64, id uint
 	)
 }
 
-func (r *PolicyRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {
+func (r *PolicyRepository) DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error {
 	return exec(ctx, r.pool, `
 		WITH deleted AS (
 			UPDATE policies SET is_deleted = TRUE, updated_by = $2
-			WHERE project_id = $1 AND NOT is_deleted
+			WHERE project_id = ANY($1::bigint[]) AND NOT is_deleted
 			RETURNING id
 		)
 		UPDATE role_policies SET is_deleted = TRUE, updated_by = $2
 		WHERE policy_id IN (SELECT id FROM deleted) AND NOT is_deleted`,
-		projectId, deletedBy,
+		projectIds, deletedBy,
 	)
 }

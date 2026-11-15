@@ -55,16 +55,8 @@ func (s *ApiKeyDomainService) Create(ctx context.Context, command domain.CreateA
 	if err != nil {
 		return domain.ScopedApiKey{}, "", err
 	}
-	for _, actionId := range command.ActionIds {
-		_, err := s.apiKeys.AddScope(ctx, domain.ApiKeyScope{
-			ApiKeyId:  apiKey.Id,
-			ActionId:  actionId,
-			CreatedBy: command.UserId,
-			CreatedAt: now,
-		})
-		if err != nil {
-			return domain.ScopedApiKey{}, "", err
-		}
+	if err := s.apiKeys.AddScopes(ctx, apiKey.Id, command.ActionIds, command.UserId, now); err != nil {
+		return domain.ScopedApiKey{}, "", err
 	}
 	scoped, err := s.apiKeys.FindById(ctx, command.ProjectId, apiKey.Id)
 	if err != nil {

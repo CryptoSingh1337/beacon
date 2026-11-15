@@ -34,10 +34,11 @@ func TestAuditEventRepository(t *testing.T) {
 		{ProjectId: &checkout.Id, EnvironmentId: &production.Id, Type: domain.AuditFlagEnabled, TargetId: 7, TargetName: "new-checkout", ApiKeyId: &apiKey.Id, Mcp: &domain.AuditMcp{Id: apiKey.Id, Name: "checkout-service"}, CreatedBy: bob.Id},
 	}
 	start := time.Now()
-	for _, event := range events {
-		if err := audit.Create(ctx, event); err != nil {
-			t.Fatalf("Create %s: %v", event.Type, err)
-		}
+	if err := audit.Create(ctx, events); err != nil {
+		t.Fatalf("Create three events in one insert: %v", err)
+	}
+	if err := audit.Create(ctx, nil); err != nil {
+		t.Fatalf("Create of no events: %v", err)
 	}
 
 	page, err := audit.FindByProject(ctx, checkout.Id, firstPage)
@@ -69,7 +70,7 @@ func TestAuditEventRepository(t *testing.T) {
 		t.Fatalf("oldest = %+v, want alice's role.created, not through MCP, with no environment", created)
 	}
 
-	if _, err := NewProjectRepository(pool).Delete(ctx, checkout.Id, alice.Id); err != nil {
+	if _, err := NewProjectRepository(pool).Delete(ctx, []uint64{checkout.Id}, alice.Id); err != nil {
 		t.Fatalf("Delete project: %v", err)
 	}
 	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, production.Id, alice.Id); err != nil {
@@ -96,7 +97,7 @@ func TestAuditEventRepository_FindByOrganization(t *testing.T) {
 		{OrganizationId: &search.OrganizationId, Type: domain.AuditOrganizationUpdated, TargetId: search.OrganizationId, TargetName: "Globex", CreatedBy: alice.Id},
 	}
 	for _, event := range events {
-		if err := audit.Create(ctx, event); err != nil {
+		if err := audit.Create(ctx, []domain.AuditEvent{event}); err != nil {
 			t.Fatalf("Create %s: %v", event.Type, err)
 		}
 	}

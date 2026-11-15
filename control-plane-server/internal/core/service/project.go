@@ -115,48 +115,62 @@ func (s *ProjectDomainService) Update(ctx context.Context, command domain.Update
 }
 
 func (s *ProjectDomainService) Delete(ctx context.Context, command domain.DeleteProjectCommand) (domain.Project, error) {
-	project, err := s.projects.Delete(ctx, command.ProjectId, command.UserId)
+	deleted, err := s.DeleteMany(ctx, []uint64{command.ProjectId}, command.UserId)
 	if err != nil {
 		return domain.Project{}, err
 	}
-	if err := s.access.DeleteProjectMembers(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
+	if len(deleted) == 0 {
+		return domain.Project{}, domain.ErrNotFound
 	}
-	if err := s.roles.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.policies.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.invitations.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.apiKeys.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.attributes.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.strategies.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.segments.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.flags.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.changeRequests.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	if err := s.environments.DeleteByProject(ctx, command.ProjectId, command.UserId); err != nil {
-		return domain.Project{}, err
-	}
-	return project, nil
+	return deleted[0], nil
 }
 
-func (s *ProjectDomainService) ListByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error) {
-	return s.projects.FindByOrganization(ctx, organizationId)
+func (s *ProjectDomainService) DeleteMany(ctx context.Context, projectIds []uint64, userId uint64) ([]domain.Project, error) {
+	if len(projectIds) == 0 {
+		return []domain.Project{}, nil
+	}
+	deleted, err := s.projects.Delete(ctx, projectIds, userId)
+	if err != nil || len(deleted) == 0 {
+		return deleted, err
+	}
+	ids := make([]uint64, 0, len(deleted))
+	for _, project := range deleted {
+		ids = append(ids, project.Id)
+	}
+	if err := s.access.DeleteProjectMembers(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.roles.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.policies.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.invitations.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.apiKeys.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.attributes.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.strategies.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.segments.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.flags.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.changeRequests.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	if err := s.environments.DeleteByProjects(ctx, ids, userId); err != nil {
+		return nil, err
+	}
+	return deleted, nil
 }
 
 func (s *ProjectDomainService) readableProjects(ctx context.Context, page domain.Page[domain.Access]) (domain.Page[domain.Project], error) {

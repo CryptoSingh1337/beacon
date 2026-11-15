@@ -188,7 +188,7 @@ func TestRoleRepository_Delete(t *testing.T) {
 		t.Fatalf("Create after Delete: %v, want the name free again", err)
 	}
 
-	if err := roles.DeleteByProject(ctx, checkout.Id, alice.Id); err != nil {
+	if err := roles.DeleteByProjects(ctx, []uint64{checkout.Id}, alice.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if listed, err := items(roles.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {

@@ -85,7 +85,7 @@ func TestRolloutStrategyRepository(t *testing.T) {
 		t.Fatalf("Create after Delete: %v, want the name freed", err)
 	}
 
-	if err := strategies.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
+	if err := strategies.DeleteByProjects(ctx, []uint64{checkout.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	left, err := strategies.FindPageByProject(ctx, checkout.Id, domain.PageRequest{Limit: 50})
@@ -126,8 +126,8 @@ func TestFlagRepository_Rollout(t *testing.T) {
 	if err != nil || !sameRollout(updated.Rollout, percentage) || updated.Version != 2 {
 		t.Fatalf("Update rollout = %+v, %v, want %+v at version 2", updated.Rollout, err, percentage)
 	}
-	if err := versions.Create(ctx, domain.FlagVersion{FlagId: updated.Id, Version: 2, CreatedBy: user.Id, CreatedAt: at,
-		Snapshot: domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Dark", Rules: []domain.FlagRule{}, Rollout: gradual, StartsAt: at}}); err != nil {
+	if err := versions.Create(ctx, []domain.FlagVersion{{FlagId: updated.Id, Version: 2, CreatedBy: user.Id, CreatedAt: at,
+		Snapshot: domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "Dark", Rules: []domain.FlagRule{}, Rollout: gradual, StartsAt: at}}}); err != nil {
 		t.Fatalf("Create version: %v", err)
 	}
 	version, err := versions.FindByVersion(ctx, updated.Id, 2)

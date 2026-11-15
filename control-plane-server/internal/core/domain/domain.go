@@ -929,15 +929,6 @@ type ApiKey struct {
 	UpdatedAt  *time.Time
 }
 
-type ApiKeyScope struct {
-	Id        uint64
-	ApiKeyId  uint64
-	ActionId  uint64
-	IsDeleted bool
-	CreatedBy uint64
-	CreatedAt time.Time
-}
-
 type ScopedApiKey struct {
 	Id         uint64
 	ProjectId  uint64

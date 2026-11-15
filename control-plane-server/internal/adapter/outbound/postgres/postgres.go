@@ -3,6 +3,7 @@ package postgres
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -130,6 +131,24 @@ func (t *Transactor) LockProject(ctx context.Context, projectId uint64) error {
 	return t.lock(ctx, `SELECT id FROM projects WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, projectId)
 }
 
+func (t *Transactor) LockOrganizationProjects(ctx context.Context, organizationId uint64) ([]uint64, error) {
+	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
+	if !ok {
+		return nil, errNoTransaction
+	}
+	batch := &pgx.Batch{}
+	batch.Queue(`SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", t.lockTimeout.Milliseconds()))
+	batch.Queue(`SELECT id FROM projects WHERE organization_id = $1 AND NOT is_deleted ORDER BY id FOR NO KEY UPDATE`, organizationId)
+	results := tx.SendBatch(ctx, batch)
+	defer results.Close()
+	if _, err := results.Exec(); err != nil {
+		return nil, translate(err)
+	}
+	rows, _ := results.Query()
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uint64])
+	return ids, translate(err)
+}
+
 func (t *Transactor) lock(ctx context.Context, sql string, id uint64) error {
 	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
 	if !ok {
@@ -195,6 +214,11 @@ func queryPage[E, D any](ctx context.Context, pool *pgxpool.Pool, toDomain func(
 func exec(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any) error {
 	_, err := conn(ctx, pool).Exec(ctx, sql, args...)
 	return translate(err)
+}
+
+func jsonText(value any) (string, error) {
+	text, err := json.Marshal(value)
+	return string(text), err
 }
 
 func translate(err error) error {

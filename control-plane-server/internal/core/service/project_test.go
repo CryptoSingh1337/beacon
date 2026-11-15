@@ -53,16 +53,6 @@ func (f *fakeProjects) FindByIds(_ context.Context, ids []uint64) ([]domain.Proj
 	return projects, nil
 }
 
-func (f *fakeProjects) FindByOrganization(_ context.Context, organizationId uint64) ([]domain.Project, error) {
-	projects := []domain.Project{}
-	for _, id := range slices.Sorted(maps.Keys(f.projects)) {
-		if project := f.projects[id]; project.OrganizationId == organizationId && !project.IsDeleted {
-			projects = append(projects, project)
-		}
-	}
-	return projects, nil
-}
-
 func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
 	stored, err := f.FindById(ctx, project.Id)
 	if err != nil {
@@ -73,14 +63,21 @@ func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (doma
 	return stored, nil
 }
 
-func (f *fakeProjects) Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error) {
-	stored, err := f.FindById(ctx, id)
-	if err != nil {
-		return domain.Project{}, err
+func (f *fakeProjects) Delete(ctx context.Context, ids []uint64, deletedBy uint64) ([]domain.Project, error) {
+	deleted := []domain.Project{}
+	for _, id := range ids {
+		stored, err := f.FindById(ctx, id)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
+		f.projects[id] = stored
+		deleted = append(deleted, stored)
 	}
-	stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
-	f.projects[id] = stored
-	return stored, nil
+	return deleted, nil
 }
 
 const (
@@ -196,8 +193,8 @@ func (f *fakeRoles) Delete(_ context.Context, id uint64, _ uint64) error {
 	return nil
 }
 
-func (f *fakeRoles) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeRoles) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 
@@ -542,29 +539,41 @@ func TestDeleteProject(t *testing.T) {
 	}
 }
 
-func TestListProjectsByOrganization(t *testing.T) {
+func TestDeleteManyProjects(t *testing.T) {
 	f := newProjectFixture(builtInRoles())
 	f.projects.projects = map[uint64]domain.Project{
-		3: {Id: 3, OrganizationId: 4},
-		4: {Id: 4, OrganizationId: 4},
-		5: {Id: 5, OrganizationId: 6},
+		3: {Id: 3, OrganizationId: 4, Name: "Checkout"},
+		4: {Id: 4, OrganizationId: 4, Name: "Search"},
+		5: {Id: 5, OrganizationId: 4, Name: "Gone", IsDeleted: true},
+		6: {Id: 6, OrganizationId: 4, Name: "Kept"},
 	}
 
-	projects, err := f.svc.ListByOrganization(context.Background(), 4)
-	if err != nil {
-		t.Fatalf("ListByOrganization: %v", err)
+	removed, err := f.svc.DeleteMany(context.Background(), []uint64{3, 4, 5}, 9)
+	if err != nil || len(removed) != 2 || removed[0].Name != "Checkout" || removed[1].Name != "Search" {
+		t.Fatalf("DeleteMany = %+v, %v, want Checkout and Search", removed, err)
 	}
-	var ids []uint64
-	for _, project := range projects {
-		ids = append(ids, project.Id)
+	if f.projects.projects[6].IsDeleted {
+		t.Fatalf("project 6 deleted, want only the projects named")
 	}
-	slices.Sort(ids)
-	if !slices.Equal(ids, []uint64{3, 4}) {
-		t.Fatalf("projects = %v, want [3 4]", ids)
+	deleted := map[string][]uint64{
+		"members":     f.access.deletedProjects,
+		"roles":       f.roles.deletedProjects,
+		"policies":    f.policies.deletedProjects,
+		"invitations": f.invitations.deletedProjects,
+		"API keys":    f.apiKeys.deletedProjects,
+		"flags":       f.flags.deletedProjects,
+		"attributes":  f.attributes.deletedProjects,
+		"strategies":  f.strategies.deletedProjects,
+		"segments":    f.segments.deletedProjects,
+		"requests":    f.changeRequests.deletedProjects,
 	}
-	for id, project := range f.projects.projects {
-		if project.IsDeleted {
-			t.Fatalf("project %d deleted, want listing to change nothing", id)
+	for kind, projects := range deleted {
+		if !slices.Equal(projects, []uint64{3, 4}) {
+			t.Fatalf("deleted %s of projects %v, want one call for [3 4] without the deleted 5", kind, projects)
 		}
+	}
+
+	if none, err := f.svc.DeleteMany(context.Background(), []uint64{5}, 9); err != nil || len(none) != 0 || len(f.access.deletedProjects) != 2 {
+		t.Fatalf("DeleteMany of a deleted project = %+v, %v, want nothing deleted", none, err)
 	}
 }

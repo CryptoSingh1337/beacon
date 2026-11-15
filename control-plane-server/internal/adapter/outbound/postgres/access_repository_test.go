@@ -203,7 +203,7 @@ func TestAccessRepository_FindAccess(t *testing.T) {
 	if _, err := access.SetMemberPolicy(ctx, search.Id, alice.Id, 1, inline, alice.Id); err != nil {
 		t.Fatalf("SetMemberPolicy: %v", err)
 	}
-	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
+	if _, err := NewProjectRepository(pool).Delete(ctx, []uint64{gone.Id}, alice.Id); err != nil {
 		t.Fatalf("Delete project: %v", err)
 	}
 
@@ -286,7 +286,7 @@ func TestAccessRepository_FindTarget(t *testing.T) {
 	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, staging.Id, alice.Id); err != nil {
 		t.Fatalf("Delete environment: %v", err)
 	}
-	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
+	if _, err := NewProjectRepository(pool).Delete(ctx, []uint64{gone.Id}, alice.Id); err != nil {
 		t.Fatalf("Delete project: %v", err)
 	}
 
@@ -342,7 +342,7 @@ func TestAccessRepository_FindProjectTarget(t *testing.T) {
 	if _, err := NewEnvironmentRepository(pool).Delete(ctx, checkout.Id, staging.Id, alice.Id); err != nil {
 		t.Fatalf("Delete environment: %v", err)
 	}
-	if _, err := NewProjectRepository(pool).Delete(ctx, gone.Id, alice.Id); err != nil {
+	if _, err := NewProjectRepository(pool).Delete(ctx, []uint64{gone.Id}, alice.Id); err != nil {
 		t.Fatalf("Delete project: %v", err)
 	}
 	access := NewAccessRepository(pool)
@@ -624,7 +624,7 @@ func TestAccessRepository_DeleteMembers(t *testing.T) {
 		t.Fatalf("alice's roles after deleting bob = %v, want hers untouched", live)
 	}
 
-	if err := access.DeleteProjectMembers(ctx, checkout.Id, alice.Id); err != nil {
+	if err := access.DeleteProjectMembers(ctx, []uint64{checkout.Id}, alice.Id); err != nil {
 		t.Fatalf("DeleteProjectMembers: %v", err)
 	}
 	if members, err := items(access.FindMembers(ctx, checkout.Id, firstPage)); err != nil || len(members) != 0 {
@@ -672,7 +672,7 @@ func TestProjectRepository(t *testing.T) {
 		t.Fatalf("Update = %+v, %v, want the new name and description with updated_at set", updated, err)
 	}
 
-	if _, err := projects.Delete(ctx, checkout.Id, user.Id); err != nil {
+	if _, err := projects.Delete(ctx, []uint64{checkout.Id}, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if _, err := projects.FindById(ctx, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
@@ -684,8 +684,8 @@ func TestProjectRepository(t *testing.T) {
 	if _, err := projects.Update(ctx, checkout); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Update after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := projects.Delete(ctx, checkout.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
+	if again, err := projects.Delete(ctx, []uint64{checkout.Id}, user.Id); err != nil || len(again) != 0 {
+		t.Fatalf("second Delete = %+v, %v, want nothing deleted", again, err)
 	}
 	if found, _ := projects.FindByIds(ctx, []uint64{checkout.Id}); len(found) != 0 {
 		t.Fatalf("FindByIds after Delete = %+v, want none", found)
@@ -740,7 +740,7 @@ func TestEnvironmentRepository(t *testing.T) {
 		t.Fatalf("Create after Delete: %v, want the key free again", err)
 	}
 
-	if err := environments.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
+	if err := environments.DeleteByProjects(ctx, []uint64{checkout.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if found, _ := environments.FindByProject(ctx, checkout.Id); len(found) != 0 {

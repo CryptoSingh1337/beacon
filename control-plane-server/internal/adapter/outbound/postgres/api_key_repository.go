@@ -12,8 +12,6 @@ import (
 const apiKeyColumns = `id, name, key_hash, key_prefix, project_id, last_used_at, expires_at, is_deleted, created_by,
 	updated_by, created_at, updated_at`
 
-const apiKeyScopeColumns = `id, api_key_id, action_id, is_deleted, created_by, created_at`
-
 const scopedApiKeySelect = `
 	SELECT k.id, k.project_id, k.name, k.key_prefix, u.name AS created_by, k.last_used_at, k.expires_at, k.created_at,
 		(
@@ -45,13 +43,11 @@ func (r *ApiKeyRepository) Create(ctx context.Context, apiKey domain.ApiKey) (do
 	)
 }
 
-func (r *ApiKeyRepository) AddScope(ctx context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error) {
-	e := toApiKeyScopeEntity(scope)
-	return queryOne(ctx, r.pool, toApiKeyScopeDomain, `
+func (r *ApiKeyRepository) AddScopes(ctx context.Context, apiKeyId uint64, actionIds []uint64, createdBy uint64, createdAt time.Time) error {
+	return exec(ctx, r.pool, `
 		INSERT INTO api_key_scopes (api_key_id, action_id, is_deleted, created_by, created_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING `+apiKeyScopeColumns,
-		e.ApiKeyId, e.ActionId, e.IsDeleted, e.CreatedBy, e.CreatedAt,
+		SELECT $1, action_id, FALSE, $3, $4 FROM unnest($2::bigint[]) AS action_id`,
+		apiKeyId, actionIds, createdBy, createdAt,
 	)
 }
 
@@ -104,10 +100,10 @@ func (r *ApiKeyRepository) Delete(ctx context.Context, projectId uint64, id uint
 	)
 }
 
-func (r *ApiKeyRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {
+func (r *ApiKeyRepository) DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error {
 	return exec(ctx, r.pool, `
 		UPDATE api_keys SET is_deleted = TRUE, updated_by = $2
-		WHERE project_id = $1 AND NOT is_deleted`,
-		projectId, deletedBy,
+		WHERE project_id = ANY($1::bigint[]) AND NOT is_deleted`,
+		projectIds, deletedBy,
 	)
 }

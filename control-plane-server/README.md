@@ -1944,7 +1944,8 @@ is on the scope's own row, and only the transactor takes it (`internal/adapter/o
   - Accepting a project invitation: the invitee, then the organization and the project, once the token has named them.
   - Accepting an organization invitation: the invitee, then the organization.
   - Leaving a project: the project, once its key has named it.
-  - Deleting an organization: the organization, then each project as it's deleted.
+  - Deleting an organization: the organization, then all its projects in id order in one statement
+    (`LockOrganizationProjects`); a project deleted meanwhile drops out.
   - `DELETE /me`: the user, then each organization and the projects of any it deletes.
 - In those loops, a lock that answers `404` means the scope is already gone, and the loop skips it. Any other error
   aborts the request.
@@ -1953,9 +1954,11 @@ is on the scope's own row, and only the transactor takes it (`internal/adapter/o
 - Each lock sets a transaction-local `lock_timeout` of 5 seconds (`defaultLockTimeout`), which also works behind a
   transaction-mode pooler. A lock still waiting after that, or a deadlock Postgres breaks, answers
   `409 a concurrent change got in the way, try again` (`domain.ErrConcurrentChange`).
-- Writes in one project run one at a time. Most take milliseconds, but a long one, such as a 500-attribute import or a
-  100-flag promote, holds up every other write in the project, turning a flag off included (ISS-123). Each
-  queued write holds a pooled connection, so a pile-up on one project can slow other requests too (ISS-115).
+- Writes in one project run one at a time, so a slow one holds up every other write in the project, turning a flag off
+  included. Batch writes run a fixed number of statements whatever their size: promote, archive, attribute import,
+  API key scopes and organization delete write all their rows and audit events in multi-row `unnest` or
+  `= ANY(...)` statements. Each queued write holds a pooled connection, so a pile-up on one project can slow other
+  requests too (ISS-115).
 - Removing an organization member removes their project memberships in one statement under the organization's lock,
   without the projects' locks. It's the only write that changes another scope's rows without that scope's lock. It's
   safe because every project membership is created under the organization's lock.

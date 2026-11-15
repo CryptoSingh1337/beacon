@@ -85,10 +85,10 @@ func (r *ChangeRequestRepository) DeleteByEnvironment(ctx context.Context, proje
 	)
 }
 
-func (r *ChangeRequestRepository) DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error {
+func (r *ChangeRequestRepository) DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error {
 	return exec(ctx, r.pool, `
 		UPDATE change_requests SET is_deleted = TRUE, updated_by = $2
-		WHERE project_id = $1 AND NOT is_deleted`,
-		projectId, deletedBy,
+		WHERE project_id = ANY($1::bigint[]) AND NOT is_deleted`,
+		projectIds, deletedBy,
 	)
 }

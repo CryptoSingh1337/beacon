@@ -167,7 +167,7 @@ func TestPolicyRepository_Delete(t *testing.T) {
 		t.Fatalf("Create after Delete: %v, want the name free again", err)
 	}
 
-	if err := policies.DeleteByProject(ctx, checkout.Id, alice.Id); err != nil {
+	if err := policies.DeleteByProjects(ctx, []uint64{checkout.Id}, alice.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if listed, err := items(policies.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {

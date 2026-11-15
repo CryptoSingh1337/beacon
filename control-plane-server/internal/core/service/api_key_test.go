@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,11 +14,18 @@ import (
 
 type fakeApiKeys struct {
 	apiKeys         map[uint64]domain.ApiKey
-	scopes          []domain.ApiKeyScope
+	scopes          []addedScopes
 	deletedProjects []uint64
 	byHash          map[string]domain.AuthenticatedApiKey
 	marked          []markedUse
 	markErr         error
+}
+
+type addedScopes struct {
+	apiKeyId  uint64
+	actionIds []uint64
+	createdBy uint64
+	createdAt time.Time
 }
 
 type markedUse struct {
@@ -32,10 +40,9 @@ func (f *fakeApiKeys) Create(_ context.Context, apiKey domain.ApiKey) (domain.Ap
 	return apiKey, nil
 }
 
-func (f *fakeApiKeys) AddScope(_ context.Context, scope domain.ApiKeyScope) (domain.ApiKeyScope, error) {
-	scope.Id = uint64(len(f.scopes) + 1)
-	f.scopes = append(f.scopes, scope)
-	return scope, nil
+func (f *fakeApiKeys) AddScopes(_ context.Context, apiKeyId uint64, actionIds []uint64, createdBy uint64, createdAt time.Time) error {
+	f.scopes = append(f.scopes, addedScopes{apiKeyId: apiKeyId, actionIds: actionIds, createdBy: createdBy, createdAt: createdAt})
+	return nil
 }
 
 func (f *fakeApiKeys) FindByProject(context.Context, uint64, domain.PageRequest) (domain.Page[domain.ScopedApiKey], error) {
@@ -73,8 +80,8 @@ func (f *fakeApiKeys) Delete(_ context.Context, projectId uint64, id uint64, del
 	return apiKey, nil
 }
 
-func (f *fakeApiKeys) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeApiKeys) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 
@@ -116,15 +123,9 @@ func TestCreateApiKey(t *testing.T) {
 	if stored.Name != "checkout-api" || stored.ProjectId != 5 || stored.CreatedBy != 3 || !stored.ExpiresAt.Equal(expiresAt) {
 		t.Fatalf("stored = %+v, want checkout-api in project 5 by user 3, expiring at %v", stored, expiresAt)
 	}
-	var scopes []uint64
-	for _, scope := range f.apiKeys.scopes {
-		if scope.ApiKeyId != apiKey.Id || scope.CreatedBy != 3 {
-			t.Fatalf("scope = %+v, want key %d created by user 3", scope, apiKey.Id)
-		}
-		scopes = append(scopes, scope.ActionId)
-	}
-	if !slices.Equal(scopes, []uint64{4, 1, 15}) {
-		t.Fatalf("scopes = %v, want [4 1 15]", scopes)
+	want := []addedScopes{{apiKeyId: apiKey.Id, actionIds: []uint64{4, 1, 15}, createdBy: 3, createdAt: now}}
+	if !reflect.DeepEqual(f.apiKeys.scopes, want) {
+		t.Fatalf("scopes = %+v, want one insert of %+v", f.apiKeys.scopes, want)
 	}
 }
 

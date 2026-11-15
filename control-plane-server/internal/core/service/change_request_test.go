@@ -73,8 +73,8 @@ func (f *fakeChangeRequests) DeleteByEnvironment(_ context.Context, _ uint64, en
 	return nil
 }
 
-func (f *fakeChangeRequests) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeChangeRequests) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 

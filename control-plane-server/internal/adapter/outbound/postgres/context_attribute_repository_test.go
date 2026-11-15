@@ -84,7 +84,7 @@ func TestContextAttributeRepository(t *testing.T) {
 		t.Fatalf("Create after Delete: %v, want the path freed", err)
 	}
 
-	if err := attributes.DeleteByProject(ctx, checkout.Id, user.Id); err != nil {
+	if err := attributes.DeleteByProjects(ctx, []uint64{checkout.Id}, user.Id); err != nil {
 		t.Fatalf("DeleteByProject: %v", err)
 	}
 	if left, err := attributes.FindByProject(ctx, checkout.Id); err != nil || len(left) != 0 {
@@ -92,5 +92,34 @@ func TestContextAttributeRepository(t *testing.T) {
 	}
 	if left, err := attributes.FindByProject(ctx, search.Id); err != nil || len(left) != 1 {
 		t.Fatalf("other project's attributes = %+v, %v, want one kept", left, err)
+	}
+}
+
+func TestContextAttributeRepository_CreateMany(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	attributes := NewContextAttributeRepository(pool)
+	checkout := newProject(t, pool, user.Id, "Checkout")
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	attribute := func(path string, attributeType domain.ContextAttributeType) domain.ContextAttribute {
+		return domain.ContextAttribute{ProjectId: checkout.Id, Path: path, Type: attributeType, Version: 1, CreatedBy: user.Id, CreatedAt: at}
+	}
+
+	created, err := attributes.CreateMany(ctx, []domain.ContextAttribute{
+		attribute("Rider.age", domain.AttributeNumber), attribute("Rider.city", domain.AttributeString), attribute("Rider.tags", domain.AttributeStringList),
+	})
+	if err != nil || len(created) != 3 || created[0].Path != "Rider.age" || created[1].Type != domain.AttributeString || created[2].Path != "Rider.tags" ||
+		created[0].Id == 0 || created[0].Id >= created[2].Id || created[1].AllowedValues != nil || !created[2].CreatedAt.Equal(at) {
+		t.Fatalf("CreateMany = %+v, %v, want three attributes in order", created, err)
+	}
+	if _, err := attributes.CreateMany(ctx, []domain.ContextAttribute{attribute("Rider.plan", domain.AttributeString), attribute("Rider.city", domain.AttributeString)}); !errors.Is(err, domain.ErrAttributePathTaken) {
+		t.Fatalf("CreateMany with a taken path err = %v, want %v", err, domain.ErrAttributePathTaken)
+	}
+	if none, err := attributes.CreateMany(ctx, nil); err != nil || len(none) != 0 {
+		t.Fatalf("CreateMany of none = %+v, %v, want none", none, err)
+	}
+	if declared, err := attributes.FindByProject(ctx, checkout.Id); err != nil || len(declared) != 3 {
+		t.Fatalf("FindByProject = %+v, %v, want the three, nothing from the refused insert", declared, err)
 	}
 }

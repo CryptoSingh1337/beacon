@@ -90,6 +90,7 @@ func (s *ContextAttributeDomainService) Import(ctx context.Context, command doma
 	}
 	result := domain.ContextAttributeImport{Added: []domain.ContextAttribute{}, Skipped: []domain.SkippedAttribute{}}
 	now := s.now()
+	var added []domain.ContextAttribute
 	for _, found := range inferAttributes("", command.Sample) {
 		if found.reason == "" {
 			if err := checkPathFree(found.path, declared); err != nil {
@@ -100,19 +101,27 @@ func (s *ContextAttributeDomainService) Import(ctx context.Context, command doma
 			result.Skipped = append(result.Skipped, domain.SkippedAttribute{Path: found.path, Reason: found.reason})
 			continue
 		}
-		created, err := s.attributes.Create(ctx, domain.ContextAttribute{
+		attribute := domain.ContextAttribute{
 			ProjectId: command.ProjectId,
 			Path:      found.path,
 			Type:      found.attributeType,
 			Version:   1,
 			CreatedBy: command.UserId,
 			CreatedAt: now,
-		})
-		if err != nil {
-			return domain.ContextAttributeImport{}, err
 		}
-		declared = append(declared, created)
-		result.Added = append(result.Added, created)
+		declared = append(declared, attribute)
+		added = append(added, attribute)
+	}
+	created, err := s.attributes.CreateMany(ctx, added)
+	if err != nil {
+		return domain.ContextAttributeImport{}, err
+	}
+	byPath := make(map[string]domain.ContextAttribute, len(created))
+	for _, attribute := range created {
+		byPath[attribute.Path] = attribute
+	}
+	for _, attribute := range added {
+		result.Added = append(result.Added, byPath[attribute.Path])
 	}
 	return result, nil
 }

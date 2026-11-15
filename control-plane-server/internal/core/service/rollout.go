@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
-	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
 const (
@@ -20,7 +19,21 @@ const (
 
 var rolloutTypes = []domain.RolloutStrategyType{domain.PERCENTAGE, domain.GRADUAL}
 
-func validateRolloutConfig(ctx context.Context, attributes port.ContextAttributeRepository, projectId uint64, rolloutType domain.RolloutStrategyType, config domain.RolloutConfig, storedAttribute string) error {
+type attributeFinder interface {
+	FindByPath(ctx context.Context, projectId uint64, path string) (domain.ContextAttribute, error)
+}
+
+type loadedAttributes map[string]domain.ContextAttribute
+
+func (a loadedAttributes) FindByPath(_ context.Context, _ uint64, path string) (domain.ContextAttribute, error) {
+	attribute, ok := a[path]
+	if !ok {
+		return domain.ContextAttribute{}, domain.ErrNotFound
+	}
+	return attribute, nil
+}
+
+func validateRolloutConfig(ctx context.Context, attributes attributeFinder, projectId uint64, rolloutType domain.RolloutStrategyType, config domain.RolloutConfig, storedAttribute string) error {
 	if !slices.Contains(rolloutTypes, rolloutType) {
 		return fmt.Errorf("%w: type must be PERCENTAGE or GRADUAL", domain.ErrInvalidInput)
 	}
@@ -88,7 +101,7 @@ func validateRolloutPercentage(percentage float64) error {
 	return nil
 }
 
-func validateFlagRollout(ctx context.Context, attributes port.ContextAttributeRepository, projectId uint64, rollout *domain.FlagRollout, stored *domain.FlagRollout) error {
+func validateFlagRollout(ctx context.Context, attributes attributeFinder, projectId uint64, rollout *domain.FlagRollout, stored *domain.FlagRollout) error {
 	if rollout == nil {
 		return nil
 	}

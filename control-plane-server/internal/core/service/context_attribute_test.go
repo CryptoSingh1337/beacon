@@ -20,6 +20,9 @@ type fakeContextAttributes struct {
 	nextId          uint64
 	updateErr       error
 	deletedProjects []uint64
+	creates         int
+	projectLoads    int
+	pathLookups     int
 }
 
 func (f *fakeContextAttributes) Create(_ context.Context, attribute domain.ContextAttribute) (domain.ContextAttribute, error) {
@@ -34,7 +37,21 @@ func (f *fakeContextAttributes) Create(_ context.Context, attribute domain.Conte
 	return attribute, nil
 }
 
+func (f *fakeContextAttributes) CreateMany(ctx context.Context, attributes []domain.ContextAttribute) ([]domain.ContextAttribute, error) {
+	f.creates++
+	created := []domain.ContextAttribute{}
+	for _, attribute := range attributes {
+		stored, err := f.Create(ctx, attribute)
+		if err != nil {
+			return nil, err
+		}
+		created = append(created, stored)
+	}
+	return created, nil
+}
+
 func (f *fakeContextAttributes) FindByProject(_ context.Context, projectId uint64) ([]domain.ContextAttribute, error) {
+	f.projectLoads++
 	attributes := []domain.ContextAttribute{}
 	for _, stored := range f.attributes {
 		if !stored.IsDeleted && stored.ProjectId == projectId {
@@ -59,6 +76,7 @@ func (f *fakeContextAttributes) FindById(_ context.Context, projectId uint64, id
 }
 
 func (f *fakeContextAttributes) FindByPath(_ context.Context, projectId uint64, path string) (domain.ContextAttribute, error) {
+	f.pathLookups++
 	for _, stored := range f.attributes {
 		if !stored.IsDeleted && stored.ProjectId == projectId && stored.Path == path {
 			return stored, nil
@@ -92,8 +110,8 @@ func (f *fakeContextAttributes) Delete(ctx context.Context, projectId uint64, id
 	return stored, nil
 }
 
-func (f *fakeContextAttributes) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeContextAttributes) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 
@@ -295,6 +313,9 @@ func TestImportContextAttributes(t *testing.T) {
 	}
 	if !maps.Equal(added, wantAdded) || !slices.IsSorted(addedPaths) {
 		t.Fatalf("added = %v in order %v, want %v sorted by path", added, addedPaths, wantAdded)
+	}
+	if f.attributes.creates != 1 || result.Added[0].Id == 0 {
+		t.Fatalf("%d inserts, first added %+v, want every attribute in one insert with its id", f.attributes.creates, result.Added[0])
 	}
 	skipped := map[string]string{}
 	for _, attribute := range result.Skipped {

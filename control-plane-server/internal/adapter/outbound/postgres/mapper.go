@@ -853,28 +853,6 @@ func toApiKeyEntity(d domain.ApiKey) ApiKeyEntity {
 	}
 }
 
-func toApiKeyScopeDomain(e ApiKeyScopeEntity) domain.ApiKeyScope {
-	return domain.ApiKeyScope{
-		Id:        e.Id,
-		ApiKeyId:  e.ApiKeyId,
-		ActionId:  e.ActionId,
-		IsDeleted: e.IsDeleted,
-		CreatedBy: e.CreatedBy,
-		CreatedAt: e.CreatedAt,
-	}
-}
-
-func toApiKeyScopeEntity(d domain.ApiKeyScope) ApiKeyScopeEntity {
-	return ApiKeyScopeEntity{
-		Id:        d.Id,
-		ApiKeyId:  d.ApiKeyId,
-		ActionId:  d.ActionId,
-		IsDeleted: d.IsDeleted,
-		CreatedBy: d.CreatedBy,
-		CreatedAt: d.CreatedAt,
-	}
-}
-
 func toAccessDomain(p AccessProjection) domain.Access {
 	documents := make([]domain.PolicyDocument, 0, len(p.Documents)+1)
 	for _, document := range p.Documents {

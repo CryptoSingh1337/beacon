@@ -90,9 +90,9 @@ func (f *fakeEnvironments) Delete(ctx context.Context, projectId uint64, id uint
 	return stored, nil
 }
 
-func (f *fakeEnvironments) DeleteByProject(_ context.Context, projectId uint64, deletedBy uint64) error {
+func (f *fakeEnvironments) DeleteByProjects(_ context.Context, projectIds []uint64, deletedBy uint64) error {
 	for id, stored := range f.environments {
-		if stored.ProjectId == projectId && !stored.IsDeleted {
+		if slices.Contains(projectIds, stored.ProjectId) && !stored.IsDeleted {
 			stored.IsDeleted, stored.UpdatedBy = true, &deletedBy
 			f.environments[id] = stored
 		}

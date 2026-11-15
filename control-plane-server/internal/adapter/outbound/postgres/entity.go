@@ -447,15 +447,6 @@ type ApiKeyEntity struct {
 	UpdatedAt  *time.Time `db:"updated_at"`
 }
 
-type ApiKeyScopeEntity struct {
-	Id        uint64    `db:"id"`
-	ApiKeyId  uint64    `db:"api_key_id"`
-	ActionId  uint64    `db:"action_id"`
-	IsDeleted bool      `db:"is_deleted"`
-	CreatedBy uint64    `db:"created_by"`
-	CreatedAt time.Time `db:"created_at"`
-}
-
 type AuditEventEntity struct {
 	Id             uint64                `db:"id"`
 	OrganizationId *uint64               `db:"organization_id"`

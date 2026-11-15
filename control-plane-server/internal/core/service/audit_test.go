@@ -10,11 +10,13 @@ import (
 )
 
 type fakeAuditEvents struct {
-	events []domain.AuditEvent
+	events  []domain.AuditEvent
+	creates int
 }
 
-func (f *fakeAuditEvents) Create(_ context.Context, event domain.AuditEvent) error {
-	f.events = append(f.events, event)
+func (f *fakeAuditEvents) Create(_ context.Context, events []domain.AuditEvent) error {
+	f.creates++
+	f.events = append(f.events, events...)
 	return nil
 }
 
@@ -62,6 +64,41 @@ func TestRecordFlagEvent(t *testing.T) {
 	want := []domain.AuditEvent{{ProjectId: new(uint64(5)), EnvironmentId: new(uint64(4)), Type: domain.AuditFlagEnabled, TargetId: 9, TargetName: "new-checkout", CreatedBy: 3}}
 	if !reflect.DeepEqual(audit.events, want) {
 		t.Fatalf("events = %+v, want %+v", audit.events, want)
+	}
+}
+
+func TestRecordEvents_ManyInOneInsert(t *testing.T) {
+	audit := &fakeAuditEvents{}
+	svc := NewAuditDomainService(audit)
+	ctx := domain.WithApiKeyId(context.Background(), 12)
+	flags := []domain.Flag{{Id: 9, EnvironmentId: 4, Key: "checkout"}, {Id: 10, EnvironmentId: 4, Key: "tips"}}
+	attributes := []domain.ContextAttribute{{Id: 2, Path: "Rider.city"}, {Id: 3, Path: "Rider.age"}}
+	projects := []domain.Project{{Id: 5, OrganizationId: 4, Name: "Checkout"}, {Id: 6, OrganizationId: 4, Name: "Search"}}
+
+	if err := svc.RecordFlagEvents(ctx, 5, domain.AuditFlagPromoted, flags, 3); err != nil {
+		t.Fatalf("RecordFlagEvents: %v", err)
+	}
+	if err := svc.RecordAttributeEvents(ctx, 5, domain.AuditAttributeCreated, attributes, 3); err != nil {
+		t.Fatalf("RecordAttributeEvents: %v", err)
+	}
+	if err := svc.RecordProjectLifecycleEvents(ctx, domain.AuditProjectDeleted, projects, 3); err != nil {
+		t.Fatalf("RecordProjectLifecycleEvents: %v", err)
+	}
+	if audit.creates != 3 || len(audit.events) != 6 {
+		t.Fatalf("%d inserts of %d events, want 3 inserts of 6", audit.creates, len(audit.events))
+	}
+	var names []string
+	for _, event := range audit.events {
+		if event.ApiKeyId == nil || *event.ApiKeyId != 12 || event.CreatedBy != 3 {
+			t.Fatalf("event = %+v, want key 12 and user 3 on every event", event)
+		}
+		names = append(names, event.TargetName)
+	}
+	if want := []string{"checkout", "tips", "Rider.city", "Rider.age", "Checkout", "Search"}; !slices.Equal(names, want) {
+		t.Fatalf("targets = %v, want %v in order", names, want)
+	}
+	if *audit.events[1].EnvironmentId != 4 || *audit.events[3].ProjectId != 5 || *audit.events[5].OrganizationId != 4 || *audit.events[5].ProjectId != 6 {
+		t.Fatalf("events = %+v, want each kind's scope ids", audit.events)
 	}
 }
 

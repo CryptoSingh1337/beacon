@@ -17,14 +17,32 @@ func NewAuditEventRepository(pool *pgxpool.Pool) *AuditEventRepository {
 	return &AuditEventRepository{pool: pool}
 }
 
-func (r *AuditEventRepository) Create(ctx context.Context, event domain.AuditEvent) error {
-	e := toAuditEventEntity(event)
+func (r *AuditEventRepository) Create(ctx context.Context, events []domain.AuditEvent) error {
+	if len(events) == 0 {
+		return nil
+	}
+	var organizationIds, projectIds, environmentIds, apiKeyIds, mcpIds []*uint64
+	var types, targetNames []string
+	var mcpNames []*string
+	var targetIds, createdBy []uint64
+	for _, event := range events {
+		e := toAuditEventEntity(event)
+		organizationIds, projectIds, environmentIds = append(organizationIds, e.OrganizationId), append(projectIds, e.ProjectId), append(environmentIds, e.EnvironmentId)
+		types, targetIds, targetNames = append(types, string(e.Type)), append(targetIds, e.TargetId), append(targetNames, e.TargetName)
+		apiKeyIds, mcpIds, mcpNames = append(apiKeyIds, e.ApiKeyId), append(mcpIds, e.McpId), append(mcpNames, e.McpName)
+		createdBy = append(createdBy, e.CreatedBy)
+	}
 	return exec(ctx, r.pool, `
 		INSERT INTO audit_events (organization_id, project_id, environment_id, type, target_id, target_name, api_key_id,
 			mcp_id, mcp_name, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		e.OrganizationId, e.ProjectId, e.EnvironmentId, e.Type, e.TargetId, e.TargetName, e.ApiKeyId, e.McpId, e.McpName,
-		e.CreatedBy,
+		SELECT organization_id, project_id, environment_id, type, target_id, target_name, api_key_id, mcp_id, mcp_name,
+			created_by
+		FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::text[], $5::bigint[], $6::text[], $7::bigint[],
+			$8::bigint[], $9::text[], $10::bigint[])
+			WITH ORDINALITY AS e (organization_id, project_id, environment_id, type, target_id, target_name, api_key_id,
+				mcp_id, mcp_name, created_by, position)
+		ORDER BY position`,
+		organizationIds, projectIds, environmentIds, types, targetIds, targetNames, apiKeyIds, mcpIds, mcpNames, createdBy,
 	)
 }
 

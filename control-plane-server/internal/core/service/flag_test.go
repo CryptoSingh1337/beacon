@@ -25,6 +25,43 @@ type fakeFlags struct {
 	updateErr           error
 	deletedEnvironments []uint64
 	deletedProjects     []uint64
+	stale               []uint64
+	createdMany         int
+	updatedPromoted     int
+}
+
+func (f *fakeFlags) CreateMany(ctx context.Context, flags []domain.Flag) ([]domain.Flag, error) {
+	f.createdMany++
+	created := []domain.Flag{}
+	for _, flag := range flags {
+		stored, err := f.Create(ctx, flag)
+		if err != nil {
+			return nil, err
+		}
+		created = append(created, stored)
+	}
+	return created, nil
+}
+
+func (f *fakeFlags) UpdatePromoted(ctx context.Context, flags []domain.Flag) ([]domain.Flag, error) {
+	f.updatedPromoted++
+	updated := []domain.Flag{}
+	for _, flag := range flags {
+		if slices.Contains(f.stale, flag.Id) {
+			continue
+		}
+		stored, err := f.Update(ctx, flag)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		stored.Tags, stored.Temporary = flag.Tags, flag.Temporary
+		f.flags[stored.Id] = stored
+		updated = append(updated, stored)
+	}
+	return updated, nil
 }
 
 func (f *fakeFlags) Create(_ context.Context, flag domain.Flag) (domain.Flag, error) {
@@ -209,22 +246,26 @@ func (f *fakeFlags) DeleteByEnvironment(_ context.Context, environmentId uint64,
 	return nil
 }
 
-func (f *fakeFlags) DeleteByProject(_ context.Context, projectId uint64, _ uint64) error {
-	f.deletedProjects = append(f.deletedProjects, projectId)
+func (f *fakeFlags) DeleteByProjects(_ context.Context, projectIds []uint64, _ uint64) error {
+	f.deletedProjects = append(f.deletedProjects, projectIds...)
 	return nil
 }
 
 type fakeFlagVersions struct {
 	versions []domain.FlagVersion
+	creates  int
 }
 
-func (f *fakeFlagVersions) Create(_ context.Context, version domain.FlagVersion) error {
-	for _, stored := range f.versions {
-		if stored.FlagId == version.FlagId && stored.Version == version.Version {
-			return errors.New("duplicate flag version")
+func (f *fakeFlagVersions) Create(_ context.Context, versions []domain.FlagVersion) error {
+	f.creates++
+	for _, version := range versions {
+		for _, stored := range f.versions {
+			if stored.FlagId == version.FlagId && stored.Version == version.Version {
+				return errors.New("duplicate flag version")
+			}
 		}
+		f.versions = append(f.versions, version)
 	}
-	f.versions = append(f.versions, version)
 	return nil
 }
 
@@ -1346,6 +1387,54 @@ func TestPromoteFlags(t *testing.T) {
 	if len(versions) != 2 || versions[0].FlagId != 3 || versions[0].Version != 3 || versions[0].CreatedBy != 7 ||
 		versions[1].FlagId != 4 || versions[1].Version != 1 || versions[1].CreatedBy != 7 {
 		t.Fatalf("versions = %+v, want checkout's version 3 and tips' version 1 by user 7", versions)
+	}
+}
+
+func TestPromoteFlags_OneLookupAndOneWriteOfEachKind(t *testing.T) {
+	f := newPromotionFixture()
+	f.segments = segmentsOf(
+		domain.Segment{Id: 1, ProjectId: 5, Key: "beta-riders", Expression: `Rider.beta == true`, Version: 1},
+		domain.Segment{Id: 2, ProjectId: 5, Key: "staff", Expression: `Rider.staff == true`, Version: 1},
+	)
+	f.svc.segments = f.segments
+	checkout, tips := f.flags.flags[1], f.flags.flags[2]
+	checkout.Rules = []domain.FlagRule{{Id: "r1", Expression: new(`in segment "staff" or in segment "beta-riders"`), Value: "true"}, {Id: "r2", Value: "false"}}
+	tips.Rules, tips.Rollout = []domain.FlagRule{{Id: "r3", Expression: new(`in segment "staff"`), Value: "[20,50,100]"}}, percentageRollout(25)
+	f.flags.flags[1], f.flags.flags[2] = checkout, tips
+
+	promoted, err := f.svc.Promote(context.Background(), promoteCommand())
+	if err != nil || len(promoted) != 2 {
+		t.Fatalf("Promote = %+v, %v, want both flags", promoted, err)
+	}
+	if !reflect.DeepEqual(f.segments.keyLookups, [][]string{{"beta-riders", "staff"}}) {
+		t.Fatalf("segment lookups = %v, want one for both flags' keys", f.segments.keyLookups)
+	}
+	if f.attributes.projectLoads != 1 || f.attributes.pathLookups != 0 {
+		t.Fatalf("attributes loaded %d times and looked up %d times, want one load for both rollouts", f.attributes.projectLoads, f.attributes.pathLookups)
+	}
+	if f.flags.createdMany != 1 || f.flags.updatedPromoted != 1 || f.versions.creates != 1 {
+		t.Fatalf("%d creates, %d updates and %d version writes, want one of each", f.flags.createdMany, f.flags.updatedPromoted, f.versions.creates)
+	}
+	if production := f.flags.flags[3]; !slices.Equal(production.SegmentKeys, []string{"beta-riders", "staff"}) || !slices.Equal(production.Tags, []string{"pricing"}) {
+		t.Fatalf("production checkout = %+v, want staging's segments and tags in the one update", production)
+	}
+
+	f = newPromotionFixture()
+	command := promoteCommand()
+	command.Flags = command.Flags[1:]
+	if _, err := f.svc.Promote(context.Background(), command); err != nil || f.attributes.projectLoads != 0 || f.segments.keyLookups != nil || f.flags.updatedPromoted != 1 {
+		t.Fatalf("Promote without rollouts or segments = %v, %d attribute loads, segment lookups %v, want no lookups", err, f.attributes.projectLoads, f.segments.keyLookups)
+	}
+}
+
+func TestPromoteFlags_TargetChangedMeanwhile(t *testing.T) {
+	f := newPromotionFixture()
+	f.flags.stale = []uint64{3}
+	if _, err := f.svc.Promote(context.Background(), promoteCommand()); !errors.Is(err, domain.ErrFlagChanged) || !strings.HasPrefix(err.Error(), "checkout: ") {
+		t.Fatalf("Promote err = %v, want checkout named as changed", err)
+	}
+	if len(f.versions.versions) != 0 {
+		t.Fatalf("versions = %+v, want none saved", f.versions.versions)
 	}
 }
 

@@ -51,13 +51,14 @@ func TestFlagVersionRepository(t *testing.T) {
 		Rules:    []domain.FlagRule{},
 		StartsAt: now,
 	}}
-	for _, version := range []domain.FlagVersion{first, second, {FlagId: other.Id, Version: 1, CreatedBy: alice.Id, CreatedAt: now, Snapshot: second.Snapshot}} {
-		if err := versions.Create(ctx, version); err != nil {
-			t.Fatalf("Create version %d of flag %d: %v", version.Version, version.FlagId, err)
-		}
+	if err := versions.Create(ctx, []domain.FlagVersion{first, second, {FlagId: other.Id, Version: 1, CreatedBy: alice.Id, CreatedAt: now, Snapshot: second.Snapshot}}); err != nil {
+		t.Fatalf("Create three versions in one insert: %v", err)
 	}
-	if err := versions.Create(ctx, first); err == nil {
+	if err := versions.Create(ctx, []domain.FlagVersion{first}); err == nil {
 		t.Fatalf("Create of a repeated version succeeded, want an error")
+	}
+	if err := versions.Create(ctx, nil); err != nil {
+		t.Fatalf("Create of no versions: %v", err)
 	}
 
 	got, err := versions.FindByVersion(ctx, dark.Id, 1)
