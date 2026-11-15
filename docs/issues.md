@@ -323,23 +323,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Batch the per-organization reads and writes, as organization delete batches its projects' rows, so the
   statement count doesn't grow with the number of organizations.
 
-### ISS-135 · The client type check fails on the session config in `nuxt.config.ts`
-
-**Type:** Bug · **Area:** client · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-15
-
-- **Problem:** `pnpm typecheck` fails with `TS2322` at `nuxt.config.ts(40,5)`: `runtimeConfig.session` sets only
-  `maxAge`, and nuxt-auth-utils' `SessionConfig` type requires `password`. It should pass.
-- **Repro:** Run `pnpm typecheck` in `control-plane-client` at `fbfe9b3`.
-- **Where:** `runtimeConfig.session` in `control-plane-client/nuxt.config.ts`.
-- **Impact:** The `pnpm typecheck` step in `.github/workflows/ci.yml` fails on every push, so new type errors go
-  unnoticed. `pnpm lint` passes.
-- **Fix:** Give the session block a type that lets `password` come from `NUXT_SESSION_PASSWORD` at runtime.
-- **Notes:** The installed nuxt-auth-utils matches the lockfile (0.5.33). `ab9cb52` bumped `@nuxt/cli` the same day.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-135 | The client type check fails on the session config in `nuxt.config.ts`                      | Fixed                                          | 2026-11-15 |
 | ISS-130 | An accept that times out on a lock says the user is already a member                       | Fixed                                          | 2026-11-15 |
 | ISS-127 | An unused table and three unused mappers remain                                            | Fixed                                          | 2026-11-15 |
 | ISS-125 | MCP tool calls drop the caller's request context                                           | Fixed                                          | 2026-11-15 |
