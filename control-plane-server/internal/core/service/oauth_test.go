@@ -65,8 +65,15 @@ func (f *fakeOAuthCodes) Use(_ context.Context, codeHash string, usedAt time.Tim
 	return domain.OAuthCode{}, domain.ErrNotFound
 }
 
+type usedRefreshToken struct {
+	grantId uint64
+	hash    string
+	usedAt  time.Time
+}
+
 type fakeOAuthGrants struct {
 	grants       []domain.OAuthGrant
+	used         []usedRefreshToken
 	marked       []markedUse
 	listedUserId uint64
 	listedAt     time.Time
@@ -98,11 +105,27 @@ func (f *fakeOAuthGrants) FindByRefreshTokenHash(_ context.Context, refreshToken
 	return domain.OAuthGrant{}, domain.ErrNotFound
 }
 
-func (f *fakeOAuthGrants) Rotate(_ context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string) (domain.OAuthGrant, error) {
+func (f *fakeOAuthGrants) Rotate(_ context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string, usedAt time.Time) (domain.OAuthGrant, error) {
 	for i, stored := range f.grants {
 		if stored.Id == grant.Id && stored.RefreshTokenHash == previousRefreshTokenHash && !stored.IsDeleted {
 			f.grants[i] = grant
+			f.used = append(f.used, usedRefreshToken{grantId: grant.Id, hash: previousRefreshTokenHash, usedAt: usedAt})
 			return grant, nil
+		}
+	}
+	return domain.OAuthGrant{}, domain.ErrNotFound
+}
+
+func (f *fakeOAuthGrants) RevokeByUsedRefreshToken(_ context.Context, refreshTokenHash string, oauthClientId uint64, usedBefore time.Time) (domain.OAuthGrant, error) {
+	for _, used := range f.used {
+		if used.hash != refreshTokenHash || used.usedAt.After(usedBefore) {
+			continue
+		}
+		for i, stored := range f.grants {
+			if stored.Id == used.grantId && stored.OAuthClientId == oauthClientId && !stored.IsDeleted {
+				f.grants[i].IsDeleted = true
+				return f.grants[i], nil
+			}
 		}
 	}
 	return domain.OAuthGrant{}, domain.ErrNotFound
@@ -452,11 +475,57 @@ func TestRefreshOAuthTokens(t *testing.T) {
 		t.Fatalf("grant expiries = %v, %v; want them counted from the refresh", stored.AccessTokenExpiresAt, stored.RefreshTokenExpiresAt)
 	}
 
-	if _, _, err := f.svc.Refresh(context.Background(), domain.RefreshOAuthTokensCommand{ClientId: client.Key, RefreshToken: first.RefreshToken}); oauthErrorCode(err) != "invalid_grant" {
-		t.Fatalf("Refresh with the old token err = %v, want invalid_grant", err)
+	if _, _, err := f.svc.Refresh(context.Background(), domain.RefreshOAuthTokensCommand{ClientId: client.Key, RefreshToken: first.RefreshToken}); err != errInvalidRefresh {
+		t.Fatalf("Refresh with the old token err = %v, want %v", err, errInvalidRefresh)
 	}
 	if _, err := f.svc.Authenticate(context.Background(), first.AccessToken); !errors.Is(err, errUnknownOAuthToken) {
 		t.Fatalf("Authenticate with the old access token err = %v, want unknown", err)
+	}
+}
+
+func TestRefreshOAuthTokens_Reuse(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		after     time.Duration
+		rotations int
+		another   bool
+		revoked   bool
+		want      error
+	}{
+		{"within the grace", 59 * time.Second, 1, false, false, errInvalidRefresh},
+		{"at the end of the grace", time.Minute, 1, false, false, errReusedRefresh},
+		{"days later", 3 * 24 * time.Hour, 1, false, false, errReusedRefresh},
+		{"two rotations back", time.Hour, 2, false, false, errReusedRefresh},
+		{"another client", time.Hour, 1, true, false, errInvalidRefresh},
+		{"revoked grant", time.Hour, 1, false, true, errInvalidRefresh},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOAuthFixture()
+			client, first := f.connect(t)
+			other, _ := f.register(t, domain.OAuthAuthNone, claudeRedirect)
+			latest := first
+			for range tt.rotations {
+				_, tokens, err := f.svc.Refresh(context.Background(), domain.RefreshOAuthTokensCommand{ClientId: client.Key, RefreshToken: latest.RefreshToken})
+				if err != nil {
+					t.Fatalf("Refresh: %v", err)
+				}
+				latest = tokens
+			}
+			f.grants.grants[0].IsDeleted = tt.revoked
+			f.clock = now.Add(tt.after)
+			command := domain.RefreshOAuthTokensCommand{ClientId: client.Key, RefreshToken: first.RefreshToken}
+			if tt.another {
+				command.ClientId = other.Key
+			}
+
+			if _, refreshed, err := f.svc.Refresh(context.Background(), command); err != tt.want || refreshed.AccessToken != "" {
+				t.Fatalf("Refresh with a used token = %+v, %v; want %v", refreshed, err, tt.want)
+			}
+			wantDeleted := tt.revoked || tt.want == errReusedRefresh
+			if f.grants.grants[0].IsDeleted != wantDeleted {
+				t.Fatalf("grant IsDeleted = %v, want %v", f.grants.grants[0].IsDeleted, wantDeleted)
+			}
+		})
 	}
 }
 

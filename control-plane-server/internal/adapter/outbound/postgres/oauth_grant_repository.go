@@ -54,15 +54,31 @@ func (r *OAuthGrantRepository) FindByRefreshTokenHash(ctx context.Context, refre
 	)
 }
 
-func (r *OAuthGrantRepository) Rotate(ctx context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string) (domain.OAuthGrant, error) {
+func (r *OAuthGrantRepository) Rotate(ctx context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string, usedAt time.Time) (domain.OAuthGrant, error) {
 	e := toOAuthGrantEntity(grant)
 	return queryOne(ctx, r.pool, toOAuthGrantDomain, `
-		UPDATE oauth_grants SET access_token_hash = $3, access_token_expires_at = $4, refresh_token_hash = $5,
-			refresh_token_expires_at = $6
-		WHERE id = $1 AND refresh_token_hash = $2 AND NOT is_deleted
-		RETURNING `+oauthGrantColumns,
+		WITH rotated AS (
+			UPDATE oauth_grants SET access_token_hash = $3, access_token_expires_at = $4, refresh_token_hash = $5,
+				refresh_token_expires_at = $6
+			WHERE id = $1 AND refresh_token_hash = $2 AND NOT is_deleted
+			RETURNING `+oauthGrantColumns+`
+		), used AS (
+			INSERT INTO oauth_used_refresh_tokens (oauth_grant_id, refresh_token_hash, created_at)
+			SELECT id, $2, $7 FROM rotated
+		)
+		SELECT `+oauthGrantColumns+` FROM rotated`,
 		e.Id, previousRefreshTokenHash, e.AccessTokenHash, e.AccessTokenExpiresAt, e.RefreshTokenHash,
-		e.RefreshTokenExpiresAt,
+		e.RefreshTokenExpiresAt, usedAt,
+	)
+}
+
+func (r *OAuthGrantRepository) RevokeByUsedRefreshToken(ctx context.Context, refreshTokenHash string, oauthClientId uint64, usedBefore time.Time) (domain.OAuthGrant, error) {
+	return queryOne(ctx, r.pool, toOAuthGrantDomain, `
+		UPDATE oauth_grants SET is_deleted = TRUE
+		WHERE id = (SELECT oauth_grant_id FROM oauth_used_refresh_tokens WHERE refresh_token_hash = $1 AND created_at <= $3)
+			AND oauth_client_id = $2 AND NOT is_deleted
+		RETURNING `+oauthGrantColumns,
+		refreshTokenHash, oauthClientId, usedBefore,
 	)
 }
 

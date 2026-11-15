@@ -1740,6 +1740,11 @@ needs only the URL `<api.public_url>/mcp`:
 - **Rotation.** A refresh replaces the tokens with a conditional `UPDATE` on the old refresh token's hash
   (`OAuthGrantRepository.Rotate`), so of parallel refreshes one wins and the rest answer `invalid_grant`. The old
   access token stops at once.
+- **Reuse.** The same statement keeps the old refresh token's hash. Any used refresh token the grant's client presents
+  a minute or more after its refresh revokes the grant (`OAuthGrantRepository.RevokeByUsedRefreshToken`), with
+  `invalid_grant` and a warning in the log, so a stolen token used before the real client's stops working for both.
+  Within the minute, where parallel refreshes and retries land, it answers `invalid_grant` and the grant stays. The
+  window is `oauthRefreshReuseGrace` in `internal/core/service/oauth.go`.
 - **Scope.** `mcp` is the only scope, granted whatever a client asks for and returned as `scope`. A grant isn't
   narrowed: it acts as its user, with their current access, like a personal key, and audit events record the user
   with the grant and the app's name in `mcp`.

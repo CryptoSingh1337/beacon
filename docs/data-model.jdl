@@ -190,7 +190,8 @@ entity OAuthCode {
 
 /**
  * A client's connection to a user's account: it acts as the user, with their current access, only through POST /mcp.
- * One access and refresh token pair, stored as SHA-256; a refresh replaces both. Revoking soft-deletes it.
+ * One access and refresh token pair, stored as SHA-256; a refresh replaces both and keeps the old refresh token's hash
+ * as an OAuthUsedRefreshToken. Revoking soft-deletes it.
  * Survives signing out everywhere and password changes; deleting the account revokes it.
  */
 entity OAuthGrant {
@@ -207,6 +208,17 @@ entity OAuthGrant {
     isDeleted Boolean required
     createdAt Instant required
     updatedAt Instant
+}
+
+/**
+ * A refresh token a grant has already rotated away, stored as SHA-256. Presented again by the grant's client a minute
+ * or more after createdAt, when it was used, it revokes the grant. Never changed.
+ */
+entity OAuthUsedRefreshToken {
+    id Long
+    oauthGrantId Long required
+    refreshTokenHash String required unique
+    createdAt Instant required
 }
 
 entity ApiKey {
@@ -597,6 +609,7 @@ relationship OneToMany {
     User{id} to OAuthGrant{userId}
     OAuthClient{id} to OAuthCode{oauthClientId}
     OAuthClient{id} to OAuthGrant{oauthClientId}
+    OAuthGrant{id} to OAuthUsedRefreshToken{oauthGrantId}
     User{id} to ProjectMember{userId}
     User{id} to OrganizationMember{userId}
     Organization{id} to OrganizationMember{organizationId}

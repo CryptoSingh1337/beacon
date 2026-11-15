@@ -59,19 +59,19 @@ func TestOAuthGrantRepository(t *testing.T) {
 	rotated := first
 	rotated.AccessTokenHash, rotated.RefreshTokenHash = "second-access", "second-refresh"
 	rotated.AccessTokenExpiresAt, rotated.RefreshTokenExpiresAt = now.Add(2*time.Hour), now.Add(31*24*time.Hour)
-	got, err := grants.Rotate(ctx, rotated, "first-refresh")
+	got, err := grants.Rotate(ctx, rotated, "first-refresh", now)
 	if err != nil || got.AccessTokenHash != "second-access" || got.RefreshTokenHash != "second-refresh" ||
 		!got.RefreshTokenExpiresAt.Equal(now.Add(31*24*time.Hour)) || got.UpdatedAt == nil {
 		t.Fatalf("Rotate = %+v, %v; want the new tokens", got, err)
 	}
 	stale := rotated
 	stale.AccessTokenHash, stale.RefreshTokenHash = "third-access", "third-refresh"
-	if _, err := grants.Rotate(ctx, stale, "first-refresh"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := grants.Rotate(ctx, stale, "first-refresh", now); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Rotate from a rotated token err = %v, want not found", err)
 	}
 	revokedRotation := revoked
 	revokedRotation.AccessTokenHash, revokedRotation.RefreshTokenHash = "fourth-access", "fourth-refresh"
-	if _, err := grants.Rotate(ctx, revokedRotation, "revoked-refresh"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := grants.Rotate(ctx, revokedRotation, "revoked-refresh", now); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Rotate of a revoked grant err = %v, want not found", err)
 	}
 	if _, err := grants.FindByAccessTokenHash(ctx, "first-access"); !errors.Is(err, domain.ErrNotFound) {
@@ -92,6 +92,63 @@ func TestOAuthGrantRepository(t *testing.T) {
 	}
 	if listed, err := items(grants.FindByUser(ctx, bob.Id, now, firstPage)); err != nil || len(listed) != 1 || listed[0].Id != bobGrant.Id {
 		t.Fatalf("Bob's grants after DeleteByUser = %+v, %v; want his grant kept", listed, err)
+	}
+}
+
+func TestOAuthGrantRepository_RevokeByUsedRefreshToken(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	alice := createUser(t, pool, "alice@example.com")
+	clients := NewOAuthClientRepository(pool)
+	client := createOAuthClient(t, clients, "k3VqzBxr7y2MabcdEfgHiw")
+	other := createOAuthClient(t, clients, "p8WnLcYt4u6QhijkLmnOpq")
+	grants := NewOAuthGrantRepository(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	grant, err := grants.Create(ctx, domain.OAuthGrant{UserId: alice.Id, OAuthClientId: client.Id, RedirectUri: "https://claude.ai/cb",
+		AccessTokenHash: "first-access", AccessTokenExpiresAt: now.Add(time.Hour), RefreshTokenHash: "first-refresh",
+		RefreshTokenExpiresAt: now.Add(time.Hour), CreatedAt: now})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	rotate := func(from string, to string) {
+		t.Helper()
+		next := grant
+		next.AccessTokenHash, next.RefreshTokenHash = to+"-access", to+"-refresh"
+		if _, err := grants.Rotate(ctx, next, from+"-refresh", now); err != nil {
+			t.Fatalf("Rotate from %s: %v", from, err)
+		}
+	}
+	rotate("first", "second")
+	rotate("second", "third")
+
+	for _, refused := range []struct {
+		name       string
+		hash       string
+		clientId   uint64
+		usedBefore time.Time
+	}{
+		{"within the grace", "first-refresh", client.Id, now.Add(-time.Microsecond)},
+		{"another client", "first-refresh", other.Id, now},
+		{"unknown token", "missing-refresh", client.Id, now},
+		{"current token", "third-refresh", client.Id, now},
+	} {
+		if _, err := grants.RevokeByUsedRefreshToken(ctx, refused.hash, refused.clientId, refused.usedBefore); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("RevokeByUsedRefreshToken %s err = %v, want not found", refused.name, err)
+		}
+	}
+	if found, err := grants.FindByAccessTokenHash(ctx, "third-access"); err != nil || found.IsDeleted {
+		t.Fatalf("grant after refused revocations = %+v, %v; want it live", found, err)
+	}
+
+	revoked, err := grants.RevokeByUsedRefreshToken(ctx, "first-refresh", client.Id, now)
+	if err != nil || revoked.Id != grant.Id || !revoked.IsDeleted {
+		t.Fatalf("RevokeByUsedRefreshToken = %+v, %v; want the grant revoked", revoked, err)
+	}
+	if found, err := grants.FindByAccessTokenHash(ctx, "third-access"); err != nil || !found.IsDeleted {
+		t.Fatalf("grant after revocation = %+v, %v; want it deleted", found, err)
+	}
+	if _, err := grants.RevokeByUsedRefreshToken(ctx, "second-refresh", client.Id, now); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("RevokeByUsedRefreshToken of a revoked grant err = %v, want not found", err)
 	}
 }
 

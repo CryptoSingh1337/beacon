@@ -24,6 +24,7 @@ const (
 	oauthCodeLifetime         = 5 * time.Minute
 	oauthAccessTokenLifetime  = time.Hour
 	oauthRefreshTokenLifetime = 30 * 24 * time.Hour
+	oauthRefreshReuseGrace    = time.Minute
 	maxRedirectUris           = 10
 	maxRedirectUriLength      = 2048
 )
@@ -33,6 +34,7 @@ var (
 	codeVerifierPattern  = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 	errUnknownOAuthToken = fmt.Errorf("%w: unknown OAuth token", domain.ErrInvalidToken)
 	errInvalidRefresh    = domain.OAuthError{Code: domain.OAuthInvalidGrant, Description: "refresh_token is unknown, expired or revoked"}
+	errReusedRefresh     = domain.OAuthError{Code: domain.OAuthInvalidGrant, Description: "refresh_token was already used, so its grant is revoked"}
 )
 
 type OAuthDomainService struct {
@@ -195,9 +197,10 @@ func (s *OAuthDomainService) Refresh(ctx context.Context, command domain.Refresh
 	if command.RefreshToken == "" {
 		return domain.OAuthGrant{}, domain.OAuthTokens{}, domain.OAuthError{Code: domain.OAuthInvalidRequest, Description: "refresh_token is required"}
 	}
-	grant, err := s.grants.FindByRefreshTokenHash(ctx, hashToken(command.RefreshToken))
+	refreshTokenHash := hashToken(command.RefreshToken)
+	grant, err := s.grants.FindByRefreshTokenHash(ctx, refreshTokenHash)
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.OAuthGrant{}, domain.OAuthTokens{}, errInvalidRefresh
+		return domain.OAuthGrant{}, domain.OAuthTokens{}, s.revokeReusedGrant(ctx, refreshTokenHash, client.Id)
 	}
 	if err != nil {
 		return domain.OAuthGrant{}, domain.OAuthTokens{}, err
@@ -206,9 +209,8 @@ func (s *OAuthDomainService) Refresh(ctx context.Context, command domain.Refresh
 	if grant.IsDeleted || !grant.RefreshTokenExpiresAt.After(now) || grant.OAuthClientId != client.Id {
 		return domain.OAuthGrant{}, domain.OAuthTokens{}, errInvalidRefresh
 	}
-	previousRefreshTokenHash := grant.RefreshTokenHash
 	grant, tokens := newOAuthTokens(grant, now)
-	grant, err = s.grants.Rotate(ctx, grant, previousRefreshTokenHash)
+	grant, err = s.grants.Rotate(ctx, grant, refreshTokenHash, now)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.OAuthGrant{}, domain.OAuthTokens{}, errInvalidRefresh
 	}
@@ -216,6 +218,18 @@ func (s *OAuthDomainService) Refresh(ctx context.Context, command domain.Refresh
 		return domain.OAuthGrant{}, domain.OAuthTokens{}, err
 	}
 	return grant, tokens, nil
+}
+
+func (s *OAuthDomainService) revokeReusedGrant(ctx context.Context, refreshTokenHash string, clientId uint64) error {
+	grant, err := s.grants.RevokeByUsedRefreshToken(ctx, refreshTokenHash, clientId, s.now().Add(-oauthRefreshReuseGrace))
+	if errors.Is(err, domain.ErrNotFound) {
+		return errInvalidRefresh
+	}
+	if err != nil {
+		return err
+	}
+	slog.WarnContext(ctx, "Revoked an OAuth grant whose used refresh token came back", "oauth_grant_id", grant.Id, "user_id", grant.UserId)
+	return errReusedRefresh
 }
 
 func (s *OAuthDomainService) Authenticate(ctx context.Context, token string) (domain.OAuthGrant, error) {

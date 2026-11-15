@@ -318,7 +318,8 @@ type OAuthGrantRepository interface {
 	Create(ctx context.Context, grant domain.OAuthGrant) (domain.OAuthGrant, error)
 	FindByAccessTokenHash(ctx context.Context, accessTokenHash string) (domain.OAuthGrant, error)
 	FindByRefreshTokenHash(ctx context.Context, refreshTokenHash string) (domain.OAuthGrant, error)
-	Rotate(ctx context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string) (domain.OAuthGrant, error)
+	Rotate(ctx context.Context, grant domain.OAuthGrant, previousRefreshTokenHash string, usedAt time.Time) (domain.OAuthGrant, error)
+	RevokeByUsedRefreshToken(ctx context.Context, refreshTokenHash string, oauthClientId uint64, usedBefore time.Time) (domain.OAuthGrant, error)
 	FindByUser(ctx context.Context, userId uint64, now time.Time, page domain.PageRequest) (domain.Page[domain.OAuthGrant], error)
 	MarkUsed(ctx context.Context, id uint64, usedAt time.Time, lastUsedBefore time.Time) error
 	Delete(ctx context.Context, userId uint64, id uint64) (domain.OAuthGrant, error)

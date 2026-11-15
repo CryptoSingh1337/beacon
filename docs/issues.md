@@ -53,13 +53,14 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 **Type:** Debt · **Area:** server/oauth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-08
 
 - **Problem:** Every `POST /oauth/register` adds an `oauth_clients` row that is never deleted, used and expired
-  `oauth_codes` rows stay, and revoked or lapsed `oauth_grants` rows are only marked.
+  `oauth_codes` rows stay, revoked or lapsed `oauth_grants` rows are only marked, and every refresh adds an
+  `oauth_used_refresh_tokens` row that is never deleted.
 - **Where:** `OAuthClientRepository`, `OAuthCodeRepository` and `OAuthGrantRepository` in
   `internal/adapter/outbound/postgres/`.
 - **Impact:** Registration is open, so the clients table grows with every connect, and an abuser can add 20 rows a
-  minute per IP. Codes add one row per consent.
-- **Fix:** Purge clients with no grant after a day, codes past their expiry, and grants a while after they lapse, on a
-  schedule.
+  minute per IP. Codes add one row per consent, and a grant in use adds about one used token row an hour.
+- **Fix:** Purge clients with no grant after a day, codes past their expiry, and grants, with their used token rows, a
+  while after they lapse or are revoked, on a schedule. Index `oauth_used_refresh_tokens.oauth_grant_id` for it.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
 ### ISS-100 · Google sign-in links to a verified account by email alone
@@ -76,17 +77,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Link automatically only for `@gmail.com` or `hd` addresses; otherwise ask for the account's password or an
   emailed confirmation.
 - **Notes:** The README documents the linking; this is the case it doesn't cover.
-
-### ISS-101 · A replayed OAuth refresh token doesn't revoke its grant
-
-**Type:** Security · **Area:** server/oauth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Refreshing overwrites the grant's refresh token hash, so a token used a second time only answers
-  `invalid_grant`. OAuth 2.1 expects the reuse of a rotated token to revoke the grant.
-- **Where:** `OAuthDomainService.Refresh` in `internal/core/service/oauth.go`; `OAuthGrantRepository.Rotate`.
-- **Impact:** When a stolen refresh token is used before the real client's, the thief keeps a working grant until the
-  user disconnects the app, and the client sees only a failed refresh.
-- **Fix:** Keep the previous hash on the grant and revoke the grant when it is presented.
 
 ### ISS-103 · The invitation role check skips environments that don't exist yet
 
@@ -254,6 +244,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-101 | A replayed OAuth refresh token doesn't revoke its grant                                    | Fixed                                          | 2026-11-15 |
 | ISS-102 | Emails carry caller-chosen text to people who never signed up                              | Fixed                                          | 2026-11-15 |
 | ISS-096 | A segment can change under a pending flag request that names it                            | Fixed                                          | 2026-11-15 |
 | ISS-094 | The invitation role check costs seconds of CPU per role in a large project                 | Fixed                                          | 2026-11-15 |
