@@ -378,13 +378,11 @@ func TestListContextAttributeFlags(t *testing.T) {
 		1: {Id: 1, ProjectId: 5, Key: "staging"},
 		2: {Id: 2, ProjectId: 5, Key: "production"},
 	}
-	uses, near, broken := `Rider.city == "BLR"`, `Rider.cityCode == "BLR"`, `Rider.city >`
-	f.engine.attributes[uses] = []domain.RuleAttribute{{Path: "Rider.city", Type: domain.AttributeString}}
-	f.engine.attributes[near] = []domain.RuleAttribute{{Path: "Rider.cityCode", Type: domain.AttributeString}}
 	f.flags.flags = map[uint64]domain.Flag{
-		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", Rules: []domain.FlagRule{{Expression: &broken}, {Expression: nil}, {Expression: &uses}}},
-		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", Rules: []domain.FlagRule{{Expression: &near}}},
-		3: {Id: 3, EnvironmentId: 2, Key: "checkout", Name: "Checkout", Rules: []domain.FlagRule{{Expression: &uses}}},
+		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", AttributePaths: []string{"Rider.age", "Rider.city"}},
+		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", AttributePaths: []string{"Rider.cityCode"}},
+		3: {Id: 3, EnvironmentId: 2, Key: "checkout", Name: "Checkout", AttributePaths: []string{"Rider.city"}},
+		4: {Id: 4, EnvironmentId: 1, Key: "fares", Name: "Fares", AttributePaths: []string{"Rider.city"}},
 	}
 	access := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{
 		viewerDocument(), document(statement(domain.DENY, domain.EnvironmentRead, "project/checkout/environment/production")),
@@ -394,18 +392,21 @@ func TestListContextAttributeFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListFlags: %v", err)
 	}
-	want := []domain.FlagRef{{Id: 1, Key: "checkout", Name: "Checkout", EnvironmentId: 1, EnvironmentKey: "staging"}}
+	want := []domain.FlagRef{
+		{Id: 1, Key: "checkout", Name: "Checkout", EnvironmentId: 1, EnvironmentKey: "staging"},
+		{Id: 4, Key: "fares", Name: "Fares", EnvironmentId: 1, EnvironmentKey: "staging"},
+	}
 	if !reflect.DeepEqual(got.Items, want) || got.NextCursor != nil || !slices.Equal(f.flags.searched, []uint64{1}) {
 		t.Fatalf("ListFlags = %+v searching %v, want %+v from staging only", got, f.flags.searched, want)
 	}
 
 	got, err = f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: access, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 1}})
-	if err != nil || len(got.Items) != 1 || got.NextCursor == nil || *got.NextCursor != 1 {
+	if err != nil || !reflect.DeepEqual(got.Items, want[:1]) || got.NextCursor == nil || *got.NextCursor != 1 {
 		t.Fatalf("first page = %+v, %v, want flag 1 and a cursor", got, err)
 	}
 	got, err = f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: access, AttributeId: attribute.Id, Page: domain.PageRequest{Cursor: 1, Limit: 1}})
-	if err != nil || len(got.Items) != 0 || got.NextCursor != nil {
-		t.Fatalf("second page = %+v, %v, want flag 2 dropped and no cursor", got, err)
+	if err != nil || !reflect.DeepEqual(got.Items, want[1:]) || got.NextCursor != nil {
+		t.Fatalf("second page = %+v, %v, want flag 4 and no cursor", got, err)
 	}
 
 	f.flags.searched, f.segments.searched = nil, nil
@@ -486,26 +487,6 @@ func TestCheckRules(t *testing.T) {
 	}
 }
 
-func TestListContextAttributeFlags_Rollouts(t *testing.T) {
-	f := newContextAttributeFixture()
-	attribute := f.declare("Rider.id", domain.AttributeString)
-	f.environments.environments = map[uint64]domain.Environment{1: {Id: 1, ProjectId: 5, Key: "staging"}}
-	split := func(path string) *domain.FlagRollout {
-		return &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: path, Percentage: new(25.0)}}
-	}
-	f.flags.flags = map[uint64]domain.Flag{
-		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", Rollout: split("Rider.id")},
-		2: {Id: 2, EnvironmentId: 1, Key: "fares", Name: "Fares", Rollout: split("Driver.id")},
-	}
-	access := domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true}
-
-	got, err := f.svc.ListFlags(context.Background(), domain.ListContextAttributeFlagsQuery{Access: access, AttributeId: attribute.Id, Page: domain.PageRequest{Limit: 50}})
-	want := []domain.FlagRef{{Id: 1, Key: "checkout", Name: "Checkout", EnvironmentId: 1, EnvironmentKey: "staging"}}
-	if err != nil || !reflect.DeepEqual(got.Items, want) {
-		t.Fatalf("ListFlags = %+v, %v, want only the flag whose rollout splits by Rider.id", got, err)
-	}
-}
-
 func TestListContextAttributeFlags_Segments(t *testing.T) {
 	f := newContextAttributeFixture()
 	attribute := f.declare("Rider.city", domain.AttributeString)
@@ -517,11 +498,10 @@ func TestListContextAttributeFlags_Segments(t *testing.T) {
 	f.segment(5, "pune-riders", `Rider.city == "Pune"`, city)
 	f.segment(5, "pune-codes", `Rider.cityCode == "PNQ"`, domain.RuleAttribute{Path: "Rider.cityCode", Type: domain.AttributeString})
 	f.segment(5, "staff", `Rider.staff == true`, domain.RuleAttribute{Path: "Rider.staff", Type: domain.AttributeBoolean})
-	pune, codes, staff := `in segment "pune-riders"`, `in segment "pune-codes"`, `in segment "staff"`
 	f.flags.flags = map[uint64]domain.Flag{
-		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", Rules: []domain.FlagRule{{Expression: &pune}}},
-		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", Rules: []domain.FlagRule{{Expression: &codes}}},
-		3: {Id: 3, EnvironmentId: 1, Key: "staff", Name: "Staff", Rules: []domain.FlagRule{{Expression: &staff}}},
+		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", SegmentKeys: []string{"pune-riders"}},
+		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", SegmentKeys: []string{"pune-codes"}},
+		3: {Id: 3, EnvironmentId: 1, Key: "staff", Name: "Staff", SegmentKeys: []string{"staff"}},
 	}
 	access := domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true}
 

@@ -679,6 +679,8 @@ type Flag struct {
 	Temporary       bool
 	Rules           []FlagRule
 	Rollout         *FlagRollout
+	SegmentKeys     []string
+	AttributePaths  []string
 	StartsAt        time.Time
 	EndsAt          *time.Time
 	ArchivedAt      *time.Time

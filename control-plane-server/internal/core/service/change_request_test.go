@@ -507,23 +507,23 @@ func TestApprovedRollout(t *testing.T) {
 }
 
 func TestProtectedEnvironments(t *testing.T) {
-	uses, other := `in segment "beta-riders"`, `Rider.plan == "pro"`
+	uses, other := []string{"beta-riders"}, []string{"staff"}
 	tests := []struct {
 		name      string
 		protected []uint64
 		flags     map[uint64]domain.Flag
 		want      []uint64
 	}{
-		{"used in a protected environment", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}}}, []uint64{2}},
-		{"used by an archived flag there", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, ArchivedAt: new(now), Rules: []domain.FlagRule{{Expression: &uses}}}}, []uint64{2}},
+		{"used in a protected environment", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, SegmentKeys: uses}}, []uint64{2}},
+		{"used by an archived flag there", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, ArchivedAt: new(now), SegmentKeys: uses}}, []uint64{2}},
 		{"used in both, both protected", []uint64{1, 2}, map[uint64]domain.Flag{
-			1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
-			2: {Id: 2, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
+			1: {Id: 1, EnvironmentId: 1, SegmentKeys: uses},
+			2: {Id: 2, EnvironmentId: 2, SegmentKeys: uses},
 		}, []uint64{1, 2}},
-		{"used only outside the protected environment", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
-		{"not used there", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &other}}}}, nil},
-		{"nothing protected", nil, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
-		{"used by a deleted flag", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, IsDeleted: true, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
+		{"used only outside the protected environment", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, SegmentKeys: uses}}, nil},
+		{"not used there", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, SegmentKeys: other}}, nil},
+		{"nothing protected", nil, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, SegmentKeys: uses}}, nil},
+		{"used by a deleted flag", []uint64{2}, map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, IsDeleted: true, SegmentKeys: uses}}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -551,31 +551,6 @@ func TestProtectedEnvironments(t *testing.T) {
 	f := newSegmentFixture()
 	if _, err := f.svc.ProtectedEnvironments(context.Background(), 5, 99); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("unknown segment err = %v, want %v", err, domain.ErrNotFound)
-	}
-}
-
-func TestProtectedEnvironments_StopsOnceEveryOneIsFound(t *testing.T) {
-	f := newSegmentFixture()
-	segment := f.create(t, "beta-riders")
-	for _, id := range []uint64{1, 2} {
-		environment := f.environments.environments[id]
-		environment.Protected = true
-		f.environments.environments[id] = environment
-	}
-	uses := `in segment "beta-riders"`
-	f.flags.flags = map[uint64]domain.Flag{
-		1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
-		2: {Id: 2, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
-		3: {Id: 3, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
-		4: {Id: 4, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
-	}
-	f.engine.inspected = nil
-	environments, err := f.svc.ProtectedEnvironments(context.Background(), 5, segment.Id)
-	if err != nil || len(environments) != 2 {
-		t.Fatalf("ProtectedEnvironments = %+v, %v, want both environments", environments, err)
-	}
-	if len(f.engine.inspected) != 2 {
-		t.Fatalf("inspected %v, want flags 1 and 3 only", f.engine.inspected)
 	}
 }
 

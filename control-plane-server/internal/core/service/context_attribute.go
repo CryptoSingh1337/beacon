@@ -172,23 +172,13 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	segmentTexts := make([]string, 0, len(usingSegments))
-	for _, key := range usingSegments {
-		segmentTexts = append(segmentTexts, segmentText(key))
-	}
-	flags, err := s.flags.FindByAttributeText(ctx, environmentIds, attribute.Path, segmentTexts, query.Page)
+	flags, err := s.flags.FindByAttribute(ctx, environmentIds, attribute.Path, usingSegments, query.Page)
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
 	refs := make([]domain.FlagRef, 0, len(flags.Items))
 	for _, flag := range flags.Items {
-		uses, err := s.usesPath(ctx, flag, attribute.Path, usingSegments)
-		if err != nil {
-			return domain.Page[domain.FlagRef]{}, err
-		}
-		if uses {
-			refs = append(refs, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: environmentKeys[flag.EnvironmentId]})
-		}
+		refs = append(refs, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: environmentKeys[flag.EnvironmentId]})
 	}
 	return domain.Page[domain.FlagRef]{Items: refs, NextCursor: flags.NextCursor}, nil
 }
@@ -286,28 +276,6 @@ func (s *ContextAttributeDomainService) segmentsUsingPath(ctx context.Context, p
 		}
 	}
 	return domain.Page[domain.Segment]{Items: using, NextCursor: segments.NextCursor}, nil
-}
-
-func (s *ContextAttributeDomainService) usesPath(ctx context.Context, flag domain.Flag, path string, usingSegments []string) (bool, error) {
-	if flag.Rollout != nil && flag.Rollout.Config.Attribute == path {
-		return true, nil
-	}
-	for _, rule := range flag.Rules {
-		if rule.Expression == nil {
-			continue
-		}
-		inspection, err := s.engine.Inspect(ctx, *rule.Expression)
-		if errors.Is(err, domain.ErrInvalidRule) {
-			continue
-		}
-		if err != nil {
-			return false, err
-		}
-		if comparesPath(inspection, path) || slices.ContainsFunc(inspection.Segments, func(key string) bool { return slices.Contains(usingSegments, key) }) {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 func comparesPath(inspection domain.RuleInspection, path string) bool {

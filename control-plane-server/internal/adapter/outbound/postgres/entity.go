@@ -279,6 +279,8 @@ type FlagEntity struct {
 	Temporary       bool               `db:"temporary"`
 	Rules           []FlagRuleEntity   `db:"rules"`
 	Rollout         *FlagRolloutEntity `db:"rollout"`
+	SegmentKeys     []string           `db:"segment_keys"`
+	AttributePaths  []string           `db:"attribute_paths"`
 	StartsAt        time.Time          `db:"starts_at"`
 	EndsAt          *time.Time         `db:"ends_at"`
 	ArchivedAt      *time.Time         `db:"archived_at"`

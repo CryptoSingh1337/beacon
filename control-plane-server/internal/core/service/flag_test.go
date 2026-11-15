@@ -97,41 +97,35 @@ func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint
 	return result, nil
 }
 
-func (f *fakeFlags) FindByAttributeText(_ context.Context, environmentIds []uint64, text string, segmentTexts []string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindByAttribute(_ context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
 	f.searched = environmentIds
-	texts := append([]string{text}, segmentTexts...)
-	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
-	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
-		flag := f.flags[id]
-		if flag.IsDeleted || id <= page.Cursor || !slices.Contains(environmentIds, flag.EnvironmentId) {
-			continue
-		}
-		if !slices.ContainsFunc(flag.Rules, func(rule domain.FlagRule) bool {
-			return rule.Expression != nil && slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(*rule.Expression, text) })
-		}) && (flag.Rollout == nil || flag.Rollout.Config.Attribute != text) {
-			continue
-		}
-		if len(result.Items) == page.Limit {
-			cursor := result.Items[page.Limit-1].Id
-			result.NextCursor = &cursor
-			break
-		}
-		result.Items = append(result.Items, flag)
-	}
-	return result, nil
+	return f.page(environmentIds, page, func(flag domain.Flag) bool {
+		return slices.Contains(flag.AttributePaths, path) || slices.ContainsFunc(flag.SegmentKeys, func(key string) bool { return slices.Contains(segmentKeys, key) })
+	}), nil
 }
 
-func (f *fakeFlags) FindBySegmentText(_ context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindBySegment(_ context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
 	f.searched = environmentIds
+	return f.page(environmentIds, page, func(flag domain.Flag) bool { return slices.Contains(flag.SegmentKeys, key) }), nil
+}
+
+func (f *fakeFlags) FindEnvironmentIdsBySegment(_ context.Context, environmentIds []uint64, key string) ([]uint64, error) {
+	f.searched = environmentIds
+	using := []uint64{}
+	for _, flag := range f.flags {
+		if !flag.IsDeleted && slices.Contains(environmentIds, flag.EnvironmentId) && slices.Contains(flag.SegmentKeys, key) && !slices.Contains(using, flag.EnvironmentId) {
+			using = append(using, flag.EnvironmentId)
+		}
+	}
+	slices.Sort(using)
+	return using, nil
+}
+
+func (f *fakeFlags) page(environmentIds []uint64, page domain.PageRequest, matches func(domain.Flag) bool) domain.Page[domain.Flag] {
 	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
 	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
 		flag := f.flags[id]
-		if flag.IsDeleted || id <= page.Cursor || !slices.Contains(environmentIds, flag.EnvironmentId) {
-			continue
-		}
-		if !slices.ContainsFunc(flag.Rules, func(rule domain.FlagRule) bool {
-			return rule.Expression != nil && strings.Contains(*rule.Expression, text)
-		}) {
+		if flag.IsDeleted || id <= page.Cursor || !slices.Contains(environmentIds, flag.EnvironmentId) || !matches(flag) {
 			continue
 		}
 		if len(result.Items) == page.Limit {
@@ -141,7 +135,7 @@ func (f *fakeFlags) FindBySegmentText(_ context.Context, environmentIds []uint64
 		}
 		result.Items = append(result.Items, flag)
 	}
-	return result, nil
+	return result
 }
 
 func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
@@ -153,7 +147,7 @@ func (f *fakeFlags) Update(ctx context.Context, flag domain.Flag) (domain.Flag, 
 		return domain.Flag{}, domain.ErrNotFound
 	}
 	stored.Name, stored.Description, stored.Rules = flag.Name, flag.Description, flag.Rules
-	stored.Rollout = flag.Rollout
+	stored.Rollout, stored.SegmentKeys, stored.AttributePaths = flag.Rollout, flag.SegmentKeys, flag.AttributePaths
 	stored.StartsAt, stored.EndsAt, stored.UpdatedBy = flag.StartsAt, flag.EndsAt, flag.UpdatedBy
 	stored.UpdatedAt = new(now.Add(time.Minute))
 	stored.Version++
@@ -1555,6 +1549,44 @@ func TestFlagSegments_CheckedOnSave(t *testing.T) {
 	restore := domain.RestoreFlagVersionCommand{UserId: 7, ProjectId: 5, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1}
 	if _, err := f.svc.Restore(ctx, restore); err == nil || err.Error() != `rule 1: invalid input: unknown segment "beta-riders"` {
 		t.Fatalf("Restore err = %v, want a version naming a deleted segment refused", err)
+	}
+}
+
+func TestFlagReferences_RecordedOnSave(t *testing.T) {
+	ctx := context.Background()
+	f := newFlagFixture()
+	f.segments = segmentsOf(
+		domain.Segment{Id: 1, ProjectId: 5, Key: "beta-riders", Expression: `Rider.beta == true`, Version: 1},
+		domain.Segment{Id: 2, ProjectId: 5, Key: "staff", Expression: `Rider.staff == true`, Version: 1},
+	)
+	f.svc.segments = f.segments
+	city, staff := `Rider.city == "BLR" and in segment "staff"`, `in segment "staff" or in segment "beta-riders" or Rider.city == "DEL"`
+	f.engine.attributes = map[string][]domain.RuleAttribute{
+		city:  {{Path: "Rider.city", Type: domain.AttributeString}},
+		staff: {{Path: "Rider.city", Type: domain.AttributeString}},
+	}
+	command := createFlagCommand("dark", domain.BOOLEAN, "")
+	command.ProjectId, command.Rollout = 5, percentageRollout(25)
+	command.Rules = []domain.FlagRule{{Expression: new("  " + city + " "), Value: "true"}, {Expression: &staff, Value: "true"}, {Value: "false"}}
+	created, err := f.svc.Create(ctx, command)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	wantSegments, wantAttributes := []string{"beta-riders", "staff"}, []string{"Rider.city", "Rider.id"}
+	if stored := f.flags.flags[created.Id]; !slices.Equal(stored.SegmentKeys, wantSegments) || !slices.Equal(stored.AttributePaths, wantAttributes) {
+		t.Fatalf("references = %v and %v, want %v and %v: each once, sorted, with the rollout's attribute", stored.SegmentKeys, stored.AttributePaths, wantSegments, wantAttributes)
+	}
+
+	update := updateFlagCommand(created.Id, 1, "true")
+	update.ProjectId = 5
+	updated, err := f.svc.Update(ctx, update)
+	if err != nil || updated.SegmentKeys == nil || len(updated.SegmentKeys) != 0 || updated.AttributePaths == nil || len(updated.AttributePaths) != 0 {
+		t.Fatalf("Update without targeting or rollout = %+v, %v, want empty references", updated, err)
+	}
+
+	restored, err := f.svc.Restore(ctx, domain.RestoreFlagVersionCommand{UserId: 7, ProjectId: 5, EnvironmentId: 4, FlagId: created.Id, Version: 2, RestoreVersion: 1})
+	if err != nil || !slices.Equal(restored.SegmentKeys, wantSegments) || !slices.Equal(restored.AttributePaths, wantAttributes) {
+		t.Fatalf("Restore = %+v, %v, want version 1's references back", restored, err)
 	}
 }
 

@@ -383,19 +383,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** The main list and the compare page slow down as an environment's flags grow.
 - **Fix:** Index `flags (environment_id, id) WHERE NOT is_deleted`.
 
-### ISS-122 · Segment and attribute usage checks scan every flag's rules
-
-**Type:** Debt · **Area:** server/segments · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Finding the flags that use a segment or an attribute runs `strpos` over each rule's expression in every
-  flag of the project's environments, then parses the matches again in Go, 100 rows at a time.
-- **Where:** `FlagRepository.FindBySegmentText` and `FindByAttributeText`; `SegmentDomainService.environmentsUsing`;
-  `ContextAttributeDomainService.ListFlags`.
-- **Impact:** Each segment edit in a project with a protected environment, and each segment delete, does this while
-  holding the project's lock, which holds up every other write in the project, turning a flag off included.
-- **Fix:** Record the segments and attributes a flag refers to when it is saved, in a table or column that can be
-  indexed.
-
 ### ISS-123 · Batch writes run one statement per item
 
 **Type:** Debt · **Area:** server/db · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
@@ -521,6 +508,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-122 | Segment and attribute usage checks scan every flag's rules                                 | Fixed                                          | 2026-11-15 |
 | ISS-126 | Verifying an email rewrites the whole user row                                             | Fixed                                          | 2026-11-15 |
 | ISS-121 | Change request and role lookups scan without an index                                      | Fixed                                          | 2026-11-15 |
 | ISS-111 | A join racing a removal or an organization delete leaves an orphan membership              | Fixed                                          | 2026-11-15 |

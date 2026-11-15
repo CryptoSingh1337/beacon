@@ -111,11 +111,11 @@ func (s *SegmentDomainService) ProtectedEnvironments(ctx context.Context, projec
 	if len(protected) == 0 {
 		return nil, nil
 	}
-	using, err := s.environmentsUsing(ctx, protected, segment.Key, len(protected))
+	using, err := s.environmentsUsing(ctx, protected, segment.Key)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(protected, func(environment domain.Environment) bool { return !using[environment.Id] }), nil
+	return slices.DeleteFunc(protected, func(environment domain.Environment) bool { return !slices.Contains(using, environment.Id) }), nil
 }
 
 func (s *SegmentDomainService) Delete(ctx context.Context, command domain.DeleteSegmentCommand) (domain.Segment, error) {
@@ -127,7 +127,7 @@ func (s *SegmentDomainService) Delete(ctx context.Context, command domain.Delete
 	if err != nil {
 		return domain.Segment{}, err
 	}
-	using, err := s.environmentsUsing(ctx, environments, segment.Key, 1)
+	using, err := s.environmentsUsing(ctx, environments, segment.Key)
 	if err != nil {
 		return domain.Segment{}, err
 	}
@@ -137,38 +137,12 @@ func (s *SegmentDomainService) Delete(ctx context.Context, command domain.Delete
 	return s.segments.Delete(ctx, command.ProjectId, command.SegmentId, command.UserId)
 }
 
-func (s *SegmentDomainService) environmentsUsing(ctx context.Context, environments []domain.Environment, key string, stopAt int) (map[uint64]bool, error) {
+func (s *SegmentDomainService) environmentsUsing(ctx context.Context, environments []domain.Environment, key string) ([]uint64, error) {
 	environmentIds := make([]uint64, 0, len(environments))
 	for _, environment := range environments {
 		environmentIds = append(environmentIds, environment.Id)
 	}
-	using := map[uint64]bool{}
-	page := domain.PageRequest{Limit: domain.MaxPageLimit}
-	for {
-		flags, err := s.flags.FindBySegmentText(ctx, environmentIds, segmentText(key), page)
-		if err != nil {
-			return nil, err
-		}
-		for _, flag := range flags.Items {
-			if using[flag.EnvironmentId] {
-				continue
-			}
-			uses, err := s.usesSegment(ctx, flag, key)
-			if err != nil {
-				return nil, err
-			}
-			if uses {
-				using[flag.EnvironmentId] = true
-				if len(using) == stopAt {
-					return using, nil
-				}
-			}
-		}
-		if flags.NextCursor == nil {
-			return using, nil
-		}
-		page.Cursor = *flags.NextCursor
-	}
+	return s.flags.FindEnvironmentIdsBySegment(ctx, environmentIds, key)
 }
 
 func (s *SegmentDomainService) ListFlags(ctx context.Context, query domain.ListSegmentFlagsQuery) (domain.Page[domain.FlagRef], error) {
@@ -187,19 +161,13 @@ func (s *SegmentDomainService) ListFlags(ctx context.Context, query domain.ListS
 	if len(environmentIds) == 0 {
 		return domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}, nil
 	}
-	flags, err := s.flags.FindBySegmentText(ctx, environmentIds, segmentText(segment.Key), query.Page)
+	flags, err := s.flags.FindBySegment(ctx, environmentIds, segment.Key, query.Page)
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
 	refs := make([]domain.FlagRef, 0, len(flags.Items))
 	for _, flag := range flags.Items {
-		uses, err := s.usesSegment(ctx, flag, segment.Key)
-		if err != nil {
-			return domain.Page[domain.FlagRef]{}, err
-		}
-		if uses {
-			refs = append(refs, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: environmentKeys[flag.EnvironmentId]})
-		}
+		refs = append(refs, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: environmentKeys[flag.EnvironmentId]})
 	}
 	return domain.Page[domain.FlagRef]{Items: refs, NextCursor: flags.NextCursor}, nil
 }
@@ -217,13 +185,4 @@ func (s *SegmentDomainService) validateExpression(ctx context.Context, expressio
 		return "", fmt.Errorf("%w: a segment can't refer to another segment", domain.ErrInvalidInput)
 	}
 	return trimmed, nil
-}
-
-func (s *SegmentDomainService) usesSegment(ctx context.Context, flag domain.Flag, key string) (bool, error) {
-	keys, _, err := segmentKeys(ctx, s.engine, flag.Rules)
-	return slices.Contains(keys, key), err
-}
-
-func segmentText(key string) string {
-	return `"` + key + `"`
 }

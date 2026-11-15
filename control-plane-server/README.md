@@ -677,6 +677,10 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - A rule can refer to the project's [segments](#segments) with `in segment "<key>"`. Saving checks that each key names
   one of them, or answers `400 rule N: invalid input: unknown segment "vip"`. The save and a segment delete both hold
   the project's [lock](#concurrency), so a segment can't be deleted while a save that uses it is in flight.
+- Each save, restore or promote also records what the flag refers to, from the same `Inspect`: the segment keys its
+  rules use, and the attribute paths they compare plus the rollout's `config.attribute` (`flagReferences` in
+  `internal/core/service/flag.go`). The [segment](#flags-using-a-segment) and [attribute](#flags-using-an-attribute)
+  usage lists and the segment delete check look these up by index instead of reading rules.
 - A rule sent without `id` gets a new one. Send a rule's `id` back to keep it across edits; an `id` that isn't one of
   the flag's current rules, or that appears twice, answers `400`.
 - A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
@@ -984,10 +988,9 @@ each with the declared attributes. It saves nothing.
 
 - It covers only the environments where the user is allowed `environment:read`, so a `DENY` on one environment hides
   its flags.
-- A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the path's
-  text in a rule's expression or as a rollout's attribute, or by the quoted key of a segment that uses the path
-  (`FlagRepository.FindByAttributeText`), then confirmed with the engine's `Inspect`, which drops a rule naming
-  `Rider.cityCode` when the path is `Rider.city`.
+- Flags are matched on the [references](#flags) they record when saved: the path among their attribute paths, or one
+  of the path's segments among their segment keys (`FlagRepository.FindByAttribute`). So `Rider.cityCode` never counts
+  for `Rider.city`.
 - It first reads every segment that uses the path, as [Segments using an attribute](#segments-using-an-attribute)
   finds them, and then pages only the flags. A flag doesn't say whether it uses the path directly or through a segment.
 
@@ -1085,8 +1088,9 @@ A segment can't be deleted while a flag's rules refer to it, so no rule can star
 - A flag counts in every environment of the project, archived or not, whatever the caller may read; a deleted flag and
   a flag's [versions](#version-history) don't. The `409` names no flag, since it may be in an environment the caller
   can't read. `GET .../segments/:segmentId/flags` lists the ones they can.
-- The delete pages through the candidate flags (`FlagRepository.FindBySegmentText`), confirming each with the
-  engine's `Inspect`.
+- The delete looks the key up among the segment keys flags record when saved, in one indexed query
+  (`FlagRepository.FindEnvironmentIdsBySegment`). A PUT finds the protected environments that use the segment the same
+  way.
 - The delete and a flag save both hold the project's [lock](#concurrency), so one waits for the other: a delete that
   comes second sees the saved flag, and a save that comes second answers `400 unknown segment`.
 
@@ -1096,10 +1100,8 @@ A segment can't be deleted while a flag's rules refer to it, so no rule can star
 with a rule that refers to the segment.
 
 - It covers only the environments where the user is allowed `environment:read`, archived flags included.
-- A page can hold fewer items than `limit`, even none, while `next_cursor` is set: candidates are found by the quoted
-  key's text in a rule's expression (`FlagRepository.FindBySegmentText`), then confirmed with the engine's `Inspect`,
-  which drops `in segment "beta-riders-2"` and `Rider.plan == "beta-riders"` for the key `beta-riders`. A key literal
-  can't contain escapes, so a reference always contains the quoted key.
+- Flags are matched on the segment keys they record when saved (`FlagRepository.FindBySegment`), so
+  `in segment "beta-riders-2"` and `Rider.plan == "beta-riders"` never count for the key `beta-riders`.
 
 ### Change requests
 
@@ -1952,7 +1954,7 @@ is on the scope's own row, and only the transactor takes it (`internal/adapter/o
   transaction-mode pooler. A lock still waiting after that, or a deadlock Postgres breaks, answers
   `409 a concurrent change got in the way, try again` (`domain.ErrConcurrentChange`).
 - Writes in one project run one at a time. Most take milliseconds, but a long one, such as a 500-attribute import or a
-  100-flag promote, holds up every other write in the project, turning a flag off included (ISS-122, ISS-123). Each
+  100-flag promote, holds up every other write in the project, turning a flag off included (ISS-123). Each
   queued write holds a pooled connection, so a pile-up on one project can slow other requests too (ISS-115).
 - Removing an organization member removes their project memberships in one statement under the organization's lock,
   without the projects' locks. It's the only write that changes another scope's rows without that scope's lock. It's

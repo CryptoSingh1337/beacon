@@ -462,6 +462,16 @@ entity Flag {
      * config is laid out as RolloutStrategy.config; starts_at is required for GRADUAL and absent for PERCENTAGE. Part of the version like rules.
      */
     rollout TextBlob
+    /**
+     * JSONB sorted list of the unique segment keys the rules refer to with `in segment "<key>"`, worked out from rules
+     * on every write that sets them. GIN-indexed, so finding the flags that use a segment needs no scan of the rules.
+     */
+    segmentKeys TextBlob required
+    /**
+     * JSONB sorted list of the unique attribute paths the rules compare, plus the rollout's config.attribute when set;
+     * written with segmentKeys and GIN-indexed the same way. Paths a flag uses only through a segment aren't listed.
+     */
+    attributePaths TextBlob required
     environmentId Long required
     startsAt Instant required
     endsAt Instant

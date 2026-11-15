@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -149,7 +150,7 @@ func TestSegmentRepository_FindByAttributeText(t *testing.T) {
 	}
 }
 
-func TestFlagRepository_FindBySegmentText(t *testing.T) {
+func TestFlagRepository_FindBySegment(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
 	user := createUser(t, pool, "alice@example.com")
@@ -157,34 +158,65 @@ func TestFlagRepository_FindBySegmentText(t *testing.T) {
 	project := newProject(t, pool, user.Id, "Checkout")
 	production := newEnvironment(t, pool, user.Id, project.Id, "production")
 	staging := newEnvironment(t, pool, user.Id, project.Id, "staging")
+	qa := newEnvironment(t, pool, user.Id, project.Id, "qa")
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	create := func(environmentId uint64, key string, rules ...domain.FlagRule) domain.Flag {
-		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	create := func(environmentId uint64, key string, segmentKeys ...string) domain.Flag {
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Rules: []domain.FlagRule{}, SegmentKeys: segmentKeys, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 		if err != nil {
 			t.Fatalf("Create %s: %v", key, err)
 		}
 		return flag
 	}
-	first := create(production.Id, "first", domain.FlagRule{Id: "r1", Expression: new("Rider.age > 20"), Value: `"a"`}, domain.FlagRule{Id: "r2", Expression: new(`in segment "beta-riders"`), Value: `"b"`})
-	create(production.Id, "in-value", domain.FlagRule{Id: "r1", Value: `"\"beta-riders\""`})
-	create(production.Id, "longer-key", domain.FlagRule{Id: "r1", Expression: new(`in segment "beta-riders-2"`), Value: `"a"`})
-	create(staging.Id, "staging", domain.FlagRule{Id: "r1", Expression: new(`not(in segment "beta-riders")`), Value: `"a"`})
-	deleted := create(production.Id, "deleted", domain.FlagRule{Id: "r1", Expression: new(`in segment "beta-riders"`), Value: `"a"`})
+	first := create(production.Id, "first", "beta-riders", "staff")
+	create(production.Id, "longer-key", "beta-riders-2")
+	plain := create(production.Id, "plain")
+	create(staging.Id, "staging", "beta-riders")
+	deleted := create(production.Id, "deleted", "beta-riders")
 	if _, err := flags.Delete(ctx, production.Id, deleted.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	plan := create(production.Id, "plan", domain.FlagRule{Id: "r1", Expression: new(`Rider.plan == "beta-riders"`), Value: `"a"`})
+	archived := create(production.Id, "archived", "beta-riders")
+	if err := flags.Archive(ctx, production.Id, []uint64{archived.Id}, user.Id); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+	create(qa.Id, "qa", "staff")
 
-	found, err := flags.FindBySegmentText(ctx, []uint64{production.Id}, `"beta-riders"`, firstPage)
-	if err != nil || found.NextCursor != nil || len(found.Items) != 2 || found.Items[0].Id != first.Id || found.Items[1].Id != plan.Id {
-		t.Fatalf("FindBySegmentText = %+v, %v, want flags %d and %d", found, err, first.Id, plan.Id)
+	if stored, err := flags.FindById(ctx, production.Id, first.Id); err != nil || !slices.Equal(stored.SegmentKeys, []string{"beta-riders", "staff"}) || stored.AttributePaths == nil || len(stored.AttributePaths) != 0 {
+		t.Fatalf("FindById = %+v, %v, want both segment keys and an empty attribute list", stored, err)
 	}
-	found, err = flags.FindBySegmentText(ctx, []uint64{production.Id, staging.Id}, `"beta-riders"`, domain.PageRequest{Cursor: first.Id, Limit: 1})
+	if plain.SegmentKeys == nil || len(plain.SegmentKeys) != 0 {
+		t.Fatalf("Create without references = %+v, want an empty list", plain.SegmentKeys)
+	}
+
+	found, err := flags.FindBySegment(ctx, []uint64{production.Id}, "beta-riders", firstPage)
+	if err != nil || found.NextCursor != nil || len(found.Items) != 2 || found.Items[0].Id != first.Id || found.Items[1].Id != archived.Id {
+		t.Fatalf("FindBySegment = %+v, %v, want flags %d and the archived %d", found, err, first.Id, archived.Id)
+	}
+	found, err = flags.FindBySegment(ctx, []uint64{production.Id, staging.Id}, "beta-riders", domain.PageRequest{Cursor: first.Id, Limit: 1})
 	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.NextCursor == nil {
-		t.Fatalf("FindBySegmentText page = %+v, %v, want staging and a next cursor", found, err)
+		t.Fatalf("FindBySegment page = %+v, %v, want staging and a next cursor", found, err)
 	}
-	if none, err := flags.FindBySegmentText(ctx, []uint64{}, `"beta-riders"`, firstPage); err != nil || len(none.Items) != 0 {
-		t.Fatalf("FindBySegmentText without environments = %+v, %v, want none", none, err)
+	if none, err := flags.FindBySegment(ctx, []uint64{}, "beta-riders", firstPage); err != nil || len(none.Items) != 0 {
+		t.Fatalf("FindBySegment without environments = %+v, %v, want none", none, err)
+	}
+
+	all := []uint64{production.Id, staging.Id, qa.Id}
+	tests := []struct {
+		environmentIds []uint64
+		key            string
+		want           []uint64
+	}{
+		{all, "beta-riders", []uint64{production.Id, staging.Id}},
+		{all, "staff", []uint64{production.Id, qa.Id}},
+		{[]uint64{staging.Id}, "staff", nil},
+		{all, "beta", nil},
+		{[]uint64{}, "beta-riders", nil},
+	}
+	for _, tt := range tests {
+		using, err := flags.FindEnvironmentIdsBySegment(ctx, tt.environmentIds, tt.key)
+		if err != nil || len(using) != len(tt.want) || (len(tt.want) > 0 && !slices.Equal(using, tt.want)) {
+			t.Fatalf("FindEnvironmentIdsBySegment(%v, %q) = %v, %v, want %v", tt.environmentIds, tt.key, using, err, tt.want)
+		}
 	}
 }

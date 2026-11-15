@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -186,7 +187,7 @@ func sameRules(got []domain.FlagRule, want []domain.FlagRule) bool {
 	return true
 }
 
-func TestFlagRepository_FindByAttributeText(t *testing.T) {
+func TestFlagRepository_FindByAttribute(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
 	user := createUser(t, pool, "alice@example.com")
@@ -196,49 +197,46 @@ func TestFlagRepository_FindByAttributeText(t *testing.T) {
 	staging := newEnvironment(t, pool, user.Id, project.Id, "staging")
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	create := func(environmentId uint64, key string, rules ...domain.FlagRule) domain.Flag {
-		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Rules: rules, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+	create := func(environmentId uint64, key string, attributePaths []string, segmentKeys ...string) domain.Flag {
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.STRING, Rules: []domain.FlagRule{}, SegmentKeys: segmentKeys, AttributePaths: attributePaths, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
 		if err != nil {
 			t.Fatalf("Create %s: %v", key, err)
 		}
 		return flag
 	}
-	first := create(production.Id, "first", domain.FlagRule{Id: "r1", Expression: new("Rider.age > 20"), Value: `"a"`}, domain.FlagRule{Id: "r2", Expression: new(`Rider.city == "BLR"`), Value: `"b"`})
-	create(production.Id, "in-value", domain.FlagRule{Id: "r1", Value: `"Rider.city"`})
-	create(production.Id, "in-id", domain.FlagRule{Id: "Rider.city", Expression: new("Rider.age > 20"), Value: `"a"`})
-	create(staging.Id, "staging", domain.FlagRule{Id: "r1", Expression: new(`Rider.city == "BLR"`), Value: `"a"`})
-	deleted := create(production.Id, "deleted", domain.FlagRule{Id: "r1", Expression: new(`Rider.city == "BLR"`), Value: `"a"`})
+	first := create(production.Id, "first", []string{"Rider.age", "Rider.city"})
+	create(staging.Id, "staging", []string{"Rider.city"})
+	create(production.Id, "near", []string{"Rider.cityCode"}, "staff-2")
+	deleted := create(production.Id, "deleted", []string{"Rider.city"})
 	if _, err := flags.Delete(ctx, production.Id, deleted.Id, user.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	last := create(production.Id, "last", domain.FlagRule{Id: "r1", Expression: new(`Rider.cityCode == "BLR"`), Value: `"a"`})
-	split := create(production.Id, "split")
-	split.Rollout, split.UpdatedBy = &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.city", Percentage: new(25.0)}}, &user.Id
-	if _, err := flags.Update(ctx, split); err != nil {
-		t.Fatalf("Update split: %v", err)
-	}
-	near := create(production.Id, "near")
-	near.Rollout, near.UpdatedBy = &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.cityCode", Percentage: new(25.0)}}, &user.Id
-	if _, err := flags.Update(ctx, near); err != nil {
-		t.Fatalf("Update near: %v", err)
-	}
+	pune := create(production.Id, "pune", []string{"Rider.age"}, "pune-riders")
 
-	pune := create(production.Id, "pune", domain.FlagRule{Id: "r1", Expression: new(`Rider.age > 20 or in segment "pune-riders"`), Value: `"a"`})
-
-	found, err := flags.FindByAttributeText(ctx, []uint64{production.Id}, "Rider.city", nil, firstPage)
-	if err != nil || found.NextCursor != nil || len(found.Items) != 3 || found.Items[0].Id != first.Id || found.Items[1].Id != last.Id || found.Items[2].Id != split.Id {
-		t.Fatalf("FindByAttributeText = %+v, %v, want flags %d, %d and the rollout of %d", found, err, first.Id, last.Id, split.Id)
+	found, err := flags.FindByAttribute(ctx, []uint64{production.Id}, "Rider.city", nil, firstPage)
+	if err != nil || found.NextCursor != nil || len(found.Items) != 1 || found.Items[0].Id != first.Id {
+		t.Fatalf("FindByAttribute = %+v, %v, want flag %d only", found, err, first.Id)
 	}
-	found, err = flags.FindByAttributeText(ctx, []uint64{production.Id}, "Rider.city", []string{`"staff"`, `"pune-riders"`}, firstPage)
-	if err != nil || len(found.Items) != 4 || found.Items[3].Id != pune.Id {
-		t.Fatalf("FindByAttributeText with segments = %+v, %v, want flags %d, %d, %d and %d", found, err, first.Id, last.Id, split.Id, pune.Id)
+	found, err = flags.FindByAttribute(ctx, []uint64{production.Id}, "Rider.city", []string{"staff", "pune-riders"}, firstPage)
+	if err != nil || len(found.Items) != 2 || found.Items[0].Id != first.Id || found.Items[1].Id != pune.Id {
+		t.Fatalf("FindByAttribute with segments = %+v, %v, want flags %d and %d", found, err, first.Id, pune.Id)
 	}
-	found, err = flags.FindByAttributeText(ctx, []uint64{production.Id, staging.Id}, "Rider.city", nil, domain.PageRequest{Cursor: first.Id, Limit: 1})
+	found, err = flags.FindByAttribute(ctx, []uint64{production.Id, staging.Id}, "Rider.city", []string{"pune-riders"}, domain.PageRequest{Cursor: first.Id, Limit: 1})
 	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.NextCursor == nil {
-		t.Fatalf("FindByAttributeText page = %+v, %v, want staging and a next cursor", found, err)
+		t.Fatalf("FindByAttribute page = %+v, %v, want staging and a next cursor", found, err)
 	}
-	if none, err := flags.FindByAttributeText(ctx, []uint64{}, "Rider.city", []string{`"pune-riders"`}, firstPage); err != nil || len(none.Items) != 0 {
-		t.Fatalf("FindByAttributeText without environments = %+v, %v, want none", none, err)
+	if none, err := flags.FindByAttribute(ctx, []uint64{}, "Rider.city", []string{"pune-riders"}, firstPage); err != nil || len(none.Items) != 0 {
+		t.Fatalf("FindByAttribute without environments = %+v, %v, want none", none, err)
+	}
+
+	pune.SegmentKeys, pune.AttributePaths, pune.UpdatedBy = nil, []string{"Rider.city"}, &user.Id
+	updated, err := flags.Update(ctx, pune)
+	if err != nil || updated.SegmentKeys == nil || len(updated.SegmentKeys) != 0 || !slices.Equal(updated.AttributePaths, []string{"Rider.city"}) {
+		t.Fatalf("Update = %+v, %v, want the references replaced", updated, err)
+	}
+	found, err = flags.FindByAttribute(ctx, []uint64{production.Id}, "Rider.city", []string{"pune-riders"}, firstPage)
+	if err != nil || len(found.Items) != 2 || found.Items[1].Id != pune.Id || !slices.Equal(found.Items[1].AttributePaths, []string{"Rider.city"}) {
+		t.Fatalf("FindByAttribute after Update = %+v, %v, want flag %d found by its new path", found, err, pune.Id)
 	}
 }
 

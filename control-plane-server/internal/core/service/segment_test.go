@@ -211,22 +211,18 @@ func TestSegments_Rejected(t *testing.T) {
 }
 
 func TestDeleteSegment(t *testing.T) {
-	uses, near, other, broken := `in segment "beta-riders" and Rider.age > 20`, `in segment "beta-riders-2"`, `Rider.plan == "beta-riders"`, `in segment "beta-riders" >`
+	uses := []string{"beta-riders", "staff"}
 	tests := []struct {
 		name  string
 		flags map[uint64]domain.Flag
 		want  error
 	}{
 		{"unused", map[uint64]domain.Flag{}, nil},
-		{"used by a flag", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: nil}, {Expression: &uses}}}}, domain.ErrSegmentInUse},
-		{"used by an archived flag", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, ArchivedAt: new(now), Rules: []domain.FlagRule{{Expression: &uses}}}}, domain.ErrSegmentInUse},
-		{"used by a deleted flag", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, IsDeleted: true, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
-		{"used by a flag in another project", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 9, Rules: []domain.FlagRule{{Expression: &uses}}}}, nil},
-		{"near misses", map[uint64]domain.Flag{
-			1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &near}}},
-			2: {Id: 2, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &other}}},
-			3: {Id: 3, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &broken}}},
-		}, nil},
+		{"used by a flag", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 2, SegmentKeys: uses}}, domain.ErrSegmentInUse},
+		{"used by an archived flag", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, ArchivedAt: new(now), SegmentKeys: uses}}, domain.ErrSegmentInUse},
+		{"used by a deleted flag", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, IsDeleted: true, SegmentKeys: uses}}, nil},
+		{"used by a flag in another project", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 9, SegmentKeys: uses}}, nil},
+		{"other segments only", map[uint64]domain.Flag{1: {Id: 1, EnvironmentId: 1, SegmentKeys: []string{"beta-riders-2"}}}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -244,34 +240,15 @@ func TestDeleteSegment(t *testing.T) {
 	}
 }
 
-func TestDeleteSegment_StopsAtTheFirstFlagUsingIt(t *testing.T) {
+func TestDeleteSegment_AsksEveryEnvironmentOfTheProject(t *testing.T) {
 	f := newSegmentFixture()
 	segment := f.create(t, "beta-riders")
-	uses := `in segment "beta-riders"`
-	f.flags.flags = map[uint64]domain.Flag{
-		1: {Id: 1, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &uses}}},
-		2: {Id: 2, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}},
-	}
-	f.engine.inspected = nil
-	if _, err := f.svc.Delete(context.Background(), domain.DeleteSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id}); !errors.Is(err, domain.ErrSegmentInUse) {
-		t.Fatalf("Delete err = %v, want %v", err, domain.ErrSegmentInUse)
-	}
-	if len(f.engine.inspected) != 1 {
-		t.Fatalf("inspected %v, want the first flag only", f.engine.inspected)
-	}
-}
-
-func TestDeleteSegment_PagesThroughCandidates(t *testing.T) {
-	f := newSegmentFixture()
-	segment := f.create(t, "beta-riders")
-	near, uses := `in segment "beta-riders-2"`, `in segment "beta-riders"`
 	f.flags.flags = map[uint64]domain.Flag{}
-	for id := uint64(1); id <= domain.MaxPageLimit; id++ {
-		f.flags.flags[id] = domain.Flag{Id: id, EnvironmentId: 1, Rules: []domain.FlagRule{{Expression: &near}}}
+	if _, err := f.svc.Delete(context.Background(), domain.DeleteSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id}); err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
-	f.flags.flags[domain.MaxPageLimit+1] = domain.Flag{Id: domain.MaxPageLimit + 1, EnvironmentId: 2, Rules: []domain.FlagRule{{Expression: &uses}}}
-	if _, err := f.svc.Delete(context.Background(), domain.DeleteSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id}); !errors.Is(err, domain.ErrSegmentInUse) {
-		t.Fatalf("Delete err = %v, want %v from the second page", err, domain.ErrSegmentInUse)
+	if searched := slices.Sorted(slices.Values(f.flags.searched)); !slices.Equal(searched, []uint64{1, 2}) {
+		t.Fatalf("searched %v, want both environments of the project", f.flags.searched)
 	}
 	if _, err := f.svc.Delete(context.Background(), domain.DeleteSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: 99}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("missing segment err = %v, want %v", err, domain.ErrNotFound)
@@ -281,11 +258,10 @@ func TestDeleteSegment_PagesThroughCandidates(t *testing.T) {
 func TestListSegmentFlags(t *testing.T) {
 	f := newSegmentFixture()
 	segment := f.create(t, "beta-riders")
-	uses, near, broken := `in segment "beta-riders"`, `in segment "beta-riders-2"`, `in segment "beta-riders" >`
 	f.flags.flags = map[uint64]domain.Flag{
-		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", Rules: []domain.FlagRule{{Expression: &broken}, {Expression: nil}, {Expression: &uses}}},
-		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", Rules: []domain.FlagRule{{Expression: &near}}},
-		3: {Id: 3, EnvironmentId: 2, Key: "checkout", Name: "Checkout", Rules: []domain.FlagRule{{Expression: &uses}}},
+		1: {Id: 1, EnvironmentId: 1, Key: "checkout", Name: "Checkout", SegmentKeys: []string{"beta-riders", "staff"}},
+		2: {Id: 2, EnvironmentId: 1, Key: "codes", Name: "Codes", SegmentKeys: []string{"beta-riders-2"}},
+		3: {Id: 3, EnvironmentId: 2, Key: "checkout", Name: "Checkout", SegmentKeys: []string{"beta-riders"}},
 	}
 	access := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{
 		viewerDocument(), document(statement(domain.DENY, domain.EnvironmentRead, "project/checkout/environment/production")),
@@ -302,7 +278,7 @@ func TestListSegmentFlags(t *testing.T) {
 
 	got, err = f.svc.ListFlags(context.Background(), domain.ListSegmentFlagsQuery{Access: access, SegmentId: segment.Id, Page: domain.PageRequest{Cursor: 1, Limit: 1}})
 	if err != nil || len(got.Items) != 0 || got.NextCursor != nil {
-		t.Fatalf("second page = %+v, %v, want flag 2 dropped and no cursor", got, err)
+		t.Fatalf("second page = %+v, %v, want nothing past flag 1 and no cursor", got, err)
 	}
 
 	f.flags.searched = nil

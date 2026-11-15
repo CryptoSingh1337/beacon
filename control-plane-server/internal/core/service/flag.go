@@ -686,7 +686,7 @@ func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag, stor
 	if err != nil {
 		return domain.Flag{}, err
 	}
-	rules, err := s.validateRules(ctx, flag.Type, flag.Rules, stored)
+	rules, inspections, err := s.validateRules(ctx, flag.Type, flag.Rules, stored)
 	if err != nil {
 		return domain.Flag{}, err
 	}
@@ -694,18 +694,20 @@ func (s *FlagDomainService) validate(ctx context.Context, flag domain.Flag, stor
 		return domain.Flag{}, fmt.Errorf("%w: ends_at must be after starts_at", domain.ErrInvalidInput)
 	}
 	flag.Name, flag.Rules = name, rules
+	flag.SegmentKeys, flag.AttributePaths = flagReferences(inspections, flag.Rollout)
 	return flag, nil
 }
 
-func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.FlagType, rules []domain.FlagRule, stored []domain.FlagRule) ([]domain.FlagRule, error) {
+func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.FlagType, rules []domain.FlagRule, stored []domain.FlagRule) ([]domain.FlagRule, []domain.RuleInspection, error) {
 	if len(rules) > maxFlagRules {
-		return nil, fmt.Errorf("%w: a flag has at most %d rules", domain.ErrInvalidInput, maxFlagRules)
+		return nil, nil, fmt.Errorf("%w: a flag has at most %d rules", domain.ErrInvalidInput, maxFlagRules)
 	}
 	unused := make(map[string]bool, len(stored))
 	for _, rule := range stored {
 		unused[rule.Id] = true
 	}
 	validated := make([]domain.FlagRule, 0, len(rules))
+	inspections := make([]domain.RuleInspection, 0, len(rules))
 	for i, rule := range rules {
 		switch {
 		case rule.Id == "":
@@ -713,27 +715,45 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 		case unused[rule.Id]:
 			delete(unused, rule.Id)
 		default:
-			return nil, fmt.Errorf("rule %d: %w: id %q isn't one of the flag's rules", i+1, domain.ErrInvalidInput, rule.Id)
+			return nil, nil, fmt.Errorf("rule %d: %w: id %q isn't one of the flag's rules", i+1, domain.ErrInvalidInput, rule.Id)
 		}
 		value, err := validateFlagValue(flagType, rule.Value)
 		if err != nil {
-			return nil, fmt.Errorf("rule %d: %w", i+1, err)
+			return nil, nil, fmt.Errorf("rule %d: %w", i+1, err)
 		}
 		var expression *string
 		if rule.Expression != nil {
 			if trimmed := strings.TrimSpace(*rule.Expression); trimmed != "" {
-				if _, err := s.engine.Inspect(ctx, trimmed); err != nil {
-					return nil, fmt.Errorf("rule %d: %w", i+1, err)
+				inspection, err := s.engine.Inspect(ctx, trimmed)
+				if err != nil {
+					return nil, nil, fmt.Errorf("rule %d: %w", i+1, err)
 				}
 				expression = &trimmed
+				inspections = append(inspections, inspection)
 			}
 		}
 		if expression == nil && i != len(rules)-1 {
-			return nil, fmt.Errorf("rule %d: %w: only the last rule can leave out the expression", i+1, domain.ErrInvalidInput)
+			return nil, nil, fmt.Errorf("rule %d: %w: only the last rule can leave out the expression", i+1, domain.ErrInvalidInput)
 		}
 		validated = append(validated, domain.FlagRule{Id: rule.Id, Expression: expression, Value: value})
 	}
-	return validated, nil
+	return validated, inspections, nil
+}
+
+func flagReferences(inspections []domain.RuleInspection, rollout *domain.FlagRollout) ([]string, []string) {
+	segmentKeys, attributePaths := []string{}, []string{}
+	for _, inspection := range inspections {
+		segmentKeys = append(segmentKeys, inspection.Segments...)
+		for _, attribute := range inspection.Attributes {
+			attributePaths = append(attributePaths, attribute.Path)
+		}
+	}
+	if rollout != nil && rollout.Config.Attribute != "" {
+		attributePaths = append(attributePaths, rollout.Config.Attribute)
+	}
+	slices.Sort(segmentKeys)
+	slices.Sort(attributePaths)
+	return slices.Compact(segmentKeys), slices.Compact(attributePaths)
 }
 
 func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64, rules []domain.FlagRule) error {
