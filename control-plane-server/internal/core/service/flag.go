@@ -346,20 +346,32 @@ func flagVersion(flag domain.Flag) domain.FlagVersion {
 	}
 }
 
-func (s *FlagDomainService) CheckPatch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, error) {
-	if command.Patch.Tags != nil {
-		if _, err := validateTags(command.Patch.Tags); err != nil {
-			return domain.Flag{}, err
+func (s *FlagDomainService) CheckPatch(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, domain.FlagPatch, error) {
+	patch := command.Patch
+	if patch.Tags != nil {
+		tags, err := validateTags(patch.Tags)
+		if err != nil {
+			return domain.Flag{}, domain.FlagPatch{}, err
 		}
+		patch.Tags = tags
 	}
 	stored, err := s.flags.FindById(ctx, command.EnvironmentId, command.FlagId)
 	if err != nil {
-		return domain.Flag{}, err
+		return domain.Flag{}, domain.FlagPatch{}, err
 	}
 	if stored.ArchivedAt != nil {
-		return domain.Flag{}, domain.ErrFlagArchived
+		return domain.Flag{}, domain.FlagPatch{}, domain.ErrFlagArchived
 	}
-	return stored, nil
+	if patch.Enabled != nil && *patch.Enabled == stored.Enabled {
+		patch.Enabled = nil
+	}
+	if patch.Tags != nil && slices.Equal(patch.Tags, stored.Tags) {
+		patch.Tags = nil
+	}
+	if patch.Temporary != nil && *patch.Temporary == stored.Temporary {
+		patch.Temporary = nil
+	}
+	return stored, patch, nil
 }
 
 func (s *FlagDomainService) CheckUnchanged(ctx context.Context, environmentId uint64, expected []domain.ChangeRequestFlag, before *domain.FlagPatch) ([]domain.Flag, error) {
@@ -410,14 +422,10 @@ func (s *FlagDomainService) Patch(ctx context.Context, command domain.PatchFlagC
 }
 
 func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
-	flags, err := s.CheckArchive(ctx, command)
-	if err != nil {
+	if _, err := s.CheckArchive(ctx, command); err != nil {
 		return nil, err
 	}
-	if err := s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt != nil }), nil
+	return s.flags.Archive(ctx, command.EnvironmentId, command.FlagIds, command.UserId)
 }
 
 func (s *FlagDomainService) CheckArchive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
@@ -438,14 +446,10 @@ func (s *FlagDomainService) CheckUnarchive(ctx context.Context, command domain.U
 }
 
 func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
-	flags, err := s.CheckUnarchive(ctx, command)
-	if err != nil {
+	if _, err := s.CheckUnarchive(ctx, command); err != nil {
 		return nil, err
 	}
-	if err := s.flags.Unarchive(ctx, command.EnvironmentId, command.FlagIds, command.UserId); err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt == nil }), nil
+	return s.flags.Unarchive(ctx, command.EnvironmentId, command.FlagIds, command.UserId)
 }
 
 func (s *FlagDomainService) find(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {

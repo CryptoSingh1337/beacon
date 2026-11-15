@@ -166,11 +166,19 @@ func (f *totpFixture) enable(t *testing.T, userId uint64) []string {
 	if _, err := f.svc.StartSetup(context.Background(), userId, "alice@example.com"); err != nil {
 		t.Fatalf("StartSetup: %v", err)
 	}
-	codes, err := f.svc.Enable(context.Background(), userId, "100100")
+	codes, err := f.confirm(context.Background(), userId, "100100")
 	if err != nil {
 		t.Fatalf("Enable: %v", err)
 	}
 	return codes
+}
+
+func (f *totpFixture) confirm(ctx context.Context, userId uint64, code string) ([]string, error) {
+	totp, step, err := f.svc.VerifySetupCode(ctx, userId, code)
+	if err != nil {
+		return nil, err
+	}
+	return f.svc.Enable(ctx, totp, step)
 }
 
 func (f *totpFixture) attempts(userId uint64) string {
@@ -197,7 +205,7 @@ func TestTotpStartSetup(t *testing.T) {
 		t.Fatalf("second StartSetup = %+v, %v, stored %+v, want the pending secret replaced", again, err, f.totps.rows[1])
 	}
 
-	if _, err := f.svc.Enable(ctx, 1, "100100"); err != nil {
+	if _, err := f.confirm(ctx, 1, "100100"); err != nil {
 		t.Fatalf("Enable: %v", err)
 	}
 	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); !errors.Is(err, domain.ErrTotpEnabled) {
@@ -209,25 +217,28 @@ func TestTotpEnable(t *testing.T) {
 	ctx := context.Background()
 	f := newTotpFixture()
 
-	if _, err := f.svc.Enable(ctx, 1, "100100"); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.confirm(ctx, 1, "100100"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Enable without setup = %v, want %v", err, domain.ErrNotFound)
 	}
 	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
 		t.Fatalf("StartSetup: %v", err)
 	}
-	if _, err := f.svc.Enable(ctx, 1, "999999"); !errors.Is(err, domain.ErrInvalidInput) {
+	if _, err := f.confirm(ctx, 1, "999999"); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("Enable with a wrong code = %v, want %v", err, domain.ErrInvalidInput)
 	}
-	if f.totps.rows[1].EnabledAt != nil || f.attempts(1) != "" {
-		t.Fatalf("after a wrong code: totp %+v, attempts %q, want it pending and uncounted", f.totps.rows[1], f.attempts(1))
+	if f.totps.rows[1].EnabledAt != nil || f.attempts(1) != "1" {
+		t.Fatalf("after a wrong code: totp %+v, attempts %q, want it pending with the code counted", f.totps.rows[1], f.attempts(1))
 	}
 
-	codes, err := f.svc.Enable(ctx, 1, " 100 101 ")
+	codes, err := f.confirm(ctx, 1, " 100 101 ")
 	if err != nil {
 		t.Fatalf("Enable: %v", err)
 	}
 	if stored := f.totps.rows[1]; stored.EnabledAt == nil || !stored.EnabledAt.Equal(now) || stored.LastUsedStep != 101 {
 		t.Fatalf("stored = %+v, want enabled at %v with step 101", stored, now)
+	}
+	if f.attempts(1) != "0" {
+		t.Fatalf("attempts = %q, want the right code to clear the count", f.attempts(1))
 	}
 	format := regexp.MustCompile(`^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$`)
 	seen := map[string]bool{}
@@ -244,8 +255,61 @@ func TestTotpEnable(t *testing.T) {
 		t.Fatalf("got %d codes, want %d", len(codes), recoveryCodeCount)
 	}
 
-	if _, err := f.svc.Enable(ctx, 1, "100102"); !errors.Is(err, domain.ErrTotpEnabled) {
+	if _, err := f.confirm(ctx, 1, "100102"); !errors.Is(err, domain.ErrTotpEnabled) {
 		t.Fatalf("Enable while on = %v, want %v", err, domain.ErrTotpEnabled)
+	}
+}
+
+func TestTotpEnable_TooManyAttempts(t *testing.T) {
+	ctx := context.Background()
+	f := newTotpFixture()
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
+		t.Fatalf("StartSetup: %v", err)
+	}
+
+	for i := range maxCodeAttempts {
+		if _, err := f.confirm(ctx, 1, "999999"); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("wrong code %d = %v, want %v", i+1, err, domain.ErrInvalidInput)
+		}
+	}
+	if _, err := f.confirm(ctx, 1, "100100"); !errors.Is(err, domain.ErrTooManyCodeAttempts) {
+		t.Fatalf("right code after %d wrong ones = %v, want %v", maxCodeAttempts, err, domain.ErrTooManyCodeAttempts)
+	}
+	if f.totps.rows[1].EnabledAt != nil || len(f.recoveryCodes.codes[1]) != 0 {
+		t.Fatalf("totp = %+v, want it still pending with no recovery codes", f.totps.rows[1])
+	}
+
+	f.at = now.Add(codeAttemptWindow + time.Second)
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
+		t.Fatalf("StartSetup: %v", err)
+	}
+	if _, err := f.confirm(ctx, 1, "100100"); err != nil {
+		t.Fatalf("Enable after %v quiet = %v, want success", codeAttemptWindow, err)
+	}
+}
+
+func TestTotpEnable_ExpiredSetup(t *testing.T) {
+	ctx := context.Background()
+	f := newTotpFixture()
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
+		t.Fatalf("StartSetup: %v", err)
+	}
+
+	f.at = now.Add(totpSetupLifetime + time.Second)
+	_, err := f.confirm(ctx, 1, "100100")
+	if !errors.Is(err, domain.ErrNotFound) || err.Error() != "not found: TOTP setup expired, start it again" {
+		t.Fatalf("Enable after %v = %v, want the setup expired", totpSetupLifetime, err)
+	}
+	if f.totps.rows[1].EnabledAt != nil || f.attempts(1) != "" {
+		t.Fatalf("totp %+v, attempts %q, want it pending and the code unchecked", f.totps.rows[1], f.attempts(1))
+	}
+
+	if _, err := f.svc.StartSetup(ctx, 1, "alice@example.com"); err != nil {
+		t.Fatalf("StartSetup: %v", err)
+	}
+	f.at = f.at.Add(totpSetupLifetime)
+	if _, err := f.confirm(ctx, 1, "100100"); err != nil {
+		t.Fatalf("Enable %v into a new setup = %v, want success", totpSetupLifetime, err)
 	}
 }
 
@@ -324,7 +388,7 @@ func TestTotpStatus(t *testing.T) {
 	if status, err := f.svc.Status(ctx, 1); err != nil || status != (domain.TotpStatus{}) {
 		t.Fatalf("Status while pending = %+v, %v, want off", status, err)
 	}
-	codes, err := f.svc.Enable(ctx, 1, "100100")
+	codes, err := f.confirm(ctx, 1, "100100")
 	if err != nil {
 		t.Fatalf("Enable: %v", err)
 	}

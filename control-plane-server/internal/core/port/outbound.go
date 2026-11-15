@@ -140,8 +140,8 @@ type FlagRepository interface {
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	UpdatePromoted(ctx context.Context, flags []domain.Flag) ([]domain.Flag, error)
 	Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error)
-	Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error
-	Unarchive(ctx context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) error
+	Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) ([]domain.Flag, error)
+	Unarchive(ctx context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) ([]domain.Flag, error)
 	Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error)
 	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
 	DeleteByProjects(ctx context.Context, projectIds []uint64, deletedBy uint64) error

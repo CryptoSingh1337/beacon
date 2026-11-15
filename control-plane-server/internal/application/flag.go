@@ -199,17 +199,23 @@ func (s *FlagApplicationService) applyRestore(ctx context.Context, command domai
 func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
 	var request *domain.ChangeRequestWithActors
+	unchanged := false
 	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
 		}
-		if !protected {
-			flag, err = s.applyPatch(ctx, command)
+		stored, patch, err := s.flags.CheckPatch(ctx, command)
+		if err != nil {
 			return err
 		}
-		stored, err := s.flags.CheckPatch(ctx, command)
-		if err != nil {
+		if patch.Enabled == nil && patch.Tags == nil && patch.Temporary == nil {
+			flag, unchanged = stored, true
+			return nil
+		}
+		command.Patch = patch
+		if !protected {
+			flag, err = s.applyPatch(ctx, command)
 			return err
 		}
 		request, err = raiseChangeRequest(ctx, s.changeRequests, s.audit, domain.ChangeRequest{
@@ -231,6 +237,9 @@ func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.P
 	})
 	if err != nil {
 		return domain.Flag{}, nil, err
+	}
+	if unchanged {
+		return flag, nil, nil
 	}
 	if request != nil {
 		logRaised(ctx, *request)
@@ -261,7 +270,8 @@ func (s *FlagApplicationService) applyPatch(ctx context.Context, command domain.
 	return flag, nil
 }
 
-func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
+func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
+	var archived []domain.Flag
 	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
@@ -269,7 +279,8 @@ func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domai
 			return err
 		}
 		if !protected {
-			return s.applyArchive(ctx, command)
+			archived, err = s.applyArchive(ctx, command)
+			return err
 		}
 		flags, err := s.flags.CheckArchive(ctx, command)
 		if err != nil {
@@ -287,25 +298,26 @@ func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domai
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if request != nil {
 		logRaised(ctx, *request)
-		return request, nil
+		return nil, request, nil
 	}
 	slog.InfoContext(ctx, "Archived flags", "environment_id", command.EnvironmentId, "flag_ids", command.FlagIds)
-	return nil, nil
+	return archived, nil, nil
 }
 
-func (s *FlagApplicationService) applyArchive(ctx context.Context, command domain.ArchiveFlagsCommand) error {
+func (s *FlagApplicationService) applyArchive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
 	flags, err := s.flags.Archive(ctx, command)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.audit.RecordFlagEvents(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
+	return flags, s.audit.RecordFlagEvents(ctx, command.ProjectId, domain.AuditFlagArchived, flags, command.UserId)
 }
 
-func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
+func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
+	var unarchived []domain.Flag
 	var request *domain.ChangeRequestWithActors
 	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
@@ -313,7 +325,8 @@ func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command dom
 			return err
 		}
 		if !protected {
-			return s.applyUnarchive(ctx, command)
+			unarchived, err = s.applyUnarchive(ctx, command)
+			return err
 		}
 		flags, err := s.flags.CheckUnarchive(ctx, command)
 		if err != nil {
@@ -331,22 +344,22 @@ func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command dom
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if request != nil {
 		logRaised(ctx, *request)
-		return request, nil
+		return nil, request, nil
 	}
 	slog.InfoContext(ctx, "Unarchived flags", "environment_id", command.EnvironmentId, "flag_ids", command.FlagIds)
-	return nil, nil
+	return unarchived, nil, nil
 }
 
-func (s *FlagApplicationService) applyUnarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) error {
+func (s *FlagApplicationService) applyUnarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
 	flags, err := s.flags.Unarchive(ctx, command)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.audit.RecordFlagEvents(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
+	return flags, s.audit.RecordFlagEvents(ctx, command.ProjectId, domain.AuditFlagUnarchived, flags, command.UserId)
 }
 
 func (s *FlagApplicationService) CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
@@ -519,12 +532,14 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		if _, err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
 			return err
 		}
-		return s.applyArchive(ctx, domain.ArchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
+		_, err := s.applyArchive(ctx, domain.ArchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
+		return err
 	case domain.ChangeRequestFlagUnarchive:
 		if _, err := s.flags.CheckUnchanged(ctx, environmentId, change.Flags, nil); err != nil {
 			return err
 		}
-		return s.applyUnarchive(ctx, domain.UnarchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
+		_, err := s.applyUnarchive(ctx, domain.UnarchiveFlagsCommand{UserId: request.CreatedBy, ProjectId: request.ProjectId, EnvironmentId: environmentId, FlagIds: changeRequestFlagIds(change.Flags)})
+		return err
 	case domain.ChangeRequestFlagPromote:
 		promotions := make([]domain.FlagPromotion, 0, len(change.Flags))
 		for _, flag := range change.Flags {

@@ -211,24 +211,28 @@ func (f *fakeFlags) Patch(ctx context.Context, environmentId uint64, id uint64, 
 	return stored, nil
 }
 
-func (f *fakeFlags) Archive(_ context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error {
-	for _, id := range ids {
+func (f *fakeFlags) Archive(_ context.Context, environmentId uint64, ids []uint64, archivedBy uint64) ([]domain.Flag, error) {
+	archived := []domain.Flag{}
+	for _, id := range slices.Sorted(slices.Values(ids)) {
 		if stored, ok := f.flags[id]; ok && stored.EnvironmentId == environmentId && stored.ArchivedAt == nil {
 			stored.ArchivedAt, stored.UpdatedBy = new(now), &archivedBy
 			f.flags[id] = stored
+			archived = append(archived, stored)
 		}
 	}
-	return nil
+	return archived, nil
 }
 
-func (f *fakeFlags) Unarchive(_ context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) error {
-	for _, id := range ids {
+func (f *fakeFlags) Unarchive(_ context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) ([]domain.Flag, error) {
+	unarchived := []domain.Flag{}
+	for _, id := range slices.Sorted(slices.Values(ids)) {
 		if stored, ok := f.flags[id]; ok && stored.EnvironmentId == environmentId && stored.ArchivedAt != nil {
 			stored.ArchivedAt, stored.UpdatedBy = nil, &unarchivedBy
 			f.flags[id] = stored
+			unarchived = append(unarchived, stored)
 		}
 	}
-	return nil
+	return unarchived, nil
 }
 
 func (f *fakeFlags) Delete(ctx context.Context, environmentId uint64, id uint64, deletedBy uint64) (domain.Flag, error) {
@@ -942,6 +946,36 @@ func TestPatchFlag_Rejected(t *testing.T) {
 	}
 }
 
+func TestCheckPatch_DropsUnchangedFields(t *testing.T) {
+	f := newFlagFixture()
+	ctx := context.Background()
+	command := createFlagCommand("dark", domain.BOOLEAN, "true")
+	command.Tags, command.Temporary = []string{"checkout", "beta"}, new(true)
+	tagged, _ := f.svc.Create(ctx, command)
+	untagged, _ := f.svc.Create(ctx, createFlagCommand("plain", domain.BOOLEAN, "true"))
+
+	tests := []struct {
+		name  string
+		flag  domain.Flag
+		patch domain.FlagPatch
+		want  domain.FlagPatch
+	}{
+		{"every field as stored", tagged, domain.FlagPatch{Enabled: new(false), Tags: []string{"checkout", "beta"}, Temporary: new(true)}, domain.FlagPatch{}},
+		{"some fields changed", tagged, domain.FlagPatch{Enabled: new(true), Tags: []string{"pricing", "beta", "checkout"}, Temporary: new(true)},
+			domain.FlagPatch{Enabled: new(true), Tags: []string{"beta", "checkout", "pricing"}}},
+		{"tags cleared", tagged, domain.FlagPatch{Tags: []string{}}, domain.FlagPatch{Tags: []string{}}},
+		{"no tags on an untagged flag", untagged, domain.FlagPatch{Tags: []string{}}, domain.FlagPatch{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stored, patch, err := f.svc.CheckPatch(ctx, patchFlagCommand(tt.flag.Id, tt.patch))
+			if err != nil || stored.Id != tt.flag.Id || !reflect.DeepEqual(patch, tt.want) {
+				t.Fatalf("CheckPatch = %+v, %+v, %v, want flag %d with %+v", stored, patch, err, tt.flag.Id, tt.want)
+			}
+		})
+	}
+}
+
 func numberedTags(count int) []string {
 	tags := make([]string, 0, count)
 	for i := range count {
@@ -1001,8 +1035,8 @@ func TestArchiveFlags(t *testing.T) {
 	f.flags.flags[second.Id] = stored
 
 	archived, err := f.svc.Archive(ctx, domain.ArchiveFlagsCommand{UserId: 6, EnvironmentId: 4, FlagIds: []uint64{second.Id, first.Id}})
-	if err != nil || len(archived) != 1 || archived[0].Id != first.Id {
-		t.Fatalf("Archive = %+v, %v, want only first, the flag it archived", archived, err)
+	if err != nil || len(archived) != 1 || archived[0].Id != first.Id || archived[0].ArchivedAt == nil {
+		t.Fatalf("Archive = %+v, %v, want only first, as archived", archived, err)
 	}
 	if got := f.flags.flags[first.Id]; got.ArchivedAt == nil || !got.ArchivedAt.Equal(now) || *got.UpdatedBy != 6 || got.Enabled {
 		t.Fatalf("first = %+v, want it archived now by user 6 and still off", got)
@@ -1074,8 +1108,8 @@ func TestUnarchiveFlags(t *testing.T) {
 	}
 
 	unarchived, err := f.svc.Unarchive(ctx, domain.UnarchiveFlagsCommand{UserId: 7, EnvironmentId: 4, FlagIds: []uint64{first.Id, second.Id}})
-	if err != nil || len(unarchived) != 1 || unarchived[0].Id != first.Id {
-		t.Fatalf("Unarchive = %+v, %v, want only first, the flag it unarchived", unarchived, err)
+	if err != nil || len(unarchived) != 1 || unarchived[0].Id != first.Id || unarchived[0].ArchivedAt != nil {
+		t.Fatalf("Unarchive = %+v, %v, want only first, as active", unarchived, err)
 	}
 	if got := f.flags.flags[first.Id]; got.ArchivedAt != nil || got.Enabled || *got.UpdatedBy != 7 {
 		t.Fatalf("first = %+v, want it active, still off, by user 7", got)

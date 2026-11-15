@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"slices"
@@ -165,10 +166,7 @@ func validate(cfg *Config) error {
 		return fmt.Errorf("invalid configuration: mail.provider (MAIL_PROVIDER) is %q, which isn't %s or %s",
 			mail.Provider, MailProviderResend, MailProviderSmtp)
 	}
-	secrets := []struct {
-		key    string
-		values []string
-	}{
+	secrets := []configSecrets{
 		{"api.jwt.access_token.secrets", jwt.AccessToken.Secrets},
 		{"api.jwt.refresh_token.secrets", jwt.RefreshToken.Secrets},
 		{"api.jwt.email_verification.secrets", jwt.EmailVerification.Secrets},
@@ -180,6 +178,19 @@ func validate(cfg *Config) error {
 			if len(secret) < minJwtSecretBytes {
 				return fmt.Errorf("invalid configuration: %s (%s) item %d is %d bytes, but every secret must be at least %d",
 					s.key, envKey(s.key), i+1, len(secret), minJwtSecretBytes)
+			}
+		}
+	}
+	if !isLoopback(cfg.Api.Server.Addr) {
+		shared := slices.Concat(secrets, []configSecrets{
+			{"api.totp.encryption_key", []string{cfg.Api.Totp.EncryptionKey}},
+			{"api.proxy.secret", []string{cfg.Api.Proxy.Secret}},
+		})
+		for _, s := range shared {
+			if slices.ContainsFunc(s.values, isDevSecret) {
+				return fmt.Errorf("invalid configuration: %s (%s) holds a secret from config-dev.yaml, which is public, "+
+					"while api.server.addr (API_SERVER_ADDR) is %q; set your own secret or listen on localhost",
+					s.key, envKey(s.key), cfg.Api.Server.Addr)
 			}
 		}
 	}
@@ -206,6 +217,33 @@ func isOrigin(origin string) bool {
 }
 
 const minJwtSecretBytes = 32
+
+type configSecrets struct {
+	key    string
+	values []string
+}
+
+var devSecrets = []string{
+	"dev-access-token-secret-not-for-production",
+	"dev-refresh-token-secret-not-for-production",
+	"dev-email-verification-secret-not-for-production",
+	"dev-password-reset-secret-not-for-production",
+	"dev-mfa-secret-not-for-production",
+	"ZGV2LXRvdHAtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=",
+	"api-proxy-secret",
+}
+
+func isDevSecret(secret string) bool {
+	return slices.Contains(devSecrets, secret)
+}
+
+func isLoopback(addr string) bool {
+	if addr == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(addr)
+	return ip != nil && ip.IsLoopback()
+}
 
 func envKey(key string) string {
 	return strings.ToUpper(strings.ReplaceAll(key, ".", "_"))

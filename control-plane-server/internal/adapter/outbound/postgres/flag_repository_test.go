@@ -336,21 +336,22 @@ func TestFlagRepository_SearchTagsAndArchive(t *testing.T) {
 		t.Fatalf("FindByIds through another environment = %+v, %v, want none", found, err)
 	}
 
-	if err := flags.Archive(ctx, production.Id, []uint64{checkout.Id, surge.Id}, user.Id); err != nil {
-		t.Fatalf("Archive: %v", err)
+	changed, err := flags.Archive(ctx, production.Id, []uint64{surge.Id, checkout.Id}, user.Id)
+	if err != nil || len(changed) != 2 || changed[0].Id != checkout.Id || changed[1].Id != surge.Id || changed[0].ArchivedAt == nil {
+		t.Fatalf("Archive = %+v, %v, want both flags as archived, in id order", changed, err)
 	}
 	archived, err := flags.FindById(ctx, production.Id, checkout.Id)
 	if err != nil || archived.ArchivedAt == nil || archived.Enabled || archived.Version != 1 || *archived.UpdatedBy != user.Id {
 		t.Fatalf("archived = %+v, %v, want it archived at version 1", archived, err)
 	}
-	if err := flags.Archive(ctx, production.Id, []uint64{checkout.Id}, user.Id); err != nil {
-		t.Fatalf("second Archive: %v", err)
+	if changed, err := flags.Archive(ctx, production.Id, []uint64{checkout.Id}, user.Id); err != nil || len(changed) != 0 {
+		t.Fatalf("second Archive = %+v, %v, want no flag changed", changed, err)
 	}
 	if again, _ := flags.FindById(ctx, production.Id, checkout.Id); !again.ArchivedAt.Equal(*archived.ArchivedAt) {
 		t.Fatalf("archived_at = %v, want it kept at %v", again.ArchivedAt, archived.ArchivedAt)
 	}
-	if err := flags.Archive(ctx, staging.Id, []uint64{tiles.Id}, user.Id); err != nil {
-		t.Fatalf("Archive through another environment: %v", err)
+	if changed, err := flags.Archive(ctx, staging.Id, []uint64{tiles.Id}, user.Id); err != nil || len(changed) != 0 {
+		t.Fatalf("Archive through another environment = %+v, %v, want no flag changed", changed, err)
 	}
 	if got := keys(domain.FlagFilter{}); !reflect.DeepEqual(got, []string{"dark-map-tiles"}) {
 		t.Fatalf("active keys = %v, want only dark-map-tiles", got)
@@ -377,8 +378,8 @@ func TestFlagRepository_SearchTagsAndArchive(t *testing.T) {
 		t.Fatalf("archived = %+v, want it unchanged", got)
 	}
 
-	if err := flags.Unarchive(ctx, production.Id, []uint64{checkout.Id, tiles.Id}, user.Id); err != nil {
-		t.Fatalf("Unarchive: %v", err)
+	if changed, err := flags.Unarchive(ctx, production.Id, []uint64{checkout.Id, tiles.Id}, user.Id); err != nil || len(changed) != 1 || changed[0].Id != checkout.Id || changed[0].ArchivedAt != nil {
+		t.Fatalf("Unarchive = %+v, %v, want only checkout, as active", changed, err)
 	}
 	if got, _ := flags.FindById(ctx, production.Id, checkout.Id); got.ArchivedAt != nil || got.Enabled {
 		t.Fatalf("unarchived = %+v, want it active and still off", got)
@@ -450,7 +451,7 @@ func TestFlagRepository_FindComparison(t *testing.T) {
 		}
 	}
 	archived := create(base(staging.Id, "archived"))
-	if err := flags.Archive(ctx, staging.Id, []uint64{archived.Id}, user.Id); err != nil {
+	if _, err := flags.Archive(ctx, staging.Id, []uint64{archived.Id}, user.Id); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 	sourceIds["deleted-target"] = create(base(staging.Id, "deleted-target")).Id
@@ -577,7 +578,7 @@ func TestFlagRepository_CreateManyAndUpdatePromoted(t *testing.T) {
 	if none, err := flags.CreateMany(ctx, nil); err != nil || len(none) != 0 {
 		t.Fatalf("CreateMany of none = %+v, %v, want none", none, err)
 	}
-	if err := flags.Archive(ctx, production.Id, []uint64{created[2].Id}, user.Id); err != nil {
+	if _, err := flags.Archive(ctx, production.Id, []uint64{created[2].Id}, user.Id); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 

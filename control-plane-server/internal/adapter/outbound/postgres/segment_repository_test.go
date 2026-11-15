@@ -177,7 +177,7 @@ func TestFlagRepository_FindBySegment(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 	archived := create(production.Id, "archived", "beta-riders")
-	if err := flags.Archive(ctx, production.Id, []uint64{archived.Id}, user.Id); err != nil {
+	if _, err := flags.Archive(ctx, production.Id, []uint64{archived.Id}, user.Id); err != nil {
 		t.Fatalf("Archive: %v", err)
 	}
 	create(qa.Id, "qa", "staff")

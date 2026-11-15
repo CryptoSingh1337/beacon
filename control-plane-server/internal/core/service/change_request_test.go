@@ -415,15 +415,15 @@ func TestFlagChecks_ValidateWithoutWriting(t *testing.T) {
 		{"update from a stale version", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(2, 1)); return err }, domain.ErrFlagChanged},
 		{"update of an archived flag", func(f flagFixture) error { _, err := f.svc.CheckUpdate(context.Background(), update(1, 2)); return err }, domain.ErrFlagArchived},
 		{"patch", func(f flagFixture) error {
-			_, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 1, Patch: patch})
+			_, _, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 1, Patch: patch})
 			return err
 		}, nil},
 		{"patch of an archived flag", func(f flagFixture) error {
-			_, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 2, Patch: patch})
+			_, _, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 2, Patch: patch})
 			return err
 		}, domain.ErrFlagArchived},
 		{"patch with a bad tag", func(f flagFixture) error {
-			_, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 1, Patch: domain.FlagPatch{Tags: []string{"NOT VALID"}}})
+			_, _, err := f.svc.CheckPatch(context.Background(), domain.PatchFlagCommand{EnvironmentId: 4, FlagId: 1, Patch: domain.FlagPatch{Tags: []string{"NOT VALID"}}})
 			return err
 		}, domain.ErrInvalidInput},
 		{"archive", func(f flagFixture) error {

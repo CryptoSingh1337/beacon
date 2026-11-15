@@ -253,18 +253,28 @@ func (r *FlagRepository) Patch(ctx context.Context, environmentId uint64, id uin
 	)
 }
 
-func (r *FlagRepository) Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error {
-	return exec(ctx, r.pool, `
-		UPDATE flags SET archived_at = now(), updated_by = $3
-		WHERE environment_id = $1 AND id = ANY($2::bigint[]) AND archived_at IS NULL AND NOT is_deleted`,
+func (r *FlagRepository) Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) ([]domain.Flag, error) {
+	return queryAll(ctx, r.pool, toFlagDomain, `
+		WITH archived AS (
+			UPDATE flags SET archived_at = now(), updated_by = $3
+			WHERE environment_id = $1 AND id = ANY($2::bigint[]) AND archived_at IS NULL AND NOT is_deleted
+			RETURNING `+flagColumns+`
+		)
+		SELECT `+flagColumns+` FROM archived
+		ORDER BY id`,
 		environmentId, ids, archivedBy,
 	)
 }
 
-func (r *FlagRepository) Unarchive(ctx context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) error {
-	return exec(ctx, r.pool, `
-		UPDATE flags SET archived_at = NULL, updated_by = $3
-		WHERE environment_id = $1 AND id = ANY($2::bigint[]) AND archived_at IS NOT NULL AND NOT is_deleted`,
+func (r *FlagRepository) Unarchive(ctx context.Context, environmentId uint64, ids []uint64, unarchivedBy uint64) ([]domain.Flag, error) {
+	return queryAll(ctx, r.pool, toFlagDomain, `
+		WITH unarchived AS (
+			UPDATE flags SET archived_at = NULL, updated_by = $3
+			WHERE environment_id = $1 AND id = ANY($2::bigint[]) AND archived_at IS NOT NULL AND NOT is_deleted
+			RETURNING `+flagColumns+`
+		)
+		SELECT `+flagColumns+` FROM unarchived
+		ORDER BY id`,
 		environmentId, ids, unarchivedBy,
 	)
 }

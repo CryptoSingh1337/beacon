@@ -521,7 +521,7 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 	}
 
 	command := domain.ArchiveFlagsCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
-	request, err := h.flags.ArchiveFlags(c.Request().Context(), command)
+	archived, request, err := h.flags.ArchiveFlags(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}
@@ -529,7 +529,11 @@ func (h *FlagHandler) Archive(c *echo.Context) error {
 		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
-	return c.JSON(http.StatusOK, Response{})
+	responses := make([]FlagResponse, 0, len(archived))
+	for _, flag := range archived {
+		responses = append(responses, newFlagResponse(flag))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
 func (h *FlagHandler) Unarchive(c *echo.Context) error {
@@ -557,7 +561,7 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 	}
 
 	command := domain.UnarchiveFlagsCommand{UserId: userId, ProjectId: project.Id, EnvironmentId: environment.Id, FlagIds: req.FlagIds}
-	request, err := h.flags.UnarchiveFlags(c.Request().Context(), command)
+	unarchived, request, err := h.flags.UnarchiveFlags(c.Request().Context(), command)
 	if err != nil {
 		return err
 	}
@@ -565,7 +569,11 @@ func (h *FlagHandler) Unarchive(c *echo.Context) error {
 		return c.JSON(http.StatusAccepted, Response{Data: newChangeRequestResponse(*request)})
 	}
 
-	return c.JSON(http.StatusOK, Response{})
+	responses := make([]FlagResponse, 0, len(unarchived))
+	for _, flag := range unarchived {
+		responses = append(responses, newFlagResponse(flag))
+	}
+	return c.JSON(http.StatusOK, Response{Data: responses})
 }
 
 func (h *FlagHandler) Compare(c *echo.Context) error {

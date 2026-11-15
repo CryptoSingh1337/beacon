@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
 )
 
 func TestValidate_AllowedOrigins(t *testing.T) {
@@ -173,6 +175,76 @@ func TestValidate_MaxCompiledRules(t *testing.T) {
 	cfg.Engine.MaxCompiledRules = 1
 	if err := validate(cfg); err != nil {
 		t.Fatalf("max_compiled_rules 1: %v", err)
+	}
+}
+
+func TestValidate_DevSecretsOnlyOnLoopback(t *testing.T) {
+	file := viper.New()
+	file.SetConfigFile("../../config-dev.yaml")
+	if err := file.ReadInConfig(); err != nil {
+		t.Fatalf("read config-dev.yaml: %v", err)
+	}
+	dev := &Config{}
+	if err := file.Unmarshal(dev); err != nil {
+		t.Fatalf("unmarshal config-dev.yaml: %v", err)
+	}
+	for _, addr := range []string{"localhost", "127.0.0.1", "::1"} {
+		dev.Api.Server.Addr = addr
+		if err := validate(dev); err != nil {
+			t.Fatalf("config-dev.yaml on %s = %v, want it valid", addr, err)
+		}
+	}
+
+	own := func(addr string) *Config {
+		cfg := validConfig()
+		cfg.Api.Server.Addr = addr
+		cfg.Api.Proxy.Secret = strings.Repeat("x", 32)
+		return cfg
+	}
+	tests := []struct {
+		name string
+		key  string
+		use  func(cfg *Config)
+	}{
+		{"access token secret", "api.jwt.access_token.secrets (API_JWT_ACCESS_TOKEN_SECRETS)", func(cfg *Config) {
+			cfg.Api.Jwt.AccessToken.Secrets = dev.Api.Jwt.AccessToken.Secrets
+		}},
+		{"old access token secret", "api.jwt.access_token.secrets (API_JWT_ACCESS_TOKEN_SECRETS)", func(cfg *Config) {
+			cfg.Api.Jwt.AccessToken.Secrets = append(cfg.Api.Jwt.AccessToken.Secrets, dev.Api.Jwt.AccessToken.Secrets...)
+		}},
+		{"refresh token secret", "api.jwt.refresh_token.secrets (API_JWT_REFRESH_TOKEN_SECRETS)", func(cfg *Config) {
+			cfg.Api.Jwt.RefreshToken.Secrets = dev.Api.Jwt.RefreshToken.Secrets
+		}},
+		{"email verification secret", "api.jwt.email_verification.secrets (API_JWT_EMAIL_VERIFICATION_SECRETS)", func(cfg *Config) {
+			cfg.Api.Jwt.EmailVerification.Secrets = dev.Api.Jwt.EmailVerification.Secrets
+		}},
+		{"password reset secret", "api.jwt.password_reset.secrets (API_JWT_PASSWORD_RESET_SECRETS)", func(cfg *Config) {
+			cfg.Api.Jwt.PasswordReset.Secrets = dev.Api.Jwt.PasswordReset.Secrets
+		}},
+		{"mfa secret", "api.jwt.mfa.secrets (API_JWT_MFA_SECRETS)", func(cfg *Config) {
+			cfg.Api.Jwt.Mfa.Secrets = dev.Api.Jwt.Mfa.Secrets
+		}},
+		{"TOTP key", "api.totp.encryption_key (API_TOTP_ENCRYPTION_KEY)", func(cfg *Config) {
+			cfg.Api.Totp.EncryptionKey = dev.Api.Totp.EncryptionKey
+		}},
+		{"proxy secret", "api.proxy.secret (API_PROXY_SECRET)", func(cfg *Config) {
+			cfg.Api.Proxy.Secret = dev.Api.Proxy.Secret
+		}},
+	}
+	for _, addr := range []string{"0.0.0.0", "::", "10.0.0.5", "beacon.internal"} {
+		if err := validate(own(addr)); err != nil {
+			t.Fatalf("own secrets on %s = %v, want them valid", addr, err)
+		}
+		for _, tt := range tests {
+			t.Run(tt.name+" on "+addr, func(t *testing.T) {
+				cfg := own(addr)
+				tt.use(cfg)
+				err := validate(cfg)
+				if err == nil || !strings.Contains(err.Error(), tt.key+" holds a secret from config-dev.yaml") || !strings.Contains(err.Error(), `"`+addr+`"`) {
+					t.Fatalf("error = %v, want one naming %s and %q", err, tt.key, addr)
+				}
+			})
+		}
 	}
 }
 

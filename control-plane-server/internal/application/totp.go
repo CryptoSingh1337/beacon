@@ -43,10 +43,14 @@ func (s *TotpApplicationService) StartTotpSetup(ctx context.Context, command dom
 }
 
 func (s *TotpApplicationService) EnableTotp(ctx context.Context, command domain.EnableTotpCommand) ([]string, error) {
+	totp, step, err := s.totp.VerifySetupCode(ctx, command.UserId, command.Code)
+	if err != nil {
+		return nil, err
+	}
 	var codes []string
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err = s.transactor.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
-		codes, err = s.totp.Enable(ctx, command.UserId, command.Code)
+		codes, err = s.totp.Enable(ctx, totp, step)
 		return err
 	})
 	if err != nil {

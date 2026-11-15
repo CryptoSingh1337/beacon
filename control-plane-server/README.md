@@ -49,12 +49,15 @@ Build from the repository root, because the server depends on `../evaluation-eng
 
 ```sh
 docker build -f control-plane-server/Dockerfile -t beacon-control-plane-server .
-docker run --rm --network beacon_default -p 9090:9090 -e GO_ENV=dev \
+docker run --rm --network beacon_default -p 127.0.0.1:9090:9090 -e GO_ENV=dev --env-file beacon.env \
   -e DATABASE_URL='postgres://beacon:beacon@beacon-db:5432/beacon?sslmode=disable' beacon-control-plane-server
 ```
 
 The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0:9090`. It has no
-migrations, so run `cmd/migrate` first. To use another config file, mount it into `/app`.
+migrations, so run `cmd/migrate` first. To use another config file, mount it into `/app`. Off `localhost` the server
+refuses `config-dev.yaml`'s secrets (see [Configuration](#configuration)), so `beacon.env` sets your own, one
+`KEY=value` per line: the five `API_JWT_*_SECRETS`, `API_TOTP_ENCRYPTION_KEY` and `API_PROXY_SECRET`, each from
+`openssl rand -base64 32`. Give the web app the same `API_PROXY_SECRET`.
 
 ## Configuration
 
@@ -69,6 +72,9 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
   production. A `mail.provider` other than `resend` or `smtp` also stops it.
 - It also refuses a JWT secret shorter than 32 bytes, the minimum HS256 needs, old secrets kept for
   [rotation](#key-rotation) included. `openssl rand -base64 32` makes one.
+- `config-dev.yaml`'s secrets are in the repository, so the server refuses any of them, in the `api.jwt.*.secrets`,
+  `api.totp.encryption_key` or `api.proxy.secret`, unless `api.server.addr` is `localhost` or a loopback IP such as
+  `127.0.0.1` or `::1` (`devSecrets` in `internal/config/config.go`).
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
   `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.resend.api_key`, `mail.smtp.password`,
   and any password in `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the
@@ -307,7 +313,7 @@ curl -X POST localhost:9090/evaluate \
 | `400`  | Invalid JSON, a missing field, a name or email over 255 characters, an invalid email, a password outside 8–20 characters or over 72 bytes, a wrong current password, an `image` that isn't an `https` URL or is over 2048 characters, `password` missing on TOTP setup for an account that has one, `code` missing on `DELETE /me` while TOTP is on (`code is required`), or a wrong code (`code is incorrect`) |
 | `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                                                                                                         |
 | `403`  | The account is locked or deleted, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                                                                                          |
-| `404`  | `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                                                                                                                                          |
+| `404`  | `enable` with no TOTP setup to confirm, or one started over 10 minutes ago (`TOTP setup expired, start it again`)                                                                                                                                                                                                                                                                                               |
 | `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), `disable` while it's off (`TOTP is off`), or a Google sign-in that lost a [race](#google-sign-in) twice                                                                                                                                                                                                        |
 | `429`  | Too many failed sign-ins on the account from the IP or in all, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                 |
 
@@ -459,7 +465,8 @@ curl -X POST localhost:9090/sign-in/mfa -H 'Content-Type: application/json' -H '
 - **Turning it on** takes two steps. `POST /me/totp/setup` checks `password` like a password change, counted toward the
   [sign-in block](#sign-in-protection); an account without a password (`has_password: false`) needs none. It answers
   with the base32 `secret`, its `otpauth://totp/Beacon:<email>?...` `uri`, and that URI as a 256-pixel PNG `qr_code`
-  data URI. Calling it again replaces a setup that wasn't confirmed.
+  data URI. Calling it again replaces a setup that wasn't confirmed. A setup expires 10 minutes after it starts, so a
+  setup left behind can't be confirmed later by someone else holding the session.
 - `POST /me/totp/enable` confirms the setup with a code from the app and answers with 10 `recovery_codes` such as
   `k3vq-zbxr-7y2m`. They are shown only here, stored as SHA-256, and each works once. Turning TOTP on again replaces
   them.
@@ -473,8 +480,8 @@ curl -X POST localhost:9090/sign-in/mfa -H 'Content-Type: application/json' -H '
 - **Wrong codes** answer `400 code is incorrect`, never `401`. They are counted per account in
   `user_metadata.failed_totp_attempts`, apart from wrong passwords, in one SQL statement before the check. Codes
   within 15 minutes of the previous counted one add up. After 5, codes answer `429` without checking until 15 minutes
-  after the 5th, at the code step, on `disable` and on `DELETE /me` alike; refused codes aren't counted, so retrying
-  doesn't extend the block. A right code resets the count; a right password or a password reset doesn't.
+  after the 5th, at the code step, on `enable`, on `disable` and on `DELETE /me` alike; refused codes aren't counted,
+  so retrying doesn't extend the block. A right code resets the count; a right password or a password reset doesn't.
 - `POST /me/totp/disable` takes a code and turns TOTP off, deleting the secret and the recovery codes.
 - Turning TOTP on or off leaves `version` alone, so open sessions stay signed in. A password reset leaves TOTP on.
 - Each change emails "Two-factor authentication is on (or off) for your Beacon account", linking to
@@ -482,7 +489,7 @@ curl -X POST localhost:9090/sign-in/mfa -H 'Content-Type: application/json' -H '
 - Secrets are sealed with AES-256-GCM under `api.totp.encryption_key` (`internal/adapter/outbound/secretcipher`), so a
   copy of the database alone doesn't give them away. The key can't be rotated without re-sealing every secret.
 - The codes are Beacon's own (`internal/adapter/outbound/otpgenerator`); the QR code comes from `skip2/go-qrcode`. The
-  limits are constants: `maxCodeAttempts`, `codeAttemptWindow` and `recoveryCodeCount` in
+  limits are constants: `maxCodeAttempts`, `codeAttemptWindow`, `totpSetupLifetime` and `recoveryCodeCount` in
   `internal/core/service/totp.go`.
 - Losing both the app and the recovery codes locks the account out; there's no way to turn TOTP off without a code.
 
@@ -682,8 +689,8 @@ applying.
 | `GET /projects/:projectKey/environments/:environmentId/flags/:flagId/versions`                   |                                                                                                | `environment:read` | `200` with a page of the flag's [versions](#version-history), newest first |
 | `POST /projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore` | `{version}`                                                                                    | `flag:update`      | `200` with the flag                                                        |
 | `PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId`                          | `{enabled, tags, temporary}`                                                                   | `flag:update`      | `200` with the flag                                                        |
-| `POST /projects/:projectKey/environments/:environmentId/flags/archive`                           | `{flag_ids}`                                                                                   | `flag:update`      | `200` with no data; see [Archiving](#archiving)                            |
-| `POST /projects/:projectKey/environments/:environmentId/flags/unarchive`                         | `{flag_ids}`                                                                                   | `flag:update`      | `200` with no data                                                         |
+| `POST /projects/:projectKey/environments/:environmentId/flags/archive`                           | `{flag_ids}`                                                                                   | `flag:update`      | `200` with the flags it archived; see [Archiving](#archiving)              |
+| `POST /projects/:projectKey/environments/:environmentId/flags/unarchive`                         | `{flag_ids}`                                                                                   | `flag:update`      | `200` with the flags it unarchived                                         |
 | `GET /projects/:projectKey/environments/:environmentId/flags/compare`                            |                                                                                                | `environment:read` | `200` with a page of flag pairs; see [Promoting flags](#promoting-flags)   |
 | `POST /projects/:projectKey/environments/:environmentId/flags/promote`                           | `{source_environment_id, flags}`                                                               | `flag:update`      | `200` with the promoted flags                                              |
 | `DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId`                         |                                                                                                | `flag:delete`      | `200` with no data                                                         |
@@ -749,6 +756,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - PATCH sets any of `enabled`, `tags` and `temporary`, leaving out the others, without changing `version`
   (`FlagRepository.Patch`), so it never makes an open edit answer `409`, and a PUT never undoes it. Its `tags`
   replaces the list, and `[]` clears it.
+- PATCH leaves out a field the flag already has (`FlagDomainService.CheckPatch`), so `{"enabled": true}` on a flag
+  that is on answers `200` with the flag, writing nothing and recording no event, and raises no change request.
 - A `:flagId` must belong to `:environmentId`, or the route answers `404`.
 - Deletes are soft and free the key.
 
@@ -792,6 +801,7 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   in between.
 - `archived_at` is when the flag was archived, or `null` while it's active. Archiving an archived flag keeps its
   `archived_at`, and unarchiving an active one changes nothing. An unarchived flag is still off.
+- Both answer the flags they changed, in id order, so a repeated call answers `{"data": []}`.
 - An archived flag is read-only: PUT, PATCH and restore answer `409 flag is archived`. GET, the test route, its
   versions and DELETE work as before. It keeps its key, so no new flag can take the key until it's deleted.
 - `GET .../flags` leaves archived flags out unless `archived=true`. `GET .../attributes/:attributeId/flags` still lists
@@ -1184,7 +1194,7 @@ request instead of `200` or `201`.
 |----------------------------------|---------------------------------------------|------------------------------------------------------------------------------------|
 | `FLAG_CREATE`                    | `POST .../flags`                            | The body                                                                           |
 | `FLAG_UPDATE`                    | `PUT .../flags/:flagId`                     | `flag_id`, `version` and the body                                                  |
-| `FLAG_PATCH`                     | `PATCH .../flags/:flagId`                   | `flag_id`, `version`, the body, and `before` with those fields' values when raised |
+| `FLAG_PATCH`                     | `PATCH .../flags/:flagId`                   | `flag_id`, `version`, the fields that change, and `before` with their old values   |
 | `FLAG_RESTORE`                   | `POST .../versions/:version/restore`        | `flag_id`, `version`, `restore_version`                                            |
 | `FLAG_ARCHIVE`, `FLAG_UNARCHIVE` | `POST .../flags/archive`, `.../unarchive`   | `flags`, each `{id, key, version}`                                                 |
 | `FLAG_PROMOTE`                   | `POST .../flags/promote`                    | The body                                                                           |

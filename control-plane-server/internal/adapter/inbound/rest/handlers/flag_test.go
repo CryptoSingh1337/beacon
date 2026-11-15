@@ -95,14 +95,14 @@ func (s *stubFlags) PatchFlag(_ context.Context, command domain.PatchFlagCommand
 	return flag, s.request, err
 }
 
-func (s *stubFlags) ArchiveFlags(_ context.Context, command domain.ArchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
+func (s *stubFlags) ArchiveFlags(_ context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.archive = true, command
-	return s.request, s.err
+	return s.flags, s.request, s.err
 }
 
-func (s *stubFlags) UnarchiveFlags(_ context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
+func (s *stubFlags) UnarchiveFlags(_ context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
 	s.called, s.unarchive = true, command
-	return s.request, s.err
+	return s.flags, s.request, s.err
 }
 
 func (s *stubFlags) CompareFlags(_ context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error) {
@@ -430,29 +430,39 @@ func TestPatchFlag(t *testing.T) {
 
 func TestArchiveFlags(t *testing.T) {
 	flags := &stubFlags{}
-	status, _, res := serveFlags[any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": [9, 3]}`)
+	archived, _ := flags.flag(3, 4, "checkout", []domain.FlagRule{})
+	archived.ArchivedAt = new(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
+	flags.flags = []domain.Flag{archived}
+	status, _, res := serveFlags[[]FlagResponse](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": [9, 3]}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
 	if want := (domain.ArchiveFlagsCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagIds: []uint64{9, 3}}); !reflect.DeepEqual(flags.archive, want) {
 		t.Fatalf("command = %+v, want %+v", flags.archive, want)
 	}
-	if res.Data != nil || res.Error != nil {
-		t.Fatalf("response = %+v, want no data and no error", res)
+	if len(res.Data) != 1 || res.Data[0].Id != 3 || res.Data[0].ArchivedAt == nil || !res.Data[0].ArchivedAt.Equal(*archived.ArchivedAt) {
+		t.Fatalf("data = %+v, want the flag it archived", res.Data)
+	}
+
+	_, raw, _ := serveFlags[[]FlagResponse](t, &stubFlags{flags: []domain.Flag{}}, http.MethodPost, "/projects/checkout/environments/4/flags/archive", `{"flag_ids": [3]}`)
+	if !strings.Contains(raw, `"data":[]`) {
+		t.Fatalf("body = %s, want an empty list when nothing was archived", raw)
 	}
 }
 
 func TestUnarchiveFlags(t *testing.T) {
 	flags := &stubFlags{}
-	status, _, res := serveFlags[any](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{"flag_ids": [9]}`)
+	unarchived, _ := flags.flag(9, 4, "checkout", []domain.FlagRule{})
+	flags.flags = []domain.Flag{unarchived}
+	status, _, res := serveFlags[[]FlagResponse](t, flags, http.MethodPost, "/projects/checkout/environments/4/flags/unarchive", `{"flag_ids": [9]}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 	}
 	if want := (domain.UnarchiveFlagsCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagIds: []uint64{9}}); !reflect.DeepEqual(flags.unarchive, want) {
 		t.Fatalf("command = %+v, want %+v", flags.unarchive, want)
 	}
-	if res.Data != nil || res.Error != nil {
-		t.Fatalf("response = %+v, want no data and no error", res)
+	if len(res.Data) != 1 || res.Data[0].Id != 9 || res.Data[0].ArchivedAt != nil {
+		t.Fatalf("data = %+v, want the flag it unarchived", res.Data)
 	}
 }
 

@@ -18,6 +18,7 @@ const (
 	recoveryCodeLength = 12
 	maxCodeAttempts    = 5
 	codeAttemptWindow  = 15 * time.Minute
+	totpSetupLifetime  = 10 * time.Minute
 )
 
 var codeSeparators = strings.NewReplacer(" ", "", "-", "")
@@ -84,26 +85,41 @@ func (s *TotpDomainService) StartSetup(ctx context.Context, userId uint64, email
 	return setup, nil
 }
 
-func (s *TotpDomainService) Enable(ctx context.Context, userId uint64, code string) ([]string, error) {
+func (s *TotpDomainService) VerifySetupCode(ctx context.Context, userId uint64, code string) (domain.UserTotp, uint64, error) {
 	totp, err := s.totps.FindByUser(ctx, userId)
 	if errors.Is(err, domain.ErrNotFound) {
-		return nil, fmt.Errorf("%w: no TOTP setup to confirm", domain.ErrNotFound)
+		return domain.UserTotp{}, 0, fmt.Errorf("%w: no TOTP setup to confirm", domain.ErrNotFound)
 	}
 	if err != nil {
-		return nil, err
+		return domain.UserTotp{}, 0, err
 	}
 	if totp.EnabledAt != nil {
-		return nil, domain.ErrTotpEnabled
+		return domain.UserTotp{}, 0, domain.ErrTotpEnabled
+	}
+	if s.now().After(totp.CreatedAt.Add(totpSetupLifetime)) {
+		return domain.UserTotp{}, 0, fmt.Errorf("%w: TOTP setup expired, start it again", domain.ErrNotFound)
+	}
+	attempts, err := s.countCodeAttempt(ctx, userId)
+	if err != nil {
+		return domain.UserTotp{}, 0, err
 	}
 	step, ok, err := s.validate(totp, normalizeCode(code))
 	if err != nil {
-		return nil, err
+		return domain.UserTotp{}, 0, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: code is incorrect", domain.ErrInvalidInput)
+		slog.InfoContext(ctx, "Code check failed: wrong code", "user_id", userId, "attempts", attempts)
+		return domain.UserTotp{}, 0, fmt.Errorf("%w: code is incorrect", domain.ErrInvalidInput)
 	}
+	if err := resetAttempts(ctx, s.metadata, userId, domain.FailedTotpAttempts, s.now()); err != nil {
+		return domain.UserTotp{}, 0, err
+	}
+	return totp, step, nil
+}
+
+func (s *TotpDomainService) Enable(ctx context.Context, totp domain.UserTotp, step uint64) ([]string, error) {
 	now := s.now()
-	_, err = s.totps.Enable(ctx, totp.Id, totp.Secret, now, step)
+	_, err := s.totps.Enable(ctx, totp.Id, totp.Secret, now, step)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, fmt.Errorf("%w: TOTP setup was restarted, scan the new code", domain.ErrNotFound)
 	}
@@ -111,7 +127,7 @@ func (s *TotpDomainService) Enable(ctx context.Context, userId uint64, code stri
 		return nil, err
 	}
 	codes, hashes := newRecoveryCodes()
-	if err := s.recoveryCodes.Replace(ctx, userId, hashes, now); err != nil {
+	if err := s.recoveryCodes.Replace(ctx, totp.UserId, hashes, now); err != nil {
 		return nil, err
 	}
 	return codes, nil

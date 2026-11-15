@@ -97,34 +97,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `FLAG_PROMOTE` request has the same gap for the source flag's `tags` and `temporary`, which are read at approval and
   don't bump `version`.
 
-### ISS-097 · The Docker image runs on the repository's dev secrets under `GO_ENV=dev`
-
-**Type:** Security · **Area:** infra · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** The image copies `config-dev.yaml`, whose JWT secrets, TOTP key and proxy secret are in the repository
-  and pass config validation, and sets `API_SERVER_ADDR=0.0.0.0`. Started with `GO_ENV=dev`, as the README's
-  `docker run` example is, it listens on every interface with them.
-- **Where:** `control-plane-server/Dockerfile` (`COPY control-plane-server/config-*.yaml`), `config-dev.yaml`, and
-  `validate` in `internal/config/config.go`.
-- **Impact:** Anyone who can reach such a deployment can sign an access token for any user, and send
-  `X-Beacon-Proxy-Secret` to pick the IP their rate limit counts. Only deployments that run `GO_ENV=dev` without
-  overriding the secrets are affected.
-- **Fix:** Refuse to start on the dev secrets when the address isn't loopback, or leave `config-dev.yaml` out of the
-  image.
-
-### ISS-098 · `POST /me/totp/enable` doesn't count wrong codes
-
-**Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Sign-in, `disable` and `DELETE /me` stop after 5 wrong codes, but `enable` checks a code without
-  counting, and a setup that was started but never confirmed doesn't expire.
-- **Where:** `TotpDomainService.Enable` in `internal/core/service/totp.go`; `UserTotpRepository.UpsertPending`.
-- **Impact:** Someone holding a stolen access token for an account with an abandoned setup can try every 6-digit code,
-  turn TOTP on and receive the recovery codes. The owner never saved that secret, so they are locked out: nothing turns
-  TOTP off without a code.
-- **Fix:** Count wrong codes on `enable` in `failed_totp_attempts`, and refuse a pending setup older than a few
-  minutes.
-
 ### ISS-100 · Google sign-in links to a verified account by email alone
 
 **Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -185,21 +157,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   limited. Every route behind a session or an API key, `POST /mcp` included, takes unlimited requests.
 - **Where:** `RegisterRoutes` in `internal/adapter/inbound/rest/routes.go`.
 - **Impact:** One session or key can keep the 10-connection pool and the CPU busy for every tenant. It is what makes
-  ISS-094 and ISS-098 cheap to repeat.
+  ISS-094 cheap to repeat.
 - **Fix:** A per-user or per-key limit on authenticated routes.
-
-### ISS-107 · Patching a flag to the values it already has records an event
-
-**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `PATCH .../flags/:flagId` doesn't compare the patch with the stored flag, so a patch that changes
-  nothing still writes the row and an audit event. It should change and record nothing, as a repeated archive does.
-- **Repro:** Send `PATCH .../flags/:flagId {"enabled": true}` twice: the audit log shows two `flag.enabled` events. In
-  a protected environment the second raises a `FLAG_PATCH` request that changes nothing.
-- **Where:** `applyPatch` in `internal/application/flag.go`; `FlagDomainService.CheckPatch`.
-- **Impact:** The audit log shows changes that didn't happen, and the empty request blocks other requests on the flag
-  until someone resolves it.
-- **Fix:** Drop the fields that equal the stored values, and return early when none is left.
 
 ### ISS-112 · An organization invitation can't be accepted after joining through a project invitation
 
@@ -273,19 +232,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `401`s. It fails closed, since handlers still need a user.
 - **Fix:** Mark public routes where they are registered and drop the config key.
 
-### ISS-131 · Archive and unarchive answer with no data
-
-**Type:** Gap · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
-
-- **Problem:** `POST .../flags/archive` and `.../unarchive` answer `200 {}`. Every other flag write returns the row
-  it changed in `data`, but these drop the flags the domain service returns.
-- **Where:** `FlagHandler` in `internal/adapter/inbound/rest/handlers/flag.go`, which answers `Response{}`;
-  `FlagApplicationService.ArchiveFlags` and `UnarchiveFlags`, which return only the change request; the route table in
-  `control-plane-server/README.md`.
-- **Impact:** The client and MCP callers fetch the list again to see `archived_at`, and an MCP tool result says
-  nothing about which flags changed.
-- **Fix:** Return the flags the call archived or unarchived in `data`, and update the README route table.
-
 ### ISS-132 · Deleted roles and memberships leave their rows behind forever
 
 **Type:** Gap · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
@@ -327,6 +273,10 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-131 | Archive and unarchive answer with no data                                                  | Fixed                                          | 2026-11-15 |
+| ISS-107 | Patching a flag to the values it already has records an event                              | Fixed                                          | 2026-11-15 |
+| ISS-098 | `POST /me/totp/enable` doesn't count wrong codes                                           | Fixed                                          | 2026-11-15 |
+| ISS-097 | The Docker image runs on the repository's dev secrets under `GO_ENV=dev`                   | Fixed                                          | 2026-11-15 |
 | ISS-135 | The client type check fails on the session config in `nuxt.config.ts`                      | Fixed                                          | 2026-11-15 |
 | ISS-130 | An accept that times out on a lock says the user is already a member                       | Fixed                                          | 2026-11-15 |
 | ISS-127 | An unused table and three unused mappers remain                                            | Fixed                                          | 2026-11-15 |
