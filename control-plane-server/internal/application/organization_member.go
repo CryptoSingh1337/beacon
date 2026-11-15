@@ -25,10 +25,11 @@ func (s *OrganizationMemberApplicationService) ListOrganizationMembers(ctx conte
 
 func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
 	var member domain.OrganizationMemberWithUser
+	var changed bool
 	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
 		var err error
-		member, err = s.members.SetRole(ctx, command)
-		if err != nil {
+		member, changed, err = s.members.SetRole(ctx, command)
+		if err != nil || !changed {
 			return err
 		}
 		return s.audit.RecordOrganizationEvent(ctx, command.OrganizationId, domain.AuditOrganizationMemberRoleChanged, member.UserId, member.Name, command.UserId)
@@ -36,7 +37,9 @@ func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx con
 	if err != nil {
 		return domain.OrganizationMemberWithUser{}, err
 	}
-	slog.InfoContext(ctx, "Changed organization member role", "organization_id", command.OrganizationId, "member_id", member.UserId, "role", member.Role)
+	if changed {
+		slog.InfoContext(ctx, "Changed organization member role", "organization_id", command.OrganizationId, "member_id", member.UserId, "role", member.Role)
+	}
 	return member, nil
 }
 

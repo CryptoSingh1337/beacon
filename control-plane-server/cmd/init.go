@@ -119,6 +119,7 @@ func NewApp() *App {
 	})
 	applicationServices := application.New(application.Dependencies{
 		DomainServices:   domainServices,
+		Database:         app.Pool,
 		Transactor:       postgres.NewTransactor(app.Pool),
 		TokenIssuer:      tokens,
 		IdentityVerifier: googleidentity.New(ctx, app.Config.Api.OAuth.Google.ClientId),

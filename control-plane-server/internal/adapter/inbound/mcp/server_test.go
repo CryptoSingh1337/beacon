@@ -330,3 +330,24 @@ func TestNewHandler_RefusesBadCallsBeforeTheRoute(t *testing.T) {
 		})
 	}
 }
+
+type callerKey struct{}
+
+func TestCall_CancelsTheRouteWithTheCaller(t *testing.T) {
+	var cancelled, inToolCall bool
+	var callerValue any
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancelled = r.Context().Err() != nil
+		inToolCall = InToolCall(r.Context())
+		callerValue = r.Context().Value(callerKey{})
+		w.WriteHeader(http.StatusOK)
+	})
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), callerKey{}, "outer"))
+	cancel()
+	if _, _, err := (routes{api: api, versionHeader: "X-API-Version"}).call(ctx, &sdk.CallToolRequest{}, http.MethodGet, "/projects", nil, nil); err != nil {
+		t.Fatalf("call: %v", err)
+	}
+	if !cancelled || !inToolCall || callerValue != nil {
+		t.Fatalf("route context cancelled = %t, in tool call = %t, caller value = %v; want cancelled, in a tool call, without the caller's values", cancelled, inToolCall, callerValue)
+	}
+}

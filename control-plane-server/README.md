@@ -18,9 +18,16 @@ curl localhost:9090/healthz
 
 - Compose starts PostgreSQL 18 on `localhost:5432` in the `beacon-db` container, with data in `volume/postgres`.
   `docker compose down` keeps the data; delete the folder to start over.
-- `cmd/migrate` applies `migrations/`. `-database_url` defaults to `DATABASE_URL`; `-down` rolls back every migration.
-  Rerun it after adding a migration.
+- `cmd/migrate` applies `migrations/`. `-database_url` defaults to `DATABASE_URL`. Rerun it after adding a migration.
+  It takes at most one of:
+  - `-steps N` applies the next `N` migrations, or rolls back the last `-N` when negative.
+  - `-down` rolls back every migration.
+  - `-force V` marks the database as at version `V` and clears a dirty state left by a failed migration, without
+    running any. Fix what the failed migration left first.
 - With `config-dev.yaml` the server listens on `localhost:9090`.
+- `GET /healthz` pings the database within 2 seconds (`healthCheckTimeout` in `internal/application/health.go`) and
+  answers `200 "OK"`, or `503 the database is unreachable` with the reason logged. The ping waits for a free pool
+  connection, so a pool kept busy for 2 seconds also answers `503`.
 
 ### Tests
 
@@ -581,6 +588,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 
 - An organization is `{id, key, name, created_at, updated_at}`.
 - A member is `{user_id, name, email, image, role, joined_at}`; `:userId` is its `user_id`.
+- `PUT .../members/:userId` with the role the member already holds answers `200` and changes and records nothing.
 - An invitation is `{id, organization_id, email, role, invited_by, expires_at, created_at}`.
 - A `key` is generated like a [project key](#projects-and-environments) and never changes. `role` is passed by name.
 - Signing up, and a first Google sign-in that creates the user, also create a personal organization named after them,
@@ -1619,6 +1627,8 @@ ChatGPT connectors, take just the URL and sign the user in with [OAuth](#oauth).
   validation, audit event and logs apply as they would to a direct call; the credential is checked on both requests.
   The request's context marks it as a tool call (`mcp.InToolCall`), which only server code can set. `AuthMiddleware`
   then names the grant or key in the audit event's [`mcp`](#audit-log).
+- The route's context is cancelled with the `/mcp` request's, so a client that disconnects stops its queries. It takes
+  nothing else from that context, so the route logs its own request once.
 - A route's success comes back as text holding its `data` JSON, or `Done.` when it returns none. Any other status is a
   tool error, `isError: true`, whose text is the status and message, such as `403 permission denied: flag:create` or
   `409 flag was changed since you read it`, so the model sees why it failed.
@@ -1940,8 +1950,9 @@ outbound adapters ──▶ service.New ──▶ application.New ──▶ port
 
 - `service.Dependencies` holds the outbound ports domain services need. `service.New` gives each service only what it
   uses.
-- `application.Dependencies` adds the ports only orchestration needs: the transactor, token issuer, identity
-  verifier, mailer and task executor. `application.New` returns every application service as `port.Services`.
+- `application.Dependencies` adds the ports only orchestration needs: the database (for the health check),
+  transactor, token issuer, identity verifier, mailer and task executor. `application.New` returns every application
+  service as `port.Services`.
 - Inbound adapters take `port.Services`, so adding a service never changes their constructors. The MCP adapter takes
   the Echo router instead, as an `http.Handler`, and calls only routes.
 - `rest/routes.go` is the single list of HTTP routes, `POST /mcp` included.

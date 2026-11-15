@@ -123,6 +123,10 @@ func (r *OrganizationRepository) FindMember(ctx context.Context, organizationId 
 	)
 }
 
+func (r *OrganizationRepository) FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error) {
+	return queryOne(ctx, r.pool, toOrganizationMemberWithUserDomain, organizationMemberSelect+` AND om.user_id = $2`, organizationId, userId)
+}
+
 func (r *OrganizationRepository) FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error) {
 	return queryPage(ctx, r.pool, toOrganizationMemberWithUserDomain, func(p OrganizationMemberWithUserProjection) uint64 { return p.MemberId }, page,
 		organizationMemberSelect+` AND om.id > $2 ORDER BY om.id LIMIT $3`,

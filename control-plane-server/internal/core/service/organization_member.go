@@ -23,29 +23,33 @@ func (s *OrganizationMemberDomainService) List(ctx context.Context, query domain
 	return s.organizations.FindMembers(ctx, query.OrganizationId, query.Page)
 }
 
-func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
+func (s *OrganizationMemberDomainService) SetRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, bool, error) {
 	if err := validateOrganizationRole(command.Role); err != nil {
-		return domain.OrganizationMemberWithUser{}, err
+		return domain.OrganizationMemberWithUser{}, false, err
 	}
 	member, err := s.organizations.FindMember(ctx, command.OrganizationId, command.MemberId)
 	if err != nil {
-		return domain.OrganizationMemberWithUser{}, err
+		return domain.OrganizationMemberWithUser{}, false, err
 	}
 	if member.Role == domain.OWNER || command.Role == domain.OWNER {
 		if err := checkOrganizationOwner(ctx, s.organizations, command.OrganizationId, command.UserId, "only owners can grant or change the owner role"); err != nil {
-			return domain.OrganizationMemberWithUser{}, err
+			return domain.OrganizationMemberWithUser{}, false, err
 		}
+	}
+	if member.Role == command.Role {
+		current, err := s.organizations.FindMemberWithUser(ctx, command.OrganizationId, command.MemberId)
+		return current, false, err
 	}
 	if member.Role == domain.OWNER && command.Role != domain.OWNER {
 		if err := s.checkNotLastOwner(ctx, command.OrganizationId, command.MemberId); err != nil {
-			return domain.OrganizationMemberWithUser{}, err
+			return domain.OrganizationMemberWithUser{}, false, err
 		}
 	}
 	updated, err := s.organizations.SetMemberRole(ctx, command.OrganizationId, command.MemberId, member.Role, command.Role, command.UserId)
 	if errors.Is(err, domain.ErrNotFound) {
-		return domain.OrganizationMemberWithUser{}, domain.ErrMemberChanged
+		return domain.OrganizationMemberWithUser{}, false, domain.ErrMemberChanged
 	}
-	return updated, err
+	return updated, err == nil, err
 }
 
 func (s *OrganizationMemberDomainService) Remove(ctx context.Context, command domain.RemoveOrganizationMemberCommand) (domain.OrganizationMemberWithUser, []uint64, error) {

@@ -7,6 +7,7 @@ import (
 )
 
 type Services struct {
+	HealthService                 HealthService
 	EvaluatorService              EvaluatorService
 	AuthService                   AuthService
 	TotpService                   TotpService
@@ -30,6 +31,10 @@ type Services struct {
 	SegmentService                SegmentService
 	ChangeRequestService          ChangeRequestService
 	AuditService                  AuditService
+}
+
+type HealthService interface {
+	Check(ctx context.Context) error
 }
 
 type EvaluatorService interface {

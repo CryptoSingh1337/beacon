@@ -126,17 +126,6 @@ entity OrganizationInvitation {
     updatedAt Instant
 }
 
-/** Unique (organizationId, key) among non-deleted rows. */
-entity OrganizationAttribute {
-    id Long
-    organizationId Long required
-    key String required
-    value String required
-    isDeleted Boolean required
-    createdAt Instant required
-    updatedAt Instant
-}
-
 /**
  * Deleting a project soft-deletes its environments, flags, change requests, context attributes, rollout strategies, segments, API keys, pending invitations, members, member roles, and its own roles and policies with their attachments; its API keys stop authenticating immediately.
  */
@@ -611,7 +600,6 @@ relationship OneToMany {
     User{id} to OrganizationMember{userId}
     Organization{id} to OrganizationMember{organizationId}
     Organization{id} to OrganizationInvitation{organizationId}
-    Organization{id} to OrganizationAttribute{organizationId}
     Organization{id} to Project{organizationId}
     ProjectMember{id} to MemberRole{memberId}
     Role{id} to MemberRole{roleId}

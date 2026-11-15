@@ -84,6 +84,12 @@ func TestOrganizationRepository(t *testing.T) {
 	if err != nil || len(members) != 2 || members[0].UserId != alice.Id || members[0].Role != domain.OWNER || members[1].Email != "bob@example.com" {
 		t.Fatalf("FindMembers = %+v, %v, want alice the owner then bob", members, err)
 	}
+	if member, err := organizations.FindMemberWithUser(ctx, created.Id, bob.Id); err != nil || member.Role != domain.MEMBER || member.Email != "bob@example.com" {
+		t.Fatalf("FindMemberWithUser = %+v, %v, want bob as MEMBER with his email", member, err)
+	}
+	if _, err := organizations.FindMemberWithUser(ctx, created.Id, 999); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindMemberWithUser for a non-member err = %v, want %v", err, domain.ErrNotFound)
+	}
 
 	if member, err := organizations.SetMemberRole(ctx, created.Id, bob.Id, domain.MEMBER, domain.OWNER, alice.Id); err != nil || member.Role != domain.OWNER || member.Email != "bob@example.com" {
 		t.Fatalf("SetMemberRole = %+v, %v, want bob as OWNER", member, err)

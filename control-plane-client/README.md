@@ -501,7 +501,7 @@ The user's role comes with each organization in `['organizations']`. `organizati
   and `['projects']`, since an owner or admin owns every project.
 - **Invitations**, for owners and admins, work like [project invitations](#invitations), with the role picked from
   Owner, Admin and Member and the link going to `/accept-organization-invitation?token=...`. That page answers like
-  `/accept-invitation`, except that `409` says "You're already a member of this organization".
+  `/accept-invitation`, except that "already a member" says "You're already a member of this organization".
 - **Audit log** lists who changed the organization, its members, its invitations and its projects. See
   [Audit log](#audit-log).
 - **Settings** ([settings modal](#settings-modals)) edits the name. Deleting the organization asks for its name and
@@ -905,13 +905,13 @@ back through the `redirect` cookie; someone without an account signs up with the
 the token, and on success shows "You joined {project}" and opens the project. It also refetches `['organizations']`,
 since accepting adds the invitee to the project's organization. Otherwise:
 
-| Answer        | Shown                                                                                                |
-|---------------|------------------------------------------------------------------------------------------------------|
-| No token      | "This invitation link is incomplete"                                                                 |
-| `403`         | "This invitation is for another email address", with "Switch account" (signs out, then returns here) |
-| `404`         | "This invitation is no longer valid": expired, revoked or already used                               |
-| `409`         | "You're already a member of this project"                                                            |
-| Anything else | The server's message, with "Try again"                                                               |
+| Answer                 | Shown                                                                                                |
+|------------------------|------------------------------------------------------------------------------------------------------|
+| No token               | "This invitation link is incomplete"                                                                 |
+| `403`                  | "This invitation is for another email address", with "Switch account" (signs out, then returns here) |
+| `404`                  | "This invitation is no longer valid": expired, revoked or already used                               |
+| `409` already a member | "You're already a member of this project" (`isAlreadyMember` in `app/utils/errors.ts`)               |
+| Anything else          | The server's message, with "Try again", such as a `409` from a lock that timed out                   |
 
 ## Access
 

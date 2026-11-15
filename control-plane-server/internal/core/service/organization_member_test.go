@@ -51,12 +51,39 @@ func TestSetOrganizationMemberRole(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrganizationMemberFixture(tt.memberships...)
 			command := domain.SetOrganizationMemberRoleCommand{UserId: tt.userId, OrganizationId: 4, MemberId: 9, Role: tt.role}
-			got, err := f.svc.SetRole(context.Background(), command)
+			got, changed, err := f.svc.SetRole(context.Background(), command)
 			if err != nil {
 				t.Fatalf("SetRole: %v", err)
 			}
-			if got.UserId != 9 || got.Role != tt.role || f.organizations.roleOf(9) != tt.role {
-				t.Fatalf("member = %+v, stored role %s, want user 9 as %s", got, f.organizations.roleOf(9), tt.role)
+			if !changed || got.UserId != 9 || got.Role != tt.role || f.organizations.roleOf(9) != tt.role {
+				t.Fatalf("member = %+v, changed = %t, stored role %s, want user 9 changed to %s", got, changed, f.organizations.roleOf(9), tt.role)
+			}
+		})
+	}
+}
+
+func TestSetOrganizationMemberRole_Unchanged(t *testing.T) {
+	tests := []struct {
+		name        string
+		memberships []organizationMembership
+		userId      uint64
+		role        domain.OrganizationRole
+	}{
+		{"admin keeps a member a member", []organizationMembership{orgMember(1, domain.OWNER), orgMember(3, domain.ADMIN), orgMember(9, domain.MEMBER)}, 3, domain.MEMBER},
+		{"the last owner keeps themselves an owner", []organizationMembership{orgMember(9, domain.OWNER), orgMember(3, domain.ADMIN)}, 9, domain.OWNER},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOrganizationMemberFixture(tt.memberships...)
+			command := domain.SetOrganizationMemberRoleCommand{UserId: tt.userId, OrganizationId: 4, MemberId: 9, Role: tt.role}
+			got, changed, err := f.svc.SetRole(context.Background(), command)
+			if err != nil || changed || got.UserId != 9 || got.Role != tt.role {
+				t.Fatalf("SetRole = %+v, %t, %v, want user 9 as %s, unchanged", got, changed, err, tt.role)
+			}
+			for _, member := range f.organizations.members {
+				if member.UpdatedBy != nil {
+					t.Fatalf("member %d was written by %d, want no write", member.UserId, *member.UpdatedBy)
+				}
 			}
 		})
 	}
@@ -75,6 +102,7 @@ func TestSetOrganizationMemberRole_Rejected(t *testing.T) {
 		{"not a member", []organizationMembership{orgMember(3, domain.OWNER)}, 3, 9, domain.ADMIN, domain.ErrNotFound},
 		{"admin grants owner", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.MEMBER)}, 3, 9, domain.OWNER, domain.ErrForbidden},
 		{"admin demotes an owner", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.OWNER)}, 3, 9, domain.MEMBER, domain.ErrForbidden},
+		{"admin sets an owner to owner", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.OWNER)}, 3, 9, domain.OWNER, domain.ErrForbidden},
 		{"last owner demotes themselves", []organizationMembership{orgMember(9, domain.OWNER), orgMember(3, domain.ADMIN)}, 9, 9, domain.ADMIN, domain.ErrLastOrganizationOwner},
 	}
 	for _, tt := range tests {
@@ -82,7 +110,7 @@ func TestSetOrganizationMemberRole_Rejected(t *testing.T) {
 			f := newOrganizationMemberFixture(tt.memberships...)
 			before := f.organizations.roleOf(tt.memberId)
 			command := domain.SetOrganizationMemberRoleCommand{UserId: tt.userId, OrganizationId: 4, MemberId: tt.memberId, Role: tt.role}
-			if _, err := f.svc.SetRole(context.Background(), command); !errors.Is(err, tt.want) {
+			if _, _, err := f.svc.SetRole(context.Background(), command); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
 			if after := f.organizations.roleOf(tt.memberId); after != before {
@@ -96,7 +124,7 @@ func TestSetOrganizationMemberRole_PromotedMeanwhile(t *testing.T) {
 	f := newOrganizationMemberFixture(orgMember(1, domain.OWNER), orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN))
 	f.organizations.changeAfterRead = map[uint64]domain.OrganizationRole{9: domain.OWNER}
 	command := domain.SetOrganizationMemberRoleCommand{UserId: 3, OrganizationId: 4, MemberId: 9, Role: domain.MEMBER}
-	if _, err := f.svc.SetRole(context.Background(), command); !errors.Is(err, domain.ErrMemberChanged) {
+	if _, _, err := f.svc.SetRole(context.Background(), command); !errors.Is(err, domain.ErrMemberChanged) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrMemberChanged)
 	}
 	if role := f.organizations.roleOf(9); role != domain.OWNER {

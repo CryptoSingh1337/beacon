@@ -7,6 +7,7 @@ import (
 
 type Dependencies struct {
 	DomainServices   service.Services
+	Database         port.Database
 	Transactor       port.Transactor
 	TokenIssuer      port.TokenIssuer
 	IdentityVerifier port.IdentityVerifier
@@ -18,6 +19,7 @@ func New(deps Dependencies) port.Services {
 	flags := NewFlagApplicationService(deps.DomainServices.Flag, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor)
 	segments := NewSegmentApplicationService(deps.DomainServices.Segment, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor)
 	return port.Services{
+		HealthService:    NewHealthApplicationService(deps.Database),
 		EvaluatorService: NewEvaluatorApplicationService(deps.DomainServices.Evaluator),
 		AuthService: NewAuthApplicationService(
 			deps.DomainServices.Auth,

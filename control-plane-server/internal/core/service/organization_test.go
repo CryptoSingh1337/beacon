@@ -114,6 +114,14 @@ func (f *fakeOrganizations) FindMember(_ context.Context, organizationId uint64,
 	return domain.OrganizationMember{}, domain.ErrNotFound
 }
 
+func (f *fakeOrganizations) FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error) {
+	member, err := f.FindMember(ctx, organizationId, userId)
+	if err != nil {
+		return domain.OrganizationMemberWithUser{}, err
+	}
+	return domain.OrganizationMemberWithUser{UserId: member.UserId, Role: member.Role}, nil
+}
+
 func (f *fakeOrganizations) FindMembers(context.Context, uint64, domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error) {
 	return domain.Page[domain.OrganizationMemberWithUser]{}, nil
 }

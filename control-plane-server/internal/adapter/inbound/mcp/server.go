@@ -57,7 +57,7 @@ type routeResponse struct {
 	} `json:"error"`
 }
 
-func (r routes) call(req *sdk.CallToolRequest, method, path string, query url.Values, body any) (*sdk.CallToolResult, any, error) {
+func (r routes) call(ctx context.Context, req *sdk.CallToolRequest, method, path string, query url.Values, body any) (*sdk.CallToolResult, any, error) {
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
@@ -69,7 +69,14 @@ func (r routes) call(req *sdk.CallToolRequest, method, path string, query url.Va
 		}
 		reader = bytes.NewReader(encoded)
 	}
-	inner, err := http.NewRequestWithContext(context.WithValue(context.Background(), toolCallKey{}, true), method, path, reader)
+	innerCtx, cancel := context.WithCancel(context.WithValue(context.Background(), toolCallKey{}, true))
+	defer cancel()
+	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
+	if ctx.Err() != nil {
+		cancel()
+	}
+	inner, err := http.NewRequestWithContext(innerCtx, method, path, reader)
 	if err != nil {
 		return nil, nil, err
 	}

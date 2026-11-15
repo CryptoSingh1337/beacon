@@ -201,19 +201,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   until someone resolves it.
 - **Fix:** Drop the fields that equal the stored values, and return early when none is left.
 
-### ISS-108 · Setting an organization member's role to the one they hold records a role change
-
-**Type:** Bug · **Area:** server/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `SetRole` has no check for an unchanged role, so it updates the row and the audit log gets an
-  `organization_member.role_changed` event. It should return the member without writing.
-- **Repro:** `PUT /organizations/:orgKey/members/:userId {"role": "MEMBER"}` for a `MEMBER` answers `200` and adds the
-  event.
-- **Where:** `OrganizationMemberDomainService.SetRole` in `internal/core/service/organization_member.go`;
-  `SetOrganizationMemberRole` in `internal/application/organization_member.go`.
-- **Impact:** The organization audit log shows role changes that didn't happen.
-- **Fix:** Return early when the role is unchanged.
-
 ### ISS-112 · An organization invitation can't be accepted after joining through a project invitation
 
 **Type:** Gap · **Area:** server/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -251,26 +238,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   without tracing it back to the request's own event.
 - **Fix:** Store the key or MCP source on the request and put it on the applied events.
 
-### ISS-116 · `/healthz` answers OK when the database is unreachable
-
-**Type:** Gap · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `GET /healthz` returns a fixed `200`, and the pool is pinged only at startup.
-- **Where:** `Health` in `internal/adapter/inbound/rest/handlers/health.go`.
-- **Impact:** A host's health check keeps sending traffic to an instance whose every request fails.
-- **Fix:** Ping the pool with a short timeout, or add a readiness route that does.
-
-### ISS-117 · `cmd/migrate` can only roll back every migration
-
-**Type:** Gap · **Area:** server/migrations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `-down` runs every down migration. There is no way to step back one, go to a version, or clear a dirty
-  state.
-- **Where:** `cmd/migrate/main.go`.
-- **Impact:** Undoing the last migration means dropping the whole schema and its data, and a failed migration needs
-  `schema_migrations` fixed by hand.
-- **Fix:** Add `-steps` and `-force` flags.
-
 ### ISS-119 · Unverified sign-ups hold their email and are never purged
 
 **Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -281,16 +248,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** Anyone can register someone else's address, 10 a minute per IP. The owner's own sign-up then answers
   `409`, and they must use forgot password or Google. Rows also grow with every abandoned sign-up.
 - **Fix:** Purge accounts that were never verified after a few days, alongside the purges of ISS-066 and ISS-080.
-
-### ISS-120 · The flag list has no index for its pagination
-
-**Type:** Debt · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Flag lists filter by `environment_id` and page by `id`, but `flags` has only its primary key and the
-  unique `(environment_id, key)` index, so each page reads every flag in the environment and sorts them.
-- **Where:** `FlagRepository.FindByEnvironment` and `FindComparison`; `migrations/000010_flags.up.sql`.
-- **Impact:** The main list and the compare page slow down as an environment's flags grow.
-- **Fix:** Index `flags (environment_id, id) WHERE NOT is_deleted`.
 
 ### ISS-124 · `GET /projects/access` returns every project unpaged
 
@@ -304,27 +261,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Page it, or return only the decisions the page needs.
 - **Notes:** The README documents it as unpaged.
 
-### ISS-125 · MCP tool calls drop the caller's request context
-
-**Type:** Debt · **Area:** server/mcp · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** A tool call runs its route on a new background context, so a client that disconnects doesn't cancel the
-  route's queries.
-- **Where:** `routes.call` in `internal/adapter/inbound/mcp/server.go`.
-- **Impact:** Abandoned tool calls run to the end and hold a pool connection meanwhile.
-- **Fix:** Derive the inner request's context from the tool handler's.
-
-### ISS-127 · An unused table and three unused mappers remain
-
-**Type:** Debt · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `organization_attributes` is created by a migration and documented in the data model, but no code reads
-  or writes it. `toActionEntity`, `toRolePolicyEntity` and `toMemberRoleEntity` are never called.
-- **Where:** `migrations/000014_organization_attributes.up.sql` and `docs/data-model.jdl`;
-  `internal/adapter/outbound/postgres/mapper.go`.
-- **Impact:** A reader takes the table for a working feature. FEAT-008 puts plan limits in config, not here.
-- **Fix:** Drop the table and its entity, or name the roadmap item that needs it, and delete the mappers.
-
 ### ISS-128 · Public routes are listed in config, apart from the routes
 
 **Type:** Debt · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -336,20 +272,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** A new public route needs three edits, and a partial override turns sign-in or the OAuth endpoints into
   `401`s. It fails closed, since handlers still need a user.
 - **Fix:** Mark public routes where they are registered and drop the config key.
-
-### ISS-130 · An accept that times out on a lock says the user is already a member
-
-**Type:** Bug · **Area:** client/invitations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
-
-- **Problem:** The accept pages read every `409` as "You're already a member", but accepting also answers
-  `409 a concurrent change got in the way, try again` after waiting over 5 seconds for a lock. It should show that
-  message with Retry.
-- **Repro:** Accept a project invitation while a long write, such as a 500-attribute import, holds the project's lock
-  for more than 5 seconds.
-- **Where:** `app/pages/accept-invitation.vue` and `app/pages/accept-organization-invitation.vue` in
-  `control-plane-client`.
-- **Impact:** Rare. The invitee is told they're a member when they aren't, and has to open the link again.
-- **Fix:** Show "already a member" only for that message, and fall through to the server's message with Retry.
 
 ### ISS-131 · Archive and unarchive answer with no data
 
@@ -401,10 +323,30 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Batch the per-organization reads and writes, as organization delete batches its projects' rows, so the
   statement count doesn't grow with the number of organizations.
 
+### ISS-135 · The client type check fails on the session config in `nuxt.config.ts`
+
+**Type:** Bug · **Area:** client · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** `pnpm typecheck` fails with `TS2322` at `nuxt.config.ts(40,5)`: `runtimeConfig.session` sets only
+  `maxAge`, and nuxt-auth-utils' `SessionConfig` type requires `password`. It should pass.
+- **Repro:** Run `pnpm typecheck` in `control-plane-client` at `fbfe9b3`.
+- **Where:** `runtimeConfig.session` in `control-plane-client/nuxt.config.ts`.
+- **Impact:** The `pnpm typecheck` step in `.github/workflows/ci.yml` fails on every push, so new type errors go
+  unnoticed. `pnpm lint` passes.
+- **Fix:** Give the session block a type that lets `password` come from `NUXT_SESSION_PASSWORD` at runtime.
+- **Notes:** The installed nuxt-auth-utils matches the lockfile (0.5.33). `ab9cb52` bumped `@nuxt/cli` the same day.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-130 | An accept that times out on a lock says the user is already a member                       | Fixed                                          | 2026-11-15 |
+| ISS-127 | An unused table and three unused mappers remain                                            | Fixed                                          | 2026-11-15 |
+| ISS-125 | MCP tool calls drop the caller's request context                                           | Fixed                                          | 2026-11-15 |
+| ISS-120 | The flag list has no index for its pagination                                              | Fixed                                          | 2026-11-15 |
+| ISS-117 | `cmd/migrate` can only roll back every migration                                           | Fixed                                          | 2026-11-15 |
+| ISS-116 | `/healthz` answers OK when the database is unreachable                                     | Fixed                                          | 2026-11-15 |
+| ISS-108 | Setting an organization member's role to the one they hold records a role change           | Fixed                                          | 2026-11-15 |
 | ISS-129 | The image installs `shadow` for a group the user already has                               | Fixed                                          | 2026-11-15 |
 | ISS-118 | An empty `api.proxy.secret` starts without a warning                                       | Fixed                                          | 2026-11-15 |
 | ISS-106 | Approving a flag update whose `starts_at` is `0001-01-01T00:00:00Z` answers 500            | Fixed                                          | 2026-11-15 |

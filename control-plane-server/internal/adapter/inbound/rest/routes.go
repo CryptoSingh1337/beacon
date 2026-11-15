@@ -22,7 +22,8 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 		return versioned(versionHeader, map[string]echo.HandlerFunc{"1.0": handler})
 	}
 
-	e.GET("/healthz", handlers.Health)
+	health := handlers.NewHealthHandler(services.HealthService)
+	e.GET("/healthz", health.Check)
 	e.POST(mcp.Path, echo.WrapHandler(mcp.NewHandler(e, versionHeader)))
 
 	evaluator := handlers.NewEvaluatorHandler(services.EvaluatorService)

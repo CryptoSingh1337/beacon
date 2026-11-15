@@ -126,17 +126,6 @@ func toActionDomain(e ActionEntity) domain.Action {
 	}
 }
 
-func toActionEntity(d domain.Action) ActionEntity {
-	return ActionEntity{
-		Id:          d.Id,
-		Name:        d.Name,
-		Description: d.Description,
-		IsDeleted:   d.IsDeleted,
-		CreatedAt:   d.CreatedAt,
-		UpdatedAt:   d.UpdatedAt,
-	}
-}
-
 func toPolicyDocumentDomain(e PolicyDocumentEntity) domain.PolicyDocument {
 	statements := make([]domain.Statement, 0, len(e.Statements))
 	for _, s := range e.Statements {
@@ -244,19 +233,6 @@ func toRolePolicyDomain(e RolePolicyEntity) domain.RolePolicy {
 	}
 }
 
-func toRolePolicyEntity(d domain.RolePolicy) RolePolicyEntity {
-	return RolePolicyEntity{
-		Id:        d.Id,
-		RoleId:    d.RoleId,
-		PolicyId:  d.PolicyId,
-		IsDeleted: d.IsDeleted,
-		CreatedBy: d.CreatedBy,
-		UpdatedBy: d.UpdatedBy,
-		CreatedAt: d.CreatedAt,
-		UpdatedAt: d.UpdatedAt,
-	}
-}
-
 func toProjectMemberDomain(e ProjectMemberEntity) domain.ProjectMember {
 	return domain.ProjectMember{
 		Id:        e.Id,
@@ -297,19 +273,6 @@ func toMemberRoleDomain(e MemberRoleEntity) domain.MemberRole {
 		UpdatedBy: e.UpdatedBy,
 		CreatedAt: e.CreatedAt,
 		UpdatedAt: e.UpdatedAt,
-	}
-}
-
-func toMemberRoleEntity(d domain.MemberRole) MemberRoleEntity {
-	return MemberRoleEntity{
-		Id:        d.Id,
-		MemberId:  d.MemberId,
-		RoleId:    d.RoleId,
-		IsDeleted: d.IsDeleted,
-		CreatedBy: d.CreatedBy,
-		UpdatedBy: d.UpdatedBy,
-		CreatedAt: d.CreatedAt,
-		UpdatedAt: d.UpdatedAt,
 	}
 }
 

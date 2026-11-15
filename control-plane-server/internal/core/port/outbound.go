@@ -42,6 +42,10 @@ type EvaluationEngine interface {
 	Evaluate(ctx context.Context, input domain.EvaluationInput) domain.RuleEvaluation
 }
 
+type Database interface {
+	Ping(ctx context.Context) error
+}
+
 type Transactor interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 	WithinOrganizationTx(ctx context.Context, organizationId uint64, fn func(ctx context.Context) error) error
@@ -259,6 +263,7 @@ type OrganizationRepository interface {
 	CreateMember(ctx context.Context, member domain.OrganizationMember) error
 	CreateMemberIfAbsent(ctx context.Context, member domain.OrganizationMember) (bool, error)
 	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
+	FindMemberWithUser(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMemberWithUser, error)
 	FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error)
 	FindMembershipsByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
 	FindOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
