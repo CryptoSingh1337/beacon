@@ -53,15 +53,16 @@ type FlagTagProjection struct {
 }
 
 type PendingInvitationProjection struct {
-	Id        uint64    `db:"id"`
-	ProjectId uint64    `db:"project_id"`
-	Project   string    `db:"project"`
-	Email     string    `db:"email"`
-	RoleId    uint64    `db:"role_id"`
-	Role      string    `db:"role"`
-	InvitedBy string    `db:"invited_by"`
-	ExpiresAt time.Time `db:"expires_at"`
-	CreatedAt time.Time `db:"created_at"`
+	Id             uint64    `db:"id"`
+	ProjectId      uint64    `db:"project_id"`
+	Project        string    `db:"project"`
+	Email          string    `db:"email"`
+	RoleId         uint64    `db:"role_id"`
+	Role           string    `db:"role"`
+	InvitedBy      string    `db:"invited_by"`
+	InvitedByEmail string    `db:"invited_by_email"`
+	ExpiresAt      time.Time `db:"expires_at"`
+	CreatedAt      time.Time `db:"created_at"`
 }
 
 type MemberProjection struct {
@@ -163,6 +164,7 @@ type PendingOrganizationInvitationProjection struct {
 	Email          string                  `db:"email"`
 	Role           domain.OrganizationRole `db:"role"`
 	InvitedBy      string                  `db:"invited_by"`
+	InvitedByEmail string                  `db:"invited_by_email"`
 	ExpiresAt      time.Time               `db:"expires_at"`
 	CreatedAt      time.Time               `db:"created_at"`
 }

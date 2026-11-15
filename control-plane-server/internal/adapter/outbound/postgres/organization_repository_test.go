@@ -222,8 +222,8 @@ func TestOrganizationInvitationRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if created.Organization != "acme" || created.Role != domain.ADMIN || created.InvitedBy != "Alice" {
-		t.Fatalf("created = %+v, want acme as ADMIN invited by Alice", created)
+	if created.Organization != "acme" || created.Role != domain.ADMIN || created.InvitedBy != "Alice" || created.InvitedByEmail != "alice@example.com" {
+		t.Fatalf("created = %+v, want acme as ADMIN invited by Alice at alice@example.com", created)
 	}
 	if _, err := invite(acme, "BOB@example.com", "hash-2"); !errors.Is(err, domain.ErrInvitationPending) {
 		t.Fatalf("second pending Create err = %v, want %v", err, domain.ErrInvitationPending)

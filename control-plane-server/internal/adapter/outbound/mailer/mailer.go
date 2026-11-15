@@ -146,7 +146,7 @@ func (m *Mailer) SendInvitationEmail(ctx context.Context, invitation domain.Pend
 func invitationEmail(invitation domain.PendingInvitation) email {
 	return email{
 		Subject: "You're invited to a Beacon project",
-		Intro:   fmt.Sprintf("%s invited you to join the %s project on Beacon with the %s role.", invitation.InvitedBy, invitation.Project, invitation.Role),
+		Intro:   fmt.Sprintf("%s invited you to join a project on Beacon. Accept to see it.", invitation.InvitedByEmail),
 		Action:  "Accept invitation",
 		Footer:  "If you weren't expecting this invitation, you can ignore this email.",
 	}
@@ -159,13 +159,16 @@ func (m *Mailer) SendOrganizationInvitationEmail(ctx context.Context, invitation
 func organizationInvitationEmail(invitation domain.PendingOrganizationInvitation) email {
 	return email{
 		Subject: "You're invited to a Beacon organization",
-		Intro:   fmt.Sprintf("%s invited you to join the %s organization on Beacon with the %s role.", invitation.InvitedBy, invitation.Organization, invitation.Role),
+		Intro:   fmt.Sprintf("%s invited you to join an organization on Beacon with the %s role. Accept to see it.", invitation.InvitedByEmail, invitation.Role),
 		Action:  "Accept invitation",
 		Footer:  "If you weren't expecting this invitation, you can ignore this email.",
 	}
 }
 
 func userAddress(user domain.User) *mail.Address {
+	if user.EmailVerifiedAt == nil {
+		return &mail.Address{Address: user.Email}
+	}
 	return &mail.Address{Name: user.Name, Address: user.Email}
 }
 

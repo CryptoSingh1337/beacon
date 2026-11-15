@@ -868,15 +868,16 @@ func toTargetDomain(p TargetProjection) domain.Target {
 
 func toPendingInvitationDomain(p PendingInvitationProjection) domain.PendingInvitation {
 	return domain.PendingInvitation{
-		Id:        p.Id,
-		ProjectId: p.ProjectId,
-		Project:   p.Project,
-		Email:     p.Email,
-		RoleId:    p.RoleId,
-		Role:      p.Role,
-		InvitedBy: p.InvitedBy,
-		ExpiresAt: p.ExpiresAt,
-		CreatedAt: p.CreatedAt,
+		Id:             p.Id,
+		ProjectId:      p.ProjectId,
+		Project:        p.Project,
+		Email:          p.Email,
+		RoleId:         p.RoleId,
+		Role:           p.Role,
+		InvitedBy:      p.InvitedBy,
+		InvitedByEmail: p.InvitedByEmail,
+		ExpiresAt:      p.ExpiresAt,
+		CreatedAt:      p.CreatedAt,
 	}
 }
 
@@ -1074,6 +1075,7 @@ func toPendingOrganizationInvitationDomain(p PendingOrganizationInvitationProjec
 		Email:          p.Email,
 		Role:           p.Role,
 		InvitedBy:      p.InvitedBy,
+		InvitedByEmail: p.InvitedByEmail,
 		ExpiresAt:      p.ExpiresAt,
 		CreatedAt:      p.CreatedAt,
 	}

@@ -13,8 +13,8 @@ const organizationInvitationColumns = `id, organization_id, email, role, token_h
 	created_by, updated_by, created_at, updated_at`
 
 const pendingOrganizationInvitationSelect = `
-	SELECT i.id, i.organization_id, o.name AS organization, i.email, i.role, u.name AS invited_by, i.expires_at,
-		i.created_at
+	SELECT i.id, i.organization_id, o.name AS organization, i.email, i.role, u.name AS invited_by,
+		u.email AS invited_by_email, i.expires_at, i.created_at
 	FROM pending i
 	JOIN organizations o ON o.id = i.organization_id
 	JOIN users u ON u.id = i.created_by`

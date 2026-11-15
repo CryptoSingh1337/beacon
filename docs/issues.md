@@ -88,19 +88,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   user disconnects the app, and the client sees only a failed refresh.
 - **Fix:** Keep the previous hash on the grant and revoke the grant when it is presented.
 
-### ISS-102 · Emails carry caller-chosen text to people who never signed up
-
-**Type:** Security · **Area:** server/mail · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** The verification email greets its recipient by the `name` given at sign-up, and invitation emails
-  quote the inviter's, project's, organization's and role's names: each up to 255 characters of the caller's choosing.
-- **Where:** `message` and the email builders in `internal/adapter/outbound/mailer/mailer.go`, and
-  `templates/email.html`.
-- **Impact:** `POST /sign-up` with someone else's address, or an invitation, delivers the sender's wording from
-  Beacon's own address, which suits phishing. The template escapes HTML, so only text gets through.
-- **Fix:** Leave the name out of mail to an unverified address, and shorten or drop the names in invitation emails.
-- **Notes:** Invitation emails are capped at 50 per inviter and 5 per address a day (ISS-093).
-
 ### ISS-103 · The invitation role check skips environments that don't exist yet
 
 **Type:** Security · **Area:** server/invitations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -249,10 +236,25 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Notes:** Extrapolated from the ISS-094 timings (one role of 4,000 patterns in 200 environments takes about 80 ms),
   not measured.
 
+### ISS-137 · A name chosen at sign-up outlives the owner taking the address over
+
+**Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** Someone can sign up with another person's address and a lure as the name. When the real owner takes the
+  account over by resetting its password or by a first Google sign-in, both of which verify it, the name stays. Mail
+  to the now verified address greets by it.
+- **Where:** `AuthDomainService.ResetPassword` and the unverified-account case of `findOrCreateByIdentity` in
+  `internal/core/service/auth.go`; `userAddress` in `internal/adapter/outbound/mailer/mailer.go`.
+- **Impact:** Anyone can then trigger `POST /forgot-password` for that address, and the reset email greets the owner
+  with the lure. The owner sees the name in Profile and can change it.
+- **Fix:** Clear or reset the name when a takeover verifies an account, or greet only by a name set after verification.
+- **Notes:** ISS-102 keeps the name out of mail while the address is unverified.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-102 | Emails carry caller-chosen text to people who never signed up                              | Fixed                                          | 2026-11-15 |
 | ISS-096 | A segment can change under a pending flag request that names it                            | Fixed                                          | 2026-11-15 |
 | ISS-094 | The invitation role check costs seconds of CPU per role in a large project                 | Fixed                                          | 2026-11-15 |
 | ISS-131 | Archive and unarchive answer with no data                                                  | Fixed                                          | 2026-11-15 |

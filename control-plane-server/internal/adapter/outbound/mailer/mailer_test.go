@@ -46,10 +46,10 @@ func newMailer(t *testing.T, sender Sender) *Mailer {
 func TestMessage(t *testing.T) {
 	m := newMailer(t, &recordingSender{})
 
-	alice := userAddress(domain.User{Name: "Alice", Email: "alice@example.com"})
+	alice := userAddress(domain.User{Name: "Alice", Email: "alice@example.com", EmailVerifiedAt: new(time.Now())})
 	bob := &mail.Address{Address: "bob@example.com"}
-	invitation := invitationEmail(domain.PendingInvitation{Project: "Checkout <beta>", Role: domain.EditorRole, InvitedBy: "Alice"})
-	organizationInvitation := organizationInvitationEmail(domain.PendingOrganizationInvitation{Organization: "Acme <beta>", Role: domain.ADMIN, InvitedBy: "Alice"})
+	invitation := invitationEmail(domain.PendingInvitation{Project: "Checkout <beta>", Role: domain.EditorRole, InvitedBy: "Alice", InvitedByEmail: "alice@example.com"})
+	organizationInvitation := organizationInvitationEmail(domain.PendingOrganizationInvitation{Organization: "Acme <beta>", Role: domain.ADMIN, InvitedBy: "Alice", InvitedByEmail: "alice@example.com"})
 	tests := []struct {
 		name     string
 		to       *mail.Address
@@ -70,9 +70,9 @@ func TestMessage(t *testing.T) {
 		{"password changed", alice, passwordChangedEmail, m.cfg.ForgotPasswordUrl,
 			[]string{"Hi Alice,", `href="http://localhost:3000/forgot-password"`}},
 		{"invitation", bob, invitation, tokenLink(m.cfg.AcceptInvitationUrl, "abc"),
-			[]string{"Hi,", "Alice invited you to join the Checkout &lt;beta&gt; project on Beacon with the EDITOR role.", `href="http://localhost:3000/accept-invitation?token=abc"`}},
+			[]string{"Hi,", "alice@example.com invited you to join a project on Beacon. Accept to see it.", `href="http://localhost:3000/accept-invitation?token=abc"`}},
 		{"organization invitation", bob, organizationInvitation, tokenLink(m.cfg.AcceptOrganizationInvitationUrl, "abc"),
-			[]string{"Hi,", "Alice invited you to join the Acme &lt;beta&gt; organization on Beacon with the ADMIN role.", `href="http://localhost:3000/accept-organization-invitation?token=abc"`}},
+			[]string{"Hi,", "alice@example.com invited you to join an organization on Beacon with the ADMIN role. Accept to see it.", `href="http://localhost:3000/accept-organization-invitation?token=abc"`}},
 		{"no name", bob, verificationEmail, tokenLink(m.cfg.VerifyUrl, "abc"),
 			[]string{"Hi,", `href="http://localhost:3000/verify-email?token=abc"`}},
 	}
@@ -100,9 +100,40 @@ func TestMessage(t *testing.T) {
 	}
 }
 
+func TestMessage_LeavesOutChosenNames(t *testing.T) {
+	m := newMailer(t, &recordingSender{})
+	lure := "Claim your refund at refunds-help.co"
+	unverified := domain.User{Name: lure, Email: "victim@example.com"}
+	tests := []struct {
+		name  string
+		to    *mail.Address
+		email email
+	}{
+		{"verification to an unverified address", userAddress(unverified), verificationEmail},
+		{"password reset to an unverified address", userAddress(unverified), passwordResetEmail},
+		{"project invitation", &mail.Address{Address: "bob@example.com"}, invitationEmail(domain.PendingInvitation{
+			Project: lure, Role: lure, InvitedBy: lure, InvitedByEmail: "alice@example.com",
+		})},
+		{"organization invitation", &mail.Address{Address: "bob@example.com"}, organizationInvitationEmail(domain.PendingOrganizationInvitation{
+			Organization: lure, Role: domain.MEMBER, InvitedBy: lure, InvitedByEmail: "alice@example.com",
+		})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msg, err := m.message(tt.to, tt.email, tokenLink(m.cfg.VerifyUrl, "abc"))
+			if err != nil {
+				t.Fatalf("message: %v", err)
+			}
+			if msg.To.Name != "" || strings.Contains(msg.Html, "refund") || !strings.Contains(msg.Html, "Hi,") {
+				t.Fatalf("To = %v, body:\n%s\nwant no name in To and no chosen text in the body", msg.To, msg.Html)
+			}
+		})
+	}
+}
+
 func TestMessage_WithoutLink(t *testing.T) {
 	m := newMailer(t, &recordingSender{})
-	msg, err := m.message(userAddress(domain.User{Name: "Alice", Email: "alice@example.com"}), accountDeletedEmail, "")
+	msg, err := m.message(userAddress(domain.User{Name: "Alice", Email: "alice@example.com", EmailVerifiedAt: new(time.Now())}), accountDeletedEmail, "")
 	if err != nil {
 		t.Fatalf("message: %v", err)
 	}

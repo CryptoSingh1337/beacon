@@ -474,15 +474,16 @@ type Invitation struct {
 }
 
 type PendingInvitation struct {
-	Id        uint64
-	ProjectId uint64
-	Project   string
-	Email     string
-	RoleId    uint64
-	Role      string
-	InvitedBy string
-	ExpiresAt time.Time
-	CreatedAt time.Time
+	Id             uint64
+	ProjectId      uint64
+	Project        string
+	Email          string
+	RoleId         uint64
+	Role           string
+	InvitedBy      string
+	InvitedByEmail string
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
 }
 
 type Organization struct {
@@ -556,6 +557,7 @@ type PendingOrganizationInvitation struct {
 	Email          string
 	Role           OrganizationRole
 	InvitedBy      string
+	InvitedByEmail string
 	ExpiresAt      time.Time
 	CreatedAt      time.Time
 }

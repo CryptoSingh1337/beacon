@@ -398,6 +398,10 @@ A password account can't sign in until its email is verified.
 3. Signing in with the right password before verifying answers `403`, and emails a new link if the last one expired.
 4. `POST /verify-email` sets `email_verified_at`. Verifying twice succeeds; a bad or expired token answers `401`.
 
+Mail to an address that isn't verified, such as the verification and password reset emails, says only `Hi,` and puts
+no name in `To`, because anyone can sign up with someone else's address and name (`userAddress` in
+`internal/adapter/outbound/mailer/mailer.go`).
+
 #### Password reset, change and sign out everywhere
 
 - `POST /forgot-password` answers `200` either way, so it doesn't reveal which emails exist. It answers right after
@@ -616,7 +620,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 - Invitations work like [project invitations](#invitations): the email links to
   `mail.accept_organization_invitation_url?token=<token>`, the token expires after 7 days, inviting the same email again
   resends, and the invitee accepts while signed in with the invited email. Both kinds share the invitation email
-  limits.
+  limits. The email names the inviter's email and the role, but not the organization.
 - Sending an invitation and changing a member's role are [session-only](#api-key-authentication). A personal key can
   still list and revoke invitations and remove members.
 - Deleting an organization deletes its projects as deleting a project does, then its members and pending invitations,
@@ -1293,6 +1297,8 @@ request instead of `200` or `201`.
   points after the last role checked, and every page checks at least one role.
 - The email links to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters, stored only as its
   SHA-256, and expires after 7 days (`invitationLifetime` in `internal/core/service/invitation.go`).
+- The email names the inviter by their sign-in email and leaves out the project and role names, so no text a member
+  chose reaches someone outside Beacon: `alice@example.com invited you to join a project on Beacon.`
 - If the email fails to send, the invitation is kept and the response has `email_sent: false`; nothing else records
   it.
 - Inviting an email that already has a pending invitation revokes it and creates a new one with a new link, role and

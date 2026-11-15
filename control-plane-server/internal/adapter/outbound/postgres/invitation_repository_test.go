@@ -42,7 +42,7 @@ func TestInvitationRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	want := domain.PendingInvitation{Id: bob.Id, ProjectId: checkout.Id, Project: "Checkout", Email: "bob@example.com", RoleId: editor.Id, Role: domain.EditorRole, InvitedBy: "Alice"}
+	want := domain.PendingInvitation{Id: bob.Id, ProjectId: checkout.Id, Project: "Checkout", Email: "bob@example.com", RoleId: editor.Id, Role: domain.EditorRole, InvitedBy: "Alice", InvitedByEmail: "alice@example.com"}
 	got := bob
 	got.ExpiresAt, got.CreatedAt = time.Time{}, time.Time{}
 	if bob.Id == 0 || got != want || !bob.ExpiresAt.Equal(expiresAt) || bob.CreatedAt.IsZero() {
