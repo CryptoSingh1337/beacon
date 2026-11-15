@@ -44,6 +44,8 @@ func statusFor(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, domain.ErrTooManyAttempts), errors.Is(err, domain.ErrTooManyCodeAttempts), errors.Is(err, domain.ErrTooManyInvitations):
 		return http.StatusTooManyRequests
+	case errors.Is(err, domain.ErrDatabaseBusy):
+		return http.StatusServiceUnavailable
 	}
 	if status := echo.StatusCode(err); status != 0 {
 		return status

@@ -48,6 +48,26 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+func newTimeoutPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("BEACON_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("BEACON_TEST_DATABASE_URL is not set")
+	}
+	pool, err := NewPool(context.Background(), PoolConfig{
+		Url:                             url,
+		LockTimeout:                     500 * time.Millisecond,
+		StatementTimeout:                900 * time.Millisecond,
+		IdleInTransactionSessionTimeout: 900 * time.Millisecond,
+		TransactionTimeout:              time.Second,
+	})
+	if err != nil {
+		t.Fatalf("connecting with timeouts: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
 var firstPage = domain.PageRequest{Limit: domain.MaxPageLimit}
 
 func items[T any](page domain.Page[T], err error) ([]T, error) {
@@ -68,6 +88,80 @@ func TestTranslate_TextPostgresRefuses(t *testing.T) {
 	if err := translate(other); !errors.Is(err, other) || errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("translate(22P02) = %v, want it unchanged", err)
 	}
+}
+
+func TestTranslate_Timeouts(t *testing.T) {
+	for _, code := range []string{queryCanceled, idleInTransactionTimeout, transactionTimeout} {
+		if err := translate(&pgconn.PgError{Code: code}); !errors.Is(err, domain.ErrDatabaseBusy) {
+			t.Fatalf("translate(%s) = %v, want %v", code, err, domain.ErrDatabaseBusy)
+		}
+	}
+}
+
+func TestNewPool_SetsTimeouts(t *testing.T) {
+	ctx := context.Background()
+	plain := newTestPool(t)
+	timed := newTimeoutPool(t)
+	for setting, want := range map[string]string{
+		"lock_timeout":                        "500ms",
+		"statement_timeout":                   "900ms",
+		"idle_in_transaction_session_timeout": "900ms",
+		"transaction_timeout":                 "1s",
+	} {
+		var value string
+		if err := timed.QueryRow(ctx, "SHOW "+setting).Scan(&value); err != nil || value != want {
+			t.Errorf("%s with timeouts = %q, %v, want %q", setting, value, err, want)
+		}
+		if err := plain.QueryRow(ctx, "SHOW "+setting).Scan(&value); err != nil || value != "0" {
+			t.Errorf("%s without timeouts = %q, %v, want the server default, 0", setting, value, err)
+		}
+	}
+}
+
+func TestTimeouts(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	timed := newTimeoutPool(t)
+	owner := createUser(t, pool, "owner@example.com")
+	project := newProject(t, pool, owner.Id, "checkout")
+
+	t.Run("a row lock wait answers a concurrent change", func(t *testing.T) {
+		holder, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("Begin: %v", err)
+		}
+		defer holder.Rollback(ctx)
+		if err := NewTransactor(pool).LockProject(context.WithValue(ctx, txKey{}, holder), project.Id); err != nil {
+			t.Fatalf("LockProject: %v", err)
+		}
+		start := time.Now()
+		err = exec(ctx, timed, `UPDATE projects SET name = name WHERE id = $1`, project.Id)
+		if waited := time.Since(start); !errors.Is(err, domain.ErrConcurrentChange) || waited < 500*time.Millisecond {
+			t.Fatalf("UPDATE behind a held project = %v after %v, want %v after the 500ms lock timeout", err, waited, domain.ErrConcurrentChange)
+		}
+	})
+
+	t.Run("a slow statement answers busy", func(t *testing.T) {
+		if err := exec(ctx, timed, `SELECT pg_sleep(2)`); !errors.Is(err, domain.ErrDatabaseBusy) {
+			t.Fatalf("a 2s statement = %v, want %v", err, domain.ErrDatabaseBusy)
+		}
+		var one int
+		if err := timed.QueryRow(ctx, `SELECT 1`).Scan(&one); err != nil || one != 1 {
+			t.Fatalf("a query after the timeout = %d, %v, want the pool still answering", one, err)
+		}
+	})
+
+	t.Run("a slow transaction answers busy", func(t *testing.T) {
+		err := NewTransactor(timed).WithinTx(ctx, func(ctx context.Context) error {
+			if err := exec(ctx, timed, `SELECT pg_sleep(0.6)`); err != nil {
+				return err
+			}
+			return exec(ctx, timed, `SELECT pg_sleep(0.6)`)
+		})
+		if !errors.Is(err, domain.ErrDatabaseBusy) {
+			t.Fatalf("two 0.6s statements in one transaction = %v, want %v", err, domain.ErrDatabaseBusy)
+		}
+	})
 }
 
 func TestRepositories_RefuseTextPostgresCannotHold(t *testing.T) {

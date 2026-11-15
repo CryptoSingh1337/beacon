@@ -56,6 +56,10 @@ database:
   max_conn_lifetime: 3600
   max_conn_idle_time: 1800
   health_check_period: 60
+  lock_timeout: 500
+  statement_timeout: 900
+  idle_in_transaction_session_timeout: 900
+  transaction_timeout: 1000
 engine:
   max_compiled_rules: 1000
 mail:

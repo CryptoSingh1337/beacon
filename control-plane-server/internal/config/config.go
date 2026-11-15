@@ -65,12 +65,16 @@ type Config struct {
 		} `mapstructure:"oauth"`
 	} `mapstructure:"api"`
 	Database struct {
-		Url               string `mapstructure:"url"`
-		MaxConns          int32  `mapstructure:"max_conns"`
-		MinConns          int32  `mapstructure:"min_conns"`
-		MaxConnLifetime   int64  `mapstructure:"max_conn_lifetime"`
-		MaxConnIdleTime   int64  `mapstructure:"max_conn_idle_time"`
-		HealthCheckPeriod int64  `mapstructure:"health_check_period"`
+		Url                             string `mapstructure:"url"`
+		MaxConns                        int32  `mapstructure:"max_conns"`
+		MinConns                        int32  `mapstructure:"min_conns"`
+		MaxConnLifetime                 int64  `mapstructure:"max_conn_lifetime"`
+		MaxConnIdleTime                 int64  `mapstructure:"max_conn_idle_time"`
+		HealthCheckPeriod               int64  `mapstructure:"health_check_period"`
+		LockTimeout                     int64  `mapstructure:"lock_timeout"`
+		StatementTimeout                int64  `mapstructure:"statement_timeout"`
+		IdleInTransactionSessionTimeout int64  `mapstructure:"idle_in_transaction_session_timeout"`
+		TransactionTimeout              int64  `mapstructure:"transaction_timeout"`
 	} `mapstructure:"database"`
 	Engine struct {
 		MaxCompiledRules int `mapstructure:"max_compiled_rules"`

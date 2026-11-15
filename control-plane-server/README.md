@@ -66,40 +66,59 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
   `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the line shows which are
   missing.
 
-| Key                                       | Description                                                       |
-|-------------------------------------------|-------------------------------------------------------------------|
-| `api.server.addr`, `api.server.port`      | Address and port to listen on                                     |
-| `api.public_url`                          | The API's public origin, the [MCP OAuth](#oauth) issuer           |
-| `api.debug_mode`                          | Debug-level logging, every SQL query included                     |
-| `api.log_file`                            | Also append logs to this file as JSON lines                       |
-| `api.whitelisted_path`                    | Paths that don't need an access token                             |
-| `api.version_header`                      | Header that selects the API version                               |
-| `api.cors.allowed_origins`                | Origins browsers may call the API from directly                   |
-| `api.proxy.secret`                        | Secret the web app's server sends with the browser's IP           |
-| `api.jwt.issuer`, `api.jwt.audience`      | `iss` and `aud` of issued tokens                                  |
-| `api.jwt.<type>.secrets`                  | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
-| `api.jwt.<type>.exp`                      | Lifetime in seconds                                               |
-| `api.totp.encryption_key`                 | Key that seals TOTP secrets: 32 bytes, base64-encoded             |
-| `api.oauth.google.client_id`              | Google OAuth client that ID tokens must be issued for             |
-| `api.oauth.authorize_url`                 | Client page where users approve an [MCP connection](#oauth)       |
-| `database.url`                            | PostgreSQL connection URL                                         |
-| `database.max_conns`, `.min_conns`        | Pool size limits                                                  |
-| `database.max_conn_lifetime`              | Seconds before a connection is replaced                           |
-| `database.max_conn_idle_time`             | Seconds before an idle connection is closed                       |
-| `database.health_check_period`            | Seconds between health checks of idle connections                 |
-| `engine.max_compiled_rules`               | Compiled expressions the evaluation engine keeps in memory        |
-| `mail.host`, `mail.port`                  | SMTP server                                                       |
-| `mail.username`, `mail.password`          | SMTP credentials, if the server needs them                        |
-| `mail.from`                               | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
-| `mail.verify_url`                         | Client page for email verification links (`?token=` appended)     |
-| `mail.reset_password_url`                 | Client page for password reset links (`?token=` appended)         |
-| `mail.forgot_password_url`                | Client page the "password changed" email links to                 |
-| `mail.accept_invitation_url`              | Client page for invitation links (`?token=` appended)             |
-| `mail.accept_organization_invitation_url` | Client page for organization invitations (`?token=` appended)     |
+| Key                                            | Description                                                       |
+|------------------------------------------------|-------------------------------------------------------------------|
+| `api.server.addr`, `api.server.port`           | Address and port to listen on                                     |
+| `api.public_url`                               | The API's public origin, the [MCP OAuth](#oauth) issuer           |
+| `api.debug_mode`                               | Debug-level logging, every SQL query included                     |
+| `api.log_file`                                 | Also append logs to this file as JSON lines                       |
+| `api.whitelisted_path`                         | Paths that don't need an access token                             |
+| `api.version_header`                           | Header that selects the API version                               |
+| `api.cors.allowed_origins`                     | Origins browsers may call the API from directly                   |
+| `api.proxy.secret`                             | Secret the web app's server sends with the browser's IP           |
+| `api.jwt.issuer`, `api.jwt.audience`           | `iss` and `aud` of issued tokens                                  |
+| `api.jwt.<type>.secrets`                       | Signing secrets, newest first (see [Key rotation](#key-rotation)) |
+| `api.jwt.<type>.exp`                           | Lifetime in seconds                                               |
+| `api.totp.encryption_key`                      | Key that seals TOTP secrets: 32 bytes, base64-encoded             |
+| `api.oauth.google.client_id`                   | Google OAuth client that ID tokens must be issued for             |
+| `api.oauth.authorize_url`                      | Client page where users approve an [MCP connection](#oauth)       |
+| `database.url`                                 | PostgreSQL connection URL                                         |
+| `database.max_conns`, `.min_conns`             | Pool size limits                                                  |
+| `database.max_conn_lifetime`                   | Seconds before a connection is replaced                           |
+| `database.max_conn_idle_time`                  | Seconds before an idle connection is closed                       |
+| `database.health_check_period`                 | Seconds between health checks of idle connections                 |
+| `database.lock_timeout`                        | Milliseconds a statement may wait for a lock                      |
+| `database.statement_timeout`                   | Milliseconds a statement may run                                  |
+| `database.idle_in_transaction_session_timeout` | Milliseconds a transaction may sit between statements             |
+| `database.transaction_timeout`                 | Milliseconds a transaction, or a statement outside one, may last  |
+| `engine.max_compiled_rules`                    | Compiled expressions the evaluation engine keeps in memory        |
+| `mail.host`, `mail.port`                       | SMTP server                                                       |
+| `mail.username`, `mail.password`               | SMTP credentials, if the server needs them                        |
+| `mail.from`                                    | Sender, such as `Beacon <no-reply@beacon.dev>`                    |
+| `mail.verify_url`                              | Client page for email verification links (`?token=` appended)     |
+| `mail.reset_password_url`                      | Client page for password reset links (`?token=` appended)         |
+| `mail.forgot_password_url`                     | Client page the "password changed" email links to                 |
+| `mail.accept_invitation_url`                   | Client page for invitation links (`?token=` appended)             |
+| `mail.accept_organization_invitation_url`      | Client page for organization invitations (`?token=` appended)     |
 
 `<type>` is `access_token`, `refresh_token`, `email_verification`, `password_reset` or `mfa`. A pool setting that is
 missing or `0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins,
 with commas and no spaces (`API_JWT_ACCESS_TOKEN_SECRETS=new,old`), so an item can't contain a comma.
+
+The four timeouts are the Postgres settings of the same names. `NewPool` sends them as startup parameters on every
+connection it opens, so `cmd/migrate`, which connects on its own, runs without them. One that is missing or `0` is left
+to `database.url` or the server, where it is off by default. Both config files set:
+
+- `lock_timeout: 500`: a lock wait answers `409` after half a second.
+- `statement_timeout: 900` and `idle_in_transaction_session_timeout: 900`: a slow statement is cancelled, and a stuck
+  transaction ended, after 900 ms, answering `503`.
+- `transaction_timeout: 1000`: nothing runs past a second. Postgres ignores the two above unless they are shorter than
+  this, and ending a transaction this way also closes its connection, while a cancelled statement keeps it.
+
+`transaction_timeout` needs PostgreSQL 17 or later; on an older server set it to `0`, or every connection fails. A
+pooler between the server and Postgres must accept the four as startup parameters. PgBouncer refuses ones it doesn't
+know by default (`unsupported startup parameter`), so point `database.url` at Postgres itself or at a pooler that
+passes them on.
 
 `engine.max_compiled_rules` is `1000` in both files, and the server refuses to start below 1. Past it, the engine
 drops an expression that hasn't been used recently and compiles it again when it's next needed. Rules and segments
@@ -160,9 +179,13 @@ Conventions that hold for every route:
   invitation, answer `400`, `403` or `404` instead.
 - A rejected token's message gives the reason after `invalid or expired token: `, such as `token is expired`,
   `unknown signing key`, `token was revoked` or `API key was revoked`.
-- A write waits for other writes in its project or organization ([Concurrency](#concurrency)). One that waits more
-  than 5 seconds, or loses a deadlock, answers `409 a concurrent change got in the way, try again` and changes
-  nothing, so retrying is safe.
+- A write waits for other writes in its project or organization ([Concurrency](#concurrency)). One that waits for a
+  lock longer than `database.lock_timeout` (500 ms), or loses a deadlock, answers
+  `409 a concurrent change got in the way, try again` and changes nothing, so retrying is safe.
+- A statement over `database.statement_timeout` (900 ms), a transaction idle past
+  `database.idle_in_transaction_session_timeout` (900 ms), or one over `database.transaction_timeout` (1 s) answers
+  `503 the database is busy, try again later` (`translate` in `internal/adapter/outbound/postgres/postgres.go`). Its
+  transaction rolls back whole, so retrying is safe.
 - Emails are sent after the database work commits, and the request waits for them, except
   [forgot password](#password-reset-change-and-sign-out-everywhere)'s. A failed send is logged and the request still
   succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`), and
@@ -1951,14 +1974,14 @@ is on the scope's own row, and only the transactor takes it (`internal/adapter/o
   aborts the request.
 - Plain `WithinTx` is only for user flows and the requests above. `grep -n 'WithinTx(' internal/application/*.go` lists
   `account.go`, `auth.go`, `invitation.go`, `member.go`, `organization.go`, `organization_invitation.go` and `totp.go`.
-- Each lock sets a transaction-local `lock_timeout` of 5 seconds (`defaultLockTimeout`), which also works behind a
-  transaction-mode pooler. A lock still waiting after that, or a deadlock Postgres breaks, answers
-  `409 a concurrent change got in the way, try again` (`domain.ErrConcurrentChange`).
+- Every pooled connection has `database.lock_timeout` (500 ms, see [Configuration](#configuration)), so it bounds
+  every lock wait, scope locks and row locks alike. A lock still waiting after that, or a deadlock Postgres breaks,
+  answers `409 a concurrent change got in the way, try again` (`domain.ErrConcurrentChange`).
 - Writes in one project run one at a time, so a slow one holds up every other write in the project, turning a flag off
   included. Batch writes run a fixed number of statements whatever their size: promote, archive, attribute import,
   API key scopes and organization delete write all their rows and audit events in multi-row `unnest` or
-  `= ANY(...)` statements. Each queued write holds a pooled connection, so a pile-up on one project can slow other
-  requests too (ISS-115).
+  `= ANY(...)` statements. A queued write waits at most `database.lock_timeout` for each lock, and every write,
+  organization delete and `DELETE /me` included, must fit in `database.transaction_timeout` (1 s) or answer `503`.
 - Removing an organization member removes their project memberships in one statement under the organization's lock,
   without the projects' locks. It's the only write that changes another scope's rows without that scope's lock. It's
   safe because every project membership is created under the organization's lock.

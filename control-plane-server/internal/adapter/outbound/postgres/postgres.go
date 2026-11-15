@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,9 +22,10 @@ const (
 	untranslatableCharacter  = "22P05"
 	deadlockDetected         = "40P01"
 	lockNotAvailable         = "55P03"
+	queryCanceled            = "57014"
+	idleInTransactionTimeout = "25P03"
+	transactionTimeout       = "25P04"
 )
-
-const defaultLockTimeout = 5 * time.Second
 
 var errUnstorableText = fmt.Errorf("%w: text can't contain NUL characters or invalid UTF-8", domain.ErrInvalidInput)
 
@@ -53,12 +55,16 @@ type querier interface {
 }
 
 type PoolConfig struct {
-	Url               string
-	MaxConns          int32
-	MinConns          int32
-	MaxConnLifetime   time.Duration
-	MaxConnIdleTime   time.Duration
-	HealthCheckPeriod time.Duration
+	Url                             string
+	MaxConns                        int32
+	MinConns                        int32
+	MaxConnLifetime                 time.Duration
+	MaxConnIdleTime                 time.Duration
+	HealthCheckPeriod               time.Duration
+	LockTimeout                     time.Duration
+	StatementTimeout                time.Duration
+	IdleInTransactionSessionTimeout time.Duration
+	TransactionTimeout              time.Duration
 }
 
 func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
@@ -71,6 +77,17 @@ func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 	poolCfg.MaxConnLifetime = cmp.Or(cfg.MaxConnLifetime, poolCfg.MaxConnLifetime)
 	poolCfg.MaxConnIdleTime = cmp.Or(cfg.MaxConnIdleTime, poolCfg.MaxConnIdleTime)
 	poolCfg.HealthCheckPeriod = cmp.Or(cfg.HealthCheckPeriod, poolCfg.HealthCheckPeriod)
+	timeouts := map[string]time.Duration{
+		"lock_timeout":                        cfg.LockTimeout,
+		"statement_timeout":                   cfg.StatementTimeout,
+		"idle_in_transaction_session_timeout": cfg.IdleInTransactionSessionTimeout,
+		"transaction_timeout":                 cfg.TransactionTimeout,
+	}
+	for name, timeout := range timeouts {
+		if timeout > 0 {
+			poolCfg.ConnConfig.RuntimeParams[name] = strconv.FormatInt(timeout.Milliseconds(), 10)
+		}
+	}
 	poolCfg.ConnConfig.Tracer = queryTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
@@ -84,12 +101,11 @@ func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 }
 
 type Transactor struct {
-	pool        *pgxpool.Pool
-	lockTimeout time.Duration
+	pool *pgxpool.Pool
 }
 
 func NewTransactor(pool *pgxpool.Pool) *Transactor {
-	return &Transactor{pool: pool, lockTimeout: defaultLockTimeout}
+	return &Transactor{pool: pool}
 }
 
 func (t *Transactor) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -148,15 +164,7 @@ func (t *Transactor) lockRows(ctx context.Context, sql string, id uint64) ([]uin
 	if !ok {
 		return nil, errNoTransaction
 	}
-	batch := &pgx.Batch{}
-	batch.Queue(`SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", t.lockTimeout.Milliseconds()))
-	batch.Queue(sql, id)
-	results := tx.SendBatch(ctx, batch)
-	defer results.Close()
-	if _, err := results.Exec(); err != nil {
-		return nil, translate(err)
-	}
-	rows, _ := results.Query()
+	rows, _ := tx.Query(ctx, sql, id)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[uint64])
 	return ids, translate(err)
 }
@@ -227,6 +235,8 @@ func translate(err error) error {
 		return errUnstorableText
 	case errors.As(err, &pgErr) && (pgErr.Code == deadlockDetected || pgErr.Code == lockNotAvailable):
 		return domain.ErrConcurrentChange
+	case errors.As(err, &pgErr) && (pgErr.Code == queryCanceled || pgErr.Code == idleInTransactionTimeout || pgErr.Code == transactionTimeout):
+		return domain.ErrDatabaseBusy
 	}
 	return err
 }

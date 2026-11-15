@@ -52,6 +52,7 @@ var (
 	ErrIdentityLinked            = errors.New("this identity is already linked to an account")
 	ErrAccountChanged            = errors.New("account was changed during sign-in, try again")
 	ErrConcurrentChange          = errors.New("a concurrent change got in the way, try again")
+	ErrDatabaseBusy              = errors.New("the database is busy, try again later")
 )
 
 type OAuthError struct {

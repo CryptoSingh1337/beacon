@@ -110,6 +110,7 @@ func TestAccount_Error(t *testing.T) {
 		{"code required", http.MethodDelete, `{}`, fmt.Errorf("%w: code is required", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: code is required", true},
 		{"wrong code", http.MethodDelete, `{"code": "000000"}`, fmt.Errorf("%w: code is incorrect", domain.ErrInvalidInput), http.StatusBadRequest, "invalid input: code is incorrect", true},
 		{"too many codes", http.MethodDelete, `{"code": "000000"}`, domain.ErrTooManyCodeAttempts, http.StatusTooManyRequests, domain.ErrTooManyCodeAttempts.Error(), true},
+		{"database busy", http.MethodDelete, `{"code": "000000"}`, domain.ErrDatabaseBusy, http.StatusServiceUnavailable, domain.ErrDatabaseBusy.Error(), true},
 		{"preview unexpected error", http.MethodGet, "", errors.New("pg: connection refused"), http.StatusInternalServerError, "internal server error", true},
 	}
 	for _, tt := range tests {

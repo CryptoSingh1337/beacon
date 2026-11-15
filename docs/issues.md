@@ -317,20 +317,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   without tracing it back to the request's own event.
 - **Fix:** Store the key or MCP source on the request and put it on the applied events.
 
-### ISS-115 · No statement or request timeout bounds database work
-
-**Type:** Gap · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** No `statement_timeout` or `idle_in_transaction_session_timeout` is set, and the 60-second write timeout
-  doesn't cancel a handler, so a slow query holds its connection until it ends. Only the scope locks set a
-  `lock_timeout` (5 seconds, per transaction); other lock waits have none.
-- **Where:** `NewPool` and `Transactor.lock` in `internal/adapter/outbound/postgres/postgres.go`; `App.Run` in
-  `cmd/init.go`.
-- **Impact:** The pool has 10 connections, so ten slow queries stall every request, and the slow-query log reports
-  them only afterwards. Writes queued on one project's lock each hold a connection for up to 5 seconds.
-- **Fix:** Set `statement_timeout` and `idle_in_transaction_session_timeout` per transaction, as the locks set
-  `lock_timeout` (a transaction pooler can't take startup parameters), or give each request a deadline.
-
 ### ISS-116 · `/healthz` answers OK when the database is unreachable
 
 **Type:** Gap · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -490,10 +476,24 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   client's comparison keys new rules by position.
 - **Fix:** Assign ids to new rules when the request is raised, and apply them as stored.
 
+### ISS-134 · `DELETE /me` can outlast the transaction timeout for a user in many organizations
+
+**Type:** Gap · **Area:** server/account · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** `DELETE /me` runs in one transaction, which `database.transaction_timeout` caps at 1 second. For each
+  organization the user is in, it runs a lock, two owner reads, and then either the organization's delete or the
+  leave and its audit events.
+- **Where:** `AccountApplicationService.DeleteAccount` in `internal/application/account.go`.
+- **Impact:** A user in many organizations, or one far from the database, gets
+  `503 the database is busy, try again later` every time and can't delete their account.
+- **Fix:** Batch the per-organization reads and writes, as organization delete batches its projects' rows, so the
+  statement count doesn't grow with the number of organizations.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-115 | No statement or request timeout bounds database work                                       | Fixed                                          | 2026-11-15 |
 | ISS-123 | Batch writes run one statement per item                                                    | Fixed                                          | 2026-11-15 |
 | ISS-122 | Segment and attribute usage checks scan every flag's rules                                 | Fixed                                          | 2026-11-15 |
 | ISS-126 | Verifying an email rewrites the whole user row                                             | Fixed                                          | 2026-11-15 |

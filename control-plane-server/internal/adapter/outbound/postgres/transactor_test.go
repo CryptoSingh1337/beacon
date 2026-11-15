@@ -184,7 +184,7 @@ func TestTransactor_LockTimeout(t *testing.T) {
 			pool := newTestPool(t)
 			owner := createUser(t, pool, "owner@example.com")
 			id := scope.create(t, pool, owner, "checkout")
-			transactor := &Transactor{pool: pool, lockTimeout: 100 * time.Millisecond}
+			transactor := NewTransactor(newTimeoutPool(t))
 
 			release := holdLock(t, transactor, scope, id, noWork)
 			waiter, _ := lockAfter(transactor, scope, id)
@@ -204,7 +204,7 @@ func TestTransactor_NestedLocksJoinTheTransaction(t *testing.T) {
 	pool := newTestPool(t)
 	owner := createUser(t, pool, "owner@example.com")
 	project := newProject(t, pool, owner.Id, "checkout")
-	transactor := &Transactor{pool: pool, lockTimeout: 200 * time.Millisecond}
+	transactor := NewTransactor(newTimeoutPool(t))
 
 	err := transactor.WithinTx(ctx, func(ctx context.Context) error {
 		if err := transactor.LockUser(ctx, owner.Id); err != nil {
@@ -260,7 +260,7 @@ func TestTransactor_LockOrganizationProjects(t *testing.T) {
 	if _, err := projects.Delete(ctx, []uint64{gone.Id}, owner.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	transactor := &Transactor{pool: pool, lockTimeout: 100 * time.Millisecond}
+	transactor := NewTransactor(newTimeoutPool(t))
 
 	locked, release, done := make(chan []uint64, 1), make(chan struct{}), make(chan error, 1)
 	go func() {

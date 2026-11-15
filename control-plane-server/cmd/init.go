@@ -42,12 +42,16 @@ func NewApp() *App {
 	ctx := context.Background()
 	dbCfg := app.Config.Database
 	app.Pool = util.MustFatalWithReturn(postgres.NewPool(ctx, postgres.PoolConfig{
-		Url:               dbCfg.Url,
-		MaxConns:          dbCfg.MaxConns,
-		MinConns:          dbCfg.MinConns,
-		MaxConnLifetime:   time.Duration(dbCfg.MaxConnLifetime) * time.Second,
-		MaxConnIdleTime:   time.Duration(dbCfg.MaxConnIdleTime) * time.Second,
-		HealthCheckPeriod: time.Duration(dbCfg.HealthCheckPeriod) * time.Second,
+		Url:                             dbCfg.Url,
+		MaxConns:                        dbCfg.MaxConns,
+		MinConns:                        dbCfg.MinConns,
+		MaxConnLifetime:                 time.Duration(dbCfg.MaxConnLifetime) * time.Second,
+		MaxConnIdleTime:                 time.Duration(dbCfg.MaxConnIdleTime) * time.Second,
+		HealthCheckPeriod:               time.Duration(dbCfg.HealthCheckPeriod) * time.Second,
+		LockTimeout:                     time.Duration(dbCfg.LockTimeout) * time.Millisecond,
+		StatementTimeout:                time.Duration(dbCfg.StatementTimeout) * time.Millisecond,
+		IdleInTransactionSessionTimeout: time.Duration(dbCfg.IdleInTransactionSessionTimeout) * time.Millisecond,
+		TransactionTimeout:              time.Duration(dbCfg.TransactionTimeout) * time.Millisecond,
 	}))
 	poolCfg := app.Pool.Config()
 	app.Logger.Info("Connected to database", "host", poolCfg.ConnConfig.Host, "port", poolCfg.ConnConfig.Port,
