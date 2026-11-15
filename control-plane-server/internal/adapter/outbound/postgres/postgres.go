@@ -132,13 +132,25 @@ func (t *Transactor) LockProject(ctx context.Context, projectId uint64) error {
 }
 
 func (t *Transactor) LockOrganizationProjects(ctx context.Context, organizationId uint64) ([]uint64, error) {
+	return t.lockRows(ctx, `SELECT id FROM projects WHERE organization_id = $1 AND NOT is_deleted ORDER BY id FOR NO KEY UPDATE`, organizationId)
+}
+
+func (t *Transactor) lock(ctx context.Context, sql string, id uint64) error {
+	ids, err := t.lockRows(ctx, sql, id)
+	if err == nil && len(ids) == 0 {
+		return domain.ErrNotFound
+	}
+	return err
+}
+
+func (t *Transactor) lockRows(ctx context.Context, sql string, id uint64) ([]uint64, error) {
 	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
 	if !ok {
 		return nil, errNoTransaction
 	}
 	batch := &pgx.Batch{}
 	batch.Queue(`SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", t.lockTimeout.Milliseconds()))
-	batch.Queue(`SELECT id FROM projects WHERE organization_id = $1 AND NOT is_deleted ORDER BY id FOR NO KEY UPDATE`, organizationId)
+	batch.Queue(sql, id)
 	results := tx.SendBatch(ctx, batch)
 	defer results.Close()
 	if _, err := results.Exec(); err != nil {
@@ -147,23 +159,6 @@ func (t *Transactor) LockOrganizationProjects(ctx context.Context, organizationI
 	rows, _ := results.Query()
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[uint64])
 	return ids, translate(err)
-}
-
-func (t *Transactor) lock(ctx context.Context, sql string, id uint64) error {
-	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
-	if !ok {
-		return errNoTransaction
-	}
-	batch := &pgx.Batch{}
-	batch.Queue(`SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", t.lockTimeout.Milliseconds()))
-	batch.Queue(sql, id)
-	results := tx.SendBatch(ctx, batch)
-	defer results.Close()
-	if _, err := results.Exec(); err != nil {
-		return translate(err)
-	}
-	var locked uint64
-	return translate(results.QueryRow().Scan(&locked))
 }
 
 func conn(ctx context.Context, pool *pgxpool.Pool) querier {

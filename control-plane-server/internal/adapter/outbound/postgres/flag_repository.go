@@ -189,10 +189,10 @@ func (r *FlagRepository) FindBySegment(ctx context.Context, environmentIds []uin
 }
 
 func (r *FlagRepository) FindEnvironmentIdsBySegment(ctx context.Context, environmentIds []uint64, key string) ([]uint64, error) {
-	return queryAll(ctx, r.pool, func(p FlagEnvironmentProjection) uint64 { return p.EnvironmentId }, `
-		SELECT DISTINCT environment_id FROM flags
+	return queryAll(ctx, r.pool, func(p IdProjection) uint64 { return p.Id }, `
+		SELECT DISTINCT environment_id AS id FROM flags
 		WHERE environment_id = ANY($1::bigint[]) AND NOT is_deleted AND segment_keys ? $2
-		ORDER BY environment_id`,
+		ORDER BY id`,
 		environmentIds, key,
 	)
 }
