@@ -44,14 +44,18 @@ type EvaluationEngine interface {
 
 type Transactor interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+	WithinOrganizationTx(ctx context.Context, organizationId uint64, fn func(ctx context.Context) error) error
+	WithinProjectTx(ctx context.Context, projectId uint64, fn func(ctx context.Context) error) error
+	LockUser(ctx context.Context, userId uint64) error
+	LockOrganization(ctx context.Context, organizationId uint64) error
+	LockProject(ctx context.Context, projectId uint64) error
 }
 
 type UserRepository interface {
 	FindById(ctx context.Context, id uint64) (domain.User, error)
 	FindByEmail(ctx context.Context, email string) (domain.User, error)
-	LockById(ctx context.Context, id uint64) (domain.User, error)
 	Create(ctx context.Context, user domain.User) (domain.User, error)
-	Update(ctx context.Context, user domain.User) (domain.User, error)
+	MarkEmailVerified(ctx context.Context, id uint64, verifiedAt time.Time) (domain.User, error)
 	UpdatePassword(ctx context.Context, user domain.User) (domain.User, error)
 	UpdateProfile(ctx context.Context, user domain.User) (domain.User, error)
 	IncrementVersion(ctx context.Context, id uint64) (domain.User, error)
@@ -92,7 +96,6 @@ type ProjectRepository interface {
 	FindByKey(ctx context.Context, key string) (domain.Project, error)
 	FindByIds(ctx context.Context, ids []uint64) ([]domain.Project, error)
 	FindByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error)
-	LockById(ctx context.Context, id uint64) (domain.Project, error)
 	Update(ctx context.Context, project domain.Project) (domain.Project, error)
 	Delete(ctx context.Context, id uint64, deletedBy uint64) (domain.Project, error)
 }
@@ -102,7 +105,6 @@ type EnvironmentRepository interface {
 	FindByProject(ctx context.Context, projectId uint64) ([]domain.Environment, error)
 	FindPageByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Environment], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
-	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error)
 	Update(ctx context.Context, environment domain.Environment) (domain.Environment, error)
 	SetProtected(ctx context.Context, projectId uint64, id uint64, protected bool, updatedBy uint64) (domain.Environment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Environment, error)
@@ -114,9 +116,8 @@ type ChangeRequestRepository interface {
 	FindPageByProject(ctx context.Context, projectId uint64, filter domain.ChangeRequestFilter, page domain.PageRequest) (domain.Page[domain.ChangeRequestWithActors], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequestWithActors, error)
 	FindPending(ctx context.Context, projectId uint64, environmentId *uint64) ([]domain.ChangeRequest, error)
-	LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error)
 	SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error
-	DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error
+	DeleteByEnvironment(ctx context.Context, projectId uint64, environmentId uint64, deletedBy uint64) error
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
 }
 
@@ -129,7 +130,7 @@ type FlagRepository interface {
 	FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindByAttributeText(ctx context.Context, environmentIds []uint64, text string, segmentTexts []string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindBySegmentText(ctx context.Context, environmentIds []uint64, text string, page domain.PageRequest) (domain.Page[domain.Flag], error)
-	LockByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
+	FindByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error)
 	Archive(ctx context.Context, environmentId uint64, ids []uint64, archivedBy uint64) error
@@ -171,8 +172,6 @@ type SegmentRepository interface {
 	FindByAttributeText(ctx context.Context, projectId uint64, text string, page domain.PageRequest) (domain.Page[domain.Segment], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.Segment, error)
 	FindByKeys(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error)
-	FindByKeysForShare(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error)
-	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Segment, error)
 	Update(ctx context.Context, segment domain.Segment) (domain.Segment, error)
 	Delete(ctx context.Context, projectId uint64, id uint64, deletedBy uint64) (domain.Segment, error)
 	DeleteByProject(ctx context.Context, projectId uint64, deletedBy uint64) error
@@ -192,8 +191,6 @@ type PolicyRepository interface {
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Policy], error)
 	FindByName(ctx context.Context, projectId uint64, name string) (domain.Policy, error)
 	FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
-	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error)
-	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error)
 	IsInUse(ctx context.Context, id uint64) (bool, error)
 	Create(ctx context.Context, policy domain.Policy) (domain.Policy, error)
 	Update(ctx context.Context, policy domain.Policy) (domain.Policy, error)
@@ -205,8 +202,7 @@ type RoleRepository interface {
 	FindByProject(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.RoleWithPolicies], error)
 	FindById(ctx context.Context, projectId uint64, id uint64) (domain.RoleWithPolicies, error)
 	FindByName(ctx context.Context, projectId uint64, name string) (domain.Role, error)
-	FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Role, error)
-	LockById(ctx context.Context, projectId uint64, id uint64) (domain.Role, error)
+	FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Role, error)
 	IsInUse(ctx context.Context, id uint64, now time.Time) (bool, error)
 	Create(ctx context.Context, role domain.Role) (domain.Role, error)
 	Update(ctx context.Context, role domain.Role) (domain.Role, error)
@@ -230,7 +226,7 @@ type AccessRepository interface {
 	BumpMemberVersion(ctx context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error)
 	SetMemberPolicy(ctx context.Context, projectId uint64, userId uint64, version uint64, policy domain.PolicyDocument, updatedBy uint64) (domain.ProjectMember, error)
 	RemoveMemberPolicy(ctx context.Context, projectId uint64, userId uint64, version uint64, updatedBy uint64) (domain.ProjectMember, error)
-	LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
+	FindProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error)
 	DeleteMember(ctx context.Context, projectId uint64, userId uint64, version uint64, deletedBy uint64) error
 	DeleteProjectMembers(ctx context.Context, projectId uint64, deletedBy uint64) error
 	DeleteMembershipsInOrganization(ctx context.Context, organizationId uint64, userId uint64, deletedBy uint64) ([]uint64, error)
@@ -261,8 +257,7 @@ type OrganizationRepository interface {
 	FindMember(ctx context.Context, organizationId uint64, userId uint64) (domain.OrganizationMember, error)
 	FindMembers(ctx context.Context, organizationId uint64, page domain.PageRequest) (domain.Page[domain.OrganizationMemberWithUser], error)
 	FindMembershipsByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
-	LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
-	LockOwnersByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error)
+	FindOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error)
 	SetMemberRole(ctx context.Context, organizationId uint64, userId uint64, current domain.OrganizationRole, role domain.OrganizationRole, updatedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMember(ctx context.Context, organizationId uint64, userId uint64, role domain.OrganizationRole, deletedBy uint64) (domain.OrganizationMemberWithUser, error)
 	DeleteMembers(ctx context.Context, organizationId uint64, deletedBy uint64) error

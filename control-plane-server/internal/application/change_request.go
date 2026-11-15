@@ -32,8 +32,8 @@ func (s *ChangeRequestApplicationService) GetChangeRequest(ctx context.Context, 
 
 func (s *ChangeRequestApplicationService) ApproveChangeRequest(ctx context.Context, command domain.ApproveChangeRequestCommand) (domain.ChangeRequestWithActors, error) {
 	var approved domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		request, err := s.changeRequests.LockPending(ctx, command.Access, command.ChangeRequestId)
+	err := s.transactor.WithinProjectTx(ctx, command.Access.ProjectId, func(ctx context.Context) error {
+		request, err := s.changeRequests.GetPending(ctx, command.Access, command.ChangeRequestId)
 		if err != nil {
 			return err
 		}
@@ -70,8 +70,8 @@ func (s *ChangeRequestApplicationService) ApproveChangeRequest(ctx context.Conte
 
 func (s *ChangeRequestApplicationService) CloseChangeRequest(ctx context.Context, command domain.CloseChangeRequestCommand) (domain.ChangeRequestWithActors, error) {
 	var closed domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		request, err := s.changeRequests.LockPending(ctx, command.Access, command.ChangeRequestId)
+	err := s.transactor.WithinProjectTx(ctx, command.Access.ProjectId, func(ctx context.Context) error {
+		request, err := s.changeRequests.GetPending(ctx, command.Access, command.ChangeRequestId)
 		if err != nil {
 			return err
 		}

@@ -154,6 +154,15 @@ func newInvitationFixture() invitationFixture {
 	return f
 }
 
+func (f invitationFixture) accept(command domain.AcceptInvitationCommand) (domain.Project, bool, error) {
+	invitation, project, err := f.svc.FindAcceptable(context.Background(), command)
+	if err != nil {
+		return domain.Project{}, false, err
+	}
+	added, err := f.svc.Accept(context.Background(), invitation, project, command.UserId)
+	return project, added, err
+}
+
 func (f invitationFixture) addInvitation(invitation domain.Invitation) {
 	f.invitations.invitations[invitation.Id] = invitation
 	f.invitations.nextId = max(f.invitations.nextId, invitation.Id)
@@ -351,7 +360,7 @@ func TestAcceptInvitation(t *testing.T) {
 	f.addInvitation(domain.Invitation{Id: 1, ProjectId: 5, Email: "bob@example.com", RoleId: releaseRoleId, TokenHash: hashToken("token"), ExpiresAt: now.Add(time.Hour), CreatedBy: 3})
 	command := domain.AcceptInvitationCommand{UserId: 9, Email: "Bob@example.com", Token: "token"}
 
-	project, added, err := f.svc.Accept(context.Background(), command)
+	project, added, err := f.accept(command)
 	if err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
@@ -374,7 +383,7 @@ func TestAcceptInvitation(t *testing.T) {
 		t.Fatalf("organization members = %+v, want [%+v]", f.organizations.members, organizationMember)
 	}
 
-	if _, _, err := f.svc.Accept(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+	if _, _, err := f.accept(command); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Accept err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
@@ -384,7 +393,7 @@ func TestAcceptInvitation_KeepsAnOrganizationRole(t *testing.T) {
 	f.organizations.addMember(4, 9, domain.ADMIN)
 	f.addInvitation(domain.Invitation{Id: 1, ProjectId: 5, Email: "bob@example.com", RoleId: viewerRoleId, TokenHash: hashToken("token"), ExpiresAt: now.Add(time.Hour), CreatedBy: 3})
 
-	_, added, err := f.svc.Accept(context.Background(), domain.AcceptInvitationCommand{UserId: 9, Email: "bob@example.com", Token: "token"})
+	_, added, err := f.accept(domain.AcceptInvitationCommand{UserId: 9, Email: "bob@example.com", Token: "token"})
 	if err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
@@ -426,7 +435,7 @@ func TestAcceptInvitation_Rejected(t *testing.T) {
 				f.access.addMember(5, 9, viewerRoleId)
 			}
 			before := len(f.access.members)
-			_, _, err := f.svc.Accept(context.Background(), domain.AcceptInvitationCommand{UserId: 9, Email: tt.email, Token: tt.token})
+			_, _, err := f.accept(domain.AcceptInvitationCommand{UserId: 9, Email: tt.email, Token: tt.token})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

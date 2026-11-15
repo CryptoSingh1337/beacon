@@ -25,7 +25,7 @@ func (s *RoleApplicationService) ListRoles(ctx context.Context, query domain.Lis
 
 func (s *RoleApplicationService) CreateRole(ctx context.Context, command domain.CreateRoleCommand) (domain.RoleWithPolicies, error) {
 	var role domain.RoleWithPolicies
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		role, err = s.roles.Create(ctx, command)
 		if err != nil {
@@ -42,7 +42,7 @@ func (s *RoleApplicationService) CreateRole(ctx context.Context, command domain.
 
 func (s *RoleApplicationService) UpdateRole(ctx context.Context, command domain.UpdateRoleCommand) (domain.RoleWithPolicies, error) {
 	var role domain.RoleWithPolicies
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		role, err = s.roles.Update(ctx, command)
 		if err != nil {
@@ -58,7 +58,7 @@ func (s *RoleApplicationService) UpdateRole(ctx context.Context, command domain.
 }
 
 func (s *RoleApplicationService) DeleteRole(ctx context.Context, command domain.DeleteRoleCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		role, err := s.roles.Delete(ctx, command)
 		if err != nil {
 			return err

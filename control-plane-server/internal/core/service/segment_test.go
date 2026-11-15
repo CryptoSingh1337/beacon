@@ -15,8 +15,6 @@ import (
 type fakeSegments struct {
 	segments        map[uint64]domain.Segment
 	nextId          uint64
-	shared          []string
-	locked          []uint64
 	searched        []uint64
 	deletedProjects []uint64
 }
@@ -86,16 +84,6 @@ func (f *fakeSegments) FindByKeys(_ context.Context, projectId uint64, keys []st
 		}
 	}
 	return segments, nil
-}
-
-func (f *fakeSegments) FindByKeysForShare(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error) {
-	f.shared = append(f.shared, keys...)
-	return f.FindByKeys(ctx, projectId, keys)
-}
-
-func (f *fakeSegments) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Segment, error) {
-	f.locked = append(f.locked, id)
-	return f.FindById(ctx, projectId, id)
 }
 
 func (f *fakeSegments) Update(ctx context.Context, segment domain.Segment) (domain.Segment, error) {
@@ -248,9 +236,6 @@ func TestDeleteSegment(t *testing.T) {
 			deleted, err := f.svc.Delete(context.Background(), domain.DeleteSegmentCommand{UserId: 4, ProjectId: 5, SegmentId: segment.Id})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("Delete err = %v, want %v", err, tt.want)
-			}
-			if !slices.Equal(f.segments.locked, []uint64{segment.Id}) {
-				t.Fatalf("locked %v, want the segment locked first", f.segments.locked)
 			}
 			if stored := f.segments.segments[segment.Id]; stored.IsDeleted != (tt.want == nil) || (tt.want == nil && deleted.Key != "beta-riders") {
 				t.Fatalf("stored = %+v, deleted = %+v, want deleted only when unused", stored, deleted)

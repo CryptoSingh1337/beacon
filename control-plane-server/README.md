@@ -160,6 +160,9 @@ Conventions that hold for every route:
   invitation, answer `400`, `403` or `404` instead.
 - A rejected token's message gives the reason after `invalid or expired token: `, such as `token is expired`,
   `unknown signing key`, `token was revoked` or `API key was revoked`.
+- A write waits for other writes in its project or organization ([Concurrency](#concurrency)). One that waits more
+  than 5 seconds, or loses a deadlock, answers `409 a concurrent change got in the way, try again` and changes
+  nothing, so retrying is safe.
 - Emails are sent after the database work commits, and the request waits for them, except
   [forgot password](#password-reset-change-and-sign-out-everywhere)'s. A failed send is logged and the request still
   succeeds. A send gives up after 10 seconds (`sendTimeout` in `internal/adapter/outbound/mailer/mailer.go`), and
@@ -260,7 +263,7 @@ curl -X POST localhost:9090/evaluate \
 | `401`  | Wrong email or password, or an invalid or expired token, including an `mfa_token` whose user changed `version` or turned TOTP off since                                                                                                                                                                                                                                                                         |
 | `403`  | The account is locked or deleted, or its email (for Google, the Google account's email) isn't verified                                                                                                                                                                                                                                                                                                          |
 | `404`  | `enable` with no TOTP setup to confirm                                                                                                                                                                                                                                                                                                                                                                          |
-| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), `disable` while it's off (`TOTP is off`), a Google sign-in that lost a [race](#google-sign-in) twice, or the user's role in an organization `DELETE /me` leaves changed meanwhile                                                                                                                              |
+| `409`  | The email is already registered, TOTP setup or `enable` while TOTP is on (`TOTP is already on`), `disable` while it's off (`TOTP is off`), or a Google sign-in that lost a [race](#google-sign-in) twice                                                                                                                                                                                                        |
 | `429`  | Too many failed sign-ins on the account from the IP or in all, too many wrong codes (`too many wrong codes, try again later`), or too many requests from one IP                                                                                                                                                                                                                                                 |
 
 `GET /me` and every route that returns the user include `has_password`, `false` for an account that signs in only with
@@ -452,9 +455,10 @@ curl -X POST localhost:9090/sign-in/mfa -H 'Content-Type: application/json' -H '
 - The session confirms the deletion. While TOTP is on, `code` must hold a code from the app or a recovery code, checked
   and counted as in [Two-factor authentication](#two-factor-authentication) before anything changes; without TOTP the
   body can be left out.
-- `DELETE /me` first locks the owner rows of every organization the user owns
-  (`OrganizationRepository.LockOwnersByUser`), so a co-owner can't leave meanwhile, then decides again, so a stale
-  preview doesn't matter. In one transaction it:
+- `DELETE /me` locks the user, then each of their organizations in id order, and decides under each organization's
+  [lock](#concurrency) whether the user is its only `OWNER`, so a co-owner can't leave meanwhile and a stale preview
+  doesn't matter. An organization deleted, or a membership removed, before its lock is taken is skipped. In one
+  transaction it:
   - deletes each organization the user is the only `OWNER` of, as `DELETE /organizations/:orgKey` does;
   - leaves every other organization and its projects, as `DELETE /organizations/:orgKey/members/me` does;
   - revokes the personal API keys and [OAuth grants](#oauth), turns TOTP off, soft-deletes the user's identities, and
@@ -533,7 +537,7 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 | `400`  | Invalid JSON, `name` missing or over 255 characters, `role` missing or not `OWNER`, `ADMIN` or `MEMBER`, an invalid email, `token` missing, or a non-numeric id                                                                                    |
 | `403`  | The user's role doesn't allow the action, an admin grants, changes or removes `OWNER` or invites as `OWNER`, or the user accepts an invitation sent to another email                                                                               |
 | `404`  | The user isn't a member of the organization, or the organization, member or invitation doesn't exist, or the invitation was revoked or accepted, or has expired                                                                                    |
-| `409`  | The email belongs to a member, another invitation to it was created at the same moment, the user accepting is already a member, the change would leave no `OWNER`, or the member's role changed meanwhile (`member was changed since you read it`) |
+| `409`  | The email belongs to a member, another invitation to it was created at the same moment, the user accepting is already a member or the change would leave no `OWNER`                                                                                |
 | `429`  | The user sent 50 invitation emails, or the email received 5, in the last 24 hours, counting project invitations too (see [Invitations](#invitations))                                                                                              |
 
 - An organization is `{id, key, name, created_at, updated_at}`.
@@ -550,10 +554,9 @@ An organization owns projects. Its members each hold one fixed role: `OWNER`, `A
 - Only an `OWNER` grants, changes or removes `OWNER`, or invites as `OWNER`. What each role may do otherwise is in
   [Organization roles](#organization-roles).
 - An organization always keeps an `OWNER`. Leaving, removal or a role change that would drop the last one answers
-  `409`; it first locks the owner rows (`OrganizationRepository.LockOwners`), so two owners can't both leave.
-- A role change, removal or leave applies only while the member still has the role it was checked against
-  (`OrganizationRepository.SetMemberRole` and `DeleteMember` match `role` in the `UPDATE`), and answers `409`
-  otherwise, so an admin's change can't land on a member an owner made `OWNER` meanwhile.
+  `409`. Every member change holds the organization's [lock](#concurrency), so two owners can't both leave.
+- A role change, removal or leave also matches the role it was checked against in the `UPDATE`
+  (`OrganizationRepository.SetMemberRole` and `DeleteMember`), as a backstop to the lock.
 - Leaving or being removed also removes the user from every project in the organization
   (`AccessRepository.DeleteMembershipsInOrganization`), even as a project's last `OWNER`.
 - Invitations work like [project invitations](#invitations): the email links to
@@ -672,9 +675,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - Saving doesn't compare rules with the project's [context attributes](#context-attributes);
   `POST .../attributes/check` reports mismatches as warnings.
 - A rule can refer to the project's [segments](#segments) with `in segment "<key>"`. Saving checks that each key names
-  one of them, or answers `400 rule N: invalid input: unknown segment "vip"`. It reads them `FOR SHARE` in the save's
-  transaction (`SegmentRepository.FindByKeysForShare`), so a segment can't be deleted while a save that uses it is in
-  flight.
+  one of them, or answers `400 rule N: invalid input: unknown segment "vip"`. The save and a segment delete both hold
+  the project's [lock](#concurrency), so a segment can't be deleted while a save that uses it is in flight.
 - A rule sent without `id` gets a new one. Send a rule's `id` back to keep it across edits; an `id` that isn't one of
   the flag's current rules, or that appears twice, answers `400`.
 - A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
@@ -733,8 +735,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - Both take 1 to 100 ids (`maxArchivedFlags` in `internal/core/service/flag.go`) and change all of them or none. A
   repeated id, or one that isn't a flag in the environment, answers `400`.
 - Only a flag that's off can be archived, so archiving never changes what services get. If one is on, the request
-  answers `409` naming it. The flags are locked while they're checked (`FlagRepository.LockByIds`, `FOR UPDATE`), so
-  none can be turned on in between.
+  answers `409` naming it. Archiving and PATCH both hold the project's [lock](#concurrency), so none can be turned on
+  in between.
 - `archived_at` is when the flag was archived, or `null` while it's active. Archiving an archived flag keeps its
   `archived_at`, and unarchiving an active one changes nothing. An unarchived flag is still off.
 - An archived flag is read-only: PUT, PATCH and restore answer `409 flag is archived`. GET, the test route, its
@@ -939,8 +941,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/attributes/check \
 - PUT replaces `type`, `description`, `allowed_values` and `identifier`, and must send the `version` it read. Each PUT
   adds 1 in the same conditional `UPDATE` (`ContextAttributeRepository.Update`), like flags.
 - Deletes are soft and free the path.
-- Creates and imports lock the project row (`ProjectRepository.LockById`, `FOR NO KEY UPDATE`) before checking paths
-  and the limit, so concurrent requests can't declare overlapping paths or pass 500.
+- Creates and imports check paths and the limit under the project's [lock](#concurrency), so concurrent requests
+  can't declare overlapping paths or pass 500.
 
 #### Importing from sample data
 
@@ -1083,10 +1085,10 @@ A segment can't be deleted while a flag's rules refer to it, so no rule can star
 - A flag counts in every environment of the project, archived or not, whatever the caller may read; a deleted flag and
   a flag's [versions](#version-history) don't. The `409` names no flag, since it may be in an environment the caller
   can't read. `GET .../segments/:segmentId/flags` lists the ones they can.
-- The delete locks the segment (`SegmentRepository.LockById`, `FOR UPDATE`) and then pages through the candidate flags
-  (`FlagRepository.FindBySegmentText`), confirming each with the engine's `Inspect`.
-- A flag save reads the segments it names `FOR SHARE`, so the two wait for each other: a delete that comes second sees
-  the saved flag, and a save that comes second answers `400 unknown segment`.
+- The delete pages through the candidate flags (`FlagRepository.FindBySegmentText`), confirming each with the
+  engine's `Inspect`.
+- The delete and a flag save both hold the project's [lock](#concurrency), so one waits for the other: a delete that
+  comes second sees the saved flag, and a save that comes second answers `400 unknown segment`.
 
 #### Flags using a segment
 
@@ -1155,11 +1157,11 @@ request instead of `200` or `201`.
   `dark: a change request is already pending (#12)` (`ChangeRequestDomainService.Raise`).
 - Flags match by key in the request's environment: a create counts its key, and archive, unarchive and promote count
   every flag they name. Segment requests match by segment, and a flag request never blocks one.
-- Raising a flag request locks its environment (`EnvironmentRepository.LockById`, `FOR NO KEY UPDATE`) before the
-  check, so two raises can't both pass it. A segment raise already holds the segment's lock
-  (`SegmentDomainService.ProtectedEnvironments`).
-- Approving locks the request and applies it in one transaction, through the same code as a direct write, so versions
-  are saved and rules validated as usual.
+- Raising, approving and closing hold the project's [lock](#concurrency), so two raises can't both pass the check
+  and a request can't be approved twice or approved while it's being closed. A write also reads whether its
+  environment is protected under that lock, so turning protection on can't let a write through without a request.
+- Approving applies the request in the same transaction, through the same code as a direct write, so versions are
+  saved and rules validated as usual.
 - Approving fails if any target's `version` changed since the request was raised, such as through a direct write
   while protection was off. A `FLAG_PATCH` also fails if a `before` value changed, because PATCH doesn't bump
   `version`. A failed approval leaves the request `PENDING`: its author or an approver closes it, and the author
@@ -1169,9 +1171,9 @@ request instead of `200` or `201`.
 - A `GRADUAL` rollout a request sets starts at approval if its `starts_at` has passed by then, so a late approval
   doesn't jump to a later step. A future `starts_at`, or the one the flag already has, stays (`approvedRollout` in
   `internal/core/service/rollout.go`). Restoring keeps the version's `starts_at`, as a direct restore does.
-- Whether a segment is in use is checked under the same lock as [deleting one](#deleting-a-segment), so a flag save
-  can't start using it during the check (`SegmentDomainService.ProtectedEnvironments`). A pending flag request doesn't
-  count as using a segment.
+- Whether a segment is in use is checked under the project's lock, as for [deleting one](#deleting-a-segment), so a
+  flag save can't start using it during the check (`SegmentDomainService.ProtectedEnvironments`). A pending flag
+  request doesn't count as using a segment.
 - A request stays pending if protection is turned off, and outlives its author's access, like an invitation.
 
 **Who can do what**
@@ -1231,8 +1233,8 @@ request instead of `200` or `201`.
 - Every invitation created counts, including resent, revoked and accepted ones and those whose email failed. Each
   invitation repository counts its own table (`CountSentBy` and `CountSentTo`), and `checkInvitationEmails` adds them.
   Past either limit, inviting answers `429` and changes nothing: a pending invitation stays as it was.
-- Inviting locks the inviter's row (`UserRepository.LockById`, `FOR NO KEY UPDATE`) before counting, so parallel
-  invitations from one user stop at their limit. Parallel invitations from different users to one email aren't
+- Inviting locks the inviter, then the project or organization, before counting ([Concurrency](#concurrency)), so
+  parallel invitations from one user stop at their limit. Parallel invitations from different users to one email aren't
   serialized, so each can take its last slot.
 - The invitee accepts while signed in with the invited email, so a new user signs up with it first. Accepting makes
   them a member with the role, with the inviter as `created_by`, and works once. It also makes them a `MEMBER` of the
@@ -1264,7 +1266,7 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 | `400`  | Invalid JSON, `version`, `role_ids` or `document` missing, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
 | `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                                  |
 | `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                              |
-| `409`  | The change would leave the project without an `OWNER`, `version` isn't the member's current one, or the member changed while being removed (`member was changed since you read it`)                                         |
+| `409`  | The change would leave the project without an `OWNER`, or `version` isn't the member's current one (`member was changed since you read it`)                                                                                 |
 
 - A member is `{user_id, name, email, image, roles, policy, version, joined_at}`; `:userId` is its `user_id`. `roles`
   is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
@@ -1275,16 +1277,15 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
 - `DELETE .../policy` at the current `version` on a member with no policy answers `200` and changes nothing.
 - `PUT .../roles` replaces the member's roles with `role_ids`, which needs at least one. Roles the member keeps are left
   in place. `joined_at` is when they became a member and never changes.
-- A project always keeps an `OWNER`. Dropping `OWNER` from a member or removing one first locks the project's owner
-  rows (`AccessRepository.LockProjectOwners`, `SELECT ... FOR UPDATE`), so two owners demoting each other can't both
-  succeed. Removal from the [organization](#organizations) is the exception: its owners and admins still own the
-  project.
+- A project always keeps an `OWNER`. Member changes hold the project's [lock](#concurrency), so two owners demoting
+  each other can't both succeed. Removal from the [organization](#organizations) is the exception: its owners and
+  admins still own the project.
 - The inline policy applies to that member only, in addition to their roles. It names this project's resources only;
   `DELETE .../policy` clears it.
 - Removing a member soft-deletes their membership and roles. Removing an owner needs an owner, except that a member can
   remove themselves, unless they are the last owner.
-- Removal deletes the member only at the `version` it read (`AccessRepository.DeleteMember`) and answers `409`
-  otherwise, so a member whose roles changed meanwhile, such as one an owner just made `OWNER`, stays.
+- Removal deletes the member only at the `version` it read (`AccessRepository.DeleteMember`), as a backstop to the
+  lock.
 - `DELETE .../members/me` removes the signed-in user under the same rules.
 
 ### Roles
@@ -1919,15 +1920,62 @@ go list -deps ./internal/adapter/... | grep 'control-plane-server/internal/core/
 The evaluation engine sits behind the `EvaluationEngine` outbound port, whose adapter translates engine errors into
 `domain` errors.
 
+### Concurrency
+
+A write locks the scope it works in before it checks anything, so two writes in one scope never interleave. The lock
+is on the scope's own row, and only the transactor takes it (`internal/adapter/outbound/postgres/postgres.go`):
+
+| Scope        | Transactor                                 | Taken by                                                                                                                                            |
+|--------------|--------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| Project      | `WithinProjectTx`, `LockProject`           | Every write under `/projects/:projectKey`, change requests included                                                                                 |
+| Organization | `WithinOrganizationTx`, `LockOrganization` | Every write under `/organizations/:orgKey`, creating a project included                                                                             |
+| User         | `LockUser`                                 | Inviting (the inviter's email count), accepting either invitation, creating an organization and `DELETE /me` (the user's set of organizations)      |
+
+- The lock is `SELECT id ... WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`. Reads, Evaluate included, never wait
+  on it, and foreign-key checks don't conflict with it. A write that waited on a scope deleted meanwhile answers `404`.
+- Under Postgres's default `READ COMMITTED`, every statement after the lock sees what earlier holders committed, so a
+  check made under the lock holds until the transaction commits. Domain services read and write; they never lock.
+- A request that crosses scopes runs in `WithinTx` and takes its locks in one order: the user, then each organization
+  in id order followed by its own projects in id order. Nothing locks a user after anything else, or an organization
+  after one of its own projects, so these locks can't deadlock.
+  - Inviting: the inviter, then the project or organization.
+  - Accepting a project invitation: the invitee, then the organization and the project, once the token has named them.
+  - Accepting an organization invitation: the invitee, then the organization.
+  - Leaving a project: the project, once its key has named it.
+  - Deleting an organization: the organization, then each project as it's deleted.
+  - `DELETE /me`: the user, then each organization and the projects of any it deletes.
+- In those loops, a lock that answers `404` means the scope is already gone, and the loop skips it. Any other error
+  aborts the request.
+- Plain `WithinTx` is only for user flows and the requests above. `grep -n 'WithinTx(' internal/application/*.go` lists
+  `account.go`, `auth.go`, `invitation.go`, `member.go`, `organization.go`, `organization_invitation.go` and `totp.go`.
+- Each lock sets a transaction-local `lock_timeout` of 5 seconds (`defaultLockTimeout`), which also works behind a
+  transaction-mode pooler. A lock still waiting after that, or a deadlock Postgres breaks, answers
+  `409 a concurrent change got in the way, try again` (`domain.ErrConcurrentChange`).
+- Writes in one project run one at a time. Most take milliseconds, but a long one, such as a 500-attribute import or a
+  100-flag promote, holds up every other write in the project, turning a flag off included (ISS-122, ISS-123). Each
+  queued write holds a pooled connection, so a pile-up on one project can slow other requests too (ISS-115).
+- Removing an organization member removes their project memberships in one statement under the organization's lock,
+  without the projects' locks. It's the only write that changes another scope's rows without that scope's lock. It's
+  safe because every project membership is created under the organization's lock.
+- Authorization is checked when the request arrives, before the lock, so a permission removed while a request waits
+  doesn't stop it. Creating a project is the exception: it checks again under the organization's lock that the caller
+  is still a member, so a removed member can't leave a project behind.
+- Not every guard is a lock. A `version` in the body catches a stale client, conditional `UPDATE`s catch a row changed
+  since it was read, and unique indexes catch two inserts of one key. Bookkeeping, such as a key's `last_used_at` or
+  the sign-in counters, takes no lock.
+- The per-address [invitation](#invitations) limit has no row to lock, so it isn't serialized.
+
 ### Adding a service
 
 1. Define its interface in `internal/core/port/inbound.go` and add a field to `port.Services`.
 2. Put its business rules in a domain service in `internal/core/service/`, with a constructor that takes only what it
    uses. Construct it in `service.New`.
-3. Implement the inbound port in `internal/application/`, wrapping work that must be atomic in `Transactor.WithinTx`.
-   Construct it in `application.New`. A write in a project or an organization records its [audit event](#audit-log)
-   here, through `AuditDomainService`, in the same `WithinTx` after the domain call succeeds. Domain services never
-   record events, so their write methods return the row they touched for the event to name.
+3. Implement the inbound port in `internal/application/`, running each write in the transactor method of its
+   [scope](#concurrency): `WithinProjectTx` in a project, `WithinOrganizationTx` in an organization, and `WithinTx`
+   only for user flows. Construct it in `application.New`. A write in a project or an organization records its
+   [audit event](#audit-log) here, through `AuditDomainService`, in the same transaction after the domain call
+   succeeds. Domain services never record events, so their write methods return the row they touched for the event to
+   name.
 4. Add a handler in `internal/adapter/inbound/rest/handlers/` and its routes, wrapped in `v1(...)`, in `rest/routes.go`.
    Handlers return errors instead of writing error responses; map new domain errors to status codes in `statusFor` in
    `handlers/errors.go`.

@@ -102,9 +102,6 @@ func TestChangeRequestRepository(t *testing.T) {
 	if _, err := requests.FindById(ctx, other.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindById in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if _, err := requests.LockById(ctx, other.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById in another project err = %v, want %v", err, domain.ErrNotFound)
-	}
 
 	segmentRequest, err := requests.Create(ctx, request(project.Id, nil, "beta-riders"))
 	if err != nil {
@@ -202,7 +199,13 @@ func TestChangeRequestRepository(t *testing.T) {
 		t.Fatalf("pending segment requests = %v, want this project's segment request", ids)
 	}
 
-	if err := requests.DeleteByEnvironment(ctx, staging.Id, user.Id); err != nil {
+	if err := requests.DeleteByEnvironment(ctx, other.Id, staging.Id, user.Id); err != nil {
+		t.Fatalf("DeleteByEnvironment in another project: %v", err)
+	}
+	if _, err := requests.FindById(ctx, project.Id, stagingRequest.Id); err != nil {
+		t.Fatalf("FindById after a delete in another project: %v, want the request kept", err)
+	}
+	if err := requests.DeleteByEnvironment(ctx, project.Id, staging.Id, user.Id); err != nil {
 		t.Fatalf("DeleteByEnvironment: %v", err)
 	}
 	if _, err := requests.FindById(ctx, project.Id, stagingRequest.Id); !errors.Is(err, domain.ErrNotFound) {
@@ -237,11 +240,11 @@ func TestEnvironmentRepository_Protection(t *testing.T) {
 	if created.Protected {
 		t.Fatalf("created = %+v, want it unprotected", created)
 	}
-	if locked, err := environments.LockById(ctx, project.Id, created.Id); err != nil || locked.Id != created.Id {
-		t.Fatalf("LockById = %+v, %v, want the environment", locked, err)
+	if locked, err := environments.FindById(ctx, project.Id, created.Id); err != nil || locked.Id != created.Id {
+		t.Fatalf("FindById = %+v, %v, want the environment", locked, err)
 	}
-	if _, err := environments.LockById(ctx, other.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById in another project err = %v, want %v", err, domain.ErrNotFound)
+	if _, err := environments.FindById(ctx, other.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById in another project err = %v, want %v", err, domain.ErrNotFound)
 	}
 
 	protected, err := environments.SetProtected(ctx, project.Id, created.Id, true, user.Id)
@@ -271,7 +274,7 @@ func TestEnvironmentRepository_Protection(t *testing.T) {
 	if _, err := environments.Delete(ctx, project.Id, created.Id, user.Id); err != nil {
 		t.Fatalf("Delete after turning protection off: %v", err)
 	}
-	if _, err := environments.LockById(ctx, project.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
+	if _, err := environments.FindById(ctx, project.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 }

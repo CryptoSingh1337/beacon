@@ -46,7 +46,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
-	roles, err := s.roles.FindByIdsForShare(ctx, command.Access.ProjectId, []uint64{command.RoleId})
+	roles, err := s.roles.FindByIds(ctx, command.Access.ProjectId, []uint64{command.RoleId})
 	if err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
@@ -60,7 +60,7 @@ func (s *InvitationDomainService) Invite(ctx context.Context, command domain.Inv
 		return domain.PendingInvitation{}, "", err
 	}
 	now := s.now()
-	if err := checkInvitationEmails(ctx, s.users, s.invitations, s.organizationInvitations, command.UserId, email, now); err != nil {
+	if err := checkInvitationEmails(ctx, s.invitations, s.organizationInvitations, command.UserId, email, now); err != nil {
 		return domain.PendingInvitation{}, "", err
 	}
 	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.Access.ProjectId, email, command.UserId)
@@ -126,58 +126,62 @@ func (s *InvitationDomainService) Revoke(ctx context.Context, command domain.Rev
 	return s.invitations.Delete(ctx, command.ProjectId, command.InvitationId, command.UserId)
 }
 
-func (s *InvitationDomainService) Accept(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Project, bool, error) {
+func (s *InvitationDomainService) FindAcceptable(ctx context.Context, command domain.AcceptInvitationCommand) (domain.Invitation, domain.Project, error) {
 	invitation, err := s.invitations.FindPendingByTokenHash(ctx, hashToken(command.Token))
 	if err != nil {
-		return domain.Project{}, false, err
+		return domain.Invitation{}, domain.Project{}, err
 	}
-	now := s.now()
-	if !now.Before(invitation.ExpiresAt) {
-		return domain.Project{}, false, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
+	if !s.now().Before(invitation.ExpiresAt) {
+		return domain.Invitation{}, domain.Project{}, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
 	}
 	if !strings.EqualFold(invitation.Email, command.Email) {
-		return domain.Project{}, false, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
+		return domain.Invitation{}, domain.Project{}, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
 	}
-	roles, err := s.roles.FindByIdsForShare(ctx, invitation.ProjectId, []uint64{invitation.RoleId})
+	project, err := s.projects.FindById(ctx, invitation.ProjectId)
 	if err != nil {
-		return domain.Project{}, false, err
+		return domain.Invitation{}, domain.Project{}, err
+	}
+	return invitation, project, nil
+}
+
+func (s *InvitationDomainService) Accept(ctx context.Context, invitation domain.Invitation, project domain.Project, userId uint64) (bool, error) {
+	roles, err := s.roles.FindByIds(ctx, invitation.ProjectId, []uint64{invitation.RoleId})
+	if err != nil {
+		return false, err
 	}
 	if len(roles) == 0 {
-		return domain.Project{}, false, fmt.Errorf("%w: the invitation's role no longer exists", domain.ErrNotFound)
+		return false, fmt.Errorf("%w: the invitation's role no longer exists", domain.ErrNotFound)
 	}
-	if _, err := s.invitations.Accept(ctx, invitation.Id, command.UserId, now); err != nil {
-		return domain.Project{}, false, err
+	now := s.now()
+	if _, err := s.invitations.Accept(ctx, invitation.Id, userId, now); err != nil {
+		return false, err
 	}
 	member, err := s.access.CreateMember(ctx, domain.ProjectMember{
 		ProjectId: invitation.ProjectId,
-		UserId:    command.UserId,
+		UserId:    userId,
 		CreatedBy: invitation.CreatedBy,
 		CreatedAt: now,
 	})
 	if err != nil {
-		return domain.Project{}, false, err
+		return false, err
 	}
 	if err := s.access.SetMemberRoles(ctx, member.Id, []uint64{invitation.RoleId}, invitation.CreatedBy, now); err != nil {
-		return domain.Project{}, false, err
-	}
-	project, err := s.projects.FindById(ctx, invitation.ProjectId)
-	if err != nil {
-		return domain.Project{}, false, err
+		return false, err
 	}
 	added, err := s.organizations.CreateMemberIfAbsent(ctx, domain.OrganizationMember{
 		OrganizationId: project.OrganizationId,
-		UserId:         command.UserId,
+		UserId:         userId,
 		Role:           domain.MEMBER,
 		CreatedBy:      invitation.CreatedBy,
 		CreatedAt:      now,
 	})
 	if err != nil {
-		return domain.Project{}, false, err
+		return false, err
 	}
 	if added {
 		slog.InfoContext(ctx, "Adding invitee to the project's organization", "organization_id", project.OrganizationId, "role", domain.MEMBER)
 	}
-	return project, added, nil
+	return added, nil
 }
 
 func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter domain.Access, roleId uint64) error {
@@ -188,7 +192,7 @@ func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter do
 	if err != nil {
 		return err
 	}
-	policies, err := s.policies.FindByIdsForShare(ctx, inviter.ProjectId, policyIds([]domain.RoleWithPolicies{role}))
+	policies, err := s.policies.FindByIds(ctx, inviter.ProjectId, policyIds([]domain.RoleWithPolicies{role}))
 	if err != nil {
 		return err
 	}
@@ -266,10 +270,7 @@ func (s *InvitationDomainService) checkNotMember(ctx context.Context, projectId 
 	return err
 }
 
-func checkInvitationEmails(ctx context.Context, users port.UserRepository, projectInvitations port.InvitationRepository, organizationInvitations port.OrganizationInvitationRepository, inviterId uint64, email string, now time.Time) error {
-	if _, err := users.LockById(ctx, inviterId); err != nil {
-		return err
-	}
+func checkInvitationEmails(ctx context.Context, projectInvitations port.InvitationRepository, organizationInvitations port.OrganizationInvitationRepository, inviterId uint64, email string, now time.Time) error {
 	since := now.Add(-invitationEmailWindow)
 	projectSent, err := projectInvitations.CountSentBy(ctx, inviterId, since)
 	if err != nil {

@@ -131,7 +131,6 @@ func New(deps Dependencies) Services {
 		),
 		ContextAttribute: NewContextAttributeDomainService(
 			deps.Repositories.ContextAttributeRepository,
-			deps.Repositories.ProjectRepository,
 			deps.Repositories.EnvironmentRepository,
 			deps.Repositories.FlagRepository,
 			deps.Repositories.SegmentRepository,

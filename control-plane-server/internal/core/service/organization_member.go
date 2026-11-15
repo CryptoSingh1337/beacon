@@ -88,24 +88,27 @@ func (s *OrganizationMemberDomainService) ListSoleOwned(ctx context.Context, use
 	return s.organizations.FindSoleOwnedByUser(ctx, userId)
 }
 
-func (s *OrganizationMemberDomainService) LockSoleOwned(ctx context.Context, userId uint64) ([]uint64, error) {
-	owners, err := s.organizations.LockOwnersByUser(ctx, userId)
+func (s *OrganizationMemberDomainService) SoleOwner(ctx context.Context, organizationId uint64, userId uint64) (bool, error) {
+	member, err := s.organizations.FindMember(ctx, organizationId, userId)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	others := make(map[uint64]bool)
-	for _, owner := range owners {
-		if owner.UserId != userId {
-			others[owner.OrganizationId] = true
-		}
+	if member.Role != domain.OWNER {
+		return false, nil
 	}
-	var soleOwned []uint64
-	for _, owner := range owners {
-		if owner.UserId == userId && !others[owner.OrganizationId] {
-			soleOwned = append(soleOwned, owner.OrganizationId)
-		}
+	owners, err := s.organizations.FindOwners(ctx, organizationId)
+	if err != nil {
+		return false, err
 	}
-	return soleOwned, nil
+	return len(owners) == 1, nil
+}
+
+func (s *OrganizationMemberDomainService) CheckMember(ctx context.Context, organizationId uint64, userId uint64) error {
+	_, err := s.organizations.FindMember(ctx, organizationId, userId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("%w: you are no longer a member of the organization", domain.ErrForbidden)
+	}
+	return err
 }
 
 func (s *OrganizationMemberDomainService) ListMemberships(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error) {
@@ -113,7 +116,7 @@ func (s *OrganizationMemberDomainService) ListMemberships(ctx context.Context, u
 }
 
 func (s *OrganizationMemberDomainService) checkNotLastOwner(ctx context.Context, organizationId uint64, memberId uint64) error {
-	owners, err := s.organizations.LockOwners(ctx, organizationId)
+	owners, err := s.organizations.FindOwners(ctx, organizationId)
 	if err != nil {
 		return err
 	}

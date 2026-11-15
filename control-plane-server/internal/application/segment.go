@@ -26,7 +26,7 @@ func (s *SegmentApplicationService) ListSegments(ctx context.Context, query doma
 
 func (s *SegmentApplicationService) CreateSegment(ctx context.Context, command domain.CreateSegmentCommand) (domain.Segment, error) {
 	var segment domain.Segment
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		segment, err = s.segments.Create(ctx, command)
 		if err != nil {
@@ -44,7 +44,7 @@ func (s *SegmentApplicationService) CreateSegment(ctx context.Context, command d
 func (s *SegmentApplicationService) UpdateSegment(ctx context.Context, command domain.UpdateSegmentCommand) (domain.Segment, *domain.ChangeRequestWithActors, error) {
 	var segment domain.Segment
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		environments, err := s.segments.ProtectedEnvironments(ctx, command.ProjectId, command.SegmentId)
 		if err != nil {
 			return err
@@ -110,7 +110,7 @@ func (s *SegmentApplicationService) applyChange(ctx context.Context, request dom
 }
 
 func (s *SegmentApplicationService) DeleteSegment(ctx context.Context, command domain.DeleteSegmentCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		segment, err := s.segments.Delete(ctx, command)
 		if err != nil {
 			return err

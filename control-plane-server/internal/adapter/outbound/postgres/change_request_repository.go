@@ -69,15 +69,6 @@ func (r *ChangeRequestRepository) FindPending(ctx context.Context, projectId uin
 	)
 }
 
-func (r *ChangeRequestRepository) LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error) {
-	return queryOne(ctx, r.pool, toChangeRequestDomain, `
-		SELECT `+changeRequestColumns+` FROM change_requests
-		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
-		FOR UPDATE`,
-		id, projectId,
-	)
-}
-
 func (r *ChangeRequestRepository) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error {
 	return exec(ctx, r.pool, `
 		UPDATE change_requests SET status = $3, updated_by = $4
@@ -86,11 +77,11 @@ func (r *ChangeRequestRepository) SetStatus(ctx context.Context, projectId uint6
 	)
 }
 
-func (r *ChangeRequestRepository) DeleteByEnvironment(ctx context.Context, environmentId uint64, deletedBy uint64) error {
+func (r *ChangeRequestRepository) DeleteByEnvironment(ctx context.Context, projectId uint64, environmentId uint64, deletedBy uint64) error {
 	return exec(ctx, r.pool, `
-		UPDATE change_requests SET is_deleted = TRUE, updated_by = $2
-		WHERE environment_id = $1 AND NOT is_deleted`,
-		environmentId, deletedBy,
+		UPDATE change_requests SET is_deleted = TRUE, updated_by = $3
+		WHERE project_id = $1 AND environment_id = $2 AND NOT is_deleted`,
+		projectId, environmentId, deletedBy,
 	)
 }
 

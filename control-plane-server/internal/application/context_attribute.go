@@ -25,7 +25,7 @@ func (s *ContextAttributeApplicationService) ListContextAttributes(ctx context.C
 
 func (s *ContextAttributeApplicationService) CreateContextAttribute(ctx context.Context, command domain.CreateContextAttributeCommand) (domain.ContextAttribute, error) {
 	var attribute domain.ContextAttribute
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		attribute, err = s.attributes.Create(ctx, command)
 		if err != nil {
@@ -42,7 +42,7 @@ func (s *ContextAttributeApplicationService) CreateContextAttribute(ctx context.
 
 func (s *ContextAttributeApplicationService) ImportContextAttributes(ctx context.Context, command domain.ImportContextAttributesCommand) (domain.ContextAttributeImport, error) {
 	var result domain.ContextAttributeImport
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		result, err = s.attributes.Import(ctx, command)
 		if err != nil {
@@ -68,7 +68,7 @@ func (s *ContextAttributeApplicationService) ImportContextAttributes(ctx context
 
 func (s *ContextAttributeApplicationService) UpdateContextAttribute(ctx context.Context, command domain.UpdateContextAttributeCommand) (domain.ContextAttribute, error) {
 	var attribute domain.ContextAttribute
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		attribute, err = s.attributes.Update(ctx, command)
 		if err != nil {
@@ -84,7 +84,7 @@ func (s *ContextAttributeApplicationService) UpdateContextAttribute(ctx context.
 }
 
 func (s *ContextAttributeApplicationService) DeleteContextAttribute(ctx context.Context, command domain.DeleteContextAttributeCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		attribute, err := s.attributes.Delete(ctx, command)
 		if err != nil {
 			return err

@@ -18,9 +18,15 @@ const (
 	uniqueViolation          = "23505"
 	characterNotInRepertoire = "22021"
 	untranslatableCharacter  = "22P05"
+	deadlockDetected         = "40P01"
+	lockNotAvailable         = "55P03"
 )
 
+const defaultLockTimeout = 5 * time.Second
+
 var errUnstorableText = fmt.Errorf("%w: text can't contain NUL characters or invalid UTF-8", domain.ErrInvalidInput)
+
+var errNoTransaction = errors.New("a lock needs an open transaction")
 
 var uniqueErrors = map[string]error{
 	"users_email_key":                                    domain.ErrEmailTaken,
@@ -77,11 +83,12 @@ func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 }
 
 type Transactor struct {
-	pool *pgxpool.Pool
+	pool        *pgxpool.Pool
+	lockTimeout time.Duration
 }
 
 func NewTransactor(pool *pgxpool.Pool) *Transactor {
-	return &Transactor{pool: pool}
+	return &Transactor{pool: pool, lockTimeout: defaultLockTimeout}
 }
 
 func (t *Transactor) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -91,6 +98,53 @@ func (t *Transactor) WithinTx(ctx context.Context, fn func(ctx context.Context) 
 	return pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) error {
 		return fn(context.WithValue(ctx, txKey{}, tx))
 	})
+}
+
+func (t *Transactor) WithinOrganizationTx(ctx context.Context, organizationId uint64, fn func(ctx context.Context) error) error {
+	return t.WithinTx(ctx, func(ctx context.Context) error {
+		if err := t.LockOrganization(ctx, organizationId); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+}
+
+func (t *Transactor) WithinProjectTx(ctx context.Context, projectId uint64, fn func(ctx context.Context) error) error {
+	return t.WithinTx(ctx, func(ctx context.Context) error {
+		if err := t.LockProject(ctx, projectId); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+}
+
+func (t *Transactor) LockUser(ctx context.Context, userId uint64) error {
+	return t.lock(ctx, `SELECT id FROM users WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, userId)
+}
+
+func (t *Transactor) LockOrganization(ctx context.Context, organizationId uint64) error {
+	return t.lock(ctx, `SELECT id FROM organizations WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, organizationId)
+}
+
+func (t *Transactor) LockProject(ctx context.Context, projectId uint64) error {
+	return t.lock(ctx, `SELECT id FROM projects WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, projectId)
+}
+
+func (t *Transactor) lock(ctx context.Context, sql string, id uint64) error {
+	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
+	if !ok {
+		return errNoTransaction
+	}
+	batch := &pgx.Batch{}
+	batch.Queue(`SELECT set_config('lock_timeout', $1, true)`, fmt.Sprintf("%dms", t.lockTimeout.Milliseconds()))
+	batch.Queue(sql, id)
+	results := tx.SendBatch(ctx, batch)
+	defer results.Close()
+	if _, err := results.Exec(); err != nil {
+		return translate(err)
+	}
+	var locked uint64
+	return translate(results.QueryRow().Scan(&locked))
 }
 
 func conn(ctx context.Context, pool *pgxpool.Pool) querier {
@@ -152,6 +206,8 @@ func translate(err error) error {
 		return uniqueErrors[pgErr.ConstraintName]
 	case errors.As(err, &pgErr) && (pgErr.Code == characterNotInRepertoire || pgErr.Code == untranslatableCharacter):
 		return errUnstorableText
+	case errors.As(err, &pgErr) && (pgErr.Code == deadlockDetected || pgErr.Code == lockNotAvailable):
+		return domain.ErrConcurrentChange
 	}
 	return err
 }

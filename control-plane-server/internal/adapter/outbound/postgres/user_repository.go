@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -27,10 +28,6 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domain.
 	return queryOne(ctx, r.pool, toUserDomain, `SELECT `+userColumns+` FROM users WHERE lower(email) = lower($1) AND NOT is_deleted`, email)
 }
 
-func (r *UserRepository) LockById(ctx context.Context, id uint64) (domain.User, error) {
-	return queryOne(ctx, r.pool, toUserDomain, `SELECT `+userColumns+` FROM users WHERE id = $1 AND NOT is_deleted FOR NO KEY UPDATE`, id)
-}
-
 func (r *UserRepository) Create(ctx context.Context, user domain.User) (domain.User, error) {
 	e := toUserEntity(user)
 	return queryOne(ctx, r.pool, toUserDomain, `
@@ -43,14 +40,12 @@ func (r *UserRepository) Create(ctx context.Context, user domain.User) (domain.U
 	)
 }
 
-func (r *UserRepository) Update(ctx context.Context, user domain.User) (domain.User, error) {
-	e := toUserEntity(user)
+func (r *UserRepository) MarkEmailVerified(ctx context.Context, id uint64, verifiedAt time.Time) (domain.User, error) {
 	return queryOne(ctx, r.pool, toUserDomain, `
-		UPDATE users SET name = $2, email = $3, image = $4, email_verified_at = $5, locked_until = $6,
-			is_deleted = $7
-		WHERE id = $1
+		UPDATE users SET email_verified_at = $2
+		WHERE id = $1 AND email_verified_at IS NULL
 		RETURNING `+userColumns,
-		e.Id, e.Name, e.Email, e.Image, e.EmailVerifiedAt, e.LockedUntil, e.IsDeleted,
+		id, verifiedAt,
 	)
 }
 

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
@@ -23,6 +24,9 @@ func NewOrganizationApplicationService(organizations *service.OrganizationDomain
 func (s *OrganizationApplicationService) CreateOrganization(ctx context.Context, command domain.CreateOrganizationCommand) (domain.Organization, error) {
 	var organization domain.Organization
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.transactor.LockUser(ctx, command.UserId); err != nil {
+			return err
+		}
 		var err error
 		organization, err = s.organizations.Create(ctx, command)
 		if err != nil {
@@ -47,7 +51,7 @@ func (s *OrganizationApplicationService) GetOrganization(ctx context.Context, qu
 
 func (s *OrganizationApplicationService) UpdateOrganization(ctx context.Context, command domain.UpdateOrganizationCommand) (domain.Organization, error) {
 	var organization domain.Organization
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
 		var err error
 		organization, err = s.organizations.Update(ctx, command)
 		if err != nil {
@@ -63,8 +67,8 @@ func (s *OrganizationApplicationService) UpdateOrganization(ctx context.Context,
 }
 
 func (s *OrganizationApplicationService) DeleteOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		return deleteOrganization(ctx, s.organizations, s.projects, s.audit, command)
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
+		return deleteOrganization(ctx, s.transactor, s.organizations, s.projects, s.audit, command)
 	})
 	if err != nil {
 		return err
@@ -73,13 +77,24 @@ func (s *OrganizationApplicationService) DeleteOrganization(ctx context.Context,
 	return nil
 }
 
-func deleteOrganization(ctx context.Context, organizations *service.OrganizationDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, command domain.DeleteOrganizationCommand) error {
-	deleted, err := projects.DeleteByOrganization(ctx, command)
+func deleteOrganization(ctx context.Context, transactor port.Transactor, organizations *service.OrganizationDomainService, projects *service.ProjectDomainService, audit *service.AuditDomainService, command domain.DeleteOrganizationCommand) error {
+	listed, err := projects.ListByOrganization(ctx, command.OrganizationId)
 	if err != nil {
 		return err
 	}
-	for _, project := range deleted {
-		if err := audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, project, command.UserId); err != nil {
+	for _, project := range listed {
+		err := transactor.LockProject(ctx, project.Id)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		deleted, err := projects.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id})
+		if err != nil {
+			return err
+		}
+		if err := audit.RecordProjectLifecycleEvent(ctx, domain.AuditProjectDeleted, deleted, command.UserId); err != nil {
 			return err
 		}
 	}

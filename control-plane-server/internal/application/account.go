@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -38,30 +39,45 @@ func (s *AccountApplicationService) DeleteAccount(ctx context.Context, command d
 	var user domain.User
 	var deleted, left []uint64
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		deleted, err = s.members.LockSoleOwned(ctx, command.UserId)
-		if err != nil {
+		if err := s.transactor.LockUser(ctx, command.UserId); err != nil {
 			return err
-		}
-		for _, organizationId := range deleted {
-			deletion := domain.DeleteOrganizationCommand{UserId: command.UserId, OrganizationId: organizationId}
-			if err := deleteOrganization(ctx, s.organizations, s.projects, s.audit, deletion); err != nil {
-				return err
-			}
 		}
 		memberships, err := s.members.ListMemberships(ctx, command.UserId)
 		if err != nil {
 			return err
 		}
 		for _, membership := range memberships {
-			member, projectIds, err := s.members.Leave(ctx, domain.LeaveOrganizationCommand{UserId: command.UserId, OrganizationId: membership.OrganizationId})
+			organizationId := membership.OrganizationId
+			err := s.transactor.LockOrganization(ctx, organizationId)
+			if errors.Is(err, domain.ErrNotFound) {
+				continue
+			}
 			if err != nil {
 				return err
 			}
-			if err := recordDeparture(ctx, s.audit, membership.OrganizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, member, projectIds, command.UserId); err != nil {
+			soleOwner, err := s.members.SoleOwner(ctx, organizationId, command.UserId)
+			if errors.Is(err, domain.ErrNotFound) {
+				continue
+			}
+			if err != nil {
 				return err
 			}
-			left = append(left, membership.OrganizationId)
+			if soleOwner {
+				deletion := domain.DeleteOrganizationCommand{UserId: command.UserId, OrganizationId: organizationId}
+				if err := deleteOrganization(ctx, s.transactor, s.organizations, s.projects, s.audit, deletion); err != nil {
+					return err
+				}
+				deleted = append(deleted, organizationId)
+				continue
+			}
+			member, projectIds, err := s.members.Leave(ctx, domain.LeaveOrganizationCommand{UserId: command.UserId, OrganizationId: organizationId})
+			if err != nil {
+				return err
+			}
+			if err := recordDeparture(ctx, s.audit, organizationId, domain.AuditOrganizationMemberLeft, domain.AuditMemberLeft, member, projectIds, command.UserId); err != nil {
+				return err
+			}
+			left = append(left, organizationId)
 		}
 		if err := s.userApiKeys.RevokeAll(ctx, command.UserId); err != nil {
 			return err

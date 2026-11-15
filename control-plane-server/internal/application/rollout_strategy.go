@@ -25,7 +25,7 @@ func (s *RolloutStrategyApplicationService) ListRolloutStrategies(ctx context.Co
 
 func (s *RolloutStrategyApplicationService) CreateRolloutStrategy(ctx context.Context, command domain.CreateRolloutStrategyCommand) (domain.RolloutStrategy, error) {
 	var strategy domain.RolloutStrategy
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		strategy, err = s.strategies.Create(ctx, command)
 		if err != nil {
@@ -42,7 +42,7 @@ func (s *RolloutStrategyApplicationService) CreateRolloutStrategy(ctx context.Co
 
 func (s *RolloutStrategyApplicationService) UpdateRolloutStrategy(ctx context.Context, command domain.UpdateRolloutStrategyCommand) (domain.RolloutStrategy, error) {
 	var strategy domain.RolloutStrategy
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		strategy, err = s.strategies.Update(ctx, command)
 		if err != nil {
@@ -58,7 +58,7 @@ func (s *RolloutStrategyApplicationService) UpdateRolloutStrategy(ctx context.Co
 }
 
 func (s *RolloutStrategyApplicationService) DeleteRolloutStrategy(ctx context.Context, command domain.DeleteRolloutStrategyCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		strategy, err := s.strategies.Delete(ctx, command)
 		if err != nil {
 			return err

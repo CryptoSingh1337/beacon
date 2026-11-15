@@ -593,64 +593,6 @@ func TestAccessRepository_BumpMemberVersion(t *testing.T) {
 	}
 }
 
-func TestAccessRepository_LockProjectOwners(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	alice, bob, carol := createUser(t, pool, "alice@example.com"), createUser(t, pool, "bob@example.com"), createUser(t, pool, "carol@example.com")
-	checkout := newProject(t, pool, alice.Id, "Checkout")
-	owner, editor := builtInRole(t, pool, domain.OwnerRole), builtInRole(t, pool, domain.EditorRole)
-	aliceMember := addMember(t, pool, checkout.Id, alice.Id, owner.Id)
-	addMember(t, pool, checkout.Id, bob.Id, owner.Id)
-	addMember(t, pool, checkout.Id, carol.Id, editor.Id)
-	access := NewAccessRepository(pool)
-	transactor := NewTransactor(pool)
-
-	locked, release, demoted := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	go func() {
-		demoted <- transactor.WithinTx(ctx, func(ctx context.Context) error {
-			owners, err := access.LockProjectOwners(ctx, checkout.Id)
-			close(locked)
-			if err != nil {
-				return err
-			}
-			if len(owners) != 2 {
-				return errors.New("want alice and bob as owners")
-			}
-			<-release
-			return access.SetMemberRoles(ctx, aliceMember.Id, []uint64{editor.Id}, alice.Id, time.Now().UTC())
-		})
-	}()
-	<-locked
-
-	type lockResult struct {
-		owners []domain.ProjectMember
-		err    error
-	}
-	results := make(chan lockResult, 1)
-	go func() {
-		_ = transactor.WithinTx(ctx, func(ctx context.Context) error {
-			owners, err := access.LockProjectOwners(ctx, checkout.Id)
-			results <- lockResult{owners, err}
-			return err
-		})
-	}()
-	select {
-	case result := <-results:
-		close(release)
-		t.Fatalf("LockProjectOwners = %+v while another transaction held the lock, want it to wait", result)
-	case <-time.After(200 * time.Millisecond):
-	}
-
-	close(release)
-	if err := <-demoted; err != nil {
-		t.Fatalf("demoting alice: %v", err)
-	}
-	result := <-results
-	if result.err != nil || len(result.owners) != 1 || result.owners[0].UserId != bob.Id {
-		t.Fatalf("LockProjectOwners after the demotion = %+v, want only bob", result)
-	}
-}
-
 func TestAccessRepository_DeleteMembers(t *testing.T) {
 	ctx := context.Background()
 	pool := newTestPool(t)
@@ -724,10 +666,6 @@ func TestProjectRepository(t *testing.T) {
 		t.Fatalf("Create with a taken key succeeded, want an error")
 	}
 
-	if locked, err := projects.LockById(ctx, checkout.Id); err != nil || locked.Id != checkout.Id {
-		t.Fatalf("LockById = %+v, %v, want project %d", locked, err, checkout.Id)
-	}
-
 	checkout.Name, checkout.Description, checkout.UpdatedBy = "Billing", new("Invoices"), &user.Id
 	updated, err := projects.Update(ctx, checkout)
 	if err != nil || updated.Name != "Billing" || *updated.Description != "Invoices" || *updated.UpdatedBy != user.Id || updated.UpdatedAt == nil {
@@ -748,9 +686,6 @@ func TestProjectRepository(t *testing.T) {
 	}
 	if _, err := projects.Delete(ctx, checkout.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
-	}
-	if _, err := projects.LockById(ctx, checkout.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if found, _ := projects.FindByIds(ctx, []uint64{checkout.Id}); len(found) != 0 {
 		t.Fatalf("FindByIds after Delete = %+v, want none", found)

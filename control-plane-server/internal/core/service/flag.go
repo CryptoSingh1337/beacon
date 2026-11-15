@@ -365,12 +365,12 @@ func (s *FlagDomainService) CheckUnchanged(ctx context.Context, environmentId ui
 	for _, flag := range expected {
 		ids = append(ids, flag.Id)
 	}
-	flags, err := s.flags.LockByIds(ctx, environmentId, ids)
+	flags, err := s.flags.FindByIds(ctx, environmentId, ids)
 	if err != nil {
 		return nil, err
 	}
 	for _, flag := range expected {
-		index := slices.IndexFunc(flags, func(locked domain.Flag) bool { return locked.Id == flag.Id })
+		index := slices.IndexFunc(flags, func(stored domain.Flag) bool { return stored.Id == flag.Id })
 		if index < 0 || flags[index].Version != flag.Version || (before != nil && patchedSince(flags[index], *before)) {
 			return nil, fmt.Errorf("%s: %w", flag.Key, domain.ErrFlagChanged)
 		}
@@ -419,7 +419,7 @@ func (s *FlagDomainService) Archive(ctx context.Context, command domain.ArchiveF
 }
 
 func (s *FlagDomainService) CheckArchive(ctx context.Context, command domain.ArchiveFlagsCommand) ([]domain.Flag, error) {
-	flags, err := s.lock(ctx, command.EnvironmentId, command.FlagIds)
+	flags, err := s.find(ctx, command.EnvironmentId, command.FlagIds)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +432,7 @@ func (s *FlagDomainService) CheckArchive(ctx context.Context, command domain.Arc
 }
 
 func (s *FlagDomainService) CheckUnarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
-	return s.lock(ctx, command.EnvironmentId, command.FlagIds)
+	return s.find(ctx, command.EnvironmentId, command.FlagIds)
 }
 
 func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.UnarchiveFlagsCommand) ([]domain.Flag, error) {
@@ -446,14 +446,14 @@ func (s *FlagDomainService) Unarchive(ctx context.Context, command domain.Unarch
 	return slices.DeleteFunc(flags, func(flag domain.Flag) bool { return flag.ArchivedAt == nil }), nil
 }
 
-func (s *FlagDomainService) lock(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
+func (s *FlagDomainService) find(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
 	if len(ids) > maxArchivedFlags {
 		return nil, fmt.Errorf("%w: flag_ids holds at most %d ids", domain.ErrInvalidInput, maxArchivedFlags)
 	}
 	if err := checkIds(ids, "flag"); err != nil {
 		return nil, err
 	}
-	flags, err := s.flags.LockByIds(ctx, environmentId, ids)
+	flags, err := s.flags.FindByIds(ctx, environmentId, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -741,7 +741,7 @@ func (s *FlagDomainService) checkSegments(ctx context.Context, projectId uint64,
 	if err != nil || len(keys) == 0 {
 		return err
 	}
-	segments, err := s.segments.FindByKeysForShare(ctx, projectId, keys)
+	segments, err := s.segments.FindByKeys(ctx, projectId, keys)
 	if err != nil {
 		return err
 	}

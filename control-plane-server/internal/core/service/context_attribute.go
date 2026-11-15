@@ -31,7 +31,6 @@ var (
 
 type ContextAttributeDomainService struct {
 	attributes   port.ContextAttributeRepository
-	projects     port.ProjectRepository
 	environments port.EnvironmentRepository
 	flags        port.FlagRepository
 	segments     port.SegmentRepository
@@ -45,8 +44,8 @@ type inferredAttribute struct {
 	reason        string
 }
 
-func NewContextAttributeDomainService(attributes port.ContextAttributeRepository, projects port.ProjectRepository, environments port.EnvironmentRepository, flags port.FlagRepository, segments port.SegmentRepository, engine port.EvaluationEngine) *ContextAttributeDomainService {
-	return &ContextAttributeDomainService{attributes: attributes, projects: projects, environments: environments, flags: flags, segments: segments, engine: engine, now: time.Now}
+func NewContextAttributeDomainService(attributes port.ContextAttributeRepository, environments port.EnvironmentRepository, flags port.FlagRepository, segments port.SegmentRepository, engine port.EvaluationEngine) *ContextAttributeDomainService {
+	return &ContextAttributeDomainService{attributes: attributes, environments: environments, flags: flags, segments: segments, engine: engine, now: time.Now}
 }
 
 func (s *ContextAttributeDomainService) List(ctx context.Context, query domain.ListContextAttributesQuery) (domain.Page[domain.ContextAttribute], error) {
@@ -64,7 +63,7 @@ func (s *ContextAttributeDomainService) Create(ctx context.Context, command doma
 	if err := validateDescription(command.Description); err != nil {
 		return domain.ContextAttribute{}, err
 	}
-	declared, err := s.lockDeclared(ctx, command.ProjectId)
+	declared, err := s.attributes.FindByProject(ctx, command.ProjectId)
 	if err != nil {
 		return domain.ContextAttribute{}, err
 	}
@@ -85,7 +84,7 @@ func (s *ContextAttributeDomainService) Create(ctx context.Context, command doma
 }
 
 func (s *ContextAttributeDomainService) Import(ctx context.Context, command domain.ImportContextAttributesCommand) (domain.ContextAttributeImport, error) {
-	declared, err := s.lockDeclared(ctx, command.ProjectId)
+	declared, err := s.attributes.FindByProject(ctx, command.ProjectId)
 	if err != nil {
 		return domain.ContextAttributeImport{}, err
 	}
@@ -248,13 +247,6 @@ func (s *ContextAttributeDomainService) Check(ctx context.Context, query domain.
 		checks[i].Warnings = ruleWarnings(inspections[i], declared, segments)
 	}
 	return checks, nil
-}
-
-func (s *ContextAttributeDomainService) lockDeclared(ctx context.Context, projectId uint64) ([]domain.ContextAttribute, error) {
-	if _, err := s.projects.LockById(ctx, projectId); err != nil {
-		return nil, err
-	}
-	return s.attributes.FindByProject(ctx, projectId)
 }
 
 func (s *ContextAttributeDomainService) segmentKeysUsingPath(ctx context.Context, projectId uint64, path string) ([]string, error) {

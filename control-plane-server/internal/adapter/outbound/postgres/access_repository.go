@@ -176,7 +176,7 @@ func (r *AccessRepository) RemoveMemberPolicy(ctx context.Context, projectId uin
 	)
 }
 
-func (r *AccessRepository) LockProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error) {
+func (r *AccessRepository) FindProjectOwners(ctx context.Context, projectId uint64) ([]domain.ProjectMember, error) {
 	return queryAll(ctx, r.pool, toProjectMemberDomain, `
 		SELECT pm.id, pm.project_id, pm.user_id, pm.policy, pm.version, pm.is_deleted, pm.created_by, pm.updated_by,
 			pm.created_at, pm.updated_at
@@ -184,7 +184,7 @@ func (r *AccessRepository) LockProjectOwners(ctx context.Context, projectId uint
 		JOIN member_roles mr ON mr.member_id = pm.id AND NOT mr.is_deleted
 		JOIN roles r ON r.id = mr.role_id
 		WHERE pm.project_id = $1 AND NOT pm.is_deleted AND r.project_id IS NULL AND r.name = $2
-		FOR UPDATE OF mr`,
+		ORDER BY pm.id`,
 		projectId, domain.OwnerRole,
 	)
 }

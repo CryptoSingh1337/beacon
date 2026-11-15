@@ -275,9 +275,11 @@ func (s *AuthDomainService) VerifyEmail(ctx context.Context, email string) (doma
 	if err != nil || user.EmailVerifiedAt != nil {
 		return user, err
 	}
-	now := s.now()
-	user.EmailVerifiedAt = &now
-	return s.users.Update(ctx, user)
+	verified, err := s.users.MarkEmailVerified(ctx, user.Id, s.now())
+	if errors.Is(err, domain.ErrNotFound) {
+		return s.users.FindById(ctx, user.Id)
+	}
+	return verified, err
 }
 
 func (s *AuthDomainService) findOrCreateByIdentity(ctx context.Context, external domain.ExternalIdentity) (domain.User, *domain.Organization, error) {

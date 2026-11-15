@@ -40,13 +40,12 @@ func TestSetOrganizationMemberRole(t *testing.T) {
 		memberships []organizationMembership
 		userId      uint64
 		role        domain.OrganizationRole
-		wantLocked  bool
 	}{
-		{"owner makes a member an admin", []organizationMembership{orgMember(3, domain.OWNER), orgMember(9, domain.MEMBER)}, 3, domain.ADMIN, false},
-		{"owner makes an admin an owner", []organizationMembership{orgMember(3, domain.OWNER), orgMember(9, domain.ADMIN)}, 3, domain.OWNER, false},
-		{"owner demotes another owner", []organizationMembership{orgMember(3, domain.OWNER), orgMember(9, domain.OWNER)}, 3, domain.MEMBER, true},
-		{"admin makes a member an admin", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.MEMBER)}, 3, domain.ADMIN, false},
-		{"admin demotes another admin", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN)}, 3, domain.MEMBER, false},
+		{"owner makes a member an admin", []organizationMembership{orgMember(3, domain.OWNER), orgMember(9, domain.MEMBER)}, 3, domain.ADMIN},
+		{"owner makes an admin an owner", []organizationMembership{orgMember(3, domain.OWNER), orgMember(9, domain.ADMIN)}, 3, domain.OWNER},
+		{"owner demotes another owner", []organizationMembership{orgMember(3, domain.OWNER), orgMember(9, domain.OWNER)}, 3, domain.MEMBER},
+		{"admin makes a member an admin", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.MEMBER)}, 3, domain.ADMIN},
+		{"admin demotes another admin", []organizationMembership{orgMember(3, domain.ADMIN), orgMember(9, domain.ADMIN)}, 3, domain.MEMBER},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,9 +57,6 @@ func TestSetOrganizationMemberRole(t *testing.T) {
 			}
 			if got.UserId != 9 || got.Role != tt.role || f.organizations.roleOf(9) != tt.role {
 				t.Fatalf("member = %+v, stored role %s, want user 9 as %s", got, f.organizations.roleOf(9), tt.role)
-			}
-			if f.organizations.locked != tt.wantLocked {
-				t.Fatalf("locked owners = %v, want %v", f.organizations.locked, tt.wantLocked)
 			}
 		})
 	}
@@ -197,7 +193,7 @@ func TestLeaveOrganization_LastOwner(t *testing.T) {
 	}
 }
 
-func TestLockSoleOwned(t *testing.T) {
+func TestSoleOwner(t *testing.T) {
 	f := newOrganizationMemberFixture()
 	f.organizations.addMember(1, 3, domain.OWNER)
 	f.organizations.addMember(1, 9, domain.ADMIN)
@@ -208,23 +204,36 @@ func TestLockSoleOwned(t *testing.T) {
 	f.organizations.addMember(6, 9, domain.OWNER)
 	f.organizations.addMember(6, 3, domain.MEMBER)
 	f.organizations.addMember(7, 3, domain.OWNER)
-
-	soleOwned, err := f.svc.LockSoleOwned(context.Background(), 3)
-	if err != nil {
-		t.Fatalf("LockSoleOwned: %v", err)
+	f.organizations.addMember(8, 9, domain.OWNER)
+	tests := []struct {
+		name           string
+		organizationId uint64
+		want           bool
+		wantErr        error
+	}{
+		{"the only owner", 1, true, nil},
+		{"one of two owners", 2, false, nil},
+		{"an admin", 5, false, nil},
+		{"a member", 6, false, nil},
+		{"the only member", 7, true, nil},
+		{"not a member", 8, false, domain.ErrNotFound},
 	}
-	if !slices.Equal(soleOwned, []uint64{1, 7}) {
-		t.Fatalf("sole owned = %v, want [1 7]: not 2, which has another owner, nor 5 and 6, which user 3 doesn't own", soleOwned)
-	}
-	if !f.organizations.locked {
-		t.Fatal("owners weren't locked")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.svc.SoleOwner(context.Background(), tt.organizationId, 3)
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("SoleOwner = %t, %v, want %t, %v", got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
 
-func TestLockSoleOwned_None(t *testing.T) {
-	f := newOrganizationMemberFixture(orgMember(9, domain.OWNER), orgMember(3, domain.MEMBER))
-	soleOwned, err := f.svc.LockSoleOwned(context.Background(), 3)
-	if err != nil || len(soleOwned) != 0 {
-		t.Fatalf("sole owned = %v, %v, want none", soleOwned, err)
+func TestCheckMember(t *testing.T) {
+	f := newOrganizationMemberFixture(orgMember(3, domain.MEMBER))
+	if err := f.svc.CheckMember(context.Background(), 4, 3); err != nil {
+		t.Fatalf("CheckMember of a member: %v", err)
+	}
+	if err := f.svc.CheckMember(context.Background(), 4, 9); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("CheckMember of a removed member err = %v, want %v", err, domain.ErrForbidden)
 	}
 }

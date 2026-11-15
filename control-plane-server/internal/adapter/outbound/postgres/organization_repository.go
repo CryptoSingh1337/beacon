@@ -134,31 +134,17 @@ func (r *OrganizationRepository) FindMembershipsByUser(ctx context.Context, user
 	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
 		SELECT `+organizationMemberColumns+` FROM organization_members
 		WHERE user_id = $1 AND NOT is_deleted
-		ORDER BY id`,
+		ORDER BY organization_id`,
 		userId,
 	)
 }
 
-func (r *OrganizationRepository) LockOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
+func (r *OrganizationRepository) FindOwners(ctx context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
 	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
 		SELECT `+organizationMemberColumns+` FROM organization_members
 		WHERE organization_id = $1 AND role = $2 AND NOT is_deleted
-		FOR UPDATE`,
+		ORDER BY id`,
 		organizationId, domain.OWNER,
-	)
-}
-
-func (r *OrganizationRepository) LockOwnersByUser(ctx context.Context, userId uint64) ([]domain.OrganizationMember, error) {
-	return queryAll(ctx, r.pool, toOrganizationMemberDomain, `
-		SELECT `+organizationMemberColumns+` FROM organization_members
-		WHERE role = $2 AND NOT is_deleted
-			AND organization_id IN (
-				SELECT organization_id FROM organization_members
-				WHERE user_id = $1 AND role = $2 AND NOT is_deleted
-			)
-		ORDER BY organization_id, id
-		FOR UPDATE`,
-		userId, domain.OWNER,
 	)
 }
 

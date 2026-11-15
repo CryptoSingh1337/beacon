@@ -46,10 +46,6 @@ func (r *EnvironmentRepository) FindById(ctx context.Context, projectId uint64, 
 	return queryOne(ctx, r.pool, toEnvironmentDomain, projectEnvironments+` AND id = $2`, projectId, id)
 }
 
-func (r *EnvironmentRepository) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Environment, error) {
-	return queryOne(ctx, r.pool, toEnvironmentDomain, projectEnvironments+` AND id = $2 FOR NO KEY UPDATE`, projectId, id)
-}
-
 func (r *EnvironmentRepository) Update(ctx context.Context, environment domain.Environment) (domain.Environment, error) {
 	e := toEnvironmentEntity(environment)
 	return queryOne(ctx, r.pool, toEnvironmentDomain, `

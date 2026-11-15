@@ -42,7 +42,7 @@ func (s *OrganizationInvitationDomainService) Invite(ctx context.Context, comman
 		return domain.PendingOrganizationInvitation{}, "", err
 	}
 	now := s.now()
-	if err := checkInvitationEmails(ctx, s.users, s.projectInvitations, s.invitations, command.UserId, email, now); err != nil {
+	if err := checkInvitationEmails(ctx, s.projectInvitations, s.invitations, command.UserId, email, now); err != nil {
 		return domain.PendingOrganizationInvitation{}, "", err
 	}
 	revoked, err := s.invitations.DeletePendingByEmail(ctx, command.OrganizationId, email, command.UserId)
@@ -76,24 +76,28 @@ func (s *OrganizationInvitationDomainService) Revoke(ctx context.Context, comman
 	return s.invitations.Delete(ctx, command.OrganizationId, command.InvitationId, command.UserId)
 }
 
-func (s *OrganizationInvitationDomainService) Accept(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error) {
+func (s *OrganizationInvitationDomainService) FindAcceptable(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.OrganizationInvitation, error) {
 	invitation, err := s.invitations.FindPendingByTokenHash(ctx, hashToken(command.Token))
 	if err != nil {
-		return domain.Organization{}, err
+		return domain.OrganizationInvitation{}, err
 	}
-	now := s.now()
-	if !now.Before(invitation.ExpiresAt) {
-		return domain.Organization{}, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
+	if !s.now().Before(invitation.ExpiresAt) {
+		return domain.OrganizationInvitation{}, fmt.Errorf("%w: invitation has expired", domain.ErrNotFound)
 	}
 	if !strings.EqualFold(invitation.Email, command.Email) {
-		return domain.Organization{}, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
+		return domain.OrganizationInvitation{}, fmt.Errorf("%w: invitation was sent to another email address", domain.ErrForbidden)
 	}
-	if _, err := s.invitations.Accept(ctx, invitation.Id, command.UserId, now); err != nil {
+	return invitation, nil
+}
+
+func (s *OrganizationInvitationDomainService) Accept(ctx context.Context, invitation domain.OrganizationInvitation, userId uint64) (domain.Organization, error) {
+	now := s.now()
+	if _, err := s.invitations.Accept(ctx, invitation.Id, userId, now); err != nil {
 		return domain.Organization{}, err
 	}
-	err = s.organizations.CreateMember(ctx, domain.OrganizationMember{
+	err := s.organizations.CreateMember(ctx, domain.OrganizationMember{
 		OrganizationId: invitation.OrganizationId,
-		UserId:         command.UserId,
+		UserId:         userId,
 		Role:           invitation.Role,
 		CreatedBy:      invitation.CreatedBy,
 		CreatedAt:      now,

@@ -24,7 +24,7 @@ func NewFlagApplicationService(flags *service.FlagDomainService, changeRequests 
 func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -96,7 +96,7 @@ func (s *FlagApplicationService) TestFlag(ctx context.Context, query domain.Test
 func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.UpdateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -154,7 +154,7 @@ func (s *FlagApplicationService) ListFlagVersions(ctx context.Context, query dom
 func (s *FlagApplicationService) RestoreFlagVersion(ctx context.Context, command domain.RestoreFlagVersionCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -199,7 +199,7 @@ func (s *FlagApplicationService) applyRestore(ctx context.Context, command domai
 func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.PatchFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flag domain.Flag
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -263,7 +263,7 @@ func (s *FlagApplicationService) applyPatch(ctx context.Context, command domain.
 
 func (s *FlagApplicationService) ArchiveFlags(ctx context.Context, command domain.ArchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -307,7 +307,7 @@ func (s *FlagApplicationService) applyArchive(ctx context.Context, command domai
 
 func (s *FlagApplicationService) UnarchiveFlags(ctx context.Context, command domain.UnarchiveFlagsCommand) (*domain.ChangeRequestWithActors, error) {
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -356,7 +356,7 @@ func (s *FlagApplicationService) CompareFlags(ctx context.Context, query domain.
 func (s *FlagApplicationService) PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error) {
 	var flags []domain.Flag
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.Access.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.Access.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -407,7 +407,7 @@ func (s *FlagApplicationService) applyPromote(ctx context.Context, command domai
 
 func (s *FlagApplicationService) DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) (*domain.ChangeRequestWithActors, error) {
 	var request *domain.ChangeRequestWithActors
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		protected, err := s.flags.Protected(ctx, command.ProjectId, command.EnvironmentId)
 		if err != nil {
 			return err
@@ -472,7 +472,7 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 		})
 		return err
 	case domain.ChangeRequestFlagUpdate:
-		locked, err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil)
+		stored, err := s.flags.CheckUnchanged(ctx, environmentId, expected, nil)
 		if err != nil {
 			return err
 		}
@@ -485,7 +485,7 @@ func (s *FlagApplicationService) applyChange(ctx context.Context, request domain
 			Name:          change.Name,
 			Description:   change.Description,
 			Rules:         change.Rules,
-			Rollout:       s.flags.ApprovedRollout(change.Rollout, locked[0].Rollout),
+			Rollout:       s.flags.ApprovedRollout(change.Rollout, stored[0].Rollout),
 			StartsAt:      *change.StartsAt,
 			EndsAt:        change.EndsAt,
 		})

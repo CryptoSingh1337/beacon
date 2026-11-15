@@ -37,14 +37,6 @@ func (r *PolicyRepository) FindByIds(ctx context.Context, projectId uint64, ids 
 	return queryAll(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND id = ANY($2::bigint[])`, projectId, ids)
 }
 
-func (r *PolicyRepository) FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
-	return queryAll(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND id = ANY($2::bigint[]) FOR SHARE`, projectId, ids)
-}
-
-func (r *PolicyRepository) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Policy, error) {
-	return queryOne(ctx, r.pool, toPolicyDomain, visiblePolicies+` AND id = $2 FOR UPDATE`, projectId, id)
-}
-
 func (r *PolicyRepository) IsInUse(ctx context.Context, id uint64) (bool, error) {
 	return queryOne(ctx, r.pool, func(p InUseProjection) bool { return p.InUse }, `
 		SELECT EXISTS (

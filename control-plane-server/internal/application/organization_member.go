@@ -25,7 +25,7 @@ func (s *OrganizationMemberApplicationService) ListOrganizationMembers(ctx conte
 
 func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx context.Context, command domain.SetOrganizationMemberRoleCommand) (domain.OrganizationMemberWithUser, error) {
 	var member domain.OrganizationMemberWithUser
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
 		var err error
 		member, err = s.members.SetRole(ctx, command)
 		if err != nil {
@@ -41,7 +41,7 @@ func (s *OrganizationMemberApplicationService) SetOrganizationMemberRole(ctx con
 }
 
 func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx context.Context, command domain.RemoveOrganizationMemberCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
 		member, projectIds, err := s.members.Remove(ctx, command)
 		if err != nil {
 			return err
@@ -56,7 +56,7 @@ func (s *OrganizationMemberApplicationService) RemoveOrganizationMember(ctx cont
 }
 
 func (s *OrganizationMemberApplicationService) LeaveOrganization(ctx context.Context, command domain.LeaveOrganizationCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
 		member, projectIds, err := s.members.Leave(ctx, command)
 		if err != nil {
 			return err

@@ -138,15 +138,15 @@ func TestUserRepository(t *testing.T) {
 	}
 
 	verifiedAt := time.Now().UTC()
-	found.Password = new("ignored")
-	found.EmailVerifiedAt = &verifiedAt
-	found.Version = 7
-	updated, err := users.Update(ctx, found)
+	updated, err := users.MarkEmailVerified(ctx, found.Id, verifiedAt)
 	if err != nil {
-		t.Fatalf("Update: %v", err)
+		t.Fatalf("MarkEmailVerified: %v", err)
 	}
 	if *updated.Password != "hash" || updated.EmailVerifiedAt == nil || updated.Version != 1 {
 		t.Fatalf("updated = %+v, want a verified email with the password and version unchanged", updated)
+	}
+	if _, err := users.MarkEmailVerified(ctx, found.Id, verifiedAt.Add(time.Hour)); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("second MarkEmailVerified err = %v, want %v so the first time is kept", err, domain.ErrNotFound)
 	}
 
 	updated.Password = nil
@@ -177,12 +177,6 @@ func TestUserRepository(t *testing.T) {
 		t.Fatalf("FindById missing err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	if locked, err := users.LockById(ctx, created.Id); err != nil || locked.Id != created.Id {
-		t.Fatalf("LockById = %+v, %v, want user %d", locked, err, created.Id)
-	}
-	if _, err := users.LockById(ctx, 999); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById missing err = %v, want %v", err, domain.ErrNotFound)
-	}
 }
 
 func TestUserRepository_UpdateProfile(t *testing.T) {
@@ -210,10 +204,8 @@ func TestUserRepository_UpdateProfile(t *testing.T) {
 		t.Fatalf("updated = %+v, want the email, password and version unchanged", updated)
 	}
 
-	deleted := updated
-	deleted.IsDeleted = true
-	if _, err := users.Update(ctx, deleted); err != nil {
-		t.Fatalf("Update: %v", err)
+	if _, err := users.Delete(ctx, updated.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
 	if _, err := users.UpdateProfile(ctx, edited); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("UpdateProfile of a deleted user err = %v, want %v", err, domain.ErrNotFound)
@@ -291,9 +283,6 @@ func TestUserRepository_Delete(t *testing.T) {
 	}
 	if _, err := users.FindByEmail(ctx, "alice@example.com"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("FindByEmail after Delete err = %v, want %v", err, domain.ErrNotFound)
-	}
-	if _, err := users.LockById(ctx, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	again, err := users.Create(ctx, newUser("Alice@example.com"))
 	if err != nil || again.Id == created.Id {

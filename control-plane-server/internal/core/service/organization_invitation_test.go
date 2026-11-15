@@ -115,6 +115,14 @@ type organizationInvitationFixture struct {
 	organizations      *fakeOrganizations
 }
 
+func (f organizationInvitationFixture) accept(command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error) {
+	invitation, err := f.svc.FindAcceptable(context.Background(), command)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	return f.svc.Accept(context.Background(), invitation, command.UserId)
+}
+
 func newOrganizationInvitationFixture() organizationInvitationFixture {
 	f := organizationInvitationFixture{
 		invitations:        newFakeOrganizationInvitations(),
@@ -228,7 +236,7 @@ func TestAcceptOrganizationInvitation(t *testing.T) {
 	f.addInvitation(domain.OrganizationInvitation{Id: 1, OrganizationId: 4, Email: "bob@example.com", Role: domain.ADMIN, TokenHash: hashToken("token"), ExpiresAt: now.Add(time.Hour), CreatedBy: 3})
 	command := domain.AcceptOrganizationInvitationCommand{UserId: 9, Email: "Bob@example.com", Token: "token"}
 
-	organization, err := f.svc.Accept(context.Background(), command)
+	organization, err := f.accept(command)
 	if err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
@@ -243,7 +251,7 @@ func TestAcceptOrganizationInvitation(t *testing.T) {
 		t.Fatalf("member = %+v, %v, want an admin added now by user 3", member, err)
 	}
 
-	if _, err := f.svc.Accept(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := f.accept(command); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Accept err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
@@ -276,7 +284,7 @@ func TestAcceptOrganizationInvitation_Rejected(t *testing.T) {
 				f.organizations.addMember(4, 9, domain.MEMBER)
 			}
 			before := len(f.organizations.members)
-			_, err := f.svc.Accept(context.Background(), domain.AcceptOrganizationInvitationCommand{UserId: 9, Email: tt.email, Token: tt.token})
+			_, err := f.accept(domain.AcceptOrganizationInvitationCommand{UserId: 9, Email: tt.email, Token: tt.token})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

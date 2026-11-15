@@ -57,7 +57,7 @@ func (s *RoleDomainService) Create(ctx context.Context, command domain.CreateRol
 }
 
 func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRoleCommand) (domain.RoleWithPolicies, error) {
-	role, err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId)
+	role, err := s.findCustomRole(ctx, command.ProjectId, command.RoleId)
 	if err != nil {
 		return domain.RoleWithPolicies{}, err
 	}
@@ -95,7 +95,7 @@ func (s *RoleDomainService) Update(ctx context.Context, command domain.UpdateRol
 }
 
 func (s *RoleDomainService) Delete(ctx context.Context, command domain.DeleteRoleCommand) (domain.Role, error) {
-	role, err := s.lockCustomRole(ctx, command.ProjectId, command.RoleId)
+	role, err := s.findCustomRole(ctx, command.ProjectId, command.RoleId)
 	if err != nil {
 		return domain.Role{}, err
 	}
@@ -112,11 +112,15 @@ func (s *RoleDomainService) Delete(ctx context.Context, command domain.DeleteRol
 	return role, nil
 }
 
-func (s *RoleDomainService) lockCustomRole(ctx context.Context, projectId uint64, roleId uint64) (domain.Role, error) {
-	role, err := s.roles.LockById(ctx, projectId, roleId)
+func (s *RoleDomainService) findCustomRole(ctx context.Context, projectId uint64, roleId uint64) (domain.Role, error) {
+	roles, err := s.roles.FindByIds(ctx, projectId, []uint64{roleId})
 	if err != nil {
 		return domain.Role{}, err
 	}
+	if len(roles) == 0 {
+		return domain.Role{}, domain.ErrNotFound
+	}
+	role := roles[0]
 	if role.ProjectId == nil {
 		return domain.Role{}, fmt.Errorf("%w: built-in roles are read-only", domain.ErrForbidden)
 	}
@@ -140,7 +144,7 @@ func (s *RoleDomainService) checkPolicies(ctx context.Context, projectId uint64,
 	if err := checkIds(policyIds, "policy"); err != nil {
 		return err
 	}
-	policies, err := s.policies.FindByIdsForShare(ctx, projectId, policyIds)
+	policies, err := s.policies.FindByIds(ctx, projectId, policyIds)
 	if err != nil {
 		return err
 	}

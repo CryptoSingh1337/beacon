@@ -51,6 +51,7 @@ var (
 	ErrTooManyCodeAttempts       = errors.New("too many wrong codes, try again later")
 	ErrIdentityLinked            = errors.New("this identity is already linked to an account")
 	ErrAccountChanged            = errors.New("account was changed during sign-in, try again")
+	ErrConcurrentChange          = errors.New("a concurrent change got in the way, try again")
 )
 
 type OAuthError struct {

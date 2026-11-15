@@ -39,14 +39,6 @@ func (f *fakeUsers) FindByEmail(_ context.Context, email string) (domain.User, e
 	return domain.User{}, domain.ErrNotFound
 }
 
-func (f *fakeUsers) LockById(ctx context.Context, id uint64) (domain.User, error) {
-	user, err := f.FindById(ctx, id)
-	if err != nil || user.IsDeleted {
-		return domain.User{}, domain.ErrNotFound
-	}
-	return user, nil
-}
-
 func (f *fakeUsers) Create(ctx context.Context, user domain.User) (domain.User, error) {
 	if f.createErr != nil {
 		return domain.User{}, f.createErr
@@ -60,14 +52,14 @@ func (f *fakeUsers) Create(ctx context.Context, user domain.User) (domain.User, 
 	return user, nil
 }
 
-func (f *fakeUsers) Update(_ context.Context, user domain.User) (domain.User, error) {
-	stored, ok := f.users[user.Id]
-	if !ok {
+func (f *fakeUsers) MarkEmailVerified(_ context.Context, id uint64, verifiedAt time.Time) (domain.User, error) {
+	stored, ok := f.users[id]
+	if !ok || stored.EmailVerifiedAt != nil {
 		return domain.User{}, domain.ErrNotFound
 	}
-	user.Password, user.PasswordChangedAt, user.Version = stored.Password, stored.PasswordChangedAt, stored.Version
-	f.users[user.Id] = user
-	return user, nil
+	stored.EmailVerifiedAt = &verifiedAt
+	f.users[id] = stored
+	return stored, nil
 }
 
 func (f *fakeUsers) UpdatePassword(_ context.Context, user domain.User) (domain.User, error) {

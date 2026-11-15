@@ -155,17 +155,8 @@ func (s *ProjectDomainService) Delete(ctx context.Context, command domain.Delete
 	return project, nil
 }
 
-func (s *ProjectDomainService) DeleteByOrganization(ctx context.Context, command domain.DeleteOrganizationCommand) ([]domain.Project, error) {
-	projects, err := s.projects.FindByOrganization(ctx, command.OrganizationId)
-	if err != nil {
-		return nil, err
-	}
-	for _, project := range projects {
-		if _, err := s.Delete(ctx, domain.DeleteProjectCommand{UserId: command.UserId, ProjectId: project.Id}); err != nil {
-			return nil, err
-		}
-	}
-	return projects, nil
+func (s *ProjectDomainService) ListByOrganization(ctx context.Context, organizationId uint64) ([]domain.Project, error) {
+	return s.projects.FindByOrganization(ctx, organizationId)
 }
 
 func (s *ProjectDomainService) readableProjects(ctx context.Context, page domain.Page[domain.Access]) (domain.Page[domain.Project], error) {

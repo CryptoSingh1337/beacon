@@ -17,7 +17,6 @@ type fakeOrganizations struct {
 	organizations        map[uint64]domain.Organization
 	members              []domain.OrganizationMember
 	nextId               uint64
-	locked               bool
 	deletedMembers       [][3]uint64
 	deletedOrganizations []uint64
 	changeAfterRead      map[uint64]domain.OrganizationRole
@@ -119,28 +118,10 @@ func (f *fakeOrganizations) FindMembers(context.Context, uint64, domain.PageRequ
 	return domain.Page[domain.OrganizationMemberWithUser]{}, nil
 }
 
-func (f *fakeOrganizations) LockOwners(_ context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
-	f.locked = true
+func (f *fakeOrganizations) FindOwners(_ context.Context, organizationId uint64) ([]domain.OrganizationMember, error) {
 	var owners []domain.OrganizationMember
 	for _, member := range f.members {
 		if !member.IsDeleted && member.OrganizationId == organizationId && member.Role == domain.OWNER {
-			owners = append(owners, member)
-		}
-	}
-	return owners, nil
-}
-
-func (f *fakeOrganizations) LockOwnersByUser(_ context.Context, userId uint64) ([]domain.OrganizationMember, error) {
-	f.locked = true
-	owned := map[uint64]bool{}
-	for _, member := range f.members {
-		if !member.IsDeleted && member.UserId == userId && member.Role == domain.OWNER {
-			owned[member.OrganizationId] = true
-		}
-	}
-	var owners []domain.OrganizationMember
-	for _, member := range f.members {
-		if !member.IsDeleted && owned[member.OrganizationId] && member.Role == domain.OWNER {
 			owners = append(owners, member)
 		}
 	}

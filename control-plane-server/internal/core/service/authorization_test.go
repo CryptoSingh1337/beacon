@@ -20,18 +20,17 @@ type roleSet struct {
 }
 
 type fakeAccess struct {
-	accesses        map[uint64]domain.Access
-	accessArgs      [2]uint64
-	targets         map[string]domain.Target
-	targetQuery     domain.GetTargetQuery
-	members         []domain.ProjectMember
-	memberRoles     map[uint64][]uint64
-	roleSets        []roleSet
-	locked          bool
-	deletedMembers  [][3]uint64
-	deletedProjects []uint64
-	leftProjects    [][3]uint64
-	rolesAfterLock  map[uint64][]uint64
+	accesses             map[uint64]domain.Access
+	accessArgs           [2]uint64
+	targets              map[string]domain.Target
+	targetQuery          domain.GetTargetQuery
+	members              []domain.ProjectMember
+	memberRoles          map[uint64][]uint64
+	roleSets             []roleSet
+	deletedMembers       [][3]uint64
+	deletedProjects      []uint64
+	leftProjects         [][3]uint64
+	rolesAfterOwnersRead map[uint64][]uint64
 }
 
 func (f *fakeAccess) addMember(projectId uint64, userId uint64, roleIds ...uint64) domain.ProjectMember {
@@ -175,8 +174,7 @@ func (f *fakeAccess) RemoveMemberPolicy(_ context.Context, projectId uint64, use
 	return domain.ProjectMember{}, domain.ErrNotFound
 }
 
-func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]domain.ProjectMember, error) {
-	f.locked = true
+func (f *fakeAccess) FindProjectOwners(_ context.Context, projectId uint64) ([]domain.ProjectMember, error) {
 	var owners []domain.ProjectMember
 	for _, member := range f.members {
 		if !member.IsDeleted && member.ProjectId == projectId && slices.Contains(f.memberRoles[member.Id], ownerRoleId) {
@@ -184,7 +182,7 @@ func (f *fakeAccess) LockProjectOwners(_ context.Context, projectId uint64) ([]d
 		}
 	}
 	for i, member := range f.members {
-		if roleIds, ok := f.rolesAfterLock[member.UserId]; ok && !member.IsDeleted && member.ProjectId == projectId {
+		if roleIds, ok := f.rolesAfterOwnersRead[member.UserId]; ok && !member.IsDeleted && member.ProjectId == projectId {
 			f.members[i].Version++
 			f.memberRoles[member.Id] = roleIds
 		}

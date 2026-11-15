@@ -94,22 +94,18 @@ func TestRoleRepository(t *testing.T) {
 		t.Fatalf("FindByName of a built-in = %+v, %v, want role %d", byName, err, owner.Id)
 	}
 
-	shared, err := roles.FindByIdsForShare(ctx, checkout.Id, []uint64{created.Id, viewer.Id, other.Id, 999})
-	if err != nil || !slices.Equal(roleIds(shared), []uint64{viewer.Id, created.Id}) {
-		t.Fatalf("FindByIdsForShare = %+v, %v, want only the visible ids", shared, err)
+	byIds, err := roles.FindByIds(ctx, checkout.Id, []uint64{created.Id, viewer.Id, other.Id, 999})
+	if err != nil || !slices.Equal(roleIds(byIds), []uint64{viewer.Id, created.Id}) {
+		t.Fatalf("FindByIds = %+v, %v, want only the visible ids, by id", byIds, err)
 	}
-	if none, err := roles.FindByIdsForShare(ctx, checkout.Id, nil); err != nil || len(none) != 0 {
-		t.Fatalf("FindByIdsForShare without ids = %+v, %v, want none", none, err)
+	if none, err := roles.FindByIds(ctx, checkout.Id, nil); err != nil || len(none) != 0 {
+		t.Fatalf("FindByIds without ids = %+v, %v, want none", none, err)
 	}
-
-	if locked, err := roles.LockById(ctx, checkout.Id, created.Id); err != nil || locked.Id != created.Id {
-		t.Fatalf("LockById = %+v, %v, want role %d", locked, err, created.Id)
+	if builtIn, err := roles.FindByIds(ctx, search.Id, []uint64{owner.Id}); err != nil || len(builtIn) != 1 || builtIn[0].ProjectId != nil {
+		t.Fatalf("FindByIds of a built-in = %+v, %v, want the built-in", builtIn, err)
 	}
-	if locked, err := roles.LockById(ctx, search.Id, owner.Id); err != nil || locked.ProjectId != nil {
-		t.Fatalf("LockById of a built-in = %+v, %v, want the built-in", locked, err)
-	}
-	if _, err := roles.LockById(ctx, search.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById through another project err = %v, want %v", err, domain.ErrNotFound)
+	if elsewhere, err := roles.FindByIds(ctx, search.Id, []uint64{created.Id}); err != nil || len(elsewhere) != 0 {
+		t.Fatalf("FindByIds through another project = %+v, %v, want none", elsewhere, err)
 	}
 
 	if err := roles.SetPolicies(ctx, created.Id, []uint64{release.Id, viewerPolicy.Id}, alice.Id, time.Now().UTC()); err != nil {

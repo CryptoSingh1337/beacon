@@ -56,12 +56,11 @@ func TestSetMemberRoles(t *testing.T) {
 		name        string
 		memberships []membership
 		roleIds     []uint64
-		wantLocked  bool
 	}{
-		{"editor to owner", []membership{member(3, ownerRoleId), member(9, editorRoleId)}, []uint64{ownerRoleId}, false},
-		{"owner keeps owner and gains a custom role", []membership{member(3, ownerRoleId), member(9, ownerRoleId)}, []uint64{releaseRoleId, ownerRoleId}, false},
-		{"editor to a custom role and viewer", []membership{member(3, ownerRoleId), member(9, editorRoleId)}, []uint64{releaseRoleId, viewerRoleId}, true},
-		{"one of two owners to editor", []membership{member(3, ownerRoleId), member(9, ownerRoleId)}, []uint64{editorRoleId}, true},
+		{"editor to owner", []membership{member(3, ownerRoleId), member(9, editorRoleId)}, []uint64{ownerRoleId}},
+		{"owner keeps owner and gains a custom role", []membership{member(3, ownerRoleId), member(9, ownerRoleId)}, []uint64{releaseRoleId, ownerRoleId}},
+		{"editor to a custom role and viewer", []membership{member(3, ownerRoleId), member(9, editorRoleId)}, []uint64{releaseRoleId, viewerRoleId}},
+		{"one of two owners to editor", []membership{member(3, ownerRoleId), member(9, ownerRoleId)}, []uint64{editorRoleId}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -79,9 +78,6 @@ func TestSetMemberRoles(t *testing.T) {
 			last := f.access.roleSets[len(f.access.roleSets)-1]
 			if last.SetBy != 3 || !last.SetAt.Equal(now) {
 				t.Fatalf("role set = %+v, want it set by user 3 now", last)
-			}
-			if f.access.locked != tt.wantLocked {
-				t.Fatalf("locked owners = %v, want %v", f.access.locked, tt.wantLocked)
 			}
 		})
 	}
@@ -292,7 +288,7 @@ func TestRemoveMember_Rejected(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMemberFixture(tt.memberships...)
-			f.access.rolesAfterLock = tt.promoted
+			f.access.rolesAfterOwnersRead = tt.promoted
 			_, err := f.svc.Remove(context.Background(), domain.RemoveMemberCommand{UserId: tt.userId, ProjectId: 5, MemberId: tt.memberId})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
@@ -327,9 +323,13 @@ func TestRemoveMember_WithAnApiKey(t *testing.T) {
 
 func TestLeaveProject(t *testing.T) {
 	f := newMemberFixture(member(3, ownerRoleId), member(9, viewerRoleId))
-	project, member, err := f.svc.Leave(context.Background(), domain.LeaveProjectCommand{UserId: 9, ProjectKey: "checkout"})
-	if err != nil || project.Id != 5 || member.UserId != 9 {
-		t.Fatalf("Leave = %+v, %+v, %v, want project 5 and member 9", project, member, err)
+	project, err := f.svc.FindProject(context.Background(), "checkout")
+	if err != nil || project.Id != 5 {
+		t.Fatalf("FindProject = %+v, %v, want project 5", project, err)
+	}
+	member, err := f.svc.Leave(context.Background(), 9, project.Id)
+	if err != nil || member.UserId != 9 {
+		t.Fatalf("Leave = %+v, %v, want member 9", member, err)
 	}
 	if want := [][3]uint64{{5, 9, 9}}; !slices.Equal(f.access.deletedMembers, want) {
 		t.Fatalf("deleted = %v, want %v", f.access.deletedMembers, want)
@@ -338,7 +338,7 @@ func TestLeaveProject(t *testing.T) {
 
 func TestLeaveProject_UnknownProject(t *testing.T) {
 	f := newMemberFixture(member(3, ownerRoleId), member(9, viewerRoleId))
-	_, _, err := f.svc.Leave(context.Background(), domain.LeaveProjectCommand{UserId: 9, ProjectKey: "billing"})
+	_, err := f.svc.FindProject(context.Background(), "billing")
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrNotFound)
 	}

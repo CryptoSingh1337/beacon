@@ -18,7 +18,6 @@ import (
 type fakePolicies struct {
 	policies         []domain.Policy
 	concurrentUpdate bool
-	locked           []uint64
 	inUse            map[uint64]bool
 	deleted          [][3]uint64
 	deletedProjects  []uint64
@@ -55,11 +54,7 @@ func (f *fakePolicies) FindByName(_ context.Context, projectId uint64, name stri
 	return domain.Policy{}, domain.ErrNotFound
 }
 
-func (f *fakePolicies) FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
-	return f.FindByIdsForShare(ctx, projectId, ids)
-}
-
-func (f *fakePolicies) FindByIdsForShare(_ context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
+func (f *fakePolicies) FindByIds(_ context.Context, projectId uint64, ids []uint64) ([]domain.Policy, error) {
 	var policies []domain.Policy
 	for _, policy := range f.policies {
 		if slices.Contains(ids, policy.Id) && f.visible(policy, projectId) {
@@ -67,16 +62,6 @@ func (f *fakePolicies) FindByIdsForShare(_ context.Context, projectId uint64, id
 		}
 	}
 	return policies, nil
-}
-
-func (f *fakePolicies) LockById(_ context.Context, projectId uint64, id uint64) (domain.Policy, error) {
-	for _, policy := range f.policies {
-		if policy.Id == id && f.visible(policy, projectId) {
-			f.locked = append(f.locked, id)
-			return policy, nil
-		}
-	}
-	return domain.Policy{}, domain.ErrNotFound
 }
 
 func (f *fakePolicies) IsInUse(_ context.Context, id uint64) (bool, error) {
@@ -512,9 +497,6 @@ func TestDeletePolicy(t *testing.T) {
 	}
 	if want := [][3]uint64{{5, 10, 3}}; !slices.Equal(f.policies.deleted, want) {
 		t.Fatalf("deleted = %v, want %v", f.policies.deleted, want)
-	}
-	if !slices.Equal(f.policies.locked, []uint64{10}) {
-		t.Fatalf("locked = %v, want [10]", f.policies.locked)
 	}
 
 	tests := []struct {

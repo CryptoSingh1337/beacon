@@ -127,9 +127,6 @@ func TestUpdateRole(t *testing.T) {
 			if !slices.Equal(f.roles.policies[releaseRoleId], []uint64{3}) {
 				t.Fatalf("policies = %v, want [3]", f.roles.policies[releaseRoleId])
 			}
-			if !slices.Equal(f.roles.locked, []uint64{releaseRoleId}) {
-				t.Fatalf("locked = %v, want [%d]", f.roles.locked, releaseRoleId)
-			}
 		})
 	}
 }

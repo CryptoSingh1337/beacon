@@ -22,7 +22,7 @@ func NewApiKeyApplicationService(apiKeys *service.ApiKeyDomainService, audit *se
 func (s *ApiKeyApplicationService) CreateApiKey(ctx context.Context, command domain.CreateApiKeyCommand) (domain.ScopedApiKey, string, error) {
 	var apiKey domain.ScopedApiKey
 	var key string
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		apiKey, key, err = s.apiKeys.Create(ctx, command)
 		if err != nil {
@@ -42,7 +42,7 @@ func (s *ApiKeyApplicationService) ListApiKeys(ctx context.Context, query domain
 }
 
 func (s *ApiKeyApplicationService) RevokeApiKey(ctx context.Context, command domain.RevokeApiKeyCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		apiKey, err := s.apiKeys.Revoke(ctx, command)
 		if err != nil {
 			return err

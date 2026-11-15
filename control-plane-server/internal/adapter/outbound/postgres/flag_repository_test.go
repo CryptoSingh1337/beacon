@@ -330,12 +330,12 @@ func TestFlagRepository_SearchTagsAndArchive(t *testing.T) {
 		t.Fatalf("Patch enabled and tags = %+v, %v, want it on with no tags", patched, err)
 	}
 
-	locked, err := flags.LockByIds(ctx, production.Id, []uint64{surge.Id, deleted.Id, checkout.Id, 999999})
-	if err != nil || len(locked) != 2 || locked[0].Id != checkout.Id || locked[1].Id != surge.Id {
-		t.Fatalf("LockByIds = %+v, %v, want the two live flags in id order", locked, err)
+	found, err := flags.FindByIds(ctx, production.Id, []uint64{surge.Id, deleted.Id, checkout.Id, 999999})
+	if err != nil || len(found) != 2 || found[0].Id != checkout.Id || found[1].Id != surge.Id {
+		t.Fatalf("FindByIds = %+v, %v, want the two live flags in id order", found, err)
 	}
-	if locked, err := flags.LockByIds(ctx, staging.Id, []uint64{checkout.Id}); err != nil || len(locked) != 0 {
-		t.Fatalf("LockByIds through another environment = %+v, %v, want none", locked, err)
+	if found, err := flags.FindByIds(ctx, staging.Id, []uint64{checkout.Id}); err != nil || len(found) != 0 {
+		t.Fatalf("FindByIds through another environment = %+v, %v, want none", found, err)
 	}
 
 	if err := flags.Archive(ctx, production.Id, []uint64{checkout.Id, surge.Id}, user.Id); err != nil {

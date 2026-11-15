@@ -73,9 +73,8 @@ func TestSegmentRepository(t *testing.T) {
 	if err != nil || len(byKeys) != 2 || byKeys[0].Id != created.Id || byKeys[1].Id != staff.Id {
 		t.Fatalf("FindByKeys = %+v, %v, want beta-riders and staff of checkout", byKeys, err)
 	}
-	locked, err := segments.LockById(ctx, checkout.Id, staff.Id)
-	if err != nil || locked.Key != "staff" {
-		t.Fatalf("LockById = %+v, %v", locked, err)
+	if byId, err := segments.FindById(ctx, checkout.Id, staff.Id); err != nil || byId.Key != "staff" {
+		t.Fatalf("FindById = %+v, %v, want staff", byId, err)
 	}
 
 	if _, err := segments.Delete(ctx, search.Id, created.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
@@ -88,12 +87,12 @@ func TestSegmentRepository(t *testing.T) {
 	if _, err := segments.Delete(ctx, checkout.Id, created.Id, user.Id); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("second Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
-	shared, err := segments.FindByKeysForShare(ctx, checkout.Id, []string{"beta-riders", "staff"})
-	if err != nil || len(shared) != 1 || shared[0].Id != staff.Id {
-		t.Fatalf("FindByKeysForShare = %+v, %v, want only staff after the delete", shared, err)
+	remaining, err := segments.FindByKeys(ctx, checkout.Id, []string{"beta-riders", "staff"})
+	if err != nil || len(remaining) != 1 || remaining[0].Id != staff.Id {
+		t.Fatalf("FindByKeys = %+v, %v, want only staff after the delete", remaining, err)
 	}
-	if _, err := segments.LockById(ctx, checkout.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById of a deleted segment err = %v, want %v", err, domain.ErrNotFound)
+	if _, err := segments.FindById(ctx, checkout.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("FindById of a deleted segment err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if _, err := segments.Create(ctx, segment(checkout.Id, "beta-riders")); err != nil {
 		t.Fatalf("Create after Delete: %v, want the key freed", err)
@@ -109,58 +108,6 @@ func TestSegmentRepository(t *testing.T) {
 	others, err := segments.FindPageByProject(ctx, search.Id, firstPage)
 	if err != nil || len(others.Items) != 1 {
 		t.Fatalf("other project = %+v, %v, want its segment kept", others, err)
-	}
-}
-
-func TestSegmentRepository_SharedLockHoldsOffDelete(t *testing.T) {
-	ctx := context.Background()
-	pool := newTestPool(t)
-	user := createUser(t, pool, "alice@example.com")
-	segments := NewSegmentRepository(pool)
-	transactor := NewTransactor(pool)
-	project := newProject(t, pool, user.Id, "Checkout")
-	segment, err := segments.Create(ctx, domain.Segment{ProjectId: project.Id, Key: "beta-riders", Name: "Beta", Expression: `Rider.beta == true`, Version: 1, CreatedBy: user.Id, CreatedAt: time.Now().UTC()})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-
-	shared, release := make(chan struct{}), make(chan struct{})
-	reader := make(chan error, 1)
-	go func() {
-		reader <- transactor.WithinTx(ctx, func(ctx context.Context) error {
-			if _, err := segments.FindByKeysForShare(ctx, project.Id, []string{"beta-riders"}); err != nil {
-				return err
-			}
-			close(shared)
-			<-release
-			return nil
-		})
-	}()
-	<-shared
-
-	locked := make(chan time.Time, 1)
-	writer := make(chan error, 1)
-	go func() {
-		writer <- transactor.WithinTx(ctx, func(ctx context.Context) error {
-			if _, err := segments.LockById(ctx, project.Id, segment.Id); err != nil {
-				return err
-			}
-			locked <- time.Now()
-			return nil
-		})
-	}()
-
-	time.Sleep(200 * time.Millisecond)
-	released := time.Now()
-	close(release)
-	if err := <-reader; err != nil {
-		t.Fatalf("shared reader: %v", err)
-	}
-	if err := <-writer; err != nil {
-		t.Fatalf("locker: %v", err)
-	}
-	if at := <-locked; at.Before(released) {
-		t.Fatalf("LockById returned at %v, before the shared lock was released at %v", at, released)
 	}
 }
 

@@ -48,12 +48,8 @@ func (r *RoleRepository) FindByName(ctx context.Context, projectId uint64, name 
 	return queryOne(ctx, r.pool, toRoleDomain, visibleRoles+` AND lower(name) = lower($2) LIMIT 1`, projectId, name)
 }
 
-func (r *RoleRepository) FindByIdsForShare(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Role, error) {
-	return queryAll(ctx, r.pool, toRoleDomain, visibleRoles+` AND id = ANY($2::bigint[]) FOR SHARE`, projectId, ids)
-}
-
-func (r *RoleRepository) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Role, error) {
-	return queryOne(ctx, r.pool, toRoleDomain, visibleRoles+` AND id = $2 FOR UPDATE`, projectId, id)
+func (r *RoleRepository) FindByIds(ctx context.Context, projectId uint64, ids []uint64) ([]domain.Role, error) {
+	return queryAll(ctx, r.pool, toRoleDomain, visibleRoles+` AND id = ANY($2::bigint[]) ORDER BY id`, projectId, ids)
 }
 
 func (r *RoleRepository) IsInUse(ctx context.Context, id uint64, now time.Time) (bool, error) {

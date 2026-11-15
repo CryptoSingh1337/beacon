@@ -280,39 +280,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** A self-hosted install behind an internal relay, or a local test without credentials, can't send mail.
 - **Fix:** Skip `AUTH` when `mail.username` is empty.
 
-### ISS-110 · A deadlock answers 500
-
-**Type:** Bug · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Some flows lock the same rows in opposite orders, and `translate` has no case for Postgres's deadlock
-  error (`40P01`), so the transaction Postgres aborts answers `500` instead of a `409`.
-- **Repro:** Promote flags `[b, a]` into an environment while archiving the same two flags there; or approve a change
-  request while its project is being deleted. Neither was run; the lock orders are read from the code.
-- **Where:** `FlagDomainService.Promote` writes in request order while `FlagRepository.LockByIds` orders by id;
-  `ApproveChangeRequest` locks the request then the flags while `ProjectDomainService.Delete` and
-  `EnvironmentDomainService.Delete` write flags then requests; `OrganizationRepository.LockOwners` has no `ORDER BY`;
-  `translate` in `internal/adapter/outbound/postgres/postgres.go`.
-- **Impact:** Rare, and the loser rolls back cleanly, but its caller sees "internal server error" for a conflict.
-- **Fix:** Lock promoted flags by id first, delete change requests before flags, order `LockOwners`, and map `40P01`
-  to a conflict.
-
-### ISS-111 · A join racing a removal or an organization delete leaves an orphan membership
-
-**Type:** Bug · **Area:** server/members · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Accepting an invitation doesn't lock a row that removing the member or deleting the organization also
-  locks, so both can commit. The result is a project member with no organization membership, or a live member of a
-  deleted organization.
-- **Repro:** Accept a project invitation while an admin removes that user from the organization; or accept an `OWNER`
-  organization invitation while the organization is being deleted. Neither was run; the window is milliseconds.
-- **Where:** `InvitationDomainService.Accept` (`CreateMemberIfAbsent` doesn't lock the row it finds),
-  `OrganizationMemberDomainService.Remove`, `OrganizationInvitationDomainService.Accept`,
-  `OrganizationDomainService.Delete`, and `OrganizationRepository.LockOwnersByUser`, which doesn't skip deleted
-  organizations.
-- **Impact:** The orphan project member has no access but is listed, and gets the role back on rejoining. The orphan
-  owner's `DELETE /me` answers `404` from then on, because it tries to delete the deleted organization.
-- **Fix:** Lock the organization row in both accepts, in the removal and in the delete.
-
 ### ISS-112 · An organization invitation can't be accepted after joining through a project invitation
 
 **Type:** Gap · **Area:** server/organizations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -350,16 +317,19 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   without tracing it back to the request's own event.
 - **Fix:** Store the key or MCP source on the request and put it on the applied events.
 
-### ISS-115 · No statement, lock or request timeout bounds database work
+### ISS-115 · No statement or request timeout bounds database work
 
 **Type:** Gap · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
 
-- **Problem:** The pool sets no `statement_timeout`, `lock_timeout` or `idle_in_transaction_session_timeout`, and the
-  60-second write timeout doesn't cancel a handler, so a slow or blocked query holds its connection until it ends.
-- **Where:** `NewPool` in `internal/adapter/outbound/postgres/postgres.go`; `App.Run` in `cmd/init.go`.
+- **Problem:** No `statement_timeout` or `idle_in_transaction_session_timeout` is set, and the 60-second write timeout
+  doesn't cancel a handler, so a slow query holds its connection until it ends. Only the scope locks set a
+  `lock_timeout` (5 seconds, per transaction); other lock waits have none.
+- **Where:** `NewPool` and `Transactor.lock` in `internal/adapter/outbound/postgres/postgres.go`; `App.Run` in
+  `cmd/init.go`.
 - **Impact:** The pool has 10 connections, so ten slow queries stall every request, and the slow-query log reports
-  them only afterwards.
-- **Fix:** Set the three timeouts through the pool's runtime parameters, or give each request a deadline.
+  them only afterwards. Writes queued on one project's lock each hold a connection for up to 5 seconds.
+- **Fix:** Set `statement_timeout` and `idle_in_transaction_session_timeout` per transaction, as the locks set
+  `lock_timeout` (a transaction pooler can't take startup parameters), or give each request a deadline.
 
 ### ISS-116 · `/healthz` answers OK when the database is unreachable
 
@@ -413,44 +383,30 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** The main list and the compare page slow down as an environment's flags grow.
 - **Fix:** Index `flags (environment_id, id) WHERE NOT is_deleted`.
 
-### ISS-121 · Change request and role lookups scan without an index
-
-**Type:** Debt · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Three queries have no index for their filter. `FindPending` walks every change request the project
-  ever had on each raise, `DeleteByEnvironment` filters `change_requests` by `environment_id` alone, and the
-  role-in-use check filters `invitations` by `role_id`.
-- **Where:** `ChangeRequestRepository.FindPending` and `DeleteByEnvironment`; `RoleRepository.IsInUse`;
-  `migrations/000030_change_requests.up.sql` and `000005_invitations.up.sql`.
-- **Impact:** Every flag write in a protected environment gets slower as resolved requests pile up, while holding the
-  environment lock. The other two scan a whole table on each environment or role delete.
-- **Fix:** Index `change_requests (project_id, environment_id) WHERE status = 'PENDING' AND NOT is_deleted`, add
-  `project_id` to `DeleteByEnvironment`, and index `invitations (role_id)` for pending rows.
-
 ### ISS-122 · Segment and attribute usage checks scan every flag's rules
 
-**Type:** Debt · **Area:** server/segments · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
+**Type:** Debt · **Area:** server/segments · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
 
 - **Problem:** Finding the flags that use a segment or an attribute runs `strpos` over each rule's expression in every
   flag of the project's environments, then parses the matches again in Go, 100 rows at a time.
 - **Where:** `FlagRepository.FindBySegmentText` and `FindByAttributeText`; `SegmentDomainService.environmentsUsing`;
   `ContextAttributeDomainService.ListFlags`.
 - **Impact:** Each segment edit in a project with a protected environment, and each segment delete, does this while
-  holding the segment's lock, which blocks flag saves that name the segment.
+  holding the project's lock, which holds up every other write in the project, turning a flag off included.
 - **Fix:** Record the segments and attributes a flag refers to when it is saved, in a table or column that can be
   indexed.
 
 ### ISS-123 · Batch writes run one statement per item
 
-**Type:** Debt · **Area:** server/db · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
+**Type:** Debt · **Area:** server/db · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
 
 - **Problem:** Promote runs about six statements per flag for up to 100 flags, attribute import inserts up to 500
   attributes one at a time, an API key adds one scope per statement, and deleting an organization runs 11 statements
   per project.
 - **Where:** `FlagDomainService.checkPromote` and `writePromoted`; `ContextAttributeDomainService.Import`;
-  `ApiKeyDomainService.Create`; `ProjectDomainService.DeleteByOrganization`.
-- **Impact:** Latency only, since all are bounded: a 100-flag promote is about 600 round trips in one transaction that
-  holds its locks throughout.
+  `ApiKeyDomainService.Create`; `deleteOrganization` in `internal/application/organization.go`.
+- **Impact:** All are bounded, but a 100-flag promote is about 600 round trips in one transaction that holds the
+  project's lock throughout, so every other write in the project, turning a flag off included, waits for it.
 - **Fix:** Multi-row statements through `unnest`, as `SetMemberRoles` uses, and one segment lookup for all promoted
   flags.
 
@@ -475,18 +431,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Where:** `routes.call` in `internal/adapter/inbound/mcp/server.go`.
 - **Impact:** Abandoned tool calls run to the end and hold a pool connection meanwhile.
 - **Fix:** Derive the inner request's context from the tool handler's.
-
-### ISS-126 · Verifying an email rewrites the whole user row
-
-**Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** To set `email_verified_at`, `VerifyEmail` reads the user and writes back its name, email, image,
-  `locked_until` and `is_deleted` too, with no version check.
-- **Where:** `AuthDomainService.VerifyEmail` in `internal/core/service/auth.go`; `UserRepository.Update`, which has no
-  other caller.
-- **Impact:** A write to any of those columns between the read and the update would be undone. An unverified user has
-  no session, so nothing realistic races it today, but the next caller of `Update` inherits the hazard.
-- **Fix:** Replace it with one statement that sets `email_verified_at` where it is null.
 
 ### ISS-127 · An unused table and three unused mappers remain
 
@@ -522,10 +466,28 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Remove both lines.
 - **Notes:** Read from the Dockerfile; the image wasn't built to confirm the group id.
 
+### ISS-130 · An accept that times out on a lock says the user is already a member
+
+**Type:** Bug · **Area:** client/invitations · **Severity:** Low · **Status:** Open · **Found:** 2026-11-15
+
+- **Problem:** The accept pages read every `409` as "You're already a member", but accepting also answers
+  `409 a concurrent change got in the way, try again` after waiting over 5 seconds for a lock. It should show that
+  message with Retry.
+- **Repro:** Accept a project invitation while a long write, such as a 500-attribute import, holds the project's lock
+  for more than 5 seconds.
+- **Where:** `app/pages/accept-invitation.vue` and `app/pages/accept-organization-invitation.vue` in
+  `control-plane-client`.
+- **Impact:** Rare. The invitee is told they're a member when they aren't, and has to open the link again.
+- **Fix:** Show "already a member" only for that message, and fall through to the server's message with Retry.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-126 | Verifying an email rewrites the whole user row                                             | Fixed                                          | 2026-11-15 |
+| ISS-121 | Change request and role lookups scan without an index                                      | Fixed                                          | 2026-11-15 |
+| ISS-111 | A join racing a removal or an organization delete leaves an orphan membership              | Fixed                                          | 2026-11-15 |
+| ISS-110 | A deadlock answers 500                                                                     | Fixed                                          | 2026-11-15 |
 | ISS-093 | Invitation emails have no send limit                                                       | Fixed                                          | 2026-11-14 |
 | ISS-092 | Several pending change requests can target one flag, and only one of them can apply        | Fixed                                          | 2026-11-11 |
 | ISS-091 | A short-lived personal key can raise an existing member's access for good                  | Fixed                                          | 2026-11-08 |

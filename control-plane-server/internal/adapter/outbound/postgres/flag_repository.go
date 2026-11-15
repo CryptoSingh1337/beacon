@@ -119,12 +119,11 @@ func (r *FlagRepository) FindBySegmentText(ctx context.Context, environmentIds [
 	)
 }
 
-func (r *FlagRepository) LockByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
+func (r *FlagRepository) FindByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error) {
 	return queryAll(ctx, r.pool, toFlagDomain, `
 		SELECT `+flagColumns+` FROM flags
 		WHERE environment_id = $1 AND id = ANY($2::bigint[]) AND NOT is_deleted
-		ORDER BY id
-		FOR UPDATE`,
+		ORDER BY id`,
 		environmentId, ids,
 	)
 }

@@ -25,7 +25,7 @@ func (s *PolicyApplicationService) ListPolicies(ctx context.Context, query domai
 
 func (s *PolicyApplicationService) CreatePolicy(ctx context.Context, command domain.CreatePolicyCommand) (domain.Policy, error) {
 	var policy domain.Policy
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		policy, err = s.policies.Create(ctx, command)
 		if err != nil {
@@ -42,7 +42,7 @@ func (s *PolicyApplicationService) CreatePolicy(ctx context.Context, command dom
 
 func (s *PolicyApplicationService) UpdatePolicy(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error) {
 	var policy domain.Policy
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		policy, err = s.policies.Update(ctx, command)
 		if err != nil {
@@ -58,7 +58,7 @@ func (s *PolicyApplicationService) UpdatePolicy(ctx context.Context, command dom
 }
 
 func (s *PolicyApplicationService) DeletePolicy(ctx context.Context, command domain.DeletePolicyCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		policy, err := s.policies.Delete(ctx, command)
 		if err != nil {
 			return err

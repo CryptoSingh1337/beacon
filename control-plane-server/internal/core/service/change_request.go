@@ -22,11 +22,6 @@ func NewChangeRequestDomainService(requests port.ChangeRequestRepository, enviro
 }
 
 func (s *ChangeRequestDomainService) Raise(ctx context.Context, request domain.ChangeRequest) (domain.ChangeRequestWithActors, error) {
-	if request.EnvironmentId != nil {
-		if _, err := s.environments.LockById(ctx, request.ProjectId, *request.EnvironmentId); err != nil {
-			return domain.ChangeRequestWithActors{}, err
-		}
-	}
 	pending, err := s.requests.FindPending(ctx, request.ProjectId, request.EnvironmentId)
 	if err != nil {
 		return domain.ChangeRequestWithActors{}, err
@@ -97,8 +92,8 @@ func (s *ChangeRequestDomainService) Get(ctx context.Context, query domain.GetCh
 	return request, nil
 }
 
-func (s *ChangeRequestDomainService) LockPending(ctx context.Context, access domain.Access, id uint64) (domain.ChangeRequest, error) {
-	request, err := s.requests.LockById(ctx, access.ProjectId, id)
+func (s *ChangeRequestDomainService) GetPending(ctx context.Context, access domain.Access, id uint64) (domain.ChangeRequest, error) {
+	request, err := s.requests.FindById(ctx, access.ProjectId, id)
 	if err != nil {
 		return domain.ChangeRequest{}, err
 	}
@@ -108,7 +103,7 @@ func (s *ChangeRequestDomainService) LockPending(ctx context.Context, access dom
 	if request.Status != domain.ChangeRequestPending {
 		return domain.ChangeRequest{}, domain.ErrChangeRequestNotPending
 	}
-	return request, nil
+	return request.ChangeRequest, nil
 }
 
 func (s *ChangeRequestDomainService) AuthorizeApproval(ctx context.Context, access domain.Access, userId uint64, request domain.ChangeRequest, segmentEnvironments []domain.Environment) error {

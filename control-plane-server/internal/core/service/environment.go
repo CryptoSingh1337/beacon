@@ -103,7 +103,7 @@ func (s *EnvironmentDomainService) Delete(ctx context.Context, command domain.De
 	if err := s.flags.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId); err != nil {
 		return domain.Environment{}, err
 	}
-	if err := s.changeRequests.DeleteByEnvironment(ctx, command.EnvironmentId, command.UserId); err != nil {
+	if err := s.changeRequests.DeleteByEnvironment(ctx, command.ProjectId, command.EnvironmentId, command.UserId); err != nil {
 		return domain.Environment{}, err
 	}
 	return environment, nil

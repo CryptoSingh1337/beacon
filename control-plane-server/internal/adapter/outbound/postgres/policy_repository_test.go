@@ -11,6 +11,17 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/domain"
 )
 
+func findPolicy(ctx context.Context, policies *PolicyRepository, projectId uint64, id uint64) (domain.Policy, error) {
+	found, err := policies.FindByIds(ctx, projectId, []uint64{id})
+	if err != nil {
+		return domain.Policy{}, err
+	}
+	if len(found) == 0 {
+		return domain.Policy{}, domain.ErrNotFound
+	}
+	return found[0], nil
+}
+
 func policyIds(policies []domain.Policy) []uint64 {
 	ids := make([]uint64, 0, len(policies))
 	for _, policy := range policies {
@@ -67,15 +78,15 @@ func TestPolicyRepository(t *testing.T) {
 		t.Fatalf("Create with a taken name err = %v, want %v", err, domain.ErrPolicyNameTaken)
 	}
 
-	found, err := policies.LockById(ctx, checkout.Id, created.Id)
+	found, err := findPolicy(ctx, policies, checkout.Id, created.Id)
 	if err != nil || !reflect.DeepEqual(found, created) {
-		t.Fatalf("LockById = %+v, %v, want %+v", found, err, created)
+		t.Fatalf("findPolicy = %+v, %v, want %+v", found, err, created)
 	}
-	if _, err := policies.LockById(ctx, search.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById through another project err = %v, want %v", err, domain.ErrNotFound)
+	if _, err := findPolicy(ctx, policies, search.Id, created.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("findPolicy through another project err = %v, want %v", err, domain.ErrNotFound)
 	}
-	if builtIn, err := policies.LockById(ctx, search.Id, viewer.Id); err != nil || builtIn.Name != "Viewer access" {
-		t.Fatalf("LockById of a built-in = %+v, %v, want it visible from any project", builtIn, err)
+	if builtIn, err := findPolicy(ctx, policies, search.Id, viewer.Id); err != nil || builtIn.Name != "Viewer access" {
+		t.Fatalf("findPolicy of a built-in = %+v, %v, want it visible from any project", builtIn, err)
 	}
 
 	listed, err := items(policies.FindByProject(ctx, checkout.Id, firstPage))
@@ -96,13 +107,9 @@ func TestPolicyRepository(t *testing.T) {
 		t.Fatalf("FindByName missing err = %v, want %v", err, domain.ErrNotFound)
 	}
 
-	shared, err := policies.FindByIdsForShare(ctx, checkout.Id, []uint64{created.Id, viewer.Id, other.Id, 999})
-	if err != nil || !slices.Equal(policyIds(shared), []uint64{viewer.Id, created.Id}) {
-		t.Fatalf("FindByIdsForShare = %+v, %v, want only the visible ids", shared, err)
-	}
-	unlocked, err := policies.FindByIds(ctx, checkout.Id, []uint64{created.Id, viewer.Id, other.Id, 999})
-	if err != nil || !slices.Equal(policyIds(unlocked), []uint64{viewer.Id, created.Id}) {
-		t.Fatalf("FindByIds = %+v, %v, want only the visible ids", unlocked, err)
+	byIds, err := policies.FindByIds(ctx, checkout.Id, []uint64{created.Id, viewer.Id, other.Id, 999})
+	if err != nil || !slices.Equal(policyIds(byIds), []uint64{viewer.Id, created.Id}) {
+		t.Fatalf("FindByIds = %+v, %v, want only the visible ids", byIds, err)
 	}
 
 	changed := document(statement(domain.ALLOW, []string{domain.FlagUpdate}, "project/*/environment/staging"))
@@ -139,15 +146,15 @@ func TestPolicyRepository_Delete(t *testing.T) {
 	if err := policies.Delete(ctx, search.Id, release.Id, alice.Id); err != nil {
 		t.Fatalf("Delete through another project: %v", err)
 	}
-	if _, err := policies.LockById(ctx, checkout.Id, release.Id); err != nil {
-		t.Fatalf("LockById after Delete through another project: %v, want the policy kept", err)
+	if _, err := findPolicy(ctx, policies, checkout.Id, release.Id); err != nil {
+		t.Fatalf("findPolicy after Delete through another project: %v, want the policy kept", err)
 	}
 
 	if err := policies.Delete(ctx, checkout.Id, release.Id, alice.Id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, err := policies.LockById(ctx, checkout.Id, release.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById after Delete err = %v, want %v", err, domain.ErrNotFound)
+	if _, err := findPolicy(ctx, policies, checkout.Id, release.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("findPolicy after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 	role, err := roles.FindById(ctx, checkout.Id, manager.Id)
 	if err != nil || !reflect.DeepEqual(role.Policies, []domain.PolicyRef{{Id: viewer.Id, Name: "Viewer access"}}) {
@@ -166,13 +173,13 @@ func TestPolicyRepository_Delete(t *testing.T) {
 	if listed, err := items(policies.FindByProject(ctx, checkout.Id, firstPage)); err != nil || len(listed) != 3 || listed[0].ProjectId != nil {
 		t.Fatalf("FindByProject after DeleteByProject = %+v, %v, want only the built-ins", listed, err)
 	}
-	if _, err := policies.LockById(ctx, checkout.Id, audit.Id); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("LockById after DeleteByProject err = %v, want %v", err, domain.ErrNotFound)
+	if _, err := findPolicy(ctx, policies, checkout.Id, audit.Id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("findPolicy after DeleteByProject err = %v, want %v", err, domain.ErrNotFound)
 	}
 	if kept, err := roles.FindById(ctx, search.Id, otherManager.Id); err != nil || len(kept.Policies) != 1 || kept.Policies[0].Id != other.Id {
 		t.Fatalf("another project's role = %+v, %v, want its policy kept", kept, err)
 	}
-	if builtIn, err := policies.LockById(ctx, search.Id, viewer.Id); err != nil || builtIn.IsDeleted {
+	if builtIn, err := findPolicy(ctx, policies, search.Id, viewer.Id); err != nil || builtIn.IsDeleted {
 		t.Fatalf("built-in after DeleteByProject = %+v, %v, want it kept", builtIn, err)
 	}
 }

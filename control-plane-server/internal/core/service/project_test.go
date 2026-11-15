@@ -17,7 +17,6 @@ import (
 type fakeProjects struct {
 	projects map[uint64]domain.Project
 	nextId   uint64
-	locked   []uint64
 }
 
 func (f *fakeProjects) Create(_ context.Context, project domain.Project) (domain.Project, error) {
@@ -64,11 +63,6 @@ func (f *fakeProjects) FindByOrganization(_ context.Context, organizationId uint
 	return projects, nil
 }
 
-func (f *fakeProjects) LockById(ctx context.Context, id uint64) (domain.Project, error) {
-	f.locked = append(f.locked, id)
-	return f.FindById(ctx, id)
-}
-
 func (f *fakeProjects) Update(ctx context.Context, project domain.Project) (domain.Project, error) {
 	stored, err := f.FindById(ctx, project.Id)
 	if err != nil {
@@ -100,7 +94,6 @@ type fakeRoles struct {
 	policies        map[uint64][]uint64
 	inUse           map[uint64]bool
 	inUseAt         time.Time
-	locked          []uint64
 	deleted         []uint64
 	deletedProjects []uint64
 }
@@ -157,7 +150,7 @@ func (f *fakeRoles) FindByName(_ context.Context, projectId uint64, name string)
 	return domain.Role{}, domain.ErrNotFound
 }
 
-func (f *fakeRoles) FindByIdsForShare(_ context.Context, projectId uint64, ids []uint64) ([]domain.Role, error) {
+func (f *fakeRoles) FindByIds(_ context.Context, projectId uint64, ids []uint64) ([]domain.Role, error) {
 	var roles []domain.Role
 	for _, role := range f.roles {
 		if slices.Contains(ids, role.Id) && f.visible(role, projectId) {
@@ -165,16 +158,6 @@ func (f *fakeRoles) FindByIdsForShare(_ context.Context, projectId uint64, ids [
 		}
 	}
 	return roles, nil
-}
-
-func (f *fakeRoles) LockById(_ context.Context, projectId uint64, id uint64) (domain.Role, error) {
-	for _, role := range f.roles {
-		if role.Id == id && f.visible(role, projectId) {
-			f.locked = append(f.locked, id)
-			return role, nil
-		}
-	}
-	return domain.Role{}, domain.ErrNotFound
 }
 
 func (f *fakeRoles) IsInUse(_ context.Context, id uint64, now time.Time) (bool, error) {
@@ -559,7 +542,7 @@ func TestDeleteProject(t *testing.T) {
 	}
 }
 
-func TestDeleteProjectsByOrganization(t *testing.T) {
+func TestListProjectsByOrganization(t *testing.T) {
 	f := newProjectFixture(builtInRoles())
 	f.projects.projects = map[uint64]domain.Project{
 		3: {Id: 3, OrganizationId: 4},
@@ -567,9 +550,9 @@ func TestDeleteProjectsByOrganization(t *testing.T) {
 		5: {Id: 5, OrganizationId: 6},
 	}
 
-	projects, err := f.svc.DeleteByOrganization(context.Background(), domain.DeleteOrganizationCommand{UserId: 3, OrganizationId: 4})
+	projects, err := f.svc.ListByOrganization(context.Background(), 4)
 	if err != nil {
-		t.Fatalf("DeleteByOrganization: %v", err)
+		t.Fatalf("ListByOrganization: %v", err)
 	}
 	var ids []uint64
 	for _, project := range projects {
@@ -577,14 +560,11 @@ func TestDeleteProjectsByOrganization(t *testing.T) {
 	}
 	slices.Sort(ids)
 	if !slices.Equal(ids, []uint64{3, 4}) {
-		t.Fatalf("deleted projects = %v, want [3 4]", ids)
+		t.Fatalf("projects = %v, want [3 4]", ids)
 	}
-	for id, wantDeleted := range map[uint64]bool{3: true, 4: true, 5: false} {
-		if f.projects.projects[id].IsDeleted != wantDeleted {
-			t.Fatalf("project %d deleted = %v, want %v", id, f.projects.projects[id].IsDeleted, wantDeleted)
+	for id, project := range f.projects.projects {
+		if project.IsDeleted {
+			t.Fatalf("project %d deleted, want listing to change nothing", id)
 		}
-	}
-	if !slices.Equal(f.access.deletedProjects, []uint64{3, 4}) || !slices.Equal(f.flags.deletedProjects, []uint64{3, 4}) {
-		t.Fatalf("deleted members of %v and flags of %v, want [3 4]", f.access.deletedProjects, f.flags.deletedProjects)
 	}
 }

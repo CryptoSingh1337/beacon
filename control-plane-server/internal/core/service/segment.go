@@ -99,7 +99,7 @@ func (s *SegmentDomainService) CheckUpdate(ctx context.Context, command domain.U
 }
 
 func (s *SegmentDomainService) ProtectedEnvironments(ctx context.Context, projectId uint64, segmentId uint64) ([]domain.Environment, error) {
-	segment, err := s.segments.LockById(ctx, projectId, segmentId)
+	segment, err := s.segments.FindById(ctx, projectId, segmentId)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (s *SegmentDomainService) ProtectedEnvironments(ctx context.Context, projec
 }
 
 func (s *SegmentDomainService) Delete(ctx context.Context, command domain.DeleteSegmentCommand) (domain.Segment, error) {
-	segment, err := s.segments.LockById(ctx, command.ProjectId, command.SegmentId)
+	segment, err := s.segments.FindById(ctx, command.ProjectId, command.SegmentId)
 	if err != nil {
 		return domain.Segment{}, err
 	}

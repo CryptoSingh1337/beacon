@@ -100,15 +100,9 @@ func TestOrganizationRepository(t *testing.T) {
 	if member, err := organizations.FindMember(ctx, created.Id, bob.Id); err != nil || member.Role != domain.OWNER {
 		t.Fatalf("FindMember = %+v, %v, want bob kept as OWNER", member, err)
 	}
-	err = NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
-		owners, err := organizations.LockOwners(ctx, created.Id)
-		if err != nil || len(owners) != 2 {
-			t.Fatalf("LockOwners = %+v, %v, want both owners", owners, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("WithinTx: %v", err)
+	owners, err := organizations.FindOwners(ctx, created.Id)
+	if err != nil || len(owners) != 2 || owners[0].Id > owners[1].Id {
+		t.Fatalf("FindOwners = %+v, %v, want both owners in id order", owners, err)
 	}
 
 	removed, err := organizations.DeleteMember(ctx, created.Id, bob.Id, domain.OWNER, alice.Id)
@@ -192,28 +186,10 @@ func TestOrganizationRepository_ByUser(t *testing.T) {
 	for _, membership := range memberships {
 		membershipOrganizations = append(membershipOrganizations, membership.OrganizationId)
 	}
-	if err != nil || !slices.Equal(membershipOrganizations, []uint64{solo.OrganizationId, shared.OrganizationId, joined.OrganizationId, empty.Id}) {
-		t.Fatalf("FindMembershipsByUser = %+v, %v, want alice's four memberships in join order", memberships, err)
+	if want := slices.Sorted(slices.Values([]uint64{solo.OrganizationId, shared.OrganizationId, joined.OrganizationId, empty.Id})); err != nil || !slices.Equal(membershipOrganizations, want) {
+		t.Fatalf("FindMembershipsByUser = %+v, %v, want alice's four memberships in organization id order", memberships, err)
 	}
 
-	err = NewTransactor(pool).WithinTx(ctx, func(ctx context.Context) error {
-		owners, err := organizations.LockOwnersByUser(ctx, alice.Id)
-		if err != nil {
-			return err
-		}
-		var got [][2]uint64
-		for _, owner := range owners {
-			got = append(got, [2]uint64{owner.OrganizationId, owner.UserId})
-		}
-		want := [][2]uint64{{solo.OrganizationId, alice.Id}, {shared.OrganizationId, alice.Id}, {shared.OrganizationId, bob.Id}, {empty.Id, alice.Id}}
-		if !slices.Equal(got, want) {
-			t.Fatalf("LockOwnersByUser = %v, want the owners of the organizations alice owns: %v", got, want)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("WithinTx: %v", err)
-	}
 }
 
 func TestOrganizationInvitationRepository(t *testing.T) {

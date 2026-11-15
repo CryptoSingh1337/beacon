@@ -21,7 +21,7 @@ func NewEnvironmentApplicationService(environments *service.EnvironmentDomainSer
 
 func (s *EnvironmentApplicationService) CreateEnvironment(ctx context.Context, command domain.CreateEnvironmentCommand) (domain.Environment, error) {
 	var environment domain.Environment
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		environment, err = s.environments.Create(ctx, command)
 		if err != nil {
@@ -42,7 +42,7 @@ func (s *EnvironmentApplicationService) ListEnvironments(ctx context.Context, qu
 
 func (s *EnvironmentApplicationService) UpdateEnvironment(ctx context.Context, command domain.UpdateEnvironmentCommand) (domain.Environment, error) {
 	var environment domain.Environment
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		environment, err = s.environments.Update(ctx, command)
 		if err != nil {
@@ -59,7 +59,7 @@ func (s *EnvironmentApplicationService) UpdateEnvironment(ctx context.Context, c
 
 func (s *EnvironmentApplicationService) SetEnvironmentProtection(ctx context.Context, command domain.SetEnvironmentProtectionCommand) (domain.Environment, error) {
 	var environment domain.Environment
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var changed bool
 		var err error
 		environment, changed, err = s.environments.SetProtection(ctx, command)
@@ -80,7 +80,7 @@ func (s *EnvironmentApplicationService) SetEnvironmentProtection(ctx context.Con
 }
 
 func (s *EnvironmentApplicationService) DeleteEnvironment(ctx context.Context, command domain.DeleteEnvironmentCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		environment, err := s.environments.Delete(ctx, command)
 		if err != nil {
 			return err

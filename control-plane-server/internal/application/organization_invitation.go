@@ -24,6 +24,12 @@ func (s *OrganizationInvitationApplicationService) InviteOrganizationMember(ctx 
 	var invitation domain.PendingOrganizationInvitation
 	var token string
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.transactor.LockUser(ctx, command.UserId); err != nil {
+			return err
+		}
+		if err := s.transactor.LockOrganization(ctx, command.OrganizationId); err != nil {
+			return err
+		}
 		var err error
 		invitation, token, err = s.invitations.Invite(ctx, command)
 		if err != nil {
@@ -48,7 +54,7 @@ func (s *OrganizationInvitationApplicationService) ListOrganizationInvitations(c
 }
 
 func (s *OrganizationInvitationApplicationService) RevokeOrganizationInvitation(ctx context.Context, command domain.RevokeOrganizationInvitationCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
 		invitation, err := s.invitations.Revoke(ctx, command)
 		if err != nil {
 			return err
@@ -65,8 +71,17 @@ func (s *OrganizationInvitationApplicationService) RevokeOrganizationInvitation(
 func (s *OrganizationInvitationApplicationService) AcceptOrganizationInvitation(ctx context.Context, command domain.AcceptOrganizationInvitationCommand) (domain.Organization, error) {
 	var organization domain.Organization
 	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		organization, err = s.invitations.Accept(ctx, command)
+		if err := s.transactor.LockUser(ctx, command.UserId); err != nil {
+			return err
+		}
+		invitation, err := s.invitations.FindAcceptable(ctx, command)
+		if err != nil {
+			return err
+		}
+		if err := s.transactor.LockOrganization(ctx, invitation.OrganizationId); err != nil {
+			return err
+		}
+		organization, err = s.invitations.Accept(ctx, invitation, command.UserId)
 		if err != nil {
 			return err
 		}

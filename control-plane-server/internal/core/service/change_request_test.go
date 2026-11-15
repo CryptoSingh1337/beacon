@@ -57,11 +57,6 @@ func (f *fakeChangeRequests) FindPending(_ context.Context, projectId uint64, en
 	return pending, nil
 }
 
-func (f *fakeChangeRequests) LockById(ctx context.Context, projectId uint64, id uint64) (domain.ChangeRequest, error) {
-	found, err := f.FindById(ctx, projectId, id)
-	return found.ChangeRequest, err
-}
-
 func (f *fakeChangeRequests) SetStatus(ctx context.Context, projectId uint64, id uint64, status domain.ChangeRequestStatus, updatedBy uint64) error {
 	found, err := f.FindById(ctx, projectId, id)
 	if err != nil {
@@ -73,7 +68,7 @@ func (f *fakeChangeRequests) SetStatus(ctx context.Context, projectId uint64, id
 	return nil
 }
 
-func (f *fakeChangeRequests) DeleteByEnvironment(_ context.Context, environmentId uint64, _ uint64) error {
+func (f *fakeChangeRequests) DeleteByEnvironment(_ context.Context, _ uint64, environmentId uint64, _ uint64) error {
 	f.deletedEnvironments = append(f.deletedEnvironments, environmentId)
 	return nil
 }
@@ -207,26 +202,6 @@ func TestRaiseChangeRequest_OnePendingPerTarget(t *testing.T) {
 	}
 }
 
-func TestRaiseChangeRequest_LocksTheFlagEnvironment(t *testing.T) {
-	f := newChangeRequestFixture()
-	if _, err := f.svc.Raise(context.Background(), segmentRequest(0, 3, "beta-riders")); err != nil {
-		t.Fatalf("Raise segment: %v", err)
-	}
-	if len(f.environments.locked) != 0 {
-		t.Fatalf("locked = %v after a segment request, want none", f.environments.locked)
-	}
-	if _, err := f.svc.Raise(context.Background(), flagRequest(0, 6, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7, Enabled: new(true)})); err != nil {
-		t.Fatalf("Raise flag: %v", err)
-	}
-	if !slices.Equal(f.environments.locked, []uint64{6}) {
-		t.Fatalf("locked = %v, want [6]", f.environments.locked)
-	}
-	request := flagRequest(0, 99, domain.ChangeRequestFlagPatch, "dark", domain.ChangeRequestChange{FlagId: 7, Enabled: new(true)})
-	if _, err := f.svc.Raise(context.Background(), request); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("Raise in a missing environment err = %v, want %v", err, domain.ErrNotFound)
-	}
-}
-
 func TestListChangeRequests_OnlyReadableEnvironments(t *testing.T) {
 	f := newChangeRequestFixture()
 	query := domain.ListChangeRequestsQuery{
@@ -271,7 +246,7 @@ func ownerAccessFor() domain.Access {
 	return domain.Access{ProjectId: 5, ProjectKey: "checkout", Owner: true}
 }
 
-func TestLockPending(t *testing.T) {
+func TestGetPending(t *testing.T) {
 	f := newChangeRequestFixture()
 	f.requests.requests[1] = domain.ChangeRequest{Id: 1, ProjectId: 5, Status: domain.ChangeRequestPending}
 	f.requests.requests[2] = domain.ChangeRequest{Id: 2, ProjectId: 5, Status: domain.ChangeRequestApplied}
@@ -291,8 +266,8 @@ func TestLockPending(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := f.svc.LockPending(context.Background(), tt.access, tt.id); !errors.Is(err, tt.want) {
-				t.Fatalf("LockPending err = %v, want %v", err, tt.want)
+			if _, err := f.svc.GetPending(context.Background(), tt.access, tt.id); !errors.Is(err, tt.want) {
+				t.Fatalf("GetPending err = %v, want %v", err, tt.want)
 			}
 		})
 	}
@@ -570,9 +545,6 @@ func TestProtectedEnvironments(t *testing.T) {
 			}
 			if !slices.Equal(got, append([]uint64{}, tt.want...)) {
 				t.Fatalf("environments = %v, want %v", got, tt.want)
-			}
-			if !slices.Equal(f.segments.locked, []uint64{segment.Id}) {
-				t.Fatalf("locked %v, want the segment locked", f.segments.locked)
 			}
 		})
 	}

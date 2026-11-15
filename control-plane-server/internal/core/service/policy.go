@@ -64,7 +64,7 @@ func (s *PolicyDomainService) Create(ctx context.Context, command domain.CreateP
 }
 
 func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdatePolicyCommand) (domain.Policy, error) {
-	stored, err := s.lockCustomPolicy(ctx, command.ProjectId, command.PolicyId)
+	stored, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId)
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -100,7 +100,7 @@ func (s *PolicyDomainService) Update(ctx context.Context, command domain.UpdateP
 }
 
 func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeletePolicyCommand) (domain.Policy, error) {
-	policy, err := s.lockCustomPolicy(ctx, command.ProjectId, command.PolicyId)
+	policy, err := s.findCustomPolicy(ctx, command.ProjectId, command.PolicyId)
 	if err != nil {
 		return domain.Policy{}, err
 	}
@@ -117,11 +117,15 @@ func (s *PolicyDomainService) Delete(ctx context.Context, command domain.DeleteP
 	return policy, nil
 }
 
-func (s *PolicyDomainService) lockCustomPolicy(ctx context.Context, projectId uint64, policyId uint64) (domain.Policy, error) {
-	policy, err := s.policies.LockById(ctx, projectId, policyId)
+func (s *PolicyDomainService) findCustomPolicy(ctx context.Context, projectId uint64, policyId uint64) (domain.Policy, error) {
+	policies, err := s.policies.FindByIds(ctx, projectId, []uint64{policyId})
 	if err != nil {
 		return domain.Policy{}, err
 	}
+	if len(policies) == 0 {
+		return domain.Policy{}, domain.ErrNotFound
+	}
+	policy := policies[0]
 	if policy.ProjectId == nil {
 		return domain.Policy{}, fmt.Errorf("%w: built-in policies are read-only", domain.ErrForbidden)
 	}

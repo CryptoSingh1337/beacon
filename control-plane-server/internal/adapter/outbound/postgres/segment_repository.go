@@ -66,25 +66,6 @@ func (r *SegmentRepository) FindByKeys(ctx context.Context, projectId uint64, ke
 	)
 }
 
-func (r *SegmentRepository) FindByKeysForShare(ctx context.Context, projectId uint64, keys []string) ([]domain.Segment, error) {
-	return queryAll(ctx, r.pool, toSegmentDomain, `
-		SELECT `+segmentColumns+` FROM segments
-		WHERE project_id = $1 AND key = ANY($2::text[]) AND NOT is_deleted
-		ORDER BY id
-		FOR SHARE`,
-		projectId, keys,
-	)
-}
-
-func (r *SegmentRepository) LockById(ctx context.Context, projectId uint64, id uint64) (domain.Segment, error) {
-	return queryOne(ctx, r.pool, toSegmentDomain, `
-		SELECT `+segmentColumns+` FROM segments
-		WHERE id = $1 AND project_id = $2 AND NOT is_deleted
-		FOR UPDATE`,
-		id, projectId,
-	)
-}
-
 func (r *SegmentRepository) Update(ctx context.Context, segment domain.Segment) (domain.Segment, error) {
 	e := toSegmentEntity(segment)
 	return queryOne(ctx, r.pool, toSegmentDomain, `

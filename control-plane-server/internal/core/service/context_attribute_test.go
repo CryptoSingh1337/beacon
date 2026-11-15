@@ -100,7 +100,6 @@ func (f *fakeContextAttributes) DeleteByProject(_ context.Context, projectId uin
 type contextAttributeFixture struct {
 	svc          *ContextAttributeDomainService
 	attributes   *fakeContextAttributes
-	projects     *fakeProjects
 	environments *fakeEnvironments
 	flags        *fakeFlags
 	segments     *fakeSegments
@@ -110,13 +109,12 @@ type contextAttributeFixture struct {
 func newContextAttributeFixture() contextAttributeFixture {
 	f := contextAttributeFixture{
 		attributes:   &fakeContextAttributes{attributes: map[uint64]domain.ContextAttribute{}},
-		projects:     &fakeProjects{projects: map[uint64]domain.Project{5: {Id: 5, Key: "checkout"}}},
 		environments: &fakeEnvironments{environments: map[uint64]domain.Environment{}},
 		flags:        &fakeFlags{flags: map[uint64]domain.Flag{}},
 		segments:     segmentsOf(),
 		engine:       &fakeEngine{attributes: map[string][]domain.RuleAttribute{}},
 	}
-	f.svc = NewContextAttributeDomainService(f.attributes, f.projects, f.environments, f.flags, f.segments, f.engine)
+	f.svc = NewContextAttributeDomainService(f.attributes, f.environments, f.flags, f.segments, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f
 }
@@ -149,9 +147,6 @@ func TestCreateContextAttribute(t *testing.T) {
 		AllowedValues: []string{"BLR", "DEL"}, Identifier: true, Version: 1, CreatedBy: 3, CreatedAt: now}
 	if !reflect.DeepEqual(attribute, want) {
 		t.Fatalf("attribute = %+v, want %+v", attribute, want)
-	}
-	if !slices.Equal(f.projects.locked, []uint64{5}) {
-		t.Fatalf("locked projects = %v, want [5]", f.projects.locked)
 	}
 
 	command = createAttributeCommand("Rider.index", domain.AttributeNumberList)
@@ -250,12 +245,6 @@ func TestCreateContextAttribute_Limits(t *testing.T) {
 	if _, err := f.svc.Create(context.Background(), createAttributeCommand("Rider.city", domain.AttributeString)); !errors.Is(err, domain.ErrTooManyAttributes) {
 		t.Fatalf("err = %v, want %v", err, domain.ErrTooManyAttributes)
 	}
-
-	command := createAttributeCommand("Rider.city", domain.AttributeString)
-	command.ProjectId = 9
-	if _, err := f.svc.Create(context.Background(), command); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("missing project err = %v, want %v", err, domain.ErrNotFound)
-	}
 }
 
 func TestImportContextAttributes(t *testing.T) {
@@ -318,9 +307,6 @@ func TestImportContextAttributes(t *testing.T) {
 	if skipped["Rider.plan"] != domain.ErrAttributePathTaken.Error() || !strings.Contains(skipped["Device.os"], "Device") ||
 		!strings.Contains(skipped["in"], "reserved") || !strings.Contains(skipped["false"], "reserved") || !strings.Contains(skipped["Rider.of"], `reserved word "of"`) {
 		t.Fatalf("skipped reasons = %v, want each to say why", skipped)
-	}
-	if !slices.Equal(f.projects.locked, []uint64{5}) {
-		t.Fatalf("locked projects = %v, want [5]", f.projects.locked)
 	}
 }
 

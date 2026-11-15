@@ -11,17 +11,21 @@ import (
 
 type ProjectApplicationService struct {
 	projects   *service.ProjectDomainService
+	members    *service.OrganizationMemberDomainService
 	audit      *service.AuditDomainService
 	transactor port.Transactor
 }
 
-func NewProjectApplicationService(projects *service.ProjectDomainService, audit *service.AuditDomainService, transactor port.Transactor) *ProjectApplicationService {
-	return &ProjectApplicationService{projects: projects, audit: audit, transactor: transactor}
+func NewProjectApplicationService(projects *service.ProjectDomainService, members *service.OrganizationMemberDomainService, audit *service.AuditDomainService, transactor port.Transactor) *ProjectApplicationService {
+	return &ProjectApplicationService{projects: projects, members: members, audit: audit, transactor: transactor}
 }
 
 func (s *ProjectApplicationService) CreateProject(ctx context.Context, command domain.CreateProjectCommand) (domain.Project, error) {
 	var project domain.Project
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinOrganizationTx(ctx, command.OrganizationId, func(ctx context.Context) error {
+		if err := s.members.CheckMember(ctx, command.OrganizationId, command.UserId); err != nil {
+			return err
+		}
 		var err error
 		project, err = s.projects.Create(ctx, command)
 		if err != nil {
@@ -46,7 +50,7 @@ func (s *ProjectApplicationService) ListOrganizationProjects(ctx context.Context
 
 func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command domain.UpdateProjectCommand) (domain.Project, error) {
 	var project domain.Project
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		var err error
 		project, err = s.projects.Update(ctx, command)
 		if err != nil {
@@ -62,7 +66,7 @@ func (s *ProjectApplicationService) UpdateProject(ctx context.Context, command d
 }
 
 func (s *ProjectApplicationService) DeleteProject(ctx context.Context, command domain.DeleteProjectCommand) error {
-	err := s.transactor.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.transactor.WithinProjectTx(ctx, command.ProjectId, func(ctx context.Context) error {
 		project, err := s.projects.Delete(ctx, command)
 		if err != nil {
 			return err
