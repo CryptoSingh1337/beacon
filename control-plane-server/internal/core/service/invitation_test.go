@@ -469,12 +469,12 @@ func TestRevokeInvitation(t *testing.T) {
 
 func TestListInvitationRoles_EndsAPageAtTheCheckBudget(t *testing.T) {
 	const statements, resources, rolePolicies = 20, 20, 10
-	patterns := rolePolicies * statements * resources
-	environmentCount := maxRoleCheckTests/(2*patterns) - 1
+	environmentCount := maxRoleCheckTests/(2*rolePolicies*statements*resources) - 1
 	environments := &fakeEnvironments{environments: map[uint64]domain.Environment{}}
 	for i := range environmentCount {
 		environments.environments[uint64(i+1)] = domain.Environment{Id: uint64(i + 1), ProjectId: 5, Key: fmt.Sprintf("env-%d", i)}
 	}
+	heavy := document(repeated(domain.Statement{Effect: domain.ALLOW, Actions: []string{domain.FlagUpdate}, Resources: repeated("project/k5/environment/unused-*", resources)}, statements)...)
 	roles := builtInRoles()
 	roles.policies = map[uint64][]uint64{ownerRoleId: {1}, editorRoleId: {2}, viewerRoleId: {3}}
 	policies := builtInPolicies()
@@ -482,17 +482,8 @@ func TestListInvitationRoles_EndsAPageAtTheCheckBudget(t *testing.T) {
 	for _, roleId := range heavyRoleIds {
 		roles.roles = append(roles.roles, domain.Role{Id: roleId, ProjectId: new(uint64(5)), Name: fmt.Sprintf("Heavy %d", roleId)})
 		for p := range rolePolicies {
-			var document domain.PolicyDocument
-			document.Schema = domain.PolicySchema
-			for s := range statements {
-				statement := domain.Statement{Effect: domain.ALLOW, Actions: []string{domain.FlagUpdate}}
-				for r := range resources {
-					statement.Resources = append(statement.Resources, fmt.Sprintf("project/k5/environment/unused-%d-%d-%d-*", p, s, r))
-				}
-				document.Statements = append(document.Statements, statement)
-			}
 			policyId := roleId*100 + uint64(p)
-			policies.policies = append(policies.policies, domain.Policy{Id: policyId, ProjectId: new(uint64(5)), Document: document})
+			policies.policies = append(policies.policies, domain.Policy{Id: policyId, ProjectId: new(uint64(5)), Document: heavy})
 			roles.policies[roleId] = append(roles.policies[roleId], policyId)
 		}
 	}

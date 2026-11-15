@@ -1283,9 +1283,9 @@ request instead of `200` or `201`.
   `GET /projects/:projectKey/roles` (`InvitationDomainService.ListRoles`). It filters each page, so a page can hold
   fewer than `limit`, or none with a `next_cursor`; follow `next_cursor` to the end.
 - For a user who isn't an owner, a page also ends before the role whose check would take it past 1,000,000 pattern
-  tests, counted as each statement's resources times the checked resources (`maxRoleCheckTests` in
-  `internal/core/service/invitation.go`). Its `next_cursor` points after the last role checked, and every page checks
-  at least one role.
+  tests: each statement's actions times the catalog's actions plus its resources times the checked resources
+  (`maxRoleCheckTests` in `internal/core/service/invitation.go`, `checkTests` in `policy.go`). Its `next_cursor`
+  points after the last role checked, and every page checks at least one role.
 - The email links to `mail.accept_invitation_url?token=<token>`. The token is 26 random characters, stored only as its
   SHA-256, and expires after 7 days (`invitationLifetime` in `internal/core/service/invitation.go`).
 - If the email fails to send, the invitation is kept and the response has `email_sent: false`; nothing else records

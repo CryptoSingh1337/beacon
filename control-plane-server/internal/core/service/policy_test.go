@@ -253,13 +253,9 @@ func TestMatches(t *testing.T) {
 
 func TestMatches_SameAsPathMatch(t *testing.T) {
 	inputs := []string{""}
-	for length := 1; length <= 5; length++ {
-		for _, shorter := range inputs {
-			if len(shorter) == length-1 {
-				for _, char := range []string{"a", "b", "*", "/"} {
-					inputs = append(inputs, shorter+char)
-				}
-			}
+	for i := 0; len(inputs[i]) < 5; i++ {
+		for _, char := range []string{"a", "b", "*", "/"} {
+			inputs = append(inputs, inputs[i]+char)
 		}
 	}
 	patterns := append([]string{"a?", "?", "*?b", "[ab]*", "[!a]", "[", `\*`, `a\`}, inputs...)
@@ -318,7 +314,7 @@ func TestAllowedResources_AgreesWithDecide(t *testing.T) {
 
 func TestAllowedResources_Fails(t *testing.T) {
 	resources := checkedResources("k5", nil)
-	unsupported := []domain.PolicyDocument{{Schema: "v0", Statements: []domain.Statement{statement(domain.ALLOW, "*", "*")}}}
+	unsupported := []domain.PolicyDocument{{Schema: "v0", Statements: fullDocument().Statements}}
 	if _, err := allowedResources(context.Background(), unsupported, resources); err == nil || !strings.Contains(err.Error(), "unsupported policy schema") {
 		t.Fatalf("allowedResources with schema v0 = %v, want an unsupported schema error", err)
 	}

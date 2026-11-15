@@ -299,9 +299,10 @@ func allowedResources(ctx context.Context, documents []domain.PolicyDocument, re
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			cells := allowed
+			var cells map[string][]bool
 			switch statement.Effect {
 			case domain.ALLOW:
+				cells = allowed
 			case domain.DENY:
 				cells = denied
 			default:
@@ -330,6 +331,17 @@ func allowedResources(ctx context.Context, documents []domain.PolicyDocument, re
 		}
 	}
 	return allowed, nil
+}
+
+func checkTests(documents []domain.PolicyDocument, resources map[domain.ResourceType][]string) int {
+	checked := len(resources[domain.PROJECT]) + len(resources[domain.ENVIRONMENT])
+	tests := 0
+	for _, document := range documents {
+		for _, statement := range document.Statements {
+			tests += len(statement.Actions)*len(domain.ActionResourceTypes) + len(statement.Resources)*checked
+		}
+	}
+	return tests
 }
 
 func coveredResources(patterns []string, resources map[domain.ResourceType][]string) map[domain.ResourceType][]bool {

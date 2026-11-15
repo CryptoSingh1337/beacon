@@ -117,13 +117,14 @@ func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.Li
 	kept := make([]domain.RoleWithPolicies, 0, len(page.Items))
 	spent := 0
 	for i, role := range page.Items {
-		tests := roleCheckTests(role, documents, resources)
+		granted := roleDocuments(role, documents)
+		tests := checkTests(granted, resources)
 		if i > 0 && spent+tests > maxRoleCheckTests {
 			cursor := page.Items[i-1].Id
 			return domain.Page[domain.RoleWithPolicies]{Items: kept, NextCursor: &cursor}, nil
 		}
 		spent += tests
-		err := grantable(ctx, inviterAllowed, role, documents, resources)
+		err := grantable(ctx, inviterAllowed, role, granted, resources)
 		if errors.Is(err, domain.ErrForbidden) {
 			continue
 		}
@@ -218,7 +219,7 @@ func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter do
 	if err != nil {
 		return err
 	}
-	return grantable(ctx, inviterAllowed, role, documentsById(policies), resources)
+	return grantable(ctx, inviterAllowed, role, roleDocuments(role, documentsById(policies)), resources)
 }
 
 func policyIds(roles []domain.RoleWithPolicies) []uint64 {
@@ -239,28 +240,21 @@ func documentsById(policies []domain.Policy) map[uint64]domain.PolicyDocument {
 	return documents
 }
 
-func roleCheckTests(role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, resources map[domain.ResourceType][]string) int {
-	checked := len(resources[domain.PROJECT]) + len(resources[domain.ENVIRONMENT])
-	tests := 0
+func roleDocuments(role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument) []domain.PolicyDocument {
+	var granted []domain.PolicyDocument
 	for _, policy := range role.Policies {
-		for _, statement := range documents[policy.Id].Statements {
-			tests += len(statement.Resources) * checked
+		if document, ok := documents[policy.Id]; ok {
+			granted = append(granted, document)
 		}
 	}
-	return tests
+	return granted
 }
 
-func grantable(ctx context.Context, inviterAllowed map[string][]bool, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, resources map[domain.ResourceType][]string) error {
+func grantable(ctx context.Context, inviterAllowed map[string][]bool, role domain.RoleWithPolicies, documents []domain.PolicyDocument, resources map[domain.ResourceType][]string) error {
 	if isOwnerRole(role.ProjectId, role.Name) {
 		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
 	}
-	var roleDocuments []domain.PolicyDocument
-	for _, policy := range role.Policies {
-		if document, ok := documents[policy.Id]; ok {
-			roleDocuments = append(roleDocuments, document)
-		}
-	}
-	granted, err := allowedResources(ctx, roleDocuments, resources)
+	granted, err := allowedResources(ctx, documents, resources)
 	if err != nil {
 		return err
 	}
