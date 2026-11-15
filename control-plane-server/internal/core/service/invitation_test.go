@@ -466,3 +466,14 @@ func TestRevokeInvitation(t *testing.T) {
 		}
 	}
 }
+
+func TestListInvitationRoles_StopsWhenCancelled(t *testing.T) {
+	f := newInvitationFixture()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	access := domain.Access{ProjectId: 5, ProjectKey: "k5", Documents: []domain.PolicyDocument{editorDocument()}}
+	_, err := f.svc.ListRoles(ctx, domain.ListInvitationRolesQuery{Access: access, Page: domain.PageRequest{Limit: 50}})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ListRoles after a cancel = %v, want %v", err, context.Canceled)
+	}
+}

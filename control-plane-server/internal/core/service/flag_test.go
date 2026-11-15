@@ -579,6 +579,8 @@ func TestCreateFlag_Invalid(t *testing.T) {
 		{"tag too long", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{strings.Repeat("x", 65)}}, domain.ErrInvalidInput},
 		{"repeated tag", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: []string{"beta", "pricing", "beta"}}, domain.ErrInvalidInput},
 		{"too many tags", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.BOOLEAN, Tags: numberedTags(maxFlagTags + 1)}, domain.ErrInvalidInput},
+		{"value over 32 KiB", createFlagCommand("dark", domain.STRING, `"`+strings.Repeat("x", maxRuleValueBytes)+`"`), domain.ErrInvalidInput},
+		{"rules over 64 KiB together", domain.CreateFlagCommand{Key: "dark", Name: "Dark mode", Type: domain.STRING, Rules: repeated(domain.FlagRule{Expression: new("Rider.age > 20"), Value: `"` + strings.Repeat("x", 30*1024) + `"`}, 3)}, domain.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -591,6 +593,22 @@ func TestCreateFlag_Invalid(t *testing.T) {
 				t.Fatalf("created %d flags, want 0", len(f.flags.flags))
 			}
 		})
+	}
+}
+
+func TestCreateFlag_RulesAtTheSizeCaps(t *testing.T) {
+	f := newFlagFixture()
+	command := createFlagCommand("dark", domain.STRING, `"`+strings.Repeat("x", maxRuleValueBytes-2)+`"`)
+	if _, err := f.svc.Create(context.Background(), command); err != nil {
+		t.Fatalf("Create with a value of %d bytes = %v, want it accepted", maxRuleValueBytes, err)
+	}
+
+	expression := "Rider.age > 20"
+	value := `"` + strings.Repeat("x", maxRuleValueBytes-len(expression)-2) + `"`
+	rule := domain.FlagRule{Expression: new(expression), Value: value}
+	command = domain.CreateFlagCommand{Key: "wide", Name: "Wide", Type: domain.STRING, Rules: repeated(rule, maxFlagRulesBytes/maxRuleValueBytes)}
+	if _, err := f.svc.Create(context.Background(), command); err != nil {
+		t.Fatalf("Create with rules of %d bytes together = %v, want it accepted", maxFlagRulesBytes, err)
 	}
 }
 

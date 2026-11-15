@@ -11,6 +11,8 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
+const maxMemberRoles = 10
+
 type MemberDomainService struct {
 	access   port.AccessRepository
 	roles    port.RoleRepository
@@ -29,6 +31,9 @@ func (s *MemberDomainService) List(ctx context.Context, query domain.ListMembers
 func (s *MemberDomainService) SetRoles(ctx context.Context, command domain.SetMemberRolesCommand) (domain.Member, error) {
 	if len(command.RoleIds) == 0 {
 		return domain.Member{}, fmt.Errorf("%w: a member needs at least one role", domain.ErrInvalidInput)
+	}
+	if len(command.RoleIds) > maxMemberRoles {
+		return domain.Member{}, fmt.Errorf("%w: a member has at most %d roles", domain.ErrInvalidInput, maxMemberRoles)
 	}
 	if err := checkIds(command.RoleIds, "role"); err != nil {
 		return domain.Member{}, err

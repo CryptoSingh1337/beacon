@@ -531,9 +531,10 @@ attempts are counted twice in `user_metadata`:
 - Unknown emails aren't counted, but a `429` does reveal that an account exists.
 - The IP is the one the rate limit below uses.
 
-Per IP, `POST /sign-up`, `/sign-in`, `/sign-in/mfa` and `/forgot-password` share 10 requests a minute, then answer
-`429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits separately. The IP,
-also logged as `remote_ip`, comes from `ClientIpExtractor` in `internal/adapter/inbound/rest/middleware.go`:
+Per IP, `POST /sign-up`, `/sign-in`, `/sign-in/google`, `/sign-in/mfa` and `/forgot-password` share 10 requests a
+minute, then answer `429 rate limit exceeded` with `Retry-After`. Counts are in memory, so each server instance limits
+separately. The IP, also logged as `remote_ip`, comes from `ClientIpExtractor` in
+`internal/adapter/inbound/rest/middleware.go`:
 
 - A request whose `X-Beacon-Proxy-Secret` matches `api.proxy.secret` counts as its `X-Beacon-Client-Ip`. The web app's
   server sends both when it has the same secret ([How the app talks to
@@ -541,7 +542,7 @@ also logged as `remote_ip`, comes from `ClientIpExtractor` in `internal/adapter/
   otherwise see one address for every browser.
 - Any other request counts as its `X-Forwarded-For` address, read only through loopback, link-local or private peers
   (Echo's `ExtractIPFromXFFHeader`), so a direct client can't spoof it. With `api.proxy.secret` empty, every request
-  counts this way.
+  counts this way, and startup logs a warning: behind the web app, all browsers then share one count.
 - An IPv6 address counts as its /64 prefix (`util.ClientNetwork`), here and for `POST /evaluate`, since one host
   usually holds a whole /64. `remote_ip` logs the full address.
 
@@ -723,6 +724,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   the flag's current rules, or that appears twice, answers `400`.
 - A flag has at most 50 rules (`maxFlagRules` in `internal/core/service/flag.go`), or none. Errors about one rule start
   with its position, such as `rule 2: invalid input: value must match type STRING`.
+- A rule's `value` is at most 32 KiB once compacted, and a flag's expressions and values are at most 64 KiB together
+  (`maxRuleValueBytes` and `maxFlagRulesBytes` in `internal/core/service/flag.go`), so lists and versions stay small.
 - `starts_at` defaults to the time of creation. `ends_at` is optional and must be after `starts_at`.
 - `tags` label the flag for the [list filter](#finding-flags): up to 20 (`maxFlagTags` in
   `internal/core/service/flag.go`), each like a key (`a-z 0-9 _ -`, at most 64 characters), none repeated. They come
@@ -1301,12 +1304,12 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
         {"effect": "DENY", "actions": ["flag:*"], "resources": ["project/*/environment/production"]}]}}'
 ```
 
-| Status | When                                                                                                                                                                                                                        |
-|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `version`, `role_ids` or `document` missing, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
-| `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                                  |
-| `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                              |
-| `409`  | The change would leave the project without an `OWNER`, or `version` isn't the member's current one (`member was changed since you read it`)                                                                                 |
+| Status | When                                                                                                                                                                                                                                          |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `version`, `role_ids` or `document` missing, over 10 role ids, a repeated role id, a role that is neither built-in nor the project's, an invalid document (see [Policy documents](#policy-documents)), or a non-numeric user id |
+| `403`  | The user isn't allowed the route's action, or a non-owner removes an owner                                                                                                                                                                    |
+| `404`  | The user isn't a member of the project, or the user in the path isn't a member                                                                                                                                                                |
+| `409`  | The change would leave the project without an `OWNER`, or `version` isn't the member's current one (`member was changed since you read it`)                                                                                                   |
 
 - A member is `{user_id, name, email, image, roles, policy, version, joined_at}`; `:userId` is its `user_id`. `roles`
   is `[{id, name}]` by id, and `policy` is the inline policy document or `null`.
@@ -1315,8 +1318,9 @@ curl -X PUT localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/members/7/policy \
   (`AccessRepository.BumpMemberVersion` for roles, `AccessRepository.SetMemberPolicy`,
   `AccessRepository.RemoveMemberPolicy`), so of two concurrent edits from one version, the second answers `409`.
 - `DELETE .../policy` at the current `version` on a member with no policy answers `200` and changes nothing.
-- `PUT .../roles` replaces the member's roles with `role_ids`, which needs at least one. Roles the member keeps are left
-  in place. `joined_at` is when they became a member and never changes.
+- `PUT .../roles` replaces the member's roles with `role_ids`, which holds 1 to 10 (`maxMemberRoles` in
+  `internal/core/service/member.go`). Roles the member keeps are left in place. `joined_at` is when they became a member
+  and never changes.
 - A project always keeps an `OWNER`. Member changes hold the project's [lock](#concurrency), so two owners demoting
   each other can't both succeed. Removal from the [organization](#organizations) is the exception: its owners and
   admins still own the project.
@@ -1342,7 +1346,7 @@ project and are read-only; a project adds its own.
 
 | Status | When                                                                                                                                                                                                                             |
 |--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` missing or over 255 characters, `version` missing on PUT, a repeated policy id, a policy that is neither built-in nor the project's, or a non-numeric role id                                               |
+| `400`  | Invalid JSON, `name` missing or over 255 characters, `version` missing on PUT, over 10 policy ids, a repeated policy id, a policy that is neither built-in nor the project's, or a non-numeric role id                           |
 | `403`  | The user isn't an owner, or the role is built-in                                                                                                                                                                                 |
 | `404`  | The user isn't a member of the project, or the role doesn't exist or belongs to another project                                                                                                                                  |
 | `409`  | Another role in the project or a built-in role has the name, ignoring case, `version` isn't the role's current one (`role was changed since you read it`), or, on delete, a member or unexpired pending invitation uses the role |
@@ -1353,8 +1357,8 @@ project and are read-only; a project adds its own.
   nobody's access.
 - PUT must send the `version` it read. Each update adds 1 in the same conditional `UPDATE` (`RoleRepository.Update`),
   like [policies](#policies).
-- `policy_ids` replaces the role's policies; an omitted or empty list leaves the role with none. A role can hold
-  built-in policies and the project's own.
+- `policy_ids` replaces the role's policies; an omitted or empty list leaves the role with none. A role holds at most 10
+  (`maxRolePolicies` in `internal/core/service/role.go`), built-in ones and the project's own.
 - A role in use can't be deleted: change those members' roles and revoke those invitations first.
 
 ### Policies
@@ -1439,11 +1443,11 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/api-keys \
   -d '{"name": "checkout-service", "action_ids": [1, 13], "expires_at": "2027-01-22T00:00:00Z"}'
 ```
 
-| Status | When                                                                                                                                                                   |
-|--------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `400`  | Invalid JSON, `name` or `action_ids` missing, `name` over 255 characters, an unknown or repeated action id, an `expires_at` not in the future, or a non-numeric key id |
-| `403`  | An API key of either kind (`this route needs a signed-in session`), or a caller who isn't an owner (`permission denied: <action>`)                                     |
-| `404`  | The user isn't a member of the project, or the key doesn't exist, is revoked or belongs to another project                                                             |
+| Status | When                                                                                                                                                                                                              |
+|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `400`  | Invalid JSON, `name` or `action_ids` missing, `name` over 255 characters, an unknown or repeated action id, more action ids than `GET /actions` lists, an `expires_at` not in the future, or a non-numeric key id |
+| `403`  | An API key of either kind (`this route needs a signed-in session`), or a caller who isn't an owner (`permission denied: <action>`)                                                                                |
+| `404`  | The user isn't a member of the project, or the key doesn't exist, is revoked or belongs to another project                                                                                                        |
 
 - A key is `{id, project_id, name, key_prefix, scopes, created_by, last_used_at, expires_at, created_at}`. `scopes` is
   `[{action_id, action}]`, sorted by action name, and `created_by` is the creator's name. Action ids come from

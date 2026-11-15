@@ -62,37 +62,22 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   schedule.
 - **Notes:** The registration limit counts in memory per instance, like ISS-006.
 
-### ISS-094 · Policies per role and roles per member have no cap
+### ISS-094 · The invitation role check costs seconds of CPU per role in a large project
 
 **Type:** Security · **Area:** server/authorization · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
 
-- **Problem:** A policy document is capped at 20 statements of 20 actions and 20 resources, but nothing caps the
-  policies on a role or the roles on a member. The invitation role check tests every catalog action on every
-  environment against every statement, so its work has no bound.
-- **Where:** `RoleDomainService.checkPolicies` in `internal/core/service/role.go`, `MemberDomainService.SetRoles` in
-  `member.go`, `grantable` and `InvitationDomainService.ListRoles` in `invitation.go`, and `accessSelect` in
-  `internal/adapter/outbound/postgres/access_repository.go`.
-- **Impact:** A user can build roles of many full-size policies in their own project, then call
+- **Problem:** `grantable` tests every catalog action on every environment against every statement of the role and of
+  the inviter. A role holds at most 10 policies, but the work still grows with the project's environments.
+- **Where:** `grantable` and `InvitationDomainService.ListRoles` in `internal/core/service/invitation.go`;
+  `actionResources` in `policy.go`.
+- **Impact:** A user can build roles of 10 full-size policies in their own project, then call
   `GET .../invitations/roles` as a non-owner, such as a project key with `member:invite`. Each role costs seconds of
-  CPU, a page holds up to 100, and the loop ignores a cancelled request, so a few requests occupy every core. Every
-  guarded request by a member holding such roles also loads all those documents.
-- **Fix:** Cap `policy_ids` per role and `role_ids` per member, and stop `grantable` when the request is cancelled.
+  CPU and a page holds up to 100, so a few requests that stay connected occupy every core.
+- **Fix:** Cut the loop's work, such as by testing only the resources the statements name (with ISS-103), or check
+  fewer roles per page.
 - **Notes:** Timed on a copy of the loop, not a running server: about 2.5 seconds for one role of 10 full policies in
-  a project of 200 environments. FEAT-008 will cap environments on the hosted plan.
-
-### ISS-095 · A flag rule value has no size limit
-
-**Type:** Security · **Area:** server/flags · **Severity:** Medium · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `validateFlagValue` checks that a value is JSON of the flag's type but not its size, so one flag can
-  hold close to the 1 MiB body limit, and every list returns full rows.
-- **Where:** `validateFlagValue` and `validateRules` in `internal/core/service/flag.go`;
-  `FlagRepository.FindByEnvironment` and `FindComparison`, `FlagVersionRepository.FindByFlag` and
-  `ChangeRequestRepository.FindPageByProject` in `internal/adapter/outbound/postgres/`.
-- **Impact:** 100 such flags make `GET .../flags?limit=100` read and encode about 100 MiB per request, and compare
-  doubles it, so a few parallel requests can exhaust a small instance. Every PUT also keeps a full snapshot in
-  `flag_versions` for good.
-- **Fix:** Cap a rule value, such as at 32 KiB, and the total size of a flag's rules.
+  a project of 200 environments. The loop stops when the request is cancelled. FEAT-008 will cap environments on the
+  hosted plan.
 
 ### ISS-096 · A segment can change under a pending flag request that names it
 
@@ -139,18 +124,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   TOTP off without a code.
 - **Fix:** Count wrong codes on `enable` in `failed_totp_attempts`, and refuse a pending setup older than a few
   minutes.
-
-### ISS-099 · `POST /sign-in/google` has no rate limit
-
-**Type:** Security · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** The route isn't under `authLimit`, and a token with Google's issuer, the public client id and a bad
-  signature makes the verifier fetch Google's signing keys again: go-oidc refetches on every signature miss.
-- **Where:** The route in `internal/adapter/inbound/rest/routes.go`; `googleidentity.New` in
-  `internal/adapter/outbound/googleidentity/googleidentity.go`.
-- **Impact:** An unauthenticated client can make the server call Google once per request and hold each request for
-  that round trip.
-- **Fix:** Put `authLimit` on the route.
 
 ### ISS-100 · Google sign-in links to a verified account by email alone
 
@@ -204,19 +177,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   invitation can't give more than its inviter has.
 - **Fix:** Also test the environment patterns that the role's and the inviter's statements name.
 
-### ISS-104 · Id lists in request bodies have no length cap
-
-**Type:** Security · **Area:** server/validation · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** `role_ids`, `policy_ids` and `action_ids` are checked for duplicates by comparing each id with all
-  those before it, with no limit on the list, before any lookup.
-- **Where:** `checkIds` and `checkFound` in `internal/core/service/role.go`; their callers in `member.go`, `role.go`
-  and `api_key.go`.
-- **Impact:** One `POST .../roles` with 150,000 distinct `policy_ids`, which fits the 1 MiB body, costs seconds of CPU
-  before it answers `400`.
-- **Fix:** Refuse lists longer than a small cap.
-- **Notes:** Flag lists are already capped at 100.
-
 ### ISS-105 · Signed-in routes have no request limit
 
 **Type:** Gap · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -225,22 +185,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   limited. Every route behind a session or an API key, `POST /mcp` included, takes unlimited requests.
 - **Where:** `RegisterRoutes` in `internal/adapter/inbound/rest/routes.go`.
 - **Impact:** One session or key can keep the 10-connection pool and the CPU busy for every tenant. It is what makes
-  ISS-094, ISS-095 and ISS-098 cheap to repeat.
+  ISS-094 and ISS-098 cheap to repeat.
 - **Fix:** A per-user or per-key limit on authenticated routes.
-
-### ISS-106 · Approving a flag update whose `starts_at` is `0001-01-01T00:00:00Z` answers 500
-
-**Type:** Bug · **Area:** server/change-requests · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** A change request stores `starts_at` as a `*time.Time` with `omitzero`, which drops a pointer to the zero
-  time, and applying the request then dereferences `nil`. It should apply as the same PUT does in an unprotected
-  environment.
-- **Repro:** In a protected environment, `PUT .../flags/:flagId` with `"starts_at": "0001-01-01T00:00:00Z"` answers
-  `202`; `POST .../change-requests/:changeRequestId/approve` then answers `500` every time.
-- **Where:** `ChangeRequestChangeEntity` in `internal/adapter/outbound/postgres/entity.go`; `applyChange` in
-  `internal/application/flag.go`.
-- **Impact:** The request can only be closed. A `FLAG_CREATE` with that `starts_at` starts at approval time instead.
-- **Fix:** Use `omitempty` on the two time pointers.
 
 ### ISS-107 · Patching a flag to the values it already has records an event
 
@@ -325,17 +271,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `schema_migrations` fixed by hand.
 - **Fix:** Add `-steps` and `-force` flags.
 
-### ISS-118 · An empty `api.proxy.secret` starts without a warning
-
-**Type:** Gap · **Area:** server/infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** Without the proxy secret, Beacon counts every browser's request as the web app server's address, and
-  `config-prod.yaml` leaves the secret empty. Startup warns about an empty Google client id but not about this.
-- **Where:** `ClientIpExtractor` in `internal/adapter/inbound/rest/middleware.go`; `NewApp` in `cmd/init.go`.
-- **Impact:** All users share the 10-a-minute auth limit and one per-IP sign-in count, so normal traffic locks people
-  out, and nothing in the log says why.
-- **Fix:** Warn at startup when the secret is empty.
-
 ### ISS-119 · Unverified sign-ups hold their email and are never purged
 
 **Type:** Debt · **Area:** server/auth · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
@@ -367,7 +302,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `AccessRepository.FindAccess`.
 - **Impact:** For an organization owner or admin the response grows with every project in their organizations.
 - **Fix:** Page it, or return only the decisions the page needs.
-- **Notes:** The README documents it as unpaged. ISS-094 multiplies its cost.
+- **Notes:** The README documents it as unpaged.
 
 ### ISS-125 · MCP tool calls drop the caller's request context
 
@@ -401,17 +336,6 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Impact:** A new public route needs three edits, and a partial override turns sign-in or the OAuth endpoints into
   `401`s. It fails closed, since handlers still need a user.
 - **Fix:** Mark public routes where they are registered and drop the config key.
-
-### ISS-129 · The image installs `shadow` for a group the user already has
-
-**Type:** Debt · **Area:** infra · **Severity:** Low · **Status:** Open · **Found:** 2026-11-11
-
-- **Problem:** The Dockerfile installs the `shadow` package only to run `usermod -a -G 1000 beacon`, but `adduser -D`
-  has already made `beacon`'s own group with that id.
-- **Where:** `control-plane-server/Dockerfile`.
-- **Impact:** Two extra layers and a set of account tools in the runtime image, for no effect.
-- **Fix:** Remove both lines.
-- **Notes:** Read from the Dockerfile; the image wasn't built to confirm the group id.
 
 ### ISS-130 · An accept that times out on a lock says the user is already a member
 
@@ -481,6 +405,12 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-129 | The image installs `shadow` for a group the user already has                               | Fixed                                          | 2026-11-15 |
+| ISS-118 | An empty `api.proxy.secret` starts without a warning                                       | Fixed                                          | 2026-11-15 |
+| ISS-106 | Approving a flag update whose `starts_at` is `0001-01-01T00:00:00Z` answers 500            | Fixed                                          | 2026-11-15 |
+| ISS-104 | Id lists in request bodies have no length cap                                              | Fixed                                          | 2026-11-15 |
+| ISS-099 | `POST /sign-in/google` has no rate limit                                                   | Fixed                                          | 2026-11-15 |
+| ISS-095 | A flag rule value has no size limit                                                        | Fixed                                          | 2026-11-15 |
 | ISS-109 | The mailer refuses SMTP servers that don't offer AUTH                                      | Fixed                                          | 2026-11-15 |
 | ISS-115 | No statement or request timeout bounds database work                                       | Fixed                                          | 2026-11-15 |
 | ISS-123 | Batch writes run one statement per item                                                    | Fixed                                          | 2026-11-15 |

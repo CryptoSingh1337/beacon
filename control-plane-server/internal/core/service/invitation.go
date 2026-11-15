@@ -110,7 +110,7 @@ func (s *InvitationDomainService) ListRoles(ctx context.Context, query domain.Li
 	documents := documentsById(policies)
 	kept := make([]domain.RoleWithPolicies, 0, len(page.Items))
 	for _, role := range page.Items {
-		err := grantable(inviter, role, documents, environments)
+		err := grantable(ctx, inviter, role, documents, environments)
 		if errors.Is(err, domain.ErrForbidden) {
 			continue
 		}
@@ -200,7 +200,7 @@ func (s *InvitationDomainService) checkGrantable(ctx context.Context, inviter do
 	if err != nil {
 		return err
 	}
-	return grantable(inviter, role, documentsById(policies), environments)
+	return grantable(ctx, inviter, role, documentsById(policies), environments)
 }
 
 func policyIds(roles []domain.RoleWithPolicies) []uint64 {
@@ -221,7 +221,7 @@ func documentsById(policies []domain.Policy) map[uint64]domain.PolicyDocument {
 	return documents
 }
 
-func grantable(inviter domain.Access, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, environments []domain.Environment) error {
+func grantable(ctx context.Context, inviter domain.Access, role domain.RoleWithPolicies, documents map[uint64]domain.PolicyDocument, environments []domain.Environment) error {
 	if isOwnerRole(role.ProjectId, role.Name) {
 		return fmt.Errorf("%w: only owners can invite an owner", domain.ErrForbidden)
 	}
@@ -233,6 +233,9 @@ func grantable(inviter domain.Access, role domain.RoleWithPolicies, documents ma
 	}
 	for _, action := range slices.Sorted(maps.Keys(domain.ActionResourceTypes)) {
 		for _, resource := range actionResources(inviter.ProjectKey, action, environments) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			err := decide(granted, action, resource)
 			if errors.Is(err, domain.ErrForbidden) {
 				continue

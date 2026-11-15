@@ -11,6 +11,8 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 )
 
+const maxRolePolicies = 10
+
 type RoleDomainService struct {
 	roles    port.RoleRepository
 	policies port.PolicyRepository
@@ -141,6 +143,9 @@ func (s *RoleDomainService) checkNameFree(ctx context.Context, projectId uint64,
 }
 
 func (s *RoleDomainService) checkPolicies(ctx context.Context, projectId uint64, policyIds []uint64) error {
+	if len(policyIds) > maxRolePolicies {
+		return fmt.Errorf("%w: a role has at most %d policies", domain.ErrInvalidInput, maxRolePolicies)
+	}
 	if err := checkIds(policyIds, "policy"); err != nil {
 		return err
 	}

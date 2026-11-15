@@ -61,6 +61,9 @@ func NewApp() *App {
 	if app.Config.Api.OAuth.Google.ClientId == "" {
 		app.Logger.Warn("Google sign-in is disabled: api.oauth.google.client_id is empty")
 	}
+	if app.Config.Api.Proxy.Secret == "" {
+		app.Logger.Warn("Rate limits count requests from the web app as one client: api.proxy.secret is empty")
+	}
 	jwtCfg := app.Config.Api.Jwt
 	tokens := tokenissuer.New(tokenissuer.Config{
 		Issuer:               jwtCfg.Issuer,

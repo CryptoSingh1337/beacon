@@ -49,8 +49,8 @@ type ChangeRequestChangeBody struct {
 	Temporary           *bool                   `json:"temporary,omitzero"`
 	Rules               []FlagRuleBody          `json:"rules,omitzero"`
 	Rollout             *FlagRolloutBody        `json:"rollout,omitzero"`
-	StartsAt            *time.Time              `json:"starts_at,omitzero"`
-	EndsAt              *time.Time              `json:"ends_at,omitzero"`
+	StartsAt            *time.Time              `json:"starts_at,omitempty"`
+	EndsAt              *time.Time              `json:"ends_at,omitempty"`
 	Expression          string                  `json:"expression,omitzero"`
 	Before              *FlagPatchBody          `json:"before,omitzero"`
 }

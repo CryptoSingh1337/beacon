@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +30,14 @@ func newRoleFixture() roleFixture {
 	f.svc = NewRoleDomainService(f.roles, f.policies)
 	f.svc.now = func() time.Time { return now }
 	return f
+}
+
+func numberedIds(count int) []uint64 {
+	ids := make([]uint64, 0, count)
+	for i := range count {
+		ids = append(ids, uint64(i+1))
+	}
+	return ids
 }
 
 func TestListRoles(t *testing.T) {
@@ -193,6 +202,42 @@ func TestDeleteRole_Rejected(t *testing.T) {
 			}
 			if len(f.roles.deleted) != 0 {
 				t.Fatalf("deleted = %v, want none", f.roles.deleted)
+			}
+		})
+	}
+}
+
+func TestIdLists_Capped(t *testing.T) {
+	tests := []struct {
+		name string
+		call func() error
+		want string
+	}{
+		{"role create", func() error {
+			command := domain.CreateRoleCommand{UserId: 3, ProjectId: 5, Name: "Releasers", PolicyIds: numberedIds(maxRolePolicies + 1)}
+			_, err := newRoleFixture().svc.Create(context.Background(), command)
+			return err
+		}, "a role has at most 10 policies"},
+		{"role update", func() error {
+			command := domain.UpdateRoleCommand{UserId: 4, ProjectId: 5, RoleId: releaseRoleId, Version: 1, Name: "Release manager", PolicyIds: numberedIds(maxRolePolicies + 1)}
+			_, err := newRoleFixture().svc.Update(context.Background(), command)
+			return err
+		}, "a role has at most 10 policies"},
+		{"member roles", func() error {
+			command := domain.SetMemberRolesCommand{UserId: 3, ProjectId: 5, MemberId: 9, Version: 1, RoleIds: numberedIds(maxMemberRoles + 1)}
+			_, err := newMemberFixture(member(3, ownerRoleId), member(9, editorRoleId)).svc.SetRoles(context.Background(), command)
+			return err
+		}, "a member has at most 10 roles"},
+		{"API key actions", func() error {
+			command := domain.CreateApiKeyCommand{UserId: 3, ProjectId: 5, Name: "ci", ActionIds: numberedIds(len(domain.ActionResourceTypes) + 1)}
+			_, _, err := newApiKeyFixture().svc.Create(context.Background(), command)
+			return err
+		}, "action_ids holds at most"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %v saying %q", err, domain.ErrInvalidInput, tt.want)
 			}
 		})
 	}

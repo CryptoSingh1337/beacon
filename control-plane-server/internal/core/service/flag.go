@@ -20,10 +20,12 @@ import (
 )
 
 const (
-	maxFlagRules     = 50
-	maxFlagTags      = 20
-	maxArchivedFlags = 100
-	maxPromotedFlags = 100
+	maxFlagRules      = 50
+	maxFlagRulesBytes = 64 * 1024
+	maxRuleValueBytes = 32 * 1024
+	maxFlagTags       = 20
+	maxArchivedFlags  = 100
+	maxPromotedFlags  = 100
 )
 
 var flagTypes = []domain.FlagType{domain.BOOLEAN, domain.STRING, domain.NUMBER, domain.JSON}
@@ -747,6 +749,7 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 	}
 	validated := make([]domain.FlagRule, 0, len(rules))
 	inspections := make([]domain.RuleInspection, 0, len(rules))
+	size := 0
 	for i, rule := range rules {
 		switch {
 		case rule.Id == "":
@@ -773,6 +776,13 @@ func (s *FlagDomainService) validateRules(ctx context.Context, flagType domain.F
 		}
 		if expression == nil && i != len(rules)-1 {
 			return nil, nil, fmt.Errorf("rule %d: %w: only the last rule can leave out the expression", i+1, domain.ErrInvalidInput)
+		}
+		size += len(value)
+		if expression != nil {
+			size += len(*expression)
+		}
+		if size > maxFlagRulesBytes {
+			return nil, nil, fmt.Errorf("%w: a flag's rule expressions and values are at most %d KiB together", domain.ErrInvalidInput, maxFlagRulesBytes/1024)
 		}
 		validated = append(validated, domain.FlagRule{Id: rule.Id, Expression: expression, Value: value})
 	}
@@ -885,6 +895,9 @@ func validateFlagValue(flagType domain.FlagType, value string) (string, error) {
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, []byte(value)); err != nil {
 		return "", err
+	}
+	if compact.Len() > maxRuleValueBytes {
+		return "", fmt.Errorf("%w: value must be at most %d KiB", domain.ErrInvalidInput, maxRuleValueBytes/1024)
 	}
 	return compact.String(), nil
 }

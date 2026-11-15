@@ -108,6 +108,9 @@ func usedRecently(lastUsedAt *time.Time, now time.Time) bool {
 }
 
 func (s *ApiKeyDomainService) checkScopes(ctx context.Context, actionIds []uint64) error {
+	if len(actionIds) > len(domain.ActionResourceTypes) {
+		return fmt.Errorf("%w: action_ids holds at most %d ids, one per action", domain.ErrInvalidInput, len(domain.ActionResourceTypes))
+	}
 	if err := checkIds(actionIds, "action"); err != nil {
 		return err
 	}

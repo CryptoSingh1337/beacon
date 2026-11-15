@@ -248,8 +248,8 @@ type ChangeRequestChangeEntity struct {
 	Temporary           *bool                     `json:"temporary,omitzero"`
 	Rules               []FlagRuleEntity          `json:"rules,omitzero"`
 	Rollout             *FlagRolloutEntity        `json:"rollout,omitzero"`
-	StartsAt            *time.Time                `json:"starts_at,omitzero"`
-	EndsAt              *time.Time                `json:"ends_at,omitzero"`
+	StartsAt            *time.Time                `json:"starts_at,omitempty"`
+	EndsAt              *time.Time                `json:"ends_at,omitempty"`
 	Expression          string                    `json:"expression,omitzero"`
 	Before              *FlagPatchEntity          `json:"before,omitzero"`
 }

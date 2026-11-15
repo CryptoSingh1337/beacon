@@ -278,3 +278,19 @@ func TestEnvironmentRepository_Protection(t *testing.T) {
 		t.Fatalf("FindById after Delete err = %v, want %v", err, domain.ErrNotFound)
 	}
 }
+
+func TestChangeRequestChange_KeepsAZeroStartsAt(t *testing.T) {
+	zero := time.Time{}
+	encoded, err := json.Marshal(toChangeRequestChangeEntity(domain.ChangeRequestChange{StartsAt: &zero, EndsAt: &zero}))
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	var decoded ChangeRequestChangeEntity
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	change := toChangeRequestChangeDomain(decoded)
+	if change.StartsAt == nil || !change.StartsAt.IsZero() || change.EndsAt == nil || !change.EndsAt.IsZero() {
+		t.Fatalf("starts_at = %v, ends_at = %v from %s, want both kept as the zero time", change.StartsAt, change.EndsAt, encoded)
+	}
+}
