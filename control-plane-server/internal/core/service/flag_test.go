@@ -95,6 +95,16 @@ func (f *fakeFlags) FindByIds(_ context.Context, environmentId uint64, ids []uin
 	return flags, nil
 }
 
+func (f *fakeFlags) FindActiveByEnvironment(_ context.Context, environmentId uint64) ([]domain.Flag, error) {
+	flags := []domain.Flag{}
+	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
+		if stored := f.flags[id]; !stored.IsDeleted && stored.ArchivedAt == nil && stored.EnvironmentId == environmentId {
+			flags = append(flags, stored)
+		}
+	}
+	return flags, nil
+}
+
 func (f *fakeFlags) FindById(_ context.Context, environmentId uint64, id uint64) (domain.Flag, error) {
 	stored, ok := f.flags[id]
 	if !ok || stored.IsDeleted || stored.EnvironmentId != environmentId {

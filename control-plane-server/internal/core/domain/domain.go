@@ -774,6 +774,23 @@ type FlagRolloutTest struct {
 	Evaluation RolloutEvaluation
 }
 
+type SdkTokens struct {
+	ConnectionToken   string
+	SubscriptionToken string
+	Channel           string
+	ExpiresAt         time.Time
+}
+
+type StreamPosition struct {
+	Offset uint64
+	Epoch  string
+}
+
+type SdkState struct {
+	Position StreamPosition
+	Flags    []Flag
+}
+
 type FlagTest struct {
 	Reason  FlagTestReason
 	RuleId  string

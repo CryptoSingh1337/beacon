@@ -16,6 +16,7 @@ type Services struct {
 	ProjectService                ProjectService
 	EnvironmentService            EnvironmentService
 	FlagService                   FlagService
+	SdkService                    SdkService
 	InvitationService             InvitationService
 	MemberService                 MemberService
 	PolicyService                 PolicyService
@@ -110,6 +111,11 @@ type FlagService interface {
 	CompareFlags(ctx context.Context, query domain.CompareFlagsQuery) (domain.Page[domain.FlagComparison], error)
 	PromoteFlags(ctx context.Context, command domain.PromoteFlagsCommand) ([]domain.Flag, *domain.ChangeRequestWithActors, error)
 	DeleteFlag(ctx context.Context, command domain.DeleteFlagCommand) (*domain.ChangeRequestWithActors, error)
+}
+
+type SdkService interface {
+	GetSdkTokens(ctx context.Context, query domain.GetSdkTokensQuery) (domain.SdkTokens, error)
+	GetSdkState(ctx context.Context, query domain.GetSdkStateQuery) (domain.SdkState, error)
 }
 
 type ChangeRequestService interface {

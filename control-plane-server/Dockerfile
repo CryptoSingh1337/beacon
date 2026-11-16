@@ -2,10 +2,12 @@ FROM golang:1.27.3-alpine AS build
 WORKDIR /src/control-plane-server
 COPY evaluation-engine/go.mod evaluation-engine/go.sum ../evaluation-engine/
 COPY shared/go.mod shared/go.sum ../shared/
+COPY distribution-plane/go.mod distribution-plane/go.sum ../distribution-plane/
 COPY control-plane-server/go.mod control-plane-server/go.sum ./
 RUN go mod download
 COPY evaluation-engine ../evaluation-engine
 COPY shared ../shared
+COPY distribution-plane ../distribution-plane
 COPY control-plane-server ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd
 

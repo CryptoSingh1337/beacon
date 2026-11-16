@@ -77,3 +77,8 @@ mail:
   forgot_password_url: http://localhost:3000/forgot-password
   accept_invitation_url: http://localhost:3000/accept-invitation
   accept_organization_invitation_url: http://localhost:3000/accept-organization-invitation
+distribution:
+  api_url: http://localhost:8000/api
+  api_key: local-dev-api-key
+  token_secret: replace-with-a-long-random-local-secret
+  token_exp: 600

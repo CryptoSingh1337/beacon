@@ -1,0 +1,35 @@
+{
+  "client": {
+    "allowed_origins": [
+      "http://localhost:3000"
+    ],
+    "token": {
+      "hmac_secret_key": "replace-with-a-long-random-local-secret"
+    }
+  },
+  "http_api": {
+    "key": "local-dev-api-key",
+    "error_mode": "transport"
+  },
+  "channel": {
+    "namespaces": [
+      {
+        "name": "flags",
+        "history_size": 100,
+        "history_ttl": "1h",
+        "force_recovery": true
+      },
+      {
+        "name": "dashboard",
+        "history_size": 50,
+        "history_ttl": "300s",
+        "force_recovery": true
+      }
+    ]
+  },
+  "admin": {
+    "enabled": true,
+    "password": "local-dev-password",
+    "secret": "local-dev-session-secret"
+  }
+}

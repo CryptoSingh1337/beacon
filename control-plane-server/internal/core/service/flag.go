@@ -130,6 +130,10 @@ func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuer
 	return s.flags.FindByEnvironment(ctx, query.EnvironmentId, filter, query.Page)
 }
 
+func (s *FlagDomainService) ListActive(ctx context.Context, environmentId uint64) ([]domain.Flag, error) {
+	return s.flags.FindActiveByEnvironment(ctx, environmentId)
+}
+
 func (s *FlagDomainService) ListTags(ctx context.Context, query domain.ListFlagTagsQuery) ([]string, error) {
 	return s.flags.FindTags(ctx, query.EnvironmentId)
 }

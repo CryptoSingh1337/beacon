@@ -78,6 +78,16 @@ type GetFlagQuery struct {
 	FlagId        uint64
 }
 
+type GetSdkTokensQuery struct {
+	EnvironmentId uint64
+	ApiKeyId      uint64
+	UserId        uint64
+}
+
+type GetSdkStateQuery struct {
+	EnvironmentId uint64
+}
+
 type TestFlagQuery struct {
 	ProjectId     uint64
 	EnvironmentId uint64

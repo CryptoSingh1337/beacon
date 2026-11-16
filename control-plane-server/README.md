@@ -25,6 +25,9 @@ curl localhost:9090/healthz
   - `-force V` marks the database as at version `V` and clears a dirty state left by a failed migration, without
     running any. Fix what the failed migration left first.
 - With `config-dev.yaml` the server listens on `localhost:9090`.
+- The [SDK routes](#sdk) and flag publishing need Centrifugo: `docker compose up -d` in
+  [`../distribution-plane`](../distribution-plane/README.md). Without it flag writes still succeed and log the failed
+  publish, and `sdk-state` answers `503`.
 - `GET /healthz` pings the database within 2 seconds (`healthCheckTimeout` in `internal/application/health.go`) and
   answers `200 "OK"`, or `503 the database is unreachable` with the reason logged. The ping waits for a free pool
   connection, so a pool kept busy for 2 seconds also answers `503`.
@@ -45,7 +48,8 @@ pushing.
 
 ### Docker
 
-Build from the repository root, because the server depends on `../evaluation-engine` and `../shared`:
+Build from the repository root, because the server depends on `../evaluation-engine`, `../shared` and
+`../distribution-plane`:
 
 ```sh
 docker build -f control-plane-server/Dockerfile -t beacon-control-plane-server .
@@ -56,8 +60,10 @@ docker run --rm --network beacon_default -p 127.0.0.1:9090:9090 -e GO_ENV=dev --
 The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0:9090`. It has no
 migrations, so run `cmd/migrate` first. To use another config file, mount it into `/app`. Off `localhost` the server
 refuses `config-dev.yaml`'s secrets (see [Configuration](#configuration)), so `beacon.env` sets your own, one
-`KEY=value` per line: the five `API_JWT_*_SECRETS`, `API_TOTP_ENCRYPTION_KEY` and `API_PROXY_SECRET`, each from
-`openssl rand -base64 32`. Give the web app the same `API_PROXY_SECRET`.
+`KEY=value` per line: the five `API_JWT_*_SECRETS`, `API_TOTP_ENCRYPTION_KEY`, `API_PROXY_SECRET`,
+`DISTRIBUTION_API_KEY` and `DISTRIBUTION_TOKEN_SECRET`, each from `openssl rand -base64 32`, plus
+`DISTRIBUTION_API_URL` for Centrifugo as the container reaches it. Give the web app the same `API_PROXY_SECRET`, and
+Centrifugo the same distribution key and secret.
 
 ## Configuration
 
@@ -67,18 +73,20 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
   underscores (`database.url` → `DATABASE_URL`). To set a key from the environment, list it in the file, even empty.
 - The server refuses to start if a required key is empty: the server address and port, `api.public_url`,
   `database.url`, `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`,
-  `api.oauth.authorize_url`, `mail.provider`, `mail.from`, the five `mail.*_url` keys, and with the `smtp` provider
-  `mail.smtp.host` and `mail.smtp.port`. `config-prod.yaml` leaves these empty, so they come from the environment in
-  production. A `mail.provider` other than `resend` or `smtp` also stops it.
+  `api.oauth.authorize_url`, `mail.provider`, `mail.from`, the five `mail.*_url` keys, with the `smtp` provider
+  `mail.smtp.host` and `mail.smtp.port`, and `distribution.api_url`, `distribution.api_key` and
+  `distribution.token_secret`. `config-prod.yaml` leaves these empty, so they come from the environment in production.
+  A `mail.provider` other than `resend` or `smtp`, or a `distribution.token_exp` under 60, also stops it.
 - It also refuses a JWT secret shorter than 32 bytes, the minimum HS256 needs, old secrets kept for
-  [rotation](#key-rotation) included. `openssl rand -base64 32` makes one.
+  [rotation](#key-rotation) and `distribution.token_secret` included. `openssl rand -base64 32` makes one.
 - `config-dev.yaml`'s secrets are in the repository, so the server refuses any of them, in the `api.jwt.*.secrets`,
-  `api.totp.encryption_key` or `api.proxy.secret`, unless `api.server.addr` is `localhost` or a loopback IP such as
-  `127.0.0.1` or `::1` (`devSecrets` in `internal/config/config.go`).
+  `api.totp.encryption_key`, `api.proxy.secret`, `distribution.api_key` or `distribution.token_secret`, unless
+  `api.server.addr` is `localhost` or a loopback IP such as `127.0.0.1` or `::1` (`devSecrets` in
+  `internal/config/config.go`).
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
   `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.resend.api_key`, `mail.smtp.password`,
-  and any password in `database.url` (`redacted` in `internal/config/config.go`). An empty secret stays empty, so the
-  line shows which are missing.
+  `distribution.api_key`, `distribution.token_secret`, and any password in `database.url` (`redacted` in
+  `internal/config/config.go`). An empty secret stays empty, so the line shows which are missing.
 
 | Key                                            | Description                                                       |
 |------------------------------------------------|-------------------------------------------------------------------|
@@ -116,6 +124,10 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `mail.forgot_password_url`                     | Client page the "password changed" email links to                 |
 | `mail.accept_invitation_url`                   | Client page for invitation links (`?token=` appended)             |
 | `mail.accept_organization_invitation_url`      | Client page for organization invitations (`?token=` appended)     |
+| `distribution.api_url`                         | Centrifugo's HTTP API, such as `http://localhost:8000/api`        |
+| `distribution.api_key`                         | Centrifugo's `http_api.key`                                       |
+| `distribution.token_secret`                    | Centrifugo's `client.token.hmac_secret_key`: signs SDK tokens     |
+| `distribution.token_exp`                       | Lifetime of SDK tokens in seconds                                 |
 
 `<type>` is `access_token`, `refresh_token`, `email_verification`, `password_reset` or `mfa`. A pool setting that is
 missing or `0` keeps the pgx default. In an environment variable, separate a list's items, such as secrets or origins,
@@ -162,6 +174,11 @@ sends to the Resend account's own address only.
 `MAIL_PROVIDER=smtp` sends over SMTP instead. `config-dev.yaml` points `mail.smtp.*` at a Mailtrap sandbox: set
 `MAIL_SMTP_USERNAME` and `MAIL_SMTP_PASSWORD` to send through it. With `mail.smtp.username` empty the mailer sends
 without SMTP `AUTH`, for a relay that needs none.
+
+`distribution.*` connects the server to [Centrifugo](../distribution-plane/README.md). `api_key` and `token_secret`
+must equal `http_api.key` and `client.token.hmac_secret_key` in Centrifugo's config, and `config-dev.yaml` matches
+`distribution-plane/config.json`. `token_exp` is `600` in both files, so an SDK whose API key is revoked stays
+connected for at most 10 minutes.
 
 ## API
 
@@ -764,6 +781,8 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
   that is on answers `200` with the flag, writing nothing and recording no event, and raises no change request.
 - A `:flagId` must belong to `:environmentId`, or the route answers `404`.
 - Deletes are soft and free the key.
+- Creating a flag, a PUT, and a PATCH that sets `enabled` publish the flag to SDKs once they commit; see
+  [Publishing to SDKs](#publishing-to-sdks).
 
 #### Finding flags
 
@@ -950,6 +969,60 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 | `403`  | The user isn't allowed the route's action in the target, `environment:read` in the source, or `flag:create` in the target when a flag is created                                                                                                                                                                                                                         |
 | `404`  | The user isn't a member of the project, or the target environment doesn't exist                                                                                                                                                                                                                                                                                          |
 | `409`  | A `version` or `target_version` isn't the flag's current one, or the target flag is gone (`flag was changed since you read it`), the target has the key while `target_version` is `null`, the source or target flag is archived, the target's flag has another type, or, in a protected target, a flag it names already has a pending [change request](#change-requests) |
+
+### SDK
+
+An SDK keeps one environment's flags in memory, kept current by the
+[distribution plane](../distribution-plane/README.md), a Centrifugo server that holds every SDK connection. These
+routes give an SDK what it needs to connect; it calls them with a project [API key](#api-key-authentication) scoped to
+`environment:read`, though a personal key or a session works too.
+
+| Route                                                                | Body | Action             | Success                                                                  |
+|----------------------------------------------------------------------|------|--------------------|--------------------------------------------------------------------------|
+| `POST /projects/:projectKey/environments/:environmentId/sdk-tokens`  |      | `environment:read` | `200` with `{connection_token, subscription_token, channel, expires_at}` |
+| `GET /projects/:projectKey/environments/:environmentId/sdk-state`    |      | `environment:read` | `200` with `{offset, epoch, flags}`                                      |
+
+```sh
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/sdk-tokens \
+  -H 'X-API-Version: 1.0' -H 'Authorization: Bearer bcn_k3vqzbxr7y2mabcdefghijklmn'
+```
+
+| Status | When                                                                                                              |
+|--------|-------------------------------------------------------------------------------------------------------------------|
+| `403`  | The key or user isn't allowed `environment:read` in the environment                                               |
+| `404`  | The user isn't a member of the project, the key belongs to another project, or the environment doesn't exist      |
+| `503`  | `sdk-state` only: Centrifugo doesn't answer (`the distribution plane is unreachable`), with the cause logged      |
+
+- `channel` is the environment's Centrifugo channel, `flags:<environmentId>` (`Channel` in `distribution-plane`).
+- The tokens are Centrifugo JWTs signed with `distribution.token_secret` and valid for `distribution.token_exp`
+  seconds. Both carry the same `sub`, `api_key:<id>` for a project key and `user:<id>` otherwise, and the subscription
+  token adds `channel`. The connection token lets an SDK connect, and the subscription token lets it subscribe to its
+  environment's channel only.
+- An SDK asks for new tokens when Centrifugo asks it to refresh, so a revoked key gets `401` and loses its connection
+  within `distribution.token_exp` seconds.
+- `sdk-state` reads the channel's stream position from Centrifugo first, then the environment's live, unarchived flags
+  by `id` (`SdkApplicationService.GetSdkState`). An SDK subscribes from that `offset` and `epoch`, so a change that
+  commits between the two reads still reaches it, perhaps twice, which is harmless since each publication carries the
+  whole flag.
+- An SDK flag is `{key, type, enabled, rules, rollout, starts_at, ends_at, version, updated_at}`, the [flag](#flags)
+  fields of the same names.
+
+#### Publishing to SDKs
+
+Once its transaction commits, creating a flag, a PUT, or a PATCH that sets `enabled` publishes the flag to its
+environment's channel through Centrifugo's HTTP API (`FlagApplicationService.publish`):
+
+```json
+{"type": "flag.upserted", "flag": {"key": "new-checkout", "type": "BOOLEAN", "enabled": true, "rules": [...], ...}}
+```
+
+- The publish gives up after 2 seconds, and a client that disconnects first doesn't stop it. A failure is logged and
+  the request still succeeds; SDKs then get the change at their next state load, after a restart or when Centrifugo
+  can't replay what they missed.
+- Nothing else publishes yet: a change request applied on approval, restore, promote, archive, unarchive, delete, an
+  environment delete and segment edits leave SDKs with the flag as it was until their next state load.
+- PATCH doesn't change `version`, so it can't order publications. Writes in one project commit one at a time
+  ([Concurrency](#concurrency)), but two quick writes to one flag may still publish out of order.
 
 ### Context attributes
 
@@ -1957,20 +2030,20 @@ When `api.log_file` is set, the same records also go to that file as JSON lines.
 
 Ports and adapters (hexagonal).
 
-| Path                                      | Role                                                                                                                                                        |
-|-------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `cmd/`                                    | Composition root: builds and connects services, adapters and the Echo server                                                                                |
-| `cmd/migrate/`                            | Applies or rolls back the SQL migrations                                                                                                                    |
-| `internal/core/domain/`                   | Domain types and errors                                                                                                                                     |
-| `internal/core/port/`                     | Inbound ports that adapters call; outbound ports that core depends on                                                                                       |
-| `internal/core/service/`                  | Domain services: business rules over outbound ports                                                                                                         |
-| `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                                                                          |
-| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                                                                 |
-| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                                                                        |
-| `internal/adapter/inbound/mcp/`           | The [MCP](#mcp) server: tools that each run one REST route in-process, marked as tool calls, and the instructions sent to clients                          |
-| `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine`, `otpgenerator` (TOTP), `secretcipher` (AES-GCM) |
-| `internal/adapter/outbound/mailer/`       | The emails, sent by `resendsender` (Resend) or `smtpsender` (SMTP) as `mail.provider` says                                                                  |
-| `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                                        |
+| Path                                      | Role                                                                                                                                                                             |
+|-------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `cmd/`                                    | Composition root: builds and connects services, adapters and the Echo server                                                                                                     |
+| `cmd/migrate/`                            | Applies or rolls back the SQL migrations                                                                                                                                         |
+| `internal/core/domain/`                   | Domain types and errors                                                                                                                                                          |
+| `internal/core/port/`                     | Inbound ports that adapters call; outbound ports that core depends on                                                                                                            |
+| `internal/core/service/`                  | Domain services: business rules over outbound ports                                                                                                                              |
+| `internal/application/`                   | Inbound port implementations: orchestrate domain services, transactions and tokens                                                                                               |
+| `internal/adapter/inbound/rest/`          | Routes, and middleware for logging, body size, access tokens, authorization and rate limits                                                                                      |
+| `internal/adapter/inbound/rest/handlers/` | Handlers, request and response types, and the error handler that maps errors to HTTP                                                                                             |
+| `internal/adapter/inbound/mcp/`           | The [MCP](#mcp) server: tools that each run one REST route in-process, marked as tool calls, and the instructions sent to clients                                                |
+| `internal/adapter/outbound/`              | `postgres`, `passwordhasher` (bcrypt), `tokenissuer` (JWT), `googleidentity`, `mailer`, `evaluationengine`, `otpgenerator` (TOTP), `secretcipher` (AES-GCM), `distributionplane` |
+| `internal/adapter/outbound/mailer/`       | The emails, sent by `resendsender` (Resend) or `smtpsender` (SMTP) as `mail.provider` says                                                                                       |
+| `migrations/`                             | SQL migrations in [golang-migrate](https://github.com/golang-migrate/migrate) format                                                                                             |
 
 `cmd/init.go` wires the layers, and dependencies flow one way:
 
@@ -1981,8 +2054,8 @@ outbound adapters ──▶ service.New ──▶ application.New ──▶ port
 - `service.Dependencies` holds the outbound ports domain services need. `service.New` gives each service only what it
   uses.
 - `application.Dependencies` adds the ports only orchestration needs: the database (for the health check),
-  transactor, token issuer, identity verifier, mailer and task executor. `application.New` returns every application
-  service as `port.Services`.
+  transactor, token issuer, identity verifier, mailer, task executor and distribution plane. `application.New` returns
+  every application service as `port.Services`.
 - Inbound adapters take `port.Services`, so adding a service never changes their constructors. The MCP adapter takes
   the Echo router instead, as an `http.Handler`, and calls only routes.
 - `rest/routes.go` is the single list of HTTP routes, `POST /mcp` included.
@@ -2004,7 +2077,8 @@ go list -deps ./internal/adapter/... | grep 'control-plane-server/internal/core/
 ```
 
 The evaluation engine sits behind the `EvaluationEngine` outbound port, whose adapter translates engine errors into
-`domain` errors.
+`domain` errors. The distribution plane sits behind the `DistributionPlane` port, whose `distributionplane` adapter
+maps flags into the [`distribution-plane`](../distribution-plane/README.md) library's types.
 
 ### Concurrency
 

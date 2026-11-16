@@ -163,6 +163,38 @@ func TestValidate_JwtSecretLength(t *testing.T) {
 	}
 }
 
+func TestValidate_Distribution(t *testing.T) {
+	cfg := validConfig()
+	cfg.Distribution.ApiUrl = ""
+	cfg.Distribution.ApiKey = ""
+	cfg.Distribution.TokenSecret = ""
+	err := validate(cfg)
+	for _, want := range []string{"distribution.api_url (DISTRIBUTION_API_URL)", "distribution.api_key (DISTRIBUTION_API_KEY)", "distribution.token_secret (DISTRIBUTION_TOKEN_SECRET)"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %v, want one naming %s", err, want)
+		}
+	}
+
+	cfg = validConfig()
+	cfg.Distribution.TokenSecret = strings.Repeat("d", 31)
+	if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "distribution.token_secret (DISTRIBUTION_TOKEN_SECRET) item 1 is 31 bytes") {
+		t.Fatalf("31-byte token secret: error = %v, want one naming distribution.token_secret", err)
+	}
+
+	for _, exp := range []int64{0, 59} {
+		cfg = validConfig()
+		cfg.Distribution.TokenExp = exp
+		if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "distribution.token_exp (DISTRIBUTION_TOKEN_EXP)") {
+			t.Fatalf("token_exp %d: error = %v, want one naming distribution.token_exp", exp, err)
+		}
+	}
+	cfg = validConfig()
+	cfg.Distribution.TokenExp = 60
+	if err := validate(cfg); err != nil {
+		t.Fatalf("token_exp 60: %v", err)
+	}
+}
+
 func TestValidate_MaxCompiledRules(t *testing.T) {
 	for _, maxCompiledRules := range []int{0, -1} {
 		cfg := validConfig()
@@ -230,6 +262,12 @@ func TestValidate_DevSecretsOnlyOnLoopback(t *testing.T) {
 		{"proxy secret", "api.proxy.secret (API_PROXY_SECRET)", func(cfg *Config) {
 			cfg.Api.Proxy.Secret = dev.Api.Proxy.Secret
 		}},
+		{"distribution API key", "distribution.api_key (DISTRIBUTION_API_KEY)", func(cfg *Config) {
+			cfg.Distribution.ApiKey = dev.Distribution.ApiKey
+		}},
+		{"distribution token secret", "distribution.token_secret (DISTRIBUTION_TOKEN_SECRET)", func(cfg *Config) {
+			cfg.Distribution.TokenSecret = dev.Distribution.TokenSecret
+		}},
 	}
 	for _, addr := range []string{"0.0.0.0", "::", "10.0.0.5", "beacon.internal"} {
 		if err := validate(own(addr)); err != nil {
@@ -261,11 +299,13 @@ func TestRedacted_HidesSecretsInTheLogLine(t *testing.T) {
 	cfg.Mail.Smtp.Password = "mail-secret"
 	cfg.Mail.Resend.ApiKey = "re_resend-secret"
 	cfg.Database.Url = "postgres://beacon:db-secret@localhost:5432/beacon?sslmode=disable&sslpassword=key-secret"
+	cfg.Distribution.ApiKey = "distribution-key-secret"
+	cfg.Distribution.TokenSecret = "distribution-token-secret"
 
 	var line bytes.Buffer
 	slog.New(slog.NewTextHandler(&line, nil)).Info("Configuration loaded", "config", redacted(*cfg))
 
-	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "proxy-secret", "mail-secret", "resend-secret", "db-secret", "key-secret"} {
+	for _, secret := range []string{"access-secret", "refresh-secret", "verification-secret", "mfa-secret", "totp-key-secret", "proxy-secret", "mail-secret", "resend-secret", "db-secret", "key-secret", "distribution-key-secret", "distribution-token-secret"} {
 		if strings.Contains(line.String(), secret) {
 			t.Errorf("log line holds %q: %s", secret, line.String())
 		}
@@ -324,5 +364,9 @@ func validConfig() *Config {
 	cfg.Mail.ForgotPasswordUrl = "http://localhost:3000/forgot-password"
 	cfg.Mail.AcceptInvitationUrl = "http://localhost:3000/accept-invitation"
 	cfg.Mail.AcceptOrganizationInvitationUrl = "http://localhost:3000/accept-organization-invitation"
+	cfg.Distribution.ApiUrl = "http://localhost:8000/api"
+	cfg.Distribution.ApiKey = "distribution-api-key"
+	cfg.Distribution.TokenSecret = strings.Repeat("d", 32)
+	cfg.Distribution.TokenExp = 600
 	return cfg
 }

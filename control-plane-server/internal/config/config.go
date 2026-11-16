@@ -98,6 +98,12 @@ type Config struct {
 		AcceptInvitationUrl             string `mapstructure:"accept_invitation_url"`
 		AcceptOrganizationInvitationUrl string `mapstructure:"accept_organization_invitation_url"`
 	} `mapstructure:"mail"`
+	Distribution struct {
+		ApiUrl      string `mapstructure:"api_url"`
+		ApiKey      string `mapstructure:"api_key"`
+		TokenSecret string `mapstructure:"token_secret"`
+		TokenExp    int64  `mapstructure:"token_exp"`
+	} `mapstructure:"distribution"`
 }
 
 const (
@@ -152,6 +158,9 @@ func validate(cfg *Config) error {
 		{"mail.forgot_password_url", mail.ForgotPasswordUrl != ""},
 		{"mail.accept_invitation_url", mail.AcceptInvitationUrl != ""},
 		{"mail.accept_organization_invitation_url", mail.AcceptOrganizationInvitationUrl != ""},
+		{"distribution.api_url", cfg.Distribution.ApiUrl != ""},
+		{"distribution.api_key", cfg.Distribution.ApiKey != ""},
+		{"distribution.token_secret", cfg.Distribution.TokenSecret != ""},
 	}
 	var missing []string
 	for _, r := range required {
@@ -172,6 +181,7 @@ func validate(cfg *Config) error {
 		{"api.jwt.email_verification.secrets", jwt.EmailVerification.Secrets},
 		{"api.jwt.password_reset.secrets", jwt.PasswordReset.Secrets},
 		{"api.jwt.mfa.secrets", jwt.Mfa.Secrets},
+		{"distribution.token_secret", []string{cfg.Distribution.TokenSecret}},
 	}
 	for _, s := range secrets {
 		for i, secret := range s.values {
@@ -185,6 +195,7 @@ func validate(cfg *Config) error {
 		shared := slices.Concat(secrets, []configSecrets{
 			{"api.totp.encryption_key", []string{cfg.Api.Totp.EncryptionKey}},
 			{"api.proxy.secret", []string{cfg.Api.Proxy.Secret}},
+			{"distribution.api_key", []string{cfg.Distribution.ApiKey}},
 		})
 		for _, s := range shared {
 			if slices.ContainsFunc(s.values, isDevSecret) {
@@ -193,6 +204,10 @@ func validate(cfg *Config) error {
 					s.key, envKey(s.key), cfg.Api.Server.Addr)
 			}
 		}
+	}
+	if cfg.Distribution.TokenExp < 60 {
+		return fmt.Errorf("invalid configuration: distribution.token_exp (DISTRIBUTION_TOKEN_EXP) is %d, "+
+			"but must be at least 60 seconds", cfg.Distribution.TokenExp)
 	}
 	if cfg.Engine.MaxCompiledRules < 1 {
 		return fmt.Errorf("invalid configuration: engine.max_compiled_rules (ENGINE_MAX_COMPILED_RULES) is %d, "+
@@ -231,6 +246,8 @@ var devSecrets = []string{
 	"dev-mfa-secret-not-for-production",
 	"ZGV2LXRvdHAtZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=",
 	"api-proxy-secret",
+	"local-dev-api-key",
+	"replace-with-a-long-random-local-secret",
 }
 
 func isDevSecret(secret string) bool {
@@ -262,6 +279,8 @@ func redacted(cfg Config) Config {
 	cfg.Api.Proxy.Secret = redact(cfg.Api.Proxy.Secret)
 	cfg.Mail.Resend.ApiKey = redact(cfg.Mail.Resend.ApiKey)
 	cfg.Mail.Smtp.Password = redact(cfg.Mail.Smtp.Password)
+	cfg.Distribution.ApiKey = redact(cfg.Distribution.ApiKey)
+	cfg.Distribution.TokenSecret = redact(cfg.Distribution.TokenSecret)
 	cfg.Database.Url = redactDatabaseUrl(cfg.Database.Url)
 	return cfg
 }

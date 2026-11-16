@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/distributionplane"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/evaluationengine"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/googleidentity"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/mailer"
@@ -25,6 +26,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/service"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/util"
+	distributionlib "github.com/CryptoSingh1337/beacon/distribution-plane"
 	evalengine "github.com/CryptoSingh1337/beacon/evaluation-engine"
 	"github.com/CryptoSingh1337/beacon/shared/executor"
 )
@@ -104,6 +106,13 @@ func NewApp() *App {
 		AcceptInvitationUrl:             mailCfg.AcceptInvitationUrl,
 		AcceptOrganizationInvitationUrl: mailCfg.AcceptOrganizationInvitationUrl,
 	}, sender))
+	distributionCfg := app.Config.Distribution
+	distribution := util.MustFatalWithReturn(distributionplane.New(distributionlib.Config{
+		ApiUrl:      distributionCfg.ApiUrl,
+		ApiKey:      distributionCfg.ApiKey,
+		TokenSecret: distributionCfg.TokenSecret,
+		TokenTTL:    time.Duration(distributionCfg.TokenExp) * time.Second,
+	}))
 	app.Tasks = util.MustFatalWithReturn(executor.New(executor.Config{
 		NoOfWorkers: 4,
 		QueueSize:   64,
@@ -125,6 +134,7 @@ func NewApp() *App {
 		IdentityVerifier: googleidentity.New(ctx, app.Config.Api.OAuth.Google.ClientId),
 		Mailer:           mails,
 		Tasks:            app.Tasks,
+		Distribution:     distribution,
 	})
 	app.Server = NewServer(app.Config, applicationServices, app.Logger)
 	return app

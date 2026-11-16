@@ -137,6 +137,7 @@ type FlagRepository interface {
 	FindBySegment(ctx context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindEnvironmentIdsBySegment(ctx context.Context, environmentIds []uint64, key string) ([]uint64, error)
 	FindByIds(ctx context.Context, environmentId uint64, ids []uint64) ([]domain.Flag, error)
+	FindActiveByEnvironment(ctx context.Context, environmentId uint64) ([]domain.Flag, error)
 	Update(ctx context.Context, flag domain.Flag) (domain.Flag, error)
 	UpdatePromoted(ctx context.Context, flags []domain.Flag) ([]domain.Flag, error)
 	Patch(ctx context.Context, environmentId uint64, id uint64, patch domain.FlagPatch, updatedBy uint64) (domain.Flag, error)
@@ -371,4 +372,10 @@ type Mailer interface {
 
 type TaskExecutor interface {
 	Submit(ctx context.Context, task executor.Task) error
+}
+
+type DistributionPlane interface {
+	PublishFlag(ctx context.Context, flag domain.Flag) error
+	IssueTokens(subject string, environmentId uint64) (domain.SdkTokens, error)
+	StreamPosition(ctx context.Context, environmentId uint64) (domain.StreamPosition, error)
 }

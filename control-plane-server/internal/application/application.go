@@ -13,10 +13,11 @@ type Dependencies struct {
 	IdentityVerifier port.IdentityVerifier
 	Mailer           port.Mailer
 	Tasks            port.TaskExecutor
+	Distribution     port.DistributionPlane
 }
 
 func New(deps Dependencies) port.Services {
-	flags := NewFlagApplicationService(deps.DomainServices.Flag, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor)
+	flags := NewFlagApplicationService(deps.DomainServices.Flag, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor, deps.Distribution)
 	segments := NewSegmentApplicationService(deps.DomainServices.Segment, deps.DomainServices.ChangeRequest, deps.DomainServices.Audit, deps.Transactor)
 	return port.Services{
 		HealthService:    NewHealthApplicationService(deps.Database),
@@ -56,6 +57,7 @@ func New(deps Dependencies) port.Services {
 		ProjectService:                NewProjectApplicationService(deps.DomainServices.Project, deps.DomainServices.OrganizationMember, deps.DomainServices.Audit, deps.Transactor),
 		EnvironmentService:            NewEnvironmentApplicationService(deps.DomainServices.Environment, deps.DomainServices.Audit, deps.Transactor),
 		FlagService:                   flags,
+		SdkService:                    NewSdkApplicationService(deps.DomainServices.Flag, deps.Distribution),
 		InvitationService:             NewInvitationApplicationService(deps.DomainServices.Invitation, deps.DomainServices.Audit, deps.Transactor, deps.Mailer),
 		MemberService:                 NewMemberApplicationService(deps.DomainServices.Member, deps.DomainServices.Audit, deps.Transactor),
 		PolicyService:                 NewPolicyApplicationService(deps.DomainServices.Policy, deps.DomainServices.Audit, deps.Transactor),

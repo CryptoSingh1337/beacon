@@ -54,6 +54,7 @@ var (
 	ErrConcurrentChange          = errors.New("a concurrent change got in the way, try again")
 	ErrDatabaseBusy              = errors.New("the database is busy, try again later")
 	ErrDatabaseUnreachable       = errors.New("the database is unreachable")
+	ErrDistributionUnreachable   = errors.New("the distribution plane is unreachable")
 )
 
 type OAuthError struct {

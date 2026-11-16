@@ -3,6 +3,7 @@ module github.com/CryptoSingh1337/beacon/control-plane-server
 go 1.27.2
 
 require (
+	github.com/CryptoSingh1337/beacon/distribution-plane v0.0.0
 	github.com/CryptoSingh1337/beacon/evaluation-engine v0.0.0
 	github.com/CryptoSingh1337/beacon/shared v0.0.0
 	github.com/coreos/go-oidc/v3 v3.21.0
@@ -23,8 +24,11 @@ replace github.com/CryptoSingh1337/beacon/evaluation-engine => ../evaluation-eng
 
 replace github.com/CryptoSingh1337/beacon/shared => ../shared
 
+replace github.com/CryptoSingh1337/beacon/distribution-plane => ../distribution-plane
+
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
+	github.com/centrifugal/gocent/v4 v4.0.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect

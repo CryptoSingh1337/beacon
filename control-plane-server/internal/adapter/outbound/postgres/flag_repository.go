@@ -206,6 +206,15 @@ func (r *FlagRepository) FindByIds(ctx context.Context, environmentId uint64, id
 	)
 }
 
+func (r *FlagRepository) FindActiveByEnvironment(ctx context.Context, environmentId uint64) ([]domain.Flag, error) {
+	return queryAll(ctx, r.pool, toFlagDomain, `
+		SELECT `+flagColumns+` FROM flags
+		WHERE environment_id = $1 AND NOT is_deleted AND archived_at IS NULL
+		ORDER BY id`,
+		environmentId,
+	)
+}
+
 func (r *FlagRepository) Update(ctx context.Context, flag domain.Flag) (domain.Flag, error) {
 	e := toFlagEntity(flag)
 	return queryOne(ctx, r.pool, toFlagDomain, `

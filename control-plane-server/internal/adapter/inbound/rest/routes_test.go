@@ -139,6 +139,8 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"POST /projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore": domain.FlagUpdate,
 		"PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId":                          domain.FlagUpdate,
 		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId":                         domain.FlagDelete,
+		"POST /projects/:projectKey/environments/:environmentId/sdk-tokens":                              domain.EnvironmentRead,
+		"GET /projects/:projectKey/environments/:environmentId/sdk-state":                                domain.EnvironmentRead,
 		"POST /projects/:projectKey/invitations":                                                         domain.MemberInvite,
 		"GET /projects/:projectKey/invitations":                                                          domain.MemberInvite,
 		"GET /projects/:projectKey/invitations/roles":                                                    domain.MemberInvite,

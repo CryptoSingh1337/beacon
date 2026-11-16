@@ -15,10 +15,17 @@ type FlagApplicationService struct {
 	changeRequests *service.ChangeRequestDomainService
 	audit          *service.AuditDomainService
 	transactor     port.Transactor
+	distribution   port.DistributionPlane
 }
 
-func NewFlagApplicationService(flags *service.FlagDomainService, changeRequests *service.ChangeRequestDomainService, audit *service.AuditDomainService, transactor port.Transactor) *FlagApplicationService {
-	return &FlagApplicationService{flags: flags, changeRequests: changeRequests, audit: audit, transactor: transactor}
+func NewFlagApplicationService(flags *service.FlagDomainService, changeRequests *service.ChangeRequestDomainService, audit *service.AuditDomainService, transactor port.Transactor, distribution port.DistributionPlane) *FlagApplicationService {
+	return &FlagApplicationService{flags: flags, changeRequests: changeRequests, audit: audit, transactor: transactor, distribution: distribution}
+}
+
+func (s *FlagApplicationService) publish(ctx context.Context, flag domain.Flag) {
+	if err := s.distribution.PublishFlag(ctx, flag); err != nil {
+		slog.ErrorContext(ctx, "Failed to publish flag to the distribution plane", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "error", err)
+	}
 }
 
 func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error) {
@@ -72,6 +79,7 @@ func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.
 		return domain.Flag{}, request, nil
 	}
 	slog.InfoContext(ctx, "Created flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "flag_key", flag.Key)
+	s.publish(ctx, flag)
 	return flag, nil, nil
 }
 
@@ -147,6 +155,7 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 		return domain.Flag{}, request, nil
 	}
 	slog.InfoContext(ctx, "Updated flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "version", flag.Version)
+	s.publish(ctx, flag)
 	return flag, nil, nil
 }
 
@@ -262,6 +271,9 @@ func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.P
 	}
 	slog.InfoContext(ctx, "Changed flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "enabled", flag.Enabled,
 		"temporary", flag.Temporary, "tags", flag.Tags)
+	if command.Patch.Enabled != nil {
+		s.publish(ctx, flag)
+	}
 	return flag, nil, nil
 }
 

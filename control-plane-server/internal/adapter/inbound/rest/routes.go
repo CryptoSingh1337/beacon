@@ -137,6 +137,10 @@ func RegisterRoutes(e *echo.Echo, services port.Services, versionHeader string, 
 	e.PATCH("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Patch), can(domain.FlagUpdate))
 	e.DELETE("/projects/:projectKey/environments/:environmentId/flags/:flagId", v1(flags.Delete), can(domain.FlagDelete))
 
+	sdk := handlers.NewSdkHandler(services.SdkService)
+	e.POST("/projects/:projectKey/environments/:environmentId/sdk-tokens", v1(sdk.IssueTokens), can(domain.EnvironmentRead))
+	e.GET("/projects/:projectKey/environments/:environmentId/sdk-state", v1(sdk.GetState), can(domain.EnvironmentRead))
+
 	invitations := handlers.NewInvitationHandler(services.InvitationService)
 	e.POST("/projects/:projectKey/invitations", v1(invitations.Create), SessionOnly, can(domain.MemberInvite))
 	e.GET("/projects/:projectKey/invitations", v1(invitations.List), can(domain.MemberInvite))

@@ -604,3 +604,49 @@ func TestFlagRepository_CreateManyAndUpdatePromoted(t *testing.T) {
 		t.Fatalf("UpdatePromoted of none = %+v, %v, want none", none, err)
 	}
 }
+
+func TestFlagRepository_FindActiveByEnvironment(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	user := createUser(t, pool, "alice@example.com")
+	flags := NewFlagRepository(pool)
+	project := newProject(t, pool, user.Id, "Checkout")
+	production := newEnvironment(t, pool, user.Id, project.Id, "production")
+	staging := newEnvironment(t, pool, user.Id, project.Id, "staging")
+
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	create := func(environmentId uint64, key string) domain.Flag {
+		t.Helper()
+		flag, err := flags.Create(ctx, domain.Flag{EnvironmentId: environmentId, Key: key, Name: key, Type: domain.BOOLEAN, Rules: []domain.FlagRule{}, StartsAt: at, Version: 1, CreatedBy: user.Id, CreatedAt: at})
+		if err != nil {
+			t.Fatalf("Create %s: %v", key, err)
+		}
+		return flag
+	}
+	create(production.Id, "new-checkout")
+	archived := create(production.Id, "old-banner")
+	deleted := create(production.Id, "old-promo")
+	create(production.Id, "dark-map-tiles")
+	create(staging.Id, "staging-only")
+	if _, err := flags.Archive(ctx, production.Id, []uint64{archived.Id}, user.Id); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+	if _, err := flags.Delete(ctx, production.Id, deleted.Id, user.Id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	found, err := flags.FindActiveByEnvironment(ctx, production.Id)
+	if err != nil {
+		t.Fatalf("FindActiveByEnvironment: %v", err)
+	}
+	keys := []string{}
+	for _, flag := range found {
+		keys = append(keys, flag.Key)
+	}
+	if !reflect.DeepEqual(keys, []string{"new-checkout", "dark-map-tiles"}) {
+		t.Fatalf("keys = %v, want the live, unarchived production flags in id order", keys)
+	}
+	if none, err := flags.FindActiveByEnvironment(ctx, 0); err != nil || len(none) != 0 {
+		t.Fatalf("FindActiveByEnvironment of no environment = %+v, %v, want none", none, err)
+	}
+}
