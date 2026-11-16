@@ -103,6 +103,11 @@ watch(() => JSON.stringify([from.value?.id, to.value?.id, differs.value]), () =>
   rowSelection.value = {}
 })
 
+const openFlag = ref<string>()
+watch(() => selectedPairs.value.map(pair => pair.source.key), (keys, previous) => {
+  openFlag.value = keys.find(key => !previous.includes(key)) ?? openFlag.value
+})
+
 const { mutate: promote, isLoading: promoting } = useMutation({
   mutation: ({ source, target, selected }: { source: Environment, target: Environment, selected: FlagPair[] }) => promoteFlags(project.key, target.id, {
     source_environment_id: source.id,
@@ -368,8 +373,9 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
 
         <template v-if="!empty">
           <FlagPromotionPreview
+            v-model:open="openFlag"
             v-bind="preview"
-            class="max-xl:hidden xl:max-h-full xl:min-w-96 xl:flex-[2] xl:self-start xl:overflow-y-auto xl:border-s xl:border-default"
+            class="max-xl:hidden xl:max-h-full xl:min-w-96 xl:flex-[2] xl:overflow-y-auto xl:border-s xl:border-default"
             @promote="promoteSelected"
           />
 
@@ -381,8 +387,9 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
           >
             <template #body>
               <FlagPromotionPreview
+                v-model:open="openFlag"
                 v-bind="preview"
-                class="text-sm"
+                class="min-h-full text-sm"
                 @promote="promoteSelected"
               />
             </template>

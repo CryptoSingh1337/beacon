@@ -718,10 +718,13 @@ viewed environment as From; both show with two or more environments. The contrac
   (`maxPromotedFlags` in `shared/utils/projects.ts`). Blocked rows can't be selected (TanStack's
   `enableRowSelection`). It's kept by key and clears when From, To or the view change, and after promoting.
 - **Preview** (`FlagPromotionPreview.vue`) sits beside the table from `xl`; below it, Review in the selection bar
-  opens it in a slideover. Each flag lists its changes as [History](#flag-history) does, To now beside After promotion
-  (`comparePromotion` in `app/utils/flags.ts`), with Tags and Lifetime too. A flag To lacks shows "New in To, off" and
-  its values. A ramp shows the start promotion gives it: To's own when it already runs the same ramp, otherwise now.
-  Over 100 selected, it asks for fewer instead of listing them.
+  opens it in a slideover. Each selected flag is a row with its name, key and `promotionSummary`, one open at a time:
+  the flag ticked last opens and the others collapse, and both places share the open flag (`v-model:open`). Promote
+  sits at the bottom of the panel however few flags are open. An open flag lists its changes as
+  [History](#flag-history) does, To now beside After promotion (`comparePromotion` in `app/utils/flags.ts`), with
+  Tags and Lifetime too. A flag To lacks shows "New in To, off" and its values. A ramp shows the start promotion gives
+  it: To's own when it already runs the same ramp, otherwise now. Over 100 selected, it asks for fewer instead of
+  listing them.
 - **Promote** sends each flag's key, From version and To version, or `null` for a new one (`promoteFlags` in
   `useFlags`). Success says how many flags were promoted and refetches To's flags, their versions and this comparison.
   A failure, such as a flag that changed since, shows Beacon's message and refreshes the comparison, keeping the

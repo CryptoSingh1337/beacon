@@ -5,6 +5,13 @@ export default defineAppConfig({
       neutral: 'graphite',
       success: 'emerald'
     },
+    accordion: {
+      slots: {
+        trigger: 'gap-2 rounded-none px-4 py-2.5 hover:bg-elevated/50 focus-visible:-outline-offset-3 sm:px-6',
+        body: 'px-4 pt-1 pb-4 sm:px-6',
+        trailingIcon: 'size-4'
+      }
+    },
     badge: {
       variants: {
         size: {

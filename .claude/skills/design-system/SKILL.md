@@ -183,6 +183,15 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   button in the header opens the same content in a `USlideover` from the right, with `:unmount-on-hide="false"` so
   its state survives closing. The content sets its own `text-sm`, since the slideover renders outside the panel. It
   sits outside the form's `UForm`, so a read-only form doesn't disable it.
+- **Side panel with an action bar** (Compare environments' promotion preview): the panel fills its column instead of
+  keeping its natural height (no `xl:self-start`), its `PanelSection` is `flex flex-col` and the sticky bar is
+  `mt-auto` rather than `-mt-px`, so the button sits at the bottom of the window however short the content. In the
+  slideover the panel takes `min-h-full` for the same.
+- **Collapsible list** (the promotion preview's flags): a `UAccordion` under a `border-t border-default`, one item
+  open at a time. Each row is the accordion's button: the name in `font-semibold text-highlighted`, the key as plain
+  `font-mono text-xs text-muted` text, never a `CopyableKey` (a button can't hold a button), and a muted one-line
+  summary or a badge at the end, all truncating. The detail goes in `#body`. The item a user just added opens and the
+  others collapse.
 - **Before and after** (`FlagVersionChange.vue`): a field's label with a badge (Changed neutral, Added and Removed as
   [effect badges](#badges)), then two columns from `sm`, each a caption ("Version 5") over the value in a
   `rounded-md border border-default` box, mono code on `bg-muted/40`. A side that lacks the field shows a dashed box.
@@ -473,6 +482,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 
 | Component                           | Default                                                                                                                                            |
 |-------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `accordion`                         | Rows and bodies at the gutter, square rows with the table's hover tint, a 16px chevron                                                             |
 | `badge`                             | Neutral and subtle; 20px with 12px text                                                                                                            |
 | `button`, `input`, `inputMenu`      | 16px icons at the default size                                                                                                                     |
 | `select`, `selectMenu`              | 16px icons at the default size                                                                                                                     |

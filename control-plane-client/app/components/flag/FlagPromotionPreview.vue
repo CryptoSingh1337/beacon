@@ -12,6 +12,8 @@ const emit = defineEmits<{
   promote: []
 }>()
 
+const open = defineModel<string>('open')
+
 const count = computed(() => pairs.length)
 const tooMany = computed(() => count.value > maxPromotedFlags)
 
@@ -20,7 +22,9 @@ const previews = computed(() => tooMany.value
   : pairs.map((pair) => {
       const comparisons = comparePromotion(pair)
       return {
+        value: pair.source.key,
         pair,
+        summary: promotionSummary(pair),
         created: !pair.target,
         comparisons: pair.target
           ? comparisons.filter(comparison => comparison.status !== 'unchanged')
@@ -46,6 +50,7 @@ const locked = computed(() => {
     :title="title"
     :description="`${from.name} to ${to.name}`"
     flush
+    class="flex flex-col"
   >
     <p
       v-if="!count || tooMany"
@@ -54,50 +59,59 @@ const locked = computed(() => {
       {{ tooMany ? `Select at most ${maxPromotedFlags} flags to see what changes.` : 'Pick the flags to promote.' }}
     </p>
 
-    <ul
+    <UAccordion
       v-else
-      class="divide-y divide-default border-t border-default"
+      v-model="open"
+      :items="previews"
+      :ui="{ label: 'flex min-w-0 flex-1 items-center gap-2', body: 'flex flex-col gap-4' }"
+      class="border-t border-default"
     >
-      <li
-        v-for="preview in previews"
-        :key="preview.pair.source.key"
-        class="flex flex-col gap-4 px-4 py-4 sm:px-6"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <p class="font-semibold text-highlighted">
-            {{ preview.pair.source.name }}
-          </p>
-          <CopyableKey :value="preview.pair.source.key" />
-          <UBadge
-            v-if="preview.created"
-            :label="`New in ${to.name}, off`"
-            color="success"
-            icon="i-lucide-plus"
-          />
-        </div>
+      <template #default="{ item }">
+        <span
+          :title="item.pair.source.name"
+          class="truncate font-semibold text-highlighted"
+        >{{ item.pair.source.name }}</span>
+        <span
+          :title="item.pair.source.key"
+          class="truncate font-mono text-xs font-normal text-muted"
+        >{{ item.pair.source.key }}</span>
+        <UBadge
+          v-if="item.created"
+          :label="`New in ${to.name}, off`"
+          color="success"
+          icon="i-lucide-plus"
+          class="ms-auto shrink-0"
+        />
+        <span
+          v-else
+          :title="item.summary"
+          class="ms-auto max-w-1/2 shrink-0 truncate text-xs font-normal text-muted"
+        >{{ item.summary }}</span>
+      </template>
 
+      <template #body="{ item }">
         <p
-          v-if="!preview.comparisons.length"
+          v-if="!item.comparisons.length"
           class="text-sm text-muted"
         >
           Same in both environments.
         </p>
 
         <FlagVersionChange
-          v-for="comparison in preview.comparisons"
+          v-for="comparison in item.comparisons"
           :key="comparison.key"
           :comparison="comparison"
           :before-label="`${to.name} now`"
           after-label="After promotion"
           :absent="{ before: `Not in ${to.name}`, after: 'Removed by promotion' }"
-          :single="preview.created"
+          :single="item.created"
         />
-      </li>
-    </ul>
+      </template>
+    </UAccordion>
 
     <div
       v-if="count"
-      class="sticky bottom-0 z-10 -mt-px flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-default bg-default px-4 py-3 sm:px-6"
+      class="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-default bg-default px-4 py-3 sm:px-6"
     >
       <p class="text-xs text-muted">
         {{ count === 1 ? `${to.name} keeps the flag's on/off switch.` : `All ${count} apply or none do. ${to.name} keeps each flag's on/off switch.` }}
