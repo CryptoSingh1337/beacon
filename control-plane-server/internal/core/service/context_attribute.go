@@ -170,7 +170,7 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	environmentIds, environmentKeys, err := readableEnvironments(query.Access, environments)
+	environmentIds, err := readableEnvironments(query.Access, environments)
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
@@ -181,14 +181,7 @@ func (s *ContextAttributeDomainService) ListFlags(ctx context.Context, query dom
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	flags, err := s.flags.FindByAttribute(ctx, environmentIds, attribute.Path, usingSegments, query.Page)
-	if err != nil {
-		return domain.Page[domain.FlagRef]{}, err
-	}
-	for i, flag := range flags.Items {
-		flags.Items[i].EnvironmentKey = environmentKeys[flag.EnvironmentId]
-	}
-	return flags, nil
+	return s.flags.FindByAttribute(ctx, environmentIds, attribute.Path, usingSegments, query.Page)
 }
 
 func (s *ContextAttributeDomainService) ListSegments(ctx context.Context, query domain.ListContextAttributeSegmentsQuery) (domain.Page[domain.Segment], error) {

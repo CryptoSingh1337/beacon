@@ -132,6 +132,7 @@ func newContextAttributeFixture() contextAttributeFixture {
 		segments:     segmentsOf(),
 		engine:       &fakeEngine{attributes: map[string][]domain.RuleAttribute{}},
 	}
+	f.flags.environments = f.environments
 	f.svc = NewContextAttributeDomainService(f.attributes, f.environments, f.flags, f.segments, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f

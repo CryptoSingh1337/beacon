@@ -194,8 +194,8 @@ func TestFlagRepository_FindBySegment(t *testing.T) {
 		t.Fatalf("FindBySegment = %+v, %v, want flags %d and the archived %d", found, err, first.Id, archived.Id)
 	}
 	found, err = flags.FindBySegment(ctx, []uint64{production.Id, staging.Id}, "beta-riders", domain.PageRequest{Cursor: first.Id, Limit: 1})
-	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.NextCursor == nil {
-		t.Fatalf("FindBySegment page = %+v, %v, want staging and a next cursor", found, err)
+	if err != nil || len(found.Items) != 1 || found.Items[0].Key != "staging" || found.Items[0].EnvironmentKey != staging.Key || found.NextCursor == nil {
+		t.Fatalf("FindBySegment page = %+v, %v, want staging's flag with its environment key and a next cursor", found, err)
 	}
 	if none, err := flags.FindBySegment(ctx, []uint64{}, "beta-riders", firstPage); err != nil || len(none.Items) != 0 {
 		t.Fatalf("FindBySegment without environments = %+v, %v, want none", none, err)

@@ -17,6 +17,7 @@ import (
 
 type fakeFlags struct {
 	flags               map[uint64]domain.Flag
+	environments        *fakeEnvironments
 	searched            []uint64
 	filter              domain.FlagFilter
 	tags                []string
@@ -180,7 +181,8 @@ func (f *fakeFlags) page(environmentIds []uint64, page domain.PageRequest, match
 			result.NextCursor = &cursor
 			break
 		}
-		result.Items = append(result.Items, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId})
+		environmentKey := f.environments.environments[flag.EnvironmentId].Key
+		result.Items = append(result.Items, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: environmentKey})
 	}
 	return result
 }

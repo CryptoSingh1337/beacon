@@ -73,7 +73,7 @@ func (s *ChangeRequestDomainService) List(ctx context.Context, query domain.List
 	if err != nil {
 		return domain.Page[domain.ChangeRequestWithActors]{}, err
 	}
-	readableIds, _, err := readableEnvironments(query.Access, environments)
+	readableIds, err := readableEnvironments(query.Access, environments)
 	if err != nil {
 		return domain.Page[domain.ChangeRequestWithActors]{}, err
 	}

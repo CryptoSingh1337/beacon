@@ -208,21 +208,19 @@ func decide(access domain.Access, action string, resource string) error {
 	return err
 }
 
-func readableEnvironments(access domain.Access, environments []domain.Environment) ([]uint64, map[uint64]string, error) {
+func readableEnvironments(access domain.Access, environments []domain.Environment) ([]uint64, error) {
 	ids := make([]uint64, 0, len(environments))
-	keys := make(map[uint64]string, len(environments))
 	for _, environment := range environments {
 		err := decide(access, domain.EnvironmentRead, domain.EnvironmentResource(access.ProjectKey, environment.Key))
 		if errors.Is(err, domain.ErrForbidden) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		ids = append(ids, environment.Id)
-		keys[environment.Id] = environment.Key
 	}
-	return ids, keys, nil
+	return ids, nil
 }
 
 func judge(access domain.Access, action string, resource string) (string, *domain.Statement, error) {

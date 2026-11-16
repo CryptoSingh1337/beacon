@@ -154,21 +154,14 @@ func (s *SegmentDomainService) ListFlags(ctx context.Context, query domain.ListS
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	environmentIds, environmentKeys, err := readableEnvironments(query.Access, environments)
+	environmentIds, err := readableEnvironments(query.Access, environments)
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
 	if len(environmentIds) == 0 {
 		return domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}, nil
 	}
-	flags, err := s.flags.FindBySegment(ctx, environmentIds, segment.Key, query.Page)
-	if err != nil {
-		return domain.Page[domain.FlagRef]{}, err
-	}
-	for i, flag := range flags.Items {
-		flags.Items[i].EnvironmentKey = environmentKeys[flag.EnvironmentId]
-	}
-	return flags, nil
+	return s.flags.FindBySegment(ctx, environmentIds, segment.Key, query.Page)
 }
 
 func (s *SegmentDomainService) validateExpression(ctx context.Context, expression string) (string, error) {

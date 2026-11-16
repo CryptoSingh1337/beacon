@@ -170,11 +170,13 @@ func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId
 
 func (r *FlagRepository) FindByAttribute(ctx context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.FlagRef], error) {
 	return queryPage(ctx, r.pool, toFlagRefDomain, func(p FlagRefProjection) uint64 { return p.Id }, page, `
-		SELECT id, key, name, environment_id FROM flags
-		WHERE environment_id = ANY($1::bigint[]) AND NOT is_deleted
-			AND (attribute_paths ? $2 OR segment_keys ?| $3::text[])
-			AND id > $4
-		ORDER BY id
+		SELECT f.id, f.key, f.name, f.environment_id, e.key AS environment_key
+		FROM flags f
+		JOIN environments e ON e.id = f.environment_id
+		WHERE f.environment_id = ANY($1::bigint[]) AND NOT f.is_deleted
+			AND (f.attribute_paths ? $2 OR f.segment_keys ?| $3::text[])
+			AND f.id > $4
+		ORDER BY f.id
 		LIMIT $5`,
 		environmentIds, path, segmentKeys,
 	)
@@ -182,10 +184,12 @@ func (r *FlagRepository) FindByAttribute(ctx context.Context, environmentIds []u
 
 func (r *FlagRepository) FindBySegment(ctx context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.FlagRef], error) {
 	return queryPage(ctx, r.pool, toFlagRefDomain, func(p FlagRefProjection) uint64 { return p.Id }, page, `
-		SELECT id, key, name, environment_id FROM flags
-		WHERE environment_id = ANY($1::bigint[]) AND NOT is_deleted AND segment_keys ? $2
-			AND id > $3
-		ORDER BY id
+		SELECT f.id, f.key, f.name, f.environment_id, e.key AS environment_key
+		FROM flags f
+		JOIN environments e ON e.id = f.environment_id
+		WHERE f.environment_id = ANY($1::bigint[]) AND NOT f.is_deleted AND f.segment_keys ? $2
+			AND f.id > $3
+		ORDER BY f.id
 		LIMIT $4`,
 		environmentIds, key,
 	)

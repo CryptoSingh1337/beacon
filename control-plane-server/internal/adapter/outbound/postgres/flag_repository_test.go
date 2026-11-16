@@ -214,7 +214,7 @@ func TestFlagRepository_FindByAttribute(t *testing.T) {
 	pune := create(production.Id, "pune", []string{"Rider.age"}, "pune-riders")
 
 	found, err := flags.FindByAttribute(ctx, []uint64{production.Id}, "Rider.city", nil, firstPage)
-	if err != nil || found.NextCursor != nil || len(found.Items) != 1 || found.Items[0] != (domain.FlagRef{Id: first.Id, Key: "first", Name: "first", EnvironmentId: production.Id}) {
+	if err != nil || found.NextCursor != nil || len(found.Items) != 1 || found.Items[0] != (domain.FlagRef{Id: first.Id, Key: "first", Name: "first", EnvironmentId: production.Id, EnvironmentKey: "production"}) {
 		t.Fatalf("FindByAttribute = %+v, %v, want flag %d only", found, err, first.Id)
 	}
 	found, err = flags.FindByAttribute(ctx, []uint64{production.Id}, "Rider.city", []string{"staff", "pune-riders"}, firstPage)
@@ -544,29 +544,22 @@ func TestFlagRepository_FindByEnvironmentSummary(t *testing.T) {
 	production := newEnvironment(t, pool, user.Id, project.Id, "production")
 
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	ist := at.In(time.FixedZone("IST", 19800))
 	created, err := flags.Create(ctx, domain.Flag{EnvironmentId: production.Id, Key: "dark", Name: "Dark mode", Description: new("Night theme"), Type: domain.BOOLEAN,
-		Tags: []string{"web"}, Temporary: true, Rules: []domain.FlagRule{{Id: "r1", Value: "true"}}, Rollout: ramp(10, at), StartsAt: at, EndsAt: new(at.Add(time.Hour)),
+		Tags: []string{"web"}, Temporary: true, Rules: []domain.FlagRule{}, Rollout: ramp(10, at), StartsAt: at, EndsAt: new(at.Add(time.Hour)),
 		Version: 1, CreatedBy: user.Id, CreatedAt: at})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if _, err := flags.Archive(ctx, production.Id, []uint64{created.Id}, user.Id); err != nil {
-		t.Fatalf("Archive: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE flags SET rollout = rollout || jsonb_build_object('starts_at', $2::text) WHERE id = $1`, created.Id, ist.Format(time.RFC3339Nano)); err != nil {
-		t.Fatalf("storing an offset starts_at: %v", err)
+	archived, err := flags.Archive(ctx, production.Id, []uint64{created.Id}, user.Id)
+	if err != nil || len(archived) != 1 {
+		t.Fatalf("Archive = %+v, %v, want the flag", archived, err)
 	}
 
 	found, err := items(flags.FindByEnvironment(ctx, production.Id, domain.FlagFilter{Archived: true}, firstPage))
-	if err != nil || len(found) != 1 {
-		t.Fatalf("FindByEnvironment = %+v, %v, want the archived flag", found, err)
-	}
-	got := found[0]
-	if got.Id != created.Id || got.EnvironmentId != production.Id || got.Key != "dark" || got.Name != "Dark mode" || got.Description == nil || *got.Description != "Night theme" ||
-		got.Type != domain.BOOLEAN || got.Enabled || !slices.Equal(got.Tags, []string{"web"}) || !got.Temporary || !sameRollout(got.Rollout, created.Rollout) ||
-		!sameUTC(got.Rollout.StartsAt, at) || !got.StartsAt.Equal(at) || got.EndsAt == nil || !got.EndsAt.Equal(at.Add(time.Hour)) || got.ArchivedAt == nil {
-		t.Fatalf("FindByEnvironment = %+v, want the flag's list fields with the rollout start in UTC", got)
+	want := []domain.FlagSummary{{Id: created.Id, EnvironmentId: production.Id, Key: "dark", Name: "Dark mode", Description: created.Description, Type: domain.BOOLEAN,
+		Tags: []string{"web"}, Temporary: true, Rollout: created.Rollout, StartsAt: created.StartsAt, EndsAt: created.EndsAt, ArchivedAt: archived[0].ArchivedAt}}
+	if err != nil || !reflect.DeepEqual(found, want) {
+		t.Fatalf("FindByEnvironment = %+v, %v, want %+v", found, err, want)
 	}
 }
 

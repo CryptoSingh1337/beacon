@@ -69,10 +69,11 @@ type FlagSummaryProjection struct {
 }
 
 type FlagRefProjection struct {
-	Id            uint64 `db:"id"`
-	Key           string `db:"key"`
-	Name          string `db:"name"`
-	EnvironmentId uint64 `db:"environment_id"`
+	Id             uint64 `db:"id"`
+	Key            string `db:"key"`
+	Name           string `db:"name"`
+	EnvironmentId  uint64 `db:"environment_id"`
+	EnvironmentKey string `db:"environment_key"`
 }
 
 type PendingInvitationProjection struct {

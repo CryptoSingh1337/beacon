@@ -508,7 +508,7 @@ func toFlagSummaryDomain(p FlagSummaryProjection) domain.FlagSummary {
 }
 
 func toFlagRefDomain(p FlagRefProjection) domain.FlagRef {
-	return domain.FlagRef{Id: p.Id, Key: p.Key, Name: p.Name, EnvironmentId: p.EnvironmentId}
+	return domain.FlagRef{Id: p.Id, Key: p.Key, Name: p.Name, EnvironmentId: p.EnvironmentId, EnvironmentKey: p.EnvironmentKey}
 }
 
 func toFlagDomain(e FlagEntity) domain.Flag {

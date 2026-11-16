@@ -132,6 +132,7 @@ func newSegmentFixture() segmentFixture {
 		flags:  &fakeFlags{flags: map[uint64]domain.Flag{}},
 		engine: &fakeEngine{},
 	}
+	f.flags.environments = f.environments
 	f.svc = NewSegmentDomainService(f.segments, f.environments, f.flags, f.engine)
 	f.svc.now = func() time.Time { return now }
 	return f
