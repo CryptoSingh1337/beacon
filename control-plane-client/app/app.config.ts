@@ -134,6 +134,12 @@ export default defineAppConfig({
           content: 'flex min-h-0 flex-1 flex-col'
         }
       }, {
+        variant: 'pill',
+        class: {
+          indicator: 'transition-none',
+          trigger: 'transition-none'
+        }
+      }, {
         orientation: 'horizontal',
         variant: 'pill',
         size: 'xs',

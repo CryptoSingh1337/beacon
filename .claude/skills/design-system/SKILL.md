@@ -493,6 +493,7 @@ Anything that moves on its own carries `motion-reduce:hidden`.
 | `inputDate`, `select`, `selectMenu` | `sm`: 12px text at every width (`text-xs`)                                                                                                         |
 | `textarea`                          | `sm`: 12px text at every width (`text-xs`)                                                                                                         |
 | `tabs`                              | 16px icons; `link`: raised bar, 2px indicator, no gap; the tab fills the body and shrinks to it, so a scroll section inside keeps the bar in place |
+| `tabs` `pill`                       | No slide or color fade, so the label turns white in the same frame the pill moves under it, even while the page is busy                            |
 | `tabs` `pill` at `xs`               | 2px list padding, so a view switch is 28px like the controls beside it                                                                             |
 | `formField`                         | 12px descriptions, hints, help and errors                                                                                                          |
 | `dropdownMenu`                      | 16px icons, muted 12px labels                                                                                                                      |
