@@ -73,6 +73,7 @@ function onSubmit(event: FormSubmitEvent<MemberRolesInput>) {
         <UFormField
           label="Roles"
           name="role_ids"
+          :help="`A member holds up to ${maxMemberRoles} roles.`"
           required
         >
           <UAlert
@@ -87,6 +88,7 @@ function onSubmit(event: FormSubmitEvent<MemberRolesInput>) {
             v-else-if="roles"
             v-model="state.role_ids"
             :items="roleItems"
+            :max="maxMemberRoles"
             value-key="id"
             variant="table"
           />

@@ -56,23 +56,31 @@ export const acceptInvitationSchema = z.object({
   token: requiredString('Token')
 })
 
+export const maxMemberRoles = 10
+
 export const memberRolesSchema = z.object({
-  role_ids: z.array(id).min(1, 'Choose at least one role')
+  role_ids: z.array(id)
+    .min(1, 'Choose at least one role')
+    .max(maxMemberRoles, `Choose at most ${maxMemberRoles} roles`)
 })
 
 export const memberRolesUpdateSchema = memberRolesSchema.extend({
   version: id
 })
 
+export const maxPolicyStatements = 20
+
+export const maxStatementEntries = 20
+
 const statementSchema = z.object({
   effect: z.enum(['ALLOW', 'DENY']),
   actions: z.array(z.string())
     .min(1, 'Choose at least one action')
-    .max(20, 'Choose at most 20 actions')
+    .max(maxStatementEntries, `Choose at most ${maxStatementEntries} actions`)
     .refine(actions => actions.every(action => action.length <= 128 && actionPattern.test(action)), 'Use action names such as flag:create, or patterns such as flag:*'),
   resources: z.array(z.string())
     .min(1, 'Choose at least one resource')
-    .max(20, 'Choose at most 20 resources')
+    .max(maxStatementEntries, `Choose at most ${maxStatementEntries} resources`)
     .refine(resources => resources.every(resource => resource.length <= 160 && resourcePattern.test(resource)), 'Use resources such as project/* or project/*/environment/production')
 })
 
@@ -80,7 +88,7 @@ const policyDocumentSchema = z.object({
   schema: z.literal('v1'),
   statements: z.array(statementSchema)
     .min(1, 'Add at least one statement')
-    .max(20, 'Add at most 20 statements')
+    .max(maxPolicyStatements, `Add at most ${maxPolicyStatements} statements`)
 })
 
 export const memberPolicySchema = z.object({
@@ -95,10 +103,12 @@ export const memberPolicyRemoveSchema = z.object({
   version: id
 })
 
+export const maxRolePolicies = 10
+
 export const roleSchema = z.object({
   name,
   description,
-  policy_ids: z.array(id)
+  policy_ids: z.array(id).max(maxRolePolicies, `Choose at most ${maxRolePolicies} policies`)
 })
 
 export const roleUpdateSchema = roleSchema.extend({
@@ -324,7 +334,7 @@ export const ruleKeywords = new Set(['and', 'or', 'not', 'in', 'one', 'all', 'of
 
 const attributePathPattern = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/
 
-const maxAllowedValues = 250
+export const maxAllowedValues = 250
 
 const attributePath = requiredString('Path')
   .max(255, 'Path must be at most 255 characters')

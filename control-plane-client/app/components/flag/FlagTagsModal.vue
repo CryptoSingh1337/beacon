@@ -60,7 +60,7 @@ function onSubmit(event: FormSubmitEvent<FlagTagsInput>) {
         <UFormField
           label="Tags"
           name="tags"
-          help="Lowercase letters, digits, _ and -."
+          :help="`Up to ${maxFlagTags}, using lowercase letters, digits, _ and -.`"
           :eager-validation="submitted"
         >
           <FlagTagsField

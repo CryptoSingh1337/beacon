@@ -119,10 +119,12 @@ function onSubmit(event: FormSubmitEvent<RoleInput>) {
         <UFormField
           label="Policies"
           name="policy_ids"
+          :help="`A role holds up to ${maxRolePolicies} policies.`"
         >
           <UCheckboxGroup
             v-model="state.policy_ids"
             :items="policyItems"
+            :max="maxRolePolicies"
             value-key="id"
             variant="table"
           />

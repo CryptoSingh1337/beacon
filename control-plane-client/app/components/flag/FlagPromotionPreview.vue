@@ -15,22 +15,19 @@ const emit = defineEmits<{
 const open = defineModel<string>('open')
 
 const count = computed(() => pairs.length)
-const tooMany = computed(() => count.value > maxPromotedFlags)
 
-const previews = computed(() => tooMany.value
-  ? []
-  : pairs.map((pair) => {
-      const comparisons = comparePromotion(pair)
-      return {
-        value: pair.source.key,
-        pair,
-        summary: promotionSummary(pair),
-        created: !pair.target,
-        comparisons: pair.target
-          ? comparisons.filter(comparison => comparison.status !== 'unchanged')
-          : comparisons.filter(comparison => comparison.after !== null)
-      }
-    }))
+const previews = computed(() => pairs.map((pair) => {
+  const comparisons = comparePromotion(pair)
+  return {
+    value: pair.source.key,
+    pair,
+    summary: promotionSummary(pair),
+    created: !pair.target,
+    comparisons: pair.target
+      ? comparisons.filter(comparison => comparison.status !== 'unchanged')
+      : comparisons.filter(comparison => comparison.after !== null)
+  }
+}))
 
 const title = computed(() => count.value ? `Promoting ${count.value} ${count.value === 1 ? 'flag' : 'flags'}` : 'Promotion')
 
@@ -53,10 +50,10 @@ const locked = computed(() => {
     class="flex flex-col"
   >
     <p
-      v-if="!count || tooMany"
+      v-if="!count"
       class="px-4 pt-2 pb-5 text-sm text-muted sm:px-6"
     >
-      {{ tooMany ? `Select at most ${maxPromotedFlags} flags to see what changes.` : 'Pick the flags to promote.' }}
+      Pick the flags to promote.
     </p>
 
     <UAccordion
@@ -123,7 +120,6 @@ const locked = computed(() => {
       <UButton
         v-if="!locked"
         :label="to.protected ? 'Request approval' : count === 1 ? 'Promote flag' : `Promote ${count} flags`"
-        :disabled="tooMany"
         :loading="promoting"
         class="ms-auto"
         @click="emit('promote')"

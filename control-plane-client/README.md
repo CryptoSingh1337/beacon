@@ -582,10 +582,12 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   The ⋯ menu holds Archive (or Unarchive) and Delete; Archive and Delete ask for confirmation.
 - **Compare** in the header opens [Compare and promote](#compare-and-promote) with the viewed environment as From. It
   shows when the project has two or more environments.
-- **Selection:** with `flag:update`, a checkbox column selects rows (the header box selects the loaded ones), and a
-  bar above the table archives or unarchives them in one request, at most 100 (`maxArchivedFlags` in
-  `shared/utils/projects.ts`). Only flags that are off can be archived; if one is on, the server's message names it
-  and nothing changes. The selection clears when the environment, filters or view change.
+- **Selection:** with `flag:update`, a checkbox column selects rows, and a bar above the table archives or unarchives
+  them in one request. It stops at 100 (`maxArchivedFlags` in `shared/utils/projects.ts`): the other rows' boxes
+  disable and the bar says "At most 100 at a time". The header box adds the first unselected loaded rows up to the
+  limit, keeping those already picked, and clears the selection once it's full. Only flags that are off can be
+  archived; if one is on, the server's message names it and nothing changes. The selection clears when the
+  environment, filters or view change.
 - **Empty states** tell apart a new environment, filters that match nothing (with Clear filters) and an empty
   Archived view.
 - Without `environment:read` on the chosen environment, the page skips the request and says the user can't see its
@@ -605,7 +607,8 @@ flag, a `403`.
   The Flags link above the name returns to the same environment.
 - **Edit tags** (`FlagTagsModal.vue`) sets the tags and the lifetime with one PATCH, which doesn't change `version`.
   The tag picker (`FlagTagsField.vue`) suggests the environment's tags and turns a typed one into a valid tag
-  (`slugFromText` in `app/utils/flags.ts`). A new flag's Details hold the same two fields, Temporary by default.
+  (`slugFromText` in `app/utils/flags.ts`). At 20 tags (`maxFlagTags`) the other suggestions disable and typing adds
+  none. A new flag's Details hold the same two fields, Temporary by default.
 - **Archived:** a notice above the tabs offers Unarchive. The switch, the form and History's restore are disabled
   until then, as the server refuses changes to an archived flag.
 - **Protected environment:** a `Protected` badge follows the environment's, and the action bar's button reads Request
@@ -714,9 +717,10 @@ viewed environment as From; both show with two or more environments. The contrac
   and what promoting would change (`promotionSummary`): Creates the flag, the parts that change, or why it can't, such
   as another type or archived in To (`promotionBlocker`). Those rows can't be selected. Pages load on scroll and rows
   are virtualized, like the flags list.
-- **Selection:** clicking a row or its checkbox selects it, and the header box selects the loaded rows, at most 100
-  (`maxPromotedFlags` in `shared/utils/projects.ts`). Blocked rows can't be selected (TanStack's
-  `enableRowSelection`). It's kept by key and clears when From, To or the view change, and after promoting.
+- **Selection:** clicking a row or its checkbox selects it, up to 100 (`maxPromotedFlags` in
+  `shared/utils/projects.ts`), with the header box filling up to the limit as on the [flags list](#flags).
+  Blocked rows, and unselected ones once the limit is reached, can't be selected (TanStack's `enableRowSelection`).
+  It's kept by key and clears when From, To or the view change, and after promoting.
 - **Preview** (`FlagPromotionPreview.vue`) sits beside the table from `xl`; below it, Review in the selection bar
   opens it in a slideover. Each selected flag is a row with its name, key and `promotionSummary`, one open at a time:
   the flag ticked last opens and the others collapse, and both places share the open flag (`v-model:open`). Promote
@@ -724,7 +728,7 @@ viewed environment as From; both show with two or more environments. The contrac
   [History](#flag-history) does, To now beside After promotion (`comparePromotion` in `app/utils/flags.ts`), with
   Tags and Lifetime too. A flag To lacks shows "New in To, off" and its values. A ramp shows the start promotion gives
   it: To's own when it already runs the same ramp, otherwise now. A start that has passed in both keeps To's, as the
-  server does (`promotedStart`), so it isn't a change. Over 100 selected, it asks for fewer instead of listing them.
+  server does (`promotedStart`), so it isn't a change.
 - **Promote** sends each flag's key, From version and To version, or `null` for a new one (`promoteFlags` in
   `useFlags`). Success says how many flags were promoted and refetches To's flags, their versions and this comparison.
   A failure, such as a flag that changed since, shows Beacon's message and refreshes the comparison, keeping the
@@ -793,7 +797,8 @@ identifier mark, allowed values and description. Paths, types and limits follow 
   - **Used by segments** (`AttributeSegments.vue`) lists the segments whose expressions use it, each linking to
     `/segments?segment=<key>`, which opens that segment.
 - **New attribute** and **Edit** (`AttributeModal.vue`) take a type, allowed values (strings and string lists only)
-  with `UInputTags`, an identifier mark (strings and numbers only) and a description; the path is set on create only.
+  with `UInputTags`, which stops at 250 (`maxAllowedValues`), an identifier mark (strings and numbers only) and a
+  description; the path is set on create only.
   Changing the type clears what it can't have. Validation mirrors the server's path pattern, reserved words and limits.
 - Editing sends the `version` it read. If the attribute changed since, a toast says so, the modal closes and the list
   refetches. A taken or overlapping path shows Beacon's `409` as a toast and keeps the modal open.
@@ -872,7 +877,8 @@ owners it also holds Change roles and Add or Edit inline policy, which close it 
 The ⋯ menu holds what the user may do:
 
 - **Change roles** (owners) checks any of the project's roles, built-in and custom, from `GET .../roles`. At least one
-  is required, and it saves only when the set changed.
+  is required and at most 10 (`maxMemberRoles`), past which the other boxes disable, and it saves only when the set
+  changed.
 - **Add inline policy** or **Edit inline policy** (owners) edits the member's policy with the statement builder (see
   [Access](#access)). The policy keeps at least one statement. For an owner, the modal notes that owners ignore Deny.
 - **Remove inline policy** (owners) asks for confirmation.
@@ -932,8 +938,9 @@ with the page, unlike the account modal's sections, because the Policies tab nam
   there's no empty state.
 - Owners get "New role" or "New policy" beside the open tab's heading, and Edit and Delete on custom ones. Other
   policies have View, which shows the statements read-only. Non-owners see that only owners can change them.
-- **Role form** (`RoleModal.vue`): name, description, and any of the project's policies. Saving an edit sends the
-  `version` it read, and a role changed since is handled as for policies.
+- **Role form** (`RoleModal.vue`): name, description, and up to 10 of the project's policies (`maxRolePolicies`), past
+  which the other boxes disable. Saving an edit sends the `version` it read, and a role changed since is handled as for
+  policies.
 - **Policy form** (`PolicyModal.vue`): name, description and statements, with every role that uses it. Saving sends
   the `version` it read. If the policy changed since, a toast says so and the modal closes. A taken name keeps the
   modal open.
@@ -947,7 +954,8 @@ with the page, unlike the account modal's sections, because the Policies tab nam
 `app/components/policy/PolicyStatementsField.vue` edits a document's statements, for policies and inline policies:
 
 - Each statement is a panel with an Allow or Deny toggle, an actions menu, a resources menu and a remove button. A
-  document keeps 1 to 20 statements.
+  document keeps 1 to 20 statements (`maxPolicyStatements`), and a statement up to 20 actions and 20 resources
+  (`maxStatementEntries`): at 20 the menu's other options disable and typing adds no resource.
 - Actions come from `GET /actions`, grouped by resource, with `*` first and `<group>:*`, such as `flag:*`, at the top
   of each group.
 - Resources offer "Whole project" (`project/*`), "Every environment" (`project/*/environment/*`) and each environment.

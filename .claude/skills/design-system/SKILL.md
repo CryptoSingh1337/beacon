@@ -267,6 +267,11 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   in the section's `#bar` slot, `flex flex-wrap items-center gap-2 border-y border-default bg-muted/40 px-4 py-2
   sm:px-6`, shows "N selected", outline action buttons and a ghost "Clear selection", and stays put while the rows
   scroll. The selection clears when the filters change and after the action succeeds.
+- **A selection with a limit** (the server's, such as 100 flags) stops at it rather than erroring:
+  `enableRowSelection` lets only selected rows through once it's full, so the other boxes disable, and the bar adds a
+  muted `text-xs` "At most N at a time". The header box adds the first unselected loaded rows up to the limit,
+  keeping those already picked, and clears the selection once it's full; its model is
+  `getIsAllRowsSelected() || (getIsSomeRowsSelected() && 'indeterminate')`.
 
 ```vue
 <PanelSection scroll>
@@ -392,6 +397,9 @@ facts sit two to a row from `sm`; a list or a long value spans both columns.
   default can set an attribute, so each code input sets it.
 - **Read-only values in a form**, such as a key or the roles using a policy, are a `UFormField` with
   `orientation="horizontal"`: the label on the left and the value at the end of the row, so they don't read as inputs.
+- **Pickers with a limit** stop at it instead of showing an error, and the field's `help` states it ("Up to 20 …"):
+  `UCheckboxGroup` and `UInputTags` take `:max`; a `multiple` `UInputMenu` disables its unchosen items and turns
+  `create-item` off once full. The limit is a constant in `shared/utils/projects.ts` that the schema uses too.
 - **Validation:** a field shows its error on blur or submit. After a failed submit, `@error` sets `submitted`, which
   turns on `eagerValidation` so errors clear as the user types. Without it, the stale error would clear only when the
   submit click blurs the field, moving the button before the click lands.

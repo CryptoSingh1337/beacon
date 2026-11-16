@@ -112,10 +112,21 @@ const firstRun = computed(() => !filtered.value && !archived.value && !isPending
 
 const rowSelection = ref<Record<string, boolean>>({})
 const selectedFlags = computed(() => (flags.value ?? []).filter(flag => rowSelection.value[String(flag.id)]))
-const tooManySelected = computed(() => selectedFlags.value.length > maxArchivedFlags)
+const selectionFull = computed(() => selectedFlags.value.length >= maxArchivedFlags)
 watch(() => JSON.stringify([environmentId.value, filter.value]), () => {
   rowSelection.value = {}
 })
+
+function selectLoadedFlags(selected: boolean) {
+  if (!selected || selectionFull.value) {
+    rowSelection.value = {}
+    return
+  }
+  const added = (flags.value ?? [])
+    .filter(flag => !rowSelection.value[String(flag.id)])
+    .slice(0, maxArchivedFlags - selectedFlags.value.length)
+  rowSelection.value = { ...rowSelection.value, ...Object.fromEntries(added.map(flag => [String(flag.id), true])) }
+}
 
 function invalidateFlags() {
   return queryCache.invalidateQueries({ key: flagsKey(project.key, environmentId.value) })
@@ -352,7 +363,6 @@ async function confirmDeleteFlag(flag: Flag) {
               icon="i-lucide-archive-restore"
               color="neutral"
               variant="outline"
-              :disabled="tooManySelected"
               :loading="unarchiving"
               @click="unarchive(selectedFlags)"
             />
@@ -362,7 +372,6 @@ async function confirmDeleteFlag(flag: Flag) {
               icon="i-lucide-archive"
               color="neutral"
               variant="outline"
-              :disabled="tooManySelected"
               :loading="archiving"
               @click="confirmArchive(selectedFlags)"
             />
@@ -373,10 +382,10 @@ async function confirmDeleteFlag(flag: Flag) {
               @click="rowSelection = {}"
             />
             <p
-              v-if="tooManySelected"
+              v-if="selectionFull"
               class="text-xs text-muted"
             >
-              Select at most {{ maxArchivedFlags }}
+              At most {{ maxArchivedFlags }} at a time
             </p>
           </div>
         </template>
@@ -400,6 +409,7 @@ async function confirmDeleteFlag(flag: Flag) {
             :data="flags ?? []"
             :columns="columns"
             :get-row-id="(flag: Flag) => String(flag.id)"
+            :row-selection-options="{ enableRowSelection: row => row.getIsSelected() || !selectionFull }"
             :virtualize="virtualize"
             :loading="isPending"
             :ui="{ base: 'w-full table-fixed', td: 'truncate' }"
@@ -411,15 +421,16 @@ async function confirmDeleteFlag(flag: Flag) {
 
             <template #select-header="{ table }">
               <UCheckbox
-                :model-value="table.getIsSomeRowsSelected() ? 'indeterminate' : table.getIsAllRowsSelected()"
+                :model-value="table.getIsAllRowsSelected() || (table.getIsSomeRowsSelected() && 'indeterminate')"
                 aria-label="Select every flag"
-                @update:model-value="value => table.toggleAllRowsSelected(!!value)"
+                @update:model-value="value => selectLoadedFlags(!!value)"
               />
             </template>
 
             <template #select-cell="{ row }">
               <UCheckbox
                 :model-value="row.getIsSelected()"
+                :disabled="!row.getCanSelect()"
                 :aria-label="`Select ${row.original.name}`"
                 @update:model-value="value => row.toggleSelected(!!value)"
               />

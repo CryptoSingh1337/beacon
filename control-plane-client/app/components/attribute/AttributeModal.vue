@@ -116,11 +116,12 @@ function onSubmit(event: FormSubmitEvent<AttributeInput>) {
           label="Allowed values"
           name="allowed_values"
           hint="Optional"
-          help="Rules comparing it with any other value get a warning. Press Enter after each value."
+          :help="`Up to ${maxAllowedValues}. Rules comparing it with any other value get a warning. Press Enter after each value.`"
           :eager-validation="submitted"
         >
           <UInputTags
             v-model="state.allowed_values"
+            :max="maxAllowedValues"
             placeholder="Add a value"
             add-on-paste
             add-on-blur

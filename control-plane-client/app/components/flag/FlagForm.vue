@@ -208,7 +208,7 @@ function onSubmit(event: FormSubmitEvent<FlagFormInput>) {
             label="Tags"
             name="tags"
             hint="Optional"
-            help="Lowercase letters, digits, _ and -."
+            :help="`Up to ${maxFlagTags}, using lowercase letters, digits, _ and -.`"
             :eager-validation="submitted"
           >
             <FlagTagsField

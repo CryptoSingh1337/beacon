@@ -98,10 +98,21 @@ function summary(pair: FlagPair) {
 const rowSelection = ref<Record<string, boolean>>({})
 const reviewing = ref(false)
 const selectedPairs = computed(() => (pairs.value ?? []).filter(pair => rowSelection.value[pair.source.key] && !blocker(pair)))
-const tooManySelected = computed(() => selectedPairs.value.length > maxPromotedFlags)
+const selectionFull = computed(() => selectedPairs.value.length >= maxPromotedFlags)
 watch(() => JSON.stringify([from.value?.id, to.value?.id, differs.value]), () => {
   rowSelection.value = {}
 })
+
+function selectLoadedPairs(selected: boolean) {
+  if (!selected || selectionFull.value) {
+    rowSelection.value = {}
+    return
+  }
+  const added = (pairs.value ?? [])
+    .filter(pair => !rowSelection.value[pair.source.key] && !blocker(pair))
+    .slice(0, maxPromotedFlags - selectedPairs.value.length)
+  rowSelection.value = { ...rowSelection.value, ...Object.fromEntries(added.map(pair => [pair.source.key, true])) }
+}
 
 const openFlag = ref<string>()
 watch(() => selectedPairs.value.map(pair => pair.source.key), (keys, previous) => {
@@ -261,10 +272,10 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
                 @click="rowSelection = {}"
               />
               <p
-                v-if="tooManySelected"
+                v-if="selectionFull"
                 class="text-xs text-muted"
               >
-                Select at most {{ maxPromotedFlags }}
+                At most {{ maxPromotedFlags }} at a time
               </p>
             </div>
           </template>
@@ -295,7 +306,7 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
               :data="pairs ?? []"
               :columns="columns"
               :get-row-id="(pair: FlagPair) => pair.source.key"
-              :row-selection-options="{ enableRowSelection: row => !blocker(row.original) }"
+              :row-selection-options="{ enableRowSelection: row => !blocker(row.original) && (row.getIsSelected() || !selectionFull) }"
               :virtualize="virtualize"
               :loading="isPending"
               :ui="{ base: 'w-full table-fixed', td: 'truncate' }"
@@ -309,7 +320,7 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
                 <UCheckbox
                   :model-value="table.getIsAllRowsSelected() || (table.getIsSomeRowsSelected() && 'indeterminate')"
                   aria-label="Select every flag"
-                  @update:model-value="value => table.toggleAllRowsSelected(!!value)"
+                  @update:model-value="value => selectLoadedPairs(!!value)"
                 />
               </template>
 

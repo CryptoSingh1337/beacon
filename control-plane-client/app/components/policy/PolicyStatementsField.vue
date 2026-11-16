@@ -16,14 +16,21 @@ const effectItems: { label: string, value: Effect }[] = [
   { label: 'Deny', value: 'DENY' }
 ]
 
-const actionItems = computed(() => [
-  [{ label: '*', value: '*', description: 'Every action' }],
-  ...groupActions(actions.value ?? []).map(group => [
-    { type: 'label' as const, label: group.label },
-    { label: `${group.resource}:*`, value: `${group.resource}:*`, description: `Every action in ${group.label}` },
-    ...group.actions.map(action => ({ label: action.name, value: action.name, description: action.description }))
-  ])
-])
+function full(entries: string[]) {
+  return entries.length >= maxStatementEntries
+}
+
+function actionItems(statement: Statement) {
+  const capped = (value: string) => full(statement.actions) && !statement.actions.includes(value)
+  return [
+    [{ label: '*', value: '*', description: 'Every action', disabled: capped('*') }],
+    ...groupActions(actions.value ?? []).map(group => [
+      { type: 'label' as const, label: group.label },
+      { label: `${group.resource}:*`, value: `${group.resource}:*`, description: `Every action in ${group.label}`, disabled: capped(`${group.resource}:*`) },
+      ...group.actions.map(action => ({ label: action.name, value: action.name, description: action.description, disabled: capped(action.name) }))
+    ])
+  ]
+}
 
 function resourceItems(statement: Statement) {
   const projectEnvironments = environments.value ?? []
@@ -33,12 +40,17 @@ function resourceItems(statement: Statement) {
     ...projectEnvironments.map(environment => `project/*/environment/${environment.key}`),
     ...statement.resources
   ])
-  return [...resources].map(resource => ({ label: resourceLabel(resource, projectEnvironments), value: resource, description: resource }))
+  return [...resources].map(resource => ({
+    label: resourceLabel(resource, projectEnvironments),
+    value: resource,
+    description: resource,
+    disabled: full(statement.resources) && !statement.resources.includes(resource)
+  }))
 }
 
 function addResource(statement: Statement, resource: string) {
   const value = resource.trim()
-  if (value && !statement.resources.includes(value)) {
+  if (value && !full(statement.resources) && !statement.resources.includes(value)) {
     statement.resources.push(value)
   }
 }
@@ -139,11 +151,12 @@ function effectColor(effect: Effect) {
         <UFormField
           label="Actions"
           :name="`document.statements.${index}.actions`"
+          :help="`Pick up to ${maxStatementEntries}.`"
           required
         >
           <UInputMenu
             v-model="statement.actions"
-            :items="actionItems"
+            :items="actionItems(statement)"
             value-key="value"
             multiple
             open-on-click
@@ -157,7 +170,7 @@ function effectColor(effect: Effect) {
         <UFormField
           label="Resources"
           :name="`document.statements.${index}.resources`"
-          help="Pick a resource or type a pattern, such as project/*/environment/prod-*."
+          :help="`Pick up to ${maxStatementEntries} resources or type patterns, such as project/*/environment/prod-*.`"
           required
         >
           <UInputMenu
@@ -167,7 +180,7 @@ function effectColor(effect: Effect) {
             :filter-fields="['label', 'value']"
             multiple
             open-on-click
-            create-item="always"
+            :create-item="full(statement.resources) ? false : 'always'"
             placeholder="Choose resources"
             class="w-full"
             @create="addResource(statement, $event)"
@@ -177,7 +190,7 @@ function effectColor(effect: Effect) {
     </section>
 
     <UButton
-      v-if="!disabled && statements.length < 20"
+      v-if="!disabled && statements.length < maxPolicyStatements"
       label="Add statement"
       icon="i-lucide-plus"
       color="neutral"

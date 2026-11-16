@@ -9,11 +9,17 @@ const tags = defineModel<string[]>({ required: true })
 const { flagTagsQuery } = useFlags()
 const { data: used, isPending } = useQuery(flagTagsQuery(project.key, environment.id))
 
-const items = computed(() => [...new Set([...(used.value ?? []), ...tags.value])].sort())
+const full = computed(() => tags.value.length >= maxFlagTags)
+
+const items = computed(() => [...new Set([...(used.value ?? []), ...tags.value])].sort().map(tag => ({
+  label: tag,
+  value: tag,
+  disabled: full.value && !tags.value.includes(tag)
+})))
 
 function addTag(text: string) {
   const tag = slugFromText(text)
-  if (tag && !tags.value.includes(tag)) {
+  if (tag && !full.value && !tags.value.includes(tag)) {
     tags.value = [...tags.value, tag]
   }
 }
@@ -23,9 +29,10 @@ function addTag(text: string) {
   <UInputMenu
     v-model="tags"
     :items="items"
+    value-key="value"
     multiple
     open-on-click
-    create-item="always"
+    :create-item="full ? false : 'always'"
     placeholder="Add tags"
     :loading="isPending"
     spellcheck="false"
