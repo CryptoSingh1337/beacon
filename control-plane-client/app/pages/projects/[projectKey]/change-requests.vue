@@ -119,7 +119,7 @@ const empty = computed(() => {
         ref="section"
         title="Requests"
         scroll
-        :fill="!requests.length"
+        :fill="!isPending && !requests.length"
       >
         <template #actions>
           <UTabs
@@ -133,13 +133,18 @@ const empty = computed(() => {
         </template>
 
         <UTable
-          v-if="requests.length"
+          v-if="isPending || requests.length"
           :data="requests"
           :columns="columns"
           :virtualize="virtualize"
+          :loading="isPending"
           :ui="{ base: 'w-full table-fixed', td: 'truncate' }"
           @select="(_, row) => openRequest(row.original)"
         >
+          <template #loading>
+            Loading change requests…
+          </template>
+
           <template #change-cell="{ row }">
             <ChangeRequestTitle
               :title="changeRequestTitle(row.original, environments ?? [])"

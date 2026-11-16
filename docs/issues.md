@@ -244,6 +244,7 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-139 | Change requests shows its empty state while a status is still loading                      | Fixed                                          | 2026-11-17 |
 | ISS-138 | Compare counts a start time that has already passed as a change                            | Fixed                                          | 2026-11-17 |
 | ISS-101 | A replayed OAuth refresh token doesn't revoke its grant                                    | Fixed                                          | 2026-11-15 |
 | ISS-102 | Emails carry caller-chosen text to people who never signed up                              | Fixed                                          | 2026-11-15 |
