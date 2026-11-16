@@ -78,6 +78,7 @@ mail:
   accept_invitation_url: ""
   accept_organization_invitation_url: ""
 distribution:
+  enabled: false
   api_url: ""
   api_key: ""
   token_secret: ""

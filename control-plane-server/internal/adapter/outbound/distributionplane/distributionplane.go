@@ -21,12 +21,12 @@ func New(cfg distribution.Config) (*DistributionPlane, error) {
 	return &DistributionPlane{service: service}, nil
 }
 
-func (d *DistributionPlane) PublishFlag(ctx context.Context, flag domain.Flag) error {
-	return d.service.PublishFlag(ctx, flag.EnvironmentId, toFlag(flag))
+func (d *DistributionPlane) PublishFlag(ctx context.Context, projectKey string, environmentKey string, flag domain.Flag) error {
+	return d.service.PublishFlag(ctx, projectKey, environmentKey, toFlag(flag))
 }
 
-func (d *DistributionPlane) IssueTokens(subject string, environmentId uint64) (domain.SdkTokens, error) {
-	tokens, err := d.service.IssueTokens(subject, environmentId)
+func (d *DistributionPlane) IssueTokens(subject string, projectKey string, environmentKey string) (domain.SdkTokens, error) {
+	tokens, err := d.service.IssueTokens(subject, projectKey, environmentKey)
 	if err != nil {
 		return domain.SdkTokens{}, err
 	}
@@ -38,13 +38,27 @@ func (d *DistributionPlane) IssueTokens(subject string, environmentId uint64) (d
 	}, nil
 }
 
-func (d *DistributionPlane) StreamPosition(ctx context.Context, environmentId uint64) (domain.StreamPosition, error) {
-	position, err := d.service.StreamPosition(ctx, environmentId)
+func (d *DistributionPlane) StreamPosition(ctx context.Context, projectKey string, environmentKey string) (domain.StreamPosition, error) {
+	position, err := d.service.StreamPosition(ctx, projectKey, environmentKey)
 	if err != nil {
-		slog.WarnContext(ctx, "Reading the stream position failed", "environment_id", environmentId, "error", err)
+		slog.WarnContext(ctx, "Reading the stream position failed", "project_key", projectKey, "environment_key", environmentKey, "error", err)
 		return domain.StreamPosition{}, domain.ErrDistributionUnreachable
 	}
 	return domain.StreamPosition{Offset: position.Offset, Epoch: position.Epoch}, nil
+}
+
+type Disabled struct{}
+
+func (Disabled) PublishFlag(context.Context, string, string, domain.Flag) error {
+	return nil
+}
+
+func (Disabled) IssueTokens(string, string, string) (domain.SdkTokens, error) {
+	return domain.SdkTokens{}, domain.ErrDistributionDisabled
+}
+
+func (Disabled) StreamPosition(context.Context, string, string) (domain.StreamPosition, error) {
+	return domain.StreamPosition{}, domain.ErrDistributionDisabled
 }
 
 func toFlag(flag domain.Flag) distribution.Flag {

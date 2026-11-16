@@ -23,9 +23,8 @@ docker compose up -d
 | `http_api.key`                 | Guards the HTTP API: the control plane's `distribution.api_key`                            |
 | `client.allowed_origins`       | Browser origins allowed to connect                                                         |
 | `flags` namespace              | The environments' channels: `history_size: 100`, `history_ttl: 1h`, `force_recovery: true` |
-| `dashboard` namespace          | `history_size: 50`, `history_ttl: 300s`, `force_recovery: true`; nothing publishes to it   |
 
-- No namespace allows subscribing without a token, so an SDK joins only the channel its subscription token names.
+- The namespace doesn't allow subscribing without a token, so an SDK joins only the channel its subscription token names.
 - A reconnecting SDK gets every publication it missed from the `flags` history, up to 100 within the last hour. Past
   that it reloads its state.
 
@@ -33,15 +32,16 @@ docker compose up -d
 
 Package `distribution`, in `distribution.go`:
 
-| Function                                | Does                                                                                             |
-|-----------------------------------------|--------------------------------------------------------------------------------------------------|
-| `New(Config)`                           | A gocent client for `ApiUrl` and `ApiKey`, 2-second requests, and an HMAC key from `TokenSecret` |
-| `Channel(environmentId)`                | `flags:<environmentId>`, the only place channel names are built                                  |
-| `IssueTokens(subject, environmentId)`   | A connection and a subscription token, same `sub` and `exp`, `TokenTTL` from now                 |
-| `StreamPosition(ctx, environmentId)`    | The channel's current `offset` and `epoch`                                                       |
-| `PublishFlag(ctx, environmentId, flag)` | Publishes `{"type": "flag.upserted", "flag": ...}`; a cancelled `ctx` doesn't stop it            |
+| Function                                             | Does                                                                                             |
+|------------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| `New(Config)`                                        | A gocent client for `ApiUrl` and `ApiKey`, 2-second requests, and an HMAC key from `TokenSecret` |
+| `Channel(projectKey, environmentKey)`                | `flags:<projectKey>:<environmentKey>`, the only place channel names are built                    |
+| `IssueTokens(subject, projectKey, environmentKey)`   | A connection and a subscription token, same `sub` and `exp`, `TokenTTL` from now                 |
+| `StreamPosition(ctx, projectKey, environmentKey)`    | The channel's current `offset` and `epoch`                                                       |
+| `PublishFlag(ctx, projectKey, environmentKey, flag)` | Publishes `{"type": "flag.upserted", "flag": ...}`; a cancelled `ctx` doesn't stop it            |
 
-`Flag`, `Rule` and `Rollout` are the shape SDKs receive, the same as the flags in the control plane's `sdk-state`.
+`Flag`, `Rule` and `Rollout` are the shape SDKs receive, the same as the flags in the control plane's SDK `state`
+route.
 
 ## Development
 

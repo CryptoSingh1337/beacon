@@ -292,38 +292,44 @@ func TestAccessRepository_FindTarget(t *testing.T) {
 
 	ownerAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Owner: true, Roles: []string{domain.OwnerRole}, Documents: []domain.PolicyDocument{fullAccess}}
 	want := domain.Target{Project: checkout, Environment: &production, Access: ownerAccess}
-	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, production.Id); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, production.Id, ""); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("FindTarget in an environment = %+v, %v, want %+v", got, err, want)
 	}
+	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, 0, production.Key); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindTarget by environment key = %+v, %v, want %+v", got, err, want)
+	}
 	want = domain.Target{Project: checkout, Access: ownerAccess}
-	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, 0); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := access.FindTarget(ctx, alice.Id, checkout.Key, 0, ""); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("FindTarget without an environment = %+v, %v, want %+v", got, err, want)
 	}
 
 	bobAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Roles: []string{domain.EditorRole}, Documents: []domain.PolicyDocument{editorAccess, inline}}
-	if got, err := access.FindTarget(ctx, bob.Id, checkout.Key, production.Id); err != nil || !reflect.DeepEqual(got.Access, bobAccess) {
+	if got, err := access.FindTarget(ctx, bob.Id, checkout.Key, production.Id, ""); err != nil || !reflect.DeepEqual(got.Access, bobAccess) {
 		t.Fatalf("FindTarget of a member = %+v, %v, want access %+v", got, err, bobAccess)
 	}
 	adminAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Owner: true, Roles: []string{}, Documents: []domain.PolicyDocument{}}
-	if got, err := access.FindTarget(ctx, dave.Id, checkout.Key, 0); err != nil || !reflect.DeepEqual(got.Access, adminAccess) {
+	if got, err := access.FindTarget(ctx, dave.Id, checkout.Key, 0, ""); err != nil || !reflect.DeepEqual(got.Access, adminAccess) {
 		t.Fatalf("FindTarget of an organization admin = %+v, %v, want access %+v", got, err, adminAccess)
 	}
 
 	missing := []struct {
-		name          string
-		userId        uint64
-		projectKey    string
-		environmentId uint64
+		name           string
+		userId         uint64
+		projectKey     string
+		environmentId  uint64
+		environmentKey string
 	}{
-		{"an unknown key", alice.Id, "checkout", 0},
-		{"a deleted project", alice.Id, gone.Key, 0},
-		{"a deleted environment", alice.Id, checkout.Key, staging.Id},
-		{"another project's environment", alice.Id, checkout.Key, elsewhere.Id},
-		{"an organization member outside the project", carol.Id, checkout.Key, 0},
-		{"a user outside the organization", bob.Id, search.Key, 0},
+		{"an unknown key", alice.Id, "checkout", 0, ""},
+		{"a deleted project", alice.Id, gone.Key, 0, ""},
+		{"a deleted environment", alice.Id, checkout.Key, staging.Id, ""},
+		{"a deleted environment's key", alice.Id, checkout.Key, 0, staging.Key},
+		{"an unknown environment key", alice.Id, checkout.Key, 0, "qa"},
+		{"another project's environment", alice.Id, checkout.Key, elsewhere.Id, ""},
+		{"an organization member outside the project", carol.Id, checkout.Key, 0, ""},
+		{"a user outside the organization", bob.Id, search.Key, 0, ""},
 	}
 	for _, tt := range missing {
-		if got, err := access.FindTarget(ctx, tt.userId, tt.projectKey, tt.environmentId); !errors.Is(err, domain.ErrNotFound) {
+		if got, err := access.FindTarget(ctx, tt.userId, tt.projectKey, tt.environmentId, tt.environmentKey); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatalf("FindTarget of %s = %+v, %v, want %v", tt.name, got, err, domain.ErrNotFound)
 		}
 	}
@@ -349,26 +355,35 @@ func TestAccessRepository_FindProjectTarget(t *testing.T) {
 
 	noAccess := domain.Access{ProjectId: checkout.Id, ProjectKey: checkout.Key, Roles: []string{}, Documents: []domain.PolicyDocument{}}
 	want := domain.Target{Project: checkout, Environment: &production, Access: noAccess}
-	if got, err := access.FindProjectTarget(ctx, checkout.Key, production.Id); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := access.FindProjectTarget(ctx, checkout.Key, production.Id, ""); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("FindProjectTarget in an environment = %+v, %v, want %+v", got, err, want)
 	}
+	if got, err := access.FindProjectTarget(ctx, checkout.Key, 0, production.Key); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("FindProjectTarget by environment key = %+v, %v, want %+v", got, err, want)
+	}
+	if got, err := access.FindProjectTarget(ctx, search.Key, 0, elsewhere.Key); err != nil || got.Environment == nil || got.Environment.Id != elsewhere.Id {
+		t.Fatalf("FindProjectTarget of a key two projects share = %+v, %v, want the search project's environment %d", got, err, elsewhere.Id)
+	}
 	want = domain.Target{Project: checkout, Access: noAccess}
-	if got, err := access.FindProjectTarget(ctx, checkout.Key, 0); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := access.FindProjectTarget(ctx, checkout.Key, 0, ""); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("FindProjectTarget without an environment = %+v, %v, want %+v", got, err, want)
 	}
 
 	missing := []struct {
-		name          string
-		projectKey    string
-		environmentId uint64
+		name           string
+		projectKey     string
+		environmentId  uint64
+		environmentKey string
 	}{
-		{"an unknown key", "checkout", 0},
-		{"a deleted project", gone.Key, 0},
-		{"a deleted environment", checkout.Key, staging.Id},
-		{"another project's environment", checkout.Key, elsewhere.Id},
+		{"an unknown key", "checkout", 0, ""},
+		{"a deleted project", gone.Key, 0, ""},
+		{"a deleted environment", checkout.Key, staging.Id, ""},
+		{"a deleted environment's key", checkout.Key, 0, staging.Key},
+		{"an unknown environment key", checkout.Key, 0, "qa"},
+		{"another project's environment", checkout.Key, elsewhere.Id, ""},
 	}
 	for _, tt := range missing {
-		if got, err := access.FindProjectTarget(ctx, tt.projectKey, tt.environmentId); !errors.Is(err, domain.ErrNotFound) {
+		if got, err := access.FindProjectTarget(ctx, tt.projectKey, tt.environmentId, tt.environmentKey); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatalf("FindProjectTarget of %s = %+v, %v, want %v", tt.name, got, err, domain.ErrNotFound)
 		}
 	}

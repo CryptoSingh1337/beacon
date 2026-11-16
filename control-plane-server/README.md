@@ -27,7 +27,8 @@ curl localhost:9090/healthz
 - With `config-dev.yaml` the server listens on `localhost:9090`.
 - The [SDK routes](#sdk) and flag publishing need Centrifugo: `docker compose up -d` in
   [`../distribution-plane`](../distribution-plane/README.md). Without it flag writes still succeed and log the failed
-  publish, and `sdk-state` answers `503`.
+  publish, and the SDK `state` route answers `503`. `DISTRIBUTION_ENABLED=false` runs without Centrifugo on purpose
+  (see [Configuration](#configuration)).
 - `GET /healthz` pings the database within 2 seconds (`healthCheckTimeout` in `internal/application/health.go`) and
   answers `200 "OK"`, or `503 the database is unreachable` with the reason logged. The ping waits for a free pool
   connection, so a pool kept busy for 2 seconds also answers `503`.
@@ -60,10 +61,11 @@ docker run --rm --network beacon_default -p 127.0.0.1:9090:9090 -e GO_ENV=dev --
 The image holds the server and the `config-*.yaml` files in `/app` and listens on `0.0.0.0:9090`. It has no
 migrations, so run `cmd/migrate` first. To use another config file, mount it into `/app`. Off `localhost` the server
 refuses `config-dev.yaml`'s secrets (see [Configuration](#configuration)), so `beacon.env` sets your own, one
-`KEY=value` per line: the five `API_JWT_*_SECRETS`, `API_TOTP_ENCRYPTION_KEY`, `API_PROXY_SECRET`,
-`DISTRIBUTION_API_KEY` and `DISTRIBUTION_TOKEN_SECRET`, each from `openssl rand -base64 32`, plus
-`DISTRIBUTION_API_URL` for Centrifugo as the container reaches it. Give the web app the same `API_PROXY_SECRET`, and
-Centrifugo the same distribution key and secret.
+`KEY=value` per line: the five `API_JWT_*_SECRETS`, `API_TOTP_ENCRYPTION_KEY` and `API_PROXY_SECRET`, each from
+`openssl rand -base64 32`. With distribution enabled, it also sets `DISTRIBUTION_API_KEY` and
+`DISTRIBUTION_TOKEN_SECRET` the same way, plus `DISTRIBUTION_API_URL` for Centrifugo as the container reaches it, or
+`DISTRIBUTION_ENABLED=false` to run without Centrifugo. Give the web app the same `API_PROXY_SECRET`, and Centrifugo the
+same distribution key and secret.
 
 ## Configuration
 
@@ -74,15 +76,17 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 - The server refuses to start if a required key is empty: the server address and port, `api.public_url`,
   `database.url`, `api.jwt.audience`, the five `api.jwt.*.secrets`, `api.totp.encryption_key`,
   `api.oauth.authorize_url`, `mail.provider`, `mail.from`, the five `mail.*_url` keys, with the `smtp` provider
-  `mail.smtp.host` and `mail.smtp.port`, and `distribution.api_url`, `distribution.api_key` and
-  `distribution.token_secret`. `config-prod.yaml` leaves these empty, so they come from the environment in production.
-  A `mail.provider` other than `resend` or `smtp`, or a `distribution.token_exp` under 60, also stops it.
+  `mail.smtp.host` and `mail.smtp.port`, and with `distribution.enabled` `distribution.api_url`,
+  `distribution.api_key` and `distribution.token_secret`. `config-prod.yaml` leaves these empty, so they come from the
+  environment in production. A `mail.provider` other than `resend` or `smtp`, or with `distribution.enabled` a
+  `distribution.token_exp` under 60, also stops it.
 - It also refuses a JWT secret shorter than 32 bytes, the minimum HS256 needs, old secrets kept for
-  [rotation](#key-rotation) and `distribution.token_secret` included. `openssl rand -base64 32` makes one.
+  [rotation](#key-rotation) included, and with `distribution.enabled` a shorter `distribution.token_secret`.
+  `openssl rand -base64 32` makes one.
 - `config-dev.yaml`'s secrets are in the repository, so the server refuses any of them, in the `api.jwt.*.secrets`,
-  `api.totp.encryption_key`, `api.proxy.secret`, `distribution.api_key` or `distribution.token_secret`, unless
-  `api.server.addr` is `localhost` or a loopback IP such as `127.0.0.1` or `::1` (`devSecrets` in
-  `internal/config/config.go`).
+  `api.totp.encryption_key`, `api.proxy.secret`, or with `distribution.enabled` `distribution.api_key` or
+  `distribution.token_secret`, unless `api.server.addr` is `localhost` or a loopback IP such as `127.0.0.1` or `::1`
+  (`devSecrets` in `internal/config/config.go`).
 - Every `GO_ENV` except `prod` logs the loaded configuration at startup with each secret shown as `xxxxx`: the
   `api.jwt.*.secrets`, `api.totp.encryption_key`, `api.proxy.secret`, `mail.resend.api_key`, `mail.smtp.password`,
   `distribution.api_key`, `distribution.token_secret`, and any password in `database.url` (`redacted` in
@@ -124,6 +128,7 @@ The server reads `config-$GO_ENV.yaml` from the working directory.
 | `mail.forgot_password_url`                     | Client page the "password changed" email links to                 |
 | `mail.accept_invitation_url`                   | Client page for invitation links (`?token=` appended)             |
 | `mail.accept_organization_invitation_url`      | Client page for organization invitations (`?token=` appended)     |
+| `distribution.enabled`                         | Publish flags to SDKs and serve the SDK routes                    |
 | `distribution.api_url`                         | Centrifugo's HTTP API, such as `http://localhost:8000/api`        |
 | `distribution.api_key`                         | Centrifugo's `http_api.key`                                       |
 | `distribution.token_secret`                    | Centrifugo's `client.token.hmac_secret_key`: signs SDK tokens     |
@@ -179,6 +184,10 @@ without SMTP `AUTH`, for a relay that needs none.
 must equal `http_api.key` and `client.token.hmac_secret_key` in Centrifugo's config, and `config-dev.yaml` matches
 `distribution-plane/config.json`. `token_exp` is `600` in both files, so an SDK whose API key is revoked stays
 connected for at most 10 minutes.
+
+`distribution.enabled` is `true` in `config-dev.yaml` and `false` in `config-prod.yaml`, so a deployment without
+Centrifugo needs no distribution keys. While it is `false`, the server warns at startup, flag writes publish nothing,
+and both [SDK routes](#sdk) answer `503` (`distributionplane.Disabled`).
 
 ## API
 
@@ -975,32 +984,39 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 An SDK keeps one environment's flags in memory, kept current by the
 [distribution plane](../distribution-plane/README.md), a Centrifugo server that holds every SDK connection. These
 routes give an SDK what it needs to connect; it calls them with a project [API key](#api-key-authentication) scoped to
-`environment:read`, though a personal key or a session works too.
+`environment:read`, though a personal key or a session works too. Unlike other environment routes, they name the
+environment by its `key`, such as `production`, so an SDK is configured with names rather than ids.
 
-| Route                                                                | Body | Action             | Success                                                                  |
-|----------------------------------------------------------------------|------|--------------------|--------------------------------------------------------------------------|
-| `POST /projects/:projectKey/environments/:environmentId/sdk-tokens`  |      | `environment:read` | `200` with `{connection_token, subscription_token, channel, expires_at}` |
-| `GET /projects/:projectKey/environments/:environmentId/sdk-state`    |      | `environment:read` | `200` with `{offset, epoch, flags}`                                      |
+| Route                                                   | Body | Action             | Success                                                                  |
+|---------------------------------------------------------|------|--------------------|--------------------------------------------------------------------------|
+| `POST /projects/:projectKey/sdk/:environmentKey/tokens` |      | `environment:read` | `200` with `{connection_token, subscription_token, channel, expires_at}` |
+| `GET /projects/:projectKey/sdk/:environmentKey/state`   |      | `environment:read` | `200` with `{offset, epoch, flags}`                                      |
 
 ```sh
-curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/sdk-tokens \
+curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/sdk/production/tokens \
   -H 'X-API-Version: 1.0' -H 'Authorization: Bearer bcn_k3vqzbxr7y2mabcdefghijklmn'
 ```
 
-| Status | When                                                                                                              |
-|--------|-------------------------------------------------------------------------------------------------------------------|
-| `403`  | The key or user isn't allowed `environment:read` in the environment                                               |
-| `404`  | The user isn't a member of the project, the key belongs to another project, or the environment doesn't exist      |
-| `503`  | `sdk-state` only: Centrifugo doesn't answer (`the distribution plane is unreachable`), with the cause logged      |
+| Status | When                                                                                                                  |
+|--------|-----------------------------------------------------------------------------------------------------------------------|
+| `403`  | The key or user isn't allowed `environment:read` in the environment                                                   |
+| `404`  | The user isn't a member of the project, the key belongs to another project, or no live environment has that key       |
+| `503`  | `distribution.enabled` is `false` (`flag distribution is disabled`)                                                   |
+| `503`  | `state` only: Centrifugo doesn't answer (`the distribution plane is unreachable`), with the cause logged              |
 
-- `channel` is the environment's Centrifugo channel, `flags:<environmentId>` (`Channel` in `distribution-plane`).
+- `channel` is the environment's Centrifugo channel, `flags:<projectKey>:<environmentKey>`, such as
+  `flags:x7Qm3kV2T0ab9LwZp4R1sA:production` (`Channel` in `distribution-plane`). Both keys never change, so neither
+  does the channel. Centrifugo takes the namespace from the part before the first `:`, so every channel is in
+  `flags`.
+- An environment created with the key of a deleted one gets its channel too, so an SDK configured with that key
+  follows the new environment.
 - The tokens are Centrifugo JWTs signed with `distribution.token_secret` and valid for `distribution.token_exp`
   seconds. Both carry the same `sub`, `api_key:<id>` for a project key and `user:<id>` otherwise, and the subscription
   token adds `channel`. The connection token lets an SDK connect, and the subscription token lets it subscribe to its
   environment's channel only.
 - An SDK asks for new tokens when Centrifugo asks it to refresh, so a revoked key gets `401` and loses its connection
   within `distribution.token_exp` seconds.
-- `sdk-state` reads the channel's stream position from Centrifugo first, then the environment's live, unarchived flags
+- `state` reads the channel's stream position from Centrifugo first, then the environment's live, unarchived flags
   by `id` (`SdkApplicationService.GetSdkState`). An SDK subscribes from that `offset` and `epoch`, so a change that
   commits between the two reads still reaches it, perhaps twice, which is harmless since each publication carries the
   whole flag.
@@ -1019,6 +1035,7 @@ environment's channel through Centrifugo's HTTP API (`FlagApplicationService.pub
 - The publish gives up after 2 seconds, and a client that disconnects first doesn't stop it. A failure is logged and
   the request still succeeds; SDKs then get the change at their next state load, after a restart or when Centrifugo
   can't replay what they missed.
+- With `distribution.enabled` `false` nothing publishes, and no failure is logged.
 - Nothing else publishes yet: a change request applied on approval, restore, promote, archive, unarchive, delete, an
   environment delete and segment edits leave SDKs with the flag as it was until their next state load.
 - PATCH doesn't change `version`, so it can't order publications. Writes in one project commit one at a time
@@ -1879,8 +1896,9 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 | `ENVIRONMENT` | `environment:read`, `environment:update`, `environment:delete`, `flag:create`, `flag:update`, `flag:delete`, `change_request:approve`                                                                 | `project/<projectKey>/environment/<envKey>` |
 
 - Resources are paths from the root of Beacon, so resources outside projects can sit beside `project/...` later.
-- A route with `:environmentId` acts on that environment's resource and needs an `ENVIRONMENT` action; every other
-  project route acts on the project's. Creating something acts on its parent: `environment:create` on the project.
+- A route with `:environmentId`, or `:environmentKey` on the [SDK](#sdk) routes, acts on that environment's resource
+  and needs an `ENVIRONMENT` action; every other project route acts on the project's. Creating something acts on its
+  parent: `environment:create` on the project.
 - `environment:read` reads an environment's flags; listing environments needs only `project:read`.
 - [Promotion](#promoting-flags) acts on the target environment's resource and checks the source environment's in the
   service.
@@ -1939,8 +1957,9 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
 - `decide` in `internal/core/service/policy.go` makes the decision from the owner flag and documents of the user's
   access to the project.
 - `rest/routes.go` wraps the `RequirePermission` middleware as `can(action)`. In one query
-  (`AccessRepository.FindTarget`) it loads the project by `:projectKey`, on a route with `:environmentId` the
-  environment within that project, and the user's access to the project. It answers `404` before authorizing if the
+  (`AccessRepository.FindTarget`) it loads the project by `:projectKey`, on a route with `:environmentId` or
+  `:environmentKey` the live environment with that id or key within that project, and the user's access to the
+  project. It answers `404` before authorizing if the
   project or environment is missing or the user isn't a project member or an `OWNER` or `ADMIN` of its organization.
 - With a [project API key](#api-key-authentication) it loads the project and environment instead with
   `AccessRepository.FindProjectTarget`, after checking `:projectKey` is the key's project, and takes the key's
@@ -1949,9 +1968,10 @@ A request is decided in this order (`decide` in `internal/core/service/policy.go
   environment and the access in the request context. Handlers read them with `ContextProject`, `ContextEnvironment`
   and `ContextAccess`, take the acting user's id from `ContextUserId` (a project key's creator), and work with the
   numeric ids. `ContextUser` refuses a project key, so every route that needs the user does too.
-- Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` exactly when
-  its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes` fails otherwise. The exception is
-  `DELETE /projects/:projectKey/members/me`, which needs only membership, so any member can leave.
+- Every route with `:projectKey` must name its action with `can(...)`, and a route has `:environmentId` or
+  `:environmentKey` exactly when its action is an `ENVIRONMENT` action. `TestRegisterRoutes_GuardsProjectRoutes`
+  fails otherwise. The exception is `DELETE /projects/:projectKey/members/me`, which needs only membership, so any
+  member can leave.
 - `rest/routes.go` wraps the `RequireOrganizationPermission` middleware as `orgCan(action)`. It looks the organization
   up by `:orgKey`, answering `404` if it's missing, checks the role with `AuthorizationService.AuthorizeOrganization`,
   and puts the organization in the request context for `ContextOrganization`.
@@ -2078,7 +2098,8 @@ go list -deps ./internal/adapter/... | grep 'control-plane-server/internal/core/
 
 The evaluation engine sits behind the `EvaluationEngine` outbound port, whose adapter translates engine errors into
 `domain` errors. The distribution plane sits behind the `DistributionPlane` port, whose `distributionplane` adapter
-maps flags into the [`distribution-plane`](../distribution-plane/README.md) library's types.
+maps flags into the [`distribution-plane`](../distribution-plane/README.md) library's types. `cmd/init.go` wires
+`distributionplane.Disabled` instead while `distribution.enabled` is `false`.
 
 ### Concurrency
 

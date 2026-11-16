@@ -194,20 +194,22 @@ func (h *FlagHandler) Create(c *echo.Context) error {
 	}
 
 	command := domain.CreateFlagCommand{
-		UserId:        userId,
-		ProjectId:     project.Id,
-		EnvironmentId: environment.Id,
-		Key:           req.Key,
-		Name:          req.Name,
-		Description:   req.Description,
-		Type:          domain.FlagType(req.Type),
-		Enabled:       req.Enabled,
-		Tags:          req.Tags,
-		Temporary:     req.Temporary,
-		Rules:         newFlagRules(req.Rules),
-		Rollout:       rollout,
-		StartsAt:      req.StartsAt,
-		EndsAt:        req.EndsAt,
+		UserId:         userId,
+		ProjectId:      project.Id,
+		EnvironmentId:  environment.Id,
+		ProjectKey:     project.Key,
+		EnvironmentKey: environment.Key,
+		Key:            req.Key,
+		Name:           req.Name,
+		Description:    req.Description,
+		Type:           domain.FlagType(req.Type),
+		Enabled:        req.Enabled,
+		Tags:           req.Tags,
+		Temporary:      req.Temporary,
+		Rules:          newFlagRules(req.Rules),
+		Rollout:        rollout,
+		StartsAt:       req.StartsAt,
+		EndsAt:         req.EndsAt,
 	}
 	flag, request, err := h.flags.CreateFlag(c.Request().Context(), command)
 	if err != nil {
@@ -352,17 +354,19 @@ func (h *FlagHandler) Update(c *echo.Context) error {
 	}
 
 	command := domain.UpdateFlagCommand{
-		UserId:        userId,
-		ProjectId:     project.Id,
-		EnvironmentId: environment.Id,
-		FlagId:        flagId,
-		Version:       req.Version,
-		Name:          req.Name,
-		Description:   req.Description,
-		Rules:         newFlagRules(req.Rules),
-		Rollout:       rollout,
-		StartsAt:      *req.StartsAt,
-		EndsAt:        req.EndsAt,
+		UserId:         userId,
+		ProjectId:      project.Id,
+		EnvironmentId:  environment.Id,
+		ProjectKey:     project.Key,
+		EnvironmentKey: environment.Key,
+		FlagId:         flagId,
+		Version:        req.Version,
+		Name:           req.Name,
+		Description:    req.Description,
+		Rules:          newFlagRules(req.Rules),
+		Rollout:        rollout,
+		StartsAt:       *req.StartsAt,
+		EndsAt:         req.EndsAt,
 	}
 	updated, request, err := h.flags.UpdateFlag(c.Request().Context(), command)
 	if err != nil {
@@ -480,11 +484,13 @@ func (h *FlagHandler) Patch(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "enabled, tags or temporary is required")
 	}
 	command := domain.PatchFlagCommand{
-		UserId:        userId,
-		ProjectId:     project.Id,
-		EnvironmentId: environment.Id,
-		FlagId:        flagId,
-		Patch:         domain.FlagPatch{Enabled: req.Enabled, Tags: req.Tags, Temporary: req.Temporary},
+		UserId:         userId,
+		ProjectId:      project.Id,
+		EnvironmentId:  environment.Id,
+		ProjectKey:     project.Key,
+		EnvironmentKey: environment.Key,
+		FlagId:         flagId,
+		Patch:          domain.FlagPatch{Enabled: req.Enabled, Tags: req.Tags, Temporary: req.Temporary},
 	}
 	updated, request, err := h.flags.PatchFlag(c.Request().Context(), command)
 	if err != nil {

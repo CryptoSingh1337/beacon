@@ -79,24 +79,24 @@ func (r *AccessRepository) FindProjectAccess(ctx context.Context, userId uint64,
 	return queryOne(ctx, r.pool, toAccessDomain, accessSelect+` AND pr.id = $5`, userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectId)
 }
 
-func (r *AccessRepository) FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error) {
+func (r *AccessRepository) FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64, environmentKey string) (domain.Target, error) {
 	return queryOne(ctx, r.pool, toTargetDomain, `
 		SELECT `+targetColumns+`, a.owner, a.roles, a.documents, a.policy
 		FROM (`+accessSelect+` AND pr.key = $5) a
 		JOIN projects pr ON pr.id = a.project_id
-		LEFT JOIN environments e ON e.project_id = pr.id AND e.id = $6 AND NOT e.is_deleted
-		WHERE $6 = 0 OR e.id IS NOT NULL`,
-		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectKey, environmentId,
+		LEFT JOIN environments e ON e.project_id = pr.id AND (e.id = $6 OR e.key = $7) AND NOT e.is_deleted
+		WHERE ($6 = 0 AND $7 = '') OR e.id IS NOT NULL`,
+		userId, domain.OwnerRole, domain.OWNER, domain.ADMIN, projectKey, environmentId, environmentKey,
 	)
 }
 
-func (r *AccessRepository) FindProjectTarget(ctx context.Context, projectKey string, environmentId uint64) (domain.Target, error) {
+func (r *AccessRepository) FindProjectTarget(ctx context.Context, projectKey string, environmentId uint64, environmentKey string) (domain.Target, error) {
 	return queryOne(ctx, r.pool, toTargetDomain, `
 		SELECT `+targetColumns+`, FALSE AS owner, '[]'::json AS roles, '[]'::jsonb AS documents, NULL::jsonb AS policy
 		FROM projects pr
-		LEFT JOIN environments e ON e.project_id = pr.id AND e.id = $2 AND NOT e.is_deleted
-		WHERE pr.key = $1 AND NOT pr.is_deleted AND ($2 = 0 OR e.id IS NOT NULL)`,
-		projectKey, environmentId,
+		LEFT JOIN environments e ON e.project_id = pr.id AND (e.id = $2 OR e.key = $3) AND NOT e.is_deleted
+		WHERE pr.key = $1 AND NOT pr.is_deleted AND (($2 = 0 AND $3 = '') OR e.id IS NOT NULL)`,
+		projectKey, environmentId, environmentKey,
 	)
 }
 

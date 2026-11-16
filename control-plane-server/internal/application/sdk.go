@@ -23,11 +23,11 @@ func (s *SdkApplicationService) GetSdkTokens(_ context.Context, query domain.Get
 	if query.ApiKeyId != 0 {
 		subject = "api_key:" + strconv.FormatUint(query.ApiKeyId, 10)
 	}
-	return s.distribution.IssueTokens(subject, query.EnvironmentId)
+	return s.distribution.IssueTokens(subject, query.ProjectKey, query.EnvironmentKey)
 }
 
 func (s *SdkApplicationService) GetSdkState(ctx context.Context, query domain.GetSdkStateQuery) (domain.SdkState, error) {
-	position, err := s.distribution.StreamPosition(ctx, query.EnvironmentId)
+	position, err := s.distribution.StreamPosition(ctx, query.ProjectKey, query.EnvironmentKey)
 	if err != nil {
 		return domain.SdkState{}, err
 	}

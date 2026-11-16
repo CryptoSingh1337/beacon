@@ -37,10 +37,11 @@ type EvaluateQuery struct {
 }
 
 type GetTargetQuery struct {
-	UserId        uint64
-	ApiKey        *AuthenticatedApiKey
-	ProjectKey    string
-	EnvironmentId uint64
+	UserId         uint64
+	ApiKey         *AuthenticatedApiKey
+	ProjectKey     string
+	EnvironmentId  uint64
+	EnvironmentKey string
 }
 
 type AuthorizeQuery struct {
@@ -79,13 +80,16 @@ type GetFlagQuery struct {
 }
 
 type GetSdkTokensQuery struct {
-	EnvironmentId uint64
-	ApiKeyId      uint64
-	UserId        uint64
+	ProjectKey     string
+	EnvironmentKey string
+	ApiKeyId       uint64
+	UserId         uint64
 }
 
 type GetSdkStateQuery struct {
-	EnvironmentId uint64
+	ProjectKey     string
+	EnvironmentKey string
+	EnvironmentId  uint64
 }
 
 type TestFlagQuery struct {

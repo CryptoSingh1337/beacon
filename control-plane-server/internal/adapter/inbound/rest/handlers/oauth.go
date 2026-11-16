@@ -279,14 +279,12 @@ func (h *OAuthHandler) Authorize(c *echo.Context) error {
 		return fmt.Errorf("%w: resource must be %s", domain.ErrInvalidInput, h.server.Resource())
 	}
 	code, err := h.oauth.AuthorizeOAuthClient(c.Request().Context(), domain.AuthorizeOAuthClientCommand{
-		UserId: user.Id,
-		CheckOAuthAuthorizationQuery: domain.CheckOAuthAuthorizationQuery{
-			ClientId:            req.ClientId,
-			RedirectUri:         req.RedirectUri,
-			ResponseType:        req.ResponseType,
-			CodeChallenge:       req.CodeChallenge,
-			CodeChallengeMethod: req.CodeChallengeMethod,
-		},
+		UserId:              user.Id,
+		ClientId:            req.ClientId,
+		RedirectUri:         req.RedirectUri,
+		ResponseType:        req.ResponseType,
+		CodeChallenge:       req.CodeChallenge,
+		CodeChallengeMethod: req.CodeChallengeMethod,
 	})
 	if err != nil {
 		return err

@@ -78,6 +78,7 @@ mail:
   accept_invitation_url: http://localhost:3000/accept-invitation
   accept_organization_invitation_url: http://localhost:3000/accept-organization-invitation
 distribution:
+  enabled: true
   api_url: http://localhost:8000/api
   api_key: local-dev-api-key
   token_secret: replace-with-a-long-random-local-secret

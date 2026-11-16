@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/centrifugal/gocent/v4"
@@ -94,12 +93,12 @@ func New(cfg Config) (*Service, error) {
 	return &Service{api: api, key: token.HMAC([]byte(cfg.TokenSecret)), tokenTTL: cfg.TokenTTL}, nil
 }
 
-func Channel(environmentId uint64) string {
-	return "flags:" + strconv.FormatUint(environmentId, 10)
+func Channel(projectKey string, environmentKey string) string {
+	return "flags:" + projectKey + ":" + environmentKey
 }
 
-func (s *Service) IssueTokens(subject string, environmentId uint64) (Tokens, error) {
-	channel := Channel(environmentId)
+func (s *Service) IssueTokens(subject string, projectKey string, environmentKey string) (Tokens, error) {
+	channel := Channel(projectKey, environmentKey)
 	expiresAt := time.Now().Add(s.tokenTTL).Truncate(time.Second)
 	connection, err := token.Connection(s.key, token.ConnectionClaims{User: subject, ExpiresAt: expiresAt})
 	if err != nil {
@@ -112,22 +111,19 @@ func (s *Service) IssueTokens(subject string, environmentId uint64) (Tokens, err
 	return Tokens{Connection: connection, Subscription: subscription, Channel: channel, ExpiresAt: expiresAt}, nil
 }
 
-func (s *Service) StreamPosition(ctx context.Context, environmentId uint64) (Position, error) {
-	result, err := s.api.History(ctx, gocent.HistoryRequest{Channel: Channel(environmentId)})
+func (s *Service) StreamPosition(ctx context.Context, projectKey string, environmentKey string) (Position, error) {
+	result, err := s.api.History(ctx, gocent.HistoryRequest{Channel: Channel(projectKey, environmentKey)})
 	if err != nil {
 		return Position{}, err
 	}
 	return Position{Offset: result.Offset, Epoch: result.Epoch}, nil
 }
 
-func (s *Service) PublishFlag(ctx context.Context, environmentId uint64, flag Flag) error {
-	if flag.Rules == nil {
-		flag.Rules = []Rule{}
-	}
+func (s *Service) PublishFlag(ctx context.Context, projectKey string, environmentKey string, flag Flag) error {
 	data, err := json.Marshal(FlagEvent{Type: FlagUpserted, Flag: flag})
 	if err != nil {
 		return err
 	}
-	_, err = s.api.Publish(context.WithoutCancel(ctx), gocent.PublishRequest{Channel: Channel(environmentId), Data: jsontext.Value(data)})
+	_, err = s.api.Publish(context.WithoutCancel(ctx), gocent.PublishRequest{Channel: Channel(projectKey, environmentKey), Data: jsontext.Value(data)})
 	return err
 }

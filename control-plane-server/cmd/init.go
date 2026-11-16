@@ -23,6 +23,7 @@ import (
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/adapter/outbound/tokenissuer"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/application"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/config"
+	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/port"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/core/service"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/logging"
 	"github.com/CryptoSingh1337/beacon/control-plane-server/internal/util"
@@ -107,12 +108,17 @@ func NewApp() *App {
 		AcceptOrganizationInvitationUrl: mailCfg.AcceptOrganizationInvitationUrl,
 	}, sender))
 	distributionCfg := app.Config.Distribution
-	distribution := util.MustFatalWithReturn(distributionplane.New(distributionlib.Config{
-		ApiUrl:      distributionCfg.ApiUrl,
-		ApiKey:      distributionCfg.ApiKey,
-		TokenSecret: distributionCfg.TokenSecret,
-		TokenTTL:    time.Duration(distributionCfg.TokenExp) * time.Second,
-	}))
+	var distribution port.DistributionPlane = distributionplane.Disabled{}
+	if distributionCfg.Enabled {
+		distribution = util.MustFatalWithReturn(distributionplane.New(distributionlib.Config{
+			ApiUrl:      distributionCfg.ApiUrl,
+			ApiKey:      distributionCfg.ApiKey,
+			TokenSecret: distributionCfg.TokenSecret,
+			TokenTTL:    time.Duration(distributionCfg.TokenExp) * time.Second,
+		}))
+	} else {
+		app.Logger.Warn("Flag distribution is disabled: distribution.enabled is false")
+	}
 	app.Tasks = util.MustFatalWithReturn(executor.New(executor.Config{
 		NoOfWorkers: 4,
 		QueueSize:   64,

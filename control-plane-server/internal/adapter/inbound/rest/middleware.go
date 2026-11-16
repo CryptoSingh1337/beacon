@@ -203,7 +203,11 @@ func RequirePermission(authz port.AuthorizationService, action string) echo.Midd
 			if err != nil {
 				return err
 			}
-			query := domain.GetTargetQuery{ProjectKey: projectKey}
+			environmentKey, err := handlers.KeyParam(c, "environmentKey")
+			if err != nil {
+				return err
+			}
+			query := domain.GetTargetQuery{ProjectKey: projectKey, EnvironmentKey: environmentKey}
 			if apiKey, ok := handlers.ContextApiKey(c); ok {
 				query.ApiKey = &apiKey
 			} else {

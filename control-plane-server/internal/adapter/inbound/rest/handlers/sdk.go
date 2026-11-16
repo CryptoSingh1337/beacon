@@ -44,11 +44,15 @@ func NewSdkHandler(sdk port.SdkService) *SdkHandler {
 }
 
 func (h *SdkHandler) IssueTokens(c *echo.Context) error {
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
-	query := domain.GetSdkTokensQuery{EnvironmentId: environment.Id}
+	query := domain.GetSdkTokensQuery{ProjectKey: project.Key, EnvironmentKey: environment.Key}
 	if apiKey, ok := ContextApiKey(c); ok {
 		query.ApiKeyId = apiKey.Id
 	} else {
@@ -73,12 +77,17 @@ func (h *SdkHandler) IssueTokens(c *echo.Context) error {
 }
 
 func (h *SdkHandler) GetState(c *echo.Context) error {
+	project, err := ContextProject(c)
+	if err != nil {
+		return err
+	}
 	environment, err := ContextEnvironment(c)
 	if err != nil {
 		return err
 	}
 
-	state, err := h.sdk.GetSdkState(c.Request().Context(), domain.GetSdkStateQuery{EnvironmentId: environment.Id})
+	query := domain.GetSdkStateQuery{ProjectKey: project.Key, EnvironmentKey: environment.Key, EnvironmentId: environment.Id}
+	state, err := h.sdk.GetSdkState(c.Request().Context(), query)
 	if err != nil {
 		return err
 	}

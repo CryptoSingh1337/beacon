@@ -193,6 +193,16 @@ func TestValidate_Distribution(t *testing.T) {
 	if err := validate(cfg); err != nil {
 		t.Fatalf("token_exp 60: %v", err)
 	}
+
+	cfg = validConfig()
+	cfg.Distribution.Enabled = false
+	cfg.Distribution.ApiUrl = ""
+	cfg.Distribution.ApiKey = ""
+	cfg.Distribution.TokenSecret = ""
+	cfg.Distribution.TokenExp = 0
+	if err := validate(cfg); err != nil {
+		t.Fatalf("disabled with empty distribution keys: %v", err)
+	}
 }
 
 func TestValidate_MaxCompiledRules(t *testing.T) {
@@ -272,6 +282,13 @@ func TestValidate_DevSecretsOnlyOnLoopback(t *testing.T) {
 	for _, addr := range []string{"0.0.0.0", "::", "10.0.0.5", "beacon.internal"} {
 		if err := validate(own(addr)); err != nil {
 			t.Fatalf("own secrets on %s = %v, want them valid", addr, err)
+		}
+		disabled := own(addr)
+		disabled.Distribution.Enabled = false
+		disabled.Distribution.ApiKey = dev.Distribution.ApiKey
+		disabled.Distribution.TokenSecret = dev.Distribution.TokenSecret
+		if err := validate(disabled); err != nil {
+			t.Fatalf("disabled distribution with config-dev.yaml's keys on %s = %v, want it valid", addr, err)
 		}
 		for _, tt := range tests {
 			t.Run(tt.name+" on "+addr, func(t *testing.T) {
@@ -364,6 +381,7 @@ func validConfig() *Config {
 	cfg.Mail.ForgotPasswordUrl = "http://localhost:3000/forgot-password"
 	cfg.Mail.AcceptInvitationUrl = "http://localhost:3000/accept-invitation"
 	cfg.Mail.AcceptOrganizationInvitationUrl = "http://localhost:3000/accept-organization-invitation"
+	cfg.Distribution.Enabled = true
 	cfg.Distribution.ApiUrl = "http://localhost:8000/api"
 	cfg.Distribution.ApiKey = "distribution-api-key"
 	cfg.Distribution.TokenSecret = strings.Repeat("d", 32)

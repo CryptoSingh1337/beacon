@@ -224,8 +224,8 @@ type AccessRepository interface {
 	FindAccess(ctx context.Context, userId uint64) ([]domain.Access, error)
 	FindAccessPage(ctx context.Context, userId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindProjectAccess(ctx context.Context, userId uint64, projectId uint64) (domain.Access, error)
-	FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error)
-	FindProjectTarget(ctx context.Context, projectKey string, environmentId uint64) (domain.Target, error)
+	FindTarget(ctx context.Context, userId uint64, projectKey string, environmentId uint64, environmentKey string) (domain.Target, error)
+	FindProjectTarget(ctx context.Context, projectKey string, environmentId uint64, environmentKey string) (domain.Target, error)
 	FindOrganizationAccess(ctx context.Context, userId uint64, organizationId uint64, page domain.PageRequest) (domain.Page[domain.Access], error)
 	FindMembers(ctx context.Context, projectId uint64, page domain.PageRequest) (domain.Page[domain.Member], error)
 	FindMember(ctx context.Context, projectId uint64, userId uint64) (domain.Member, error)
@@ -375,7 +375,7 @@ type TaskExecutor interface {
 }
 
 type DistributionPlane interface {
-	PublishFlag(ctx context.Context, flag domain.Flag) error
-	IssueTokens(subject string, environmentId uint64) (domain.SdkTokens, error)
-	StreamPosition(ctx context.Context, environmentId uint64) (domain.StreamPosition, error)
+	PublishFlag(ctx context.Context, projectKey string, environmentKey string, flag domain.Flag) error
+	IssueTokens(subject string, projectKey string, environmentKey string) (domain.SdkTokens, error)
+	StreamPosition(ctx context.Context, projectKey string, environmentKey string) (domain.StreamPosition, error)
 }

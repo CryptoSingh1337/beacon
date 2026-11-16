@@ -264,7 +264,7 @@ func TestEnvironmentRepository_Protection(t *testing.T) {
 		t.Fatalf("FindById = %+v, %v, want it kept and still protected", found, err)
 	}
 
-	target, err := NewAccessRepository(pool).FindProjectTarget(ctx, project.Key, created.Id)
+	target, err := NewAccessRepository(pool).FindProjectTarget(ctx, project.Key, created.Id, "")
 	if err != nil || target.Environment == nil || !target.Environment.Protected {
 		t.Fatalf("target = %+v, %v, want the protected environment", target, err)
 	}

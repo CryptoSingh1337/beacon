@@ -25,7 +25,7 @@ func (s *AuthorizationDomainService) GetTarget(ctx context.Context, query domain
 	if query.ApiKey != nil {
 		return s.getApiKeyTarget(ctx, query)
 	}
-	target, err := s.access.FindTarget(ctx, query.UserId, query.ProjectKey, query.EnvironmentId)
+	target, err := s.access.FindTarget(ctx, query.UserId, query.ProjectKey, query.EnvironmentId, query.EnvironmentKey)
 	if errors.Is(err, domain.ErrNotFound) {
 		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "no such project or environment, or not a project member or organization owner or admin")
 	}
@@ -37,7 +37,7 @@ func (s *AuthorizationDomainService) getApiKeyTarget(ctx context.Context, query 
 		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "API key belongs to another project")
 		return domain.Target{}, domain.ErrNotFound
 	}
-	target, err := s.access.FindProjectTarget(ctx, query.ProjectKey, query.EnvironmentId)
+	target, err := s.access.FindProjectTarget(ctx, query.ProjectKey, query.EnvironmentId, query.EnvironmentKey)
 	if errors.Is(err, domain.ErrNotFound) {
 		slog.DebugContext(ctx, "Authorization decided", "allowed", false, "reason", "no such project or environment")
 	}

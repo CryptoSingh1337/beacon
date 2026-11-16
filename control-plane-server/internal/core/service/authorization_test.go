@@ -87,8 +87,8 @@ func (f *fakeAccess) FindProjectAccess(_ context.Context, userId uint64, project
 	return domain.Access{ProjectId: projectId, Owner: slices.Contains(f.memberRoles[member.Id], ownerRoleId)}, nil
 }
 
-func (f *fakeAccess) FindTarget(_ context.Context, userId uint64, projectKey string, environmentId uint64) (domain.Target, error) {
-	f.targetQuery = domain.GetTargetQuery{UserId: userId, ProjectKey: projectKey, EnvironmentId: environmentId}
+func (f *fakeAccess) FindTarget(_ context.Context, userId uint64, projectKey string, environmentId uint64, environmentKey string) (domain.Target, error) {
+	f.targetQuery = domain.GetTargetQuery{UserId: userId, ProjectKey: projectKey, EnvironmentId: environmentId, EnvironmentKey: environmentKey}
 	target, ok := f.targets[projectKey]
 	if !ok {
 		return domain.Target{}, domain.ErrNotFound
@@ -96,8 +96,8 @@ func (f *fakeAccess) FindTarget(_ context.Context, userId uint64, projectKey str
 	return target, nil
 }
 
-func (f *fakeAccess) FindProjectTarget(_ context.Context, projectKey string, environmentId uint64) (domain.Target, error) {
-	f.targetQuery = domain.GetTargetQuery{ProjectKey: projectKey, EnvironmentId: environmentId}
+func (f *fakeAccess) FindProjectTarget(_ context.Context, projectKey string, environmentId uint64, environmentKey string) (domain.Target, error) {
+	f.targetQuery = domain.GetTargetQuery{ProjectKey: projectKey, EnvironmentId: environmentId, EnvironmentKey: environmentKey}
 	target, ok := f.targets[projectKey]
 	if !ok {
 		return domain.Target{}, domain.ErrNotFound
@@ -240,6 +240,10 @@ func TestGetTarget(t *testing.T) {
 	if access.targetQuery != query {
 		t.Fatalf("FindTarget args = %+v, want %+v", access.targetQuery, query)
 	}
+	byKey := domain.GetTargetQuery{UserId: 1, ProjectKey: "checkout", EnvironmentKey: "production"}
+	if _, err := svc.GetTarget(context.Background(), byKey); err != nil || access.targetQuery != byKey {
+		t.Fatalf("GetTarget by environment key: args = %+v, %v, want %+v", access.targetQuery, err, byKey)
+	}
 
 	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{UserId: 1, ProjectKey: "missing"}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("GetTarget of an unknown project err = %v, want %v", err, domain.ErrNotFound)
@@ -270,6 +274,10 @@ func TestGetTarget_ApiKey(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Project, checkout.Project) || !reflect.DeepEqual(got.Environment, checkout.Environment) || !reflect.DeepEqual(got.Access, want) {
 		t.Fatalf("GetTarget = %+v, want the project, environment and the key's access %+v", got, want)
+	}
+	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{ApiKey: &apiKey, ProjectKey: "checkout", EnvironmentKey: "production"}); err != nil ||
+		access.targetQuery != (domain.GetTargetQuery{ProjectKey: "checkout", EnvironmentKey: "production"}) {
+		t.Fatalf("FindProjectTarget args = %+v, %v, want checkout and environment production", access.targetQuery, err)
 	}
 
 	if _, err := svc.GetTarget(context.Background(), domain.GetTargetQuery{ApiKey: &apiKey, ProjectKey: "billing"}); !errors.Is(err, domain.ErrNotFound) {

@@ -418,7 +418,7 @@ func TestPatchFlag(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
 			}
-			if want := (domain.PatchFlagCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, FlagId: 9, Patch: tt.want}); !reflect.DeepEqual(flags.patch, want) {
+			if want := (domain.PatchFlagCommand{UserId: 1, ProjectId: 5, EnvironmentId: 4, ProjectKey: "checkout", EnvironmentKey: "production", FlagId: 9, Patch: tt.want}); !reflect.DeepEqual(flags.patch, want) {
 				t.Fatalf("command = %+v, want %+v", flags.patch, want)
 			}
 			if res.Data["id"] != float64(9) {

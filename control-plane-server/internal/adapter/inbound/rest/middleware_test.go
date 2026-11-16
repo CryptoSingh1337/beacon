@@ -38,9 +38,9 @@ func (s *stubAuthorization) GetTarget(ctx context.Context, query domain.GetTarge
 		return domain.Target{}, s.targetErr
 	}
 	target := domain.Target{Project: domain.Project{Id: 5, Key: query.ProjectKey}, Access: domain.Access{ProjectId: 5, ProjectKey: query.ProjectKey}}
-	switch query.EnvironmentId {
-	case 0:
-	case 9:
+	switch {
+	case query.EnvironmentId == 0 && query.EnvironmentKey == "":
+	case query.EnvironmentId == 9 || query.EnvironmentKey == "production":
 		target.Environment = &domain.Environment{Id: 9, ProjectId: 5, Key: "production"}
 	default:
 		return domain.Target{}, domain.ErrNotFound
@@ -229,6 +229,9 @@ func TestRequirePermission(t *testing.T) {
 		{"denied", "/projects/checkout", true, nil, domain.ErrForbidden, http.StatusForbidden, []domain.GetTargetQuery{{UserId: 3, ProjectKey: "checkout"}}, inProject},
 		{"denied in an environment", "/projects/checkout/environments/9", true, nil, domain.ErrForbidden, http.StatusForbidden, []domain.GetTargetQuery{{UserId: 3, ProjectKey: "checkout", EnvironmentId: 9}}, inEnvironment},
 		{"invalid environment id", "/projects/checkout/environments/x", true, nil, nil, http.StatusBadRequest, nil, nil},
+		{"allowed by environment key", "/projects/checkout/sdk/production", true, nil, nil, http.StatusOK, []domain.GetTargetQuery{{UserId: 3, ProjectKey: "checkout", EnvironmentKey: "production"}}, inEnvironment},
+		{"unknown environment key", "/projects/checkout/sdk/staging", true, nil, nil, http.StatusNotFound, []domain.GetTargetQuery{{UserId: 3, ProjectKey: "checkout", EnvironmentKey: "staging"}}, nil},
+		{"environment key with a NUL", "/projects/checkout/sdk/prod%00", true, nil, nil, http.StatusNotFound, nil, nil},
 		{"not signed in", "/projects/checkout", false, nil, nil, http.StatusUnauthorized, nil, nil},
 	}
 	for _, tt := range tests {
@@ -242,6 +245,7 @@ func TestRequirePermission(t *testing.T) {
 			guard := RequirePermission(authorization, domain.EnvironmentUpdate)
 			e.GET("/projects/:projectKey", ok, guard)
 			e.GET("/projects/:projectKey/environments/:environmentId", okInEnvironment, guard)
+			e.GET("/projects/:projectKey/sdk/:environmentKey", okInEnvironment, guard)
 
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))

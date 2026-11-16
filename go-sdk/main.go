@@ -12,11 +12,11 @@ const unauthorizedCode = 1
 
 func main() {
 	config := Config{
-		BeaconUrl:     env("BEACON_URL", "http://localhost:9090"),
-		CentrifugoUrl: env("BEACON_CENTRIFUGO_URL", "ws://localhost:8000/connection/websocket"),
-		ApiKey:        required("BEACON_API_KEY"),
-		ProjectKey:    required("BEACON_PROJECT_KEY"),
-		EnvironmentId: required("BEACON_ENVIRONMENT_ID"),
+		BeaconUrl:      env("BEACON_URL", "http://localhost:9090"),
+		CentrifugoUrl:  env("BEACON_CENTRIFUGO_URL", "ws://localhost:8000/connection/websocket"),
+		ApiKey:         required("BEACON_API_KEY"),
+		ProjectKey:     required("BEACON_PROJECT_KEY"),
+		EnvironmentKey: required("BEACON_ENVIRONMENT_KEY"),
 	}
 	flags := NewSync(config)
 	tokens, err := flags.currentTokens()

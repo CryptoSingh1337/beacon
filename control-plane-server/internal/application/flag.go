@@ -22,8 +22,8 @@ func NewFlagApplicationService(flags *service.FlagDomainService, changeRequests 
 	return &FlagApplicationService{flags: flags, changeRequests: changeRequests, audit: audit, transactor: transactor, distribution: distribution}
 }
 
-func (s *FlagApplicationService) publish(ctx context.Context, flag domain.Flag) {
-	if err := s.distribution.PublishFlag(ctx, flag); err != nil {
+func (s *FlagApplicationService) publish(ctx context.Context, projectKey string, environmentKey string, flag domain.Flag) {
+	if err := s.distribution.PublishFlag(ctx, projectKey, environmentKey, flag); err != nil {
 		slog.ErrorContext(ctx, "Failed to publish flag to the distribution plane", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "error", err)
 	}
 }
@@ -79,7 +79,7 @@ func (s *FlagApplicationService) CreateFlag(ctx context.Context, command domain.
 		return domain.Flag{}, request, nil
 	}
 	slog.InfoContext(ctx, "Created flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "flag_key", flag.Key)
-	s.publish(ctx, flag)
+	s.publish(ctx, command.ProjectKey, command.EnvironmentKey, flag)
 	return flag, nil, nil
 }
 
@@ -155,7 +155,7 @@ func (s *FlagApplicationService) UpdateFlag(ctx context.Context, command domain.
 		return domain.Flag{}, request, nil
 	}
 	slog.InfoContext(ctx, "Updated flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "version", flag.Version)
-	s.publish(ctx, flag)
+	s.publish(ctx, command.ProjectKey, command.EnvironmentKey, flag)
 	return flag, nil, nil
 }
 
@@ -272,7 +272,7 @@ func (s *FlagApplicationService) PatchFlag(ctx context.Context, command domain.P
 	slog.InfoContext(ctx, "Changed flag", "environment_id", flag.EnvironmentId, "flag_id", flag.Id, "enabled", flag.Enabled,
 		"temporary", flag.Temporary, "tags", flag.Tags)
 	if command.Patch.Enabled != nil {
-		s.publish(ctx, flag)
+		s.publish(ctx, command.ProjectKey, command.EnvironmentKey, flag)
 	}
 	return flag, nil, nil
 }

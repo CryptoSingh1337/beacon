@@ -139,8 +139,8 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 		"POST /projects/:projectKey/environments/:environmentId/flags/:flagId/versions/:version/restore": domain.FlagUpdate,
 		"PATCH /projects/:projectKey/environments/:environmentId/flags/:flagId":                          domain.FlagUpdate,
 		"DELETE /projects/:projectKey/environments/:environmentId/flags/:flagId":                         domain.FlagDelete,
-		"POST /projects/:projectKey/environments/:environmentId/sdk-tokens":                              domain.EnvironmentRead,
-		"GET /projects/:projectKey/environments/:environmentId/sdk-state":                                domain.EnvironmentRead,
+		"POST /projects/:projectKey/sdk/:environmentKey/tokens":                                          domain.EnvironmentRead,
+		"GET /projects/:projectKey/sdk/:environmentKey/state":                                            domain.EnvironmentRead,
 		"POST /projects/:projectKey/invitations":                                                         domain.MemberInvite,
 		"GET /projects/:projectKey/invitations":                                                          domain.MemberInvite,
 		"GET /projects/:projectKey/invitations/roles":                                                    domain.MemberInvite,
@@ -198,12 +198,23 @@ func TestRegisterRoutes_GuardsProjectRoutes(t *testing.T) {
 			if !ok {
 				t.Fatalf("no action listed for %s", name)
 			}
-			inEnvironment := slices.Contains(route.Parameters, "environmentId")
+			inEnvironment := slices.Contains(route.Parameters, "environmentId") || slices.Contains(route.Parameters, "environmentKey")
 			if inEnvironment != (domain.ActionResourceTypes[action] == domain.ENVIRONMENT) {
-				t.Fatalf("%s names environmentId = %v, but %s has resource type %q", name, inEnvironment, action, domain.ActionResourceTypes[action])
+				t.Fatalf("%s names environmentId or environmentKey = %v, but %s has resource type %q", name, inEnvironment, action, domain.ActionResourceTypes[action])
 			}
 			authorization.queries = nil
-			req := httptest.NewRequest(route.Method, route.Reverse("checkout", 9, 9, 9), nil)
+			params := []any{}
+			for _, parameter := range route.Parameters {
+				switch parameter {
+				case "projectKey":
+					params = append(params, "checkout")
+				case "environmentKey":
+					params = append(params, "production")
+				default:
+					params = append(params, 9)
+				}
+			}
+			req := httptest.NewRequest(route.Method, route.Reverse(params...), nil)
 			req.Header.Set("X-API-Version", "1.0")
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)

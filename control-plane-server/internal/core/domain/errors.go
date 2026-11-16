@@ -55,6 +55,7 @@ var (
 	ErrDatabaseBusy              = errors.New("the database is busy, try again later")
 	ErrDatabaseUnreachable       = errors.New("the database is unreachable")
 	ErrDistributionUnreachable   = errors.New("the distribution plane is unreachable")
+	ErrDistributionDisabled      = errors.New("flag distribution is disabled")
 )
 
 type OAuthError struct {

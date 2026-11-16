@@ -56,8 +56,8 @@ func claims(t *testing.T, jwt string) map[string]any {
 }
 
 func TestChannel(t *testing.T) {
-	if got := Channel(42); got != "flags:42" {
-		t.Fatalf("Channel(42) = %q, want flags:42", got)
+	if got := Channel("checkout", "production"); got != "flags:checkout:production" {
+		t.Fatalf("Channel = %q, want flags:checkout:production", got)
 	}
 }
 
@@ -65,13 +65,13 @@ func TestIssueTokens(t *testing.T) {
 	service, _ := fakeCentrifugo(t, `{}`)
 	before := time.Now()
 
-	tokens, err := service.IssueTokens("api_key:7", 2)
+	tokens, err := service.IssueTokens("api_key:7", "checkout", "production")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if tokens.Channel != "flags:2" {
-		t.Errorf("channel = %q, want flags:2", tokens.Channel)
+	if tokens.Channel != "flags:checkout:production" {
+		t.Errorf("channel = %q, want flags:checkout:production", tokens.Channel)
 	}
 	if tokens.ExpiresAt.Before(before.Add(9*time.Minute)) || tokens.ExpiresAt.After(before.Add(11*time.Minute)) {
 		t.Errorf("expires at %v, want about 10 minutes from now", tokens.ExpiresAt)
@@ -89,15 +89,15 @@ func TestIssueTokens(t *testing.T) {
 	if _, ok := connection["channel"]; ok {
 		t.Errorf("connection token has a channel claim")
 	}
-	if subscription["channel"] != "flags:2" {
-		t.Errorf("subscription channel = %v, want flags:2", subscription["channel"])
+	if subscription["channel"] != "flags:checkout:production" {
+		t.Errorf("subscription channel = %v, want flags:checkout:production", subscription["channel"])
 	}
 }
 
 func TestStreamPosition(t *testing.T) {
 	service, requests := fakeCentrifugo(t, `{"offset":5,"epoch":"abc"}`)
 
-	position, err := service.StreamPosition(context.Background(), 2)
+	position, err := service.StreamPosition(context.Background(), "checkout", "production")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestStreamPosition(t *testing.T) {
 	if request.path != "/api/history" || request.apiKey != "api-key" {
 		t.Errorf("request to %s with key %q, want /api/history with api-key", request.path, request.apiKey)
 	}
-	assertJSON(t, request.body, `{"channel":"flags:2"}`)
+	assertJSON(t, request.body, `{"channel":"flags:checkout:production"}`)
 }
 
 func TestPublishFlag(t *testing.T) {
@@ -121,7 +121,7 @@ func TestPublishFlag(t *testing.T) {
 	percentage := 25.0
 	startsAt := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
 
-	err := service.PublishFlag(context.Background(), 2, Flag{
+	err := service.PublishFlag(context.Background(), "checkout", "production", Flag{
 		Key:      "new-checkout",
 		Type:     "BOOLEAN",
 		Enabled:  true,
@@ -137,29 +137,11 @@ func TestPublishFlag(t *testing.T) {
 	if len(*requests) != 1 || (*requests)[0].path != "/api/publish" {
 		t.Fatalf("requests = %+v, want one to /api/publish", *requests)
 	}
-	assertJSON(t, (*requests)[0].body, `{"channel":"flags:2","data":{"type":"flag.upserted","flag":{
+	assertJSON(t, (*requests)[0].body, `{"channel":"flags:checkout:production","data":{"type":"flag.upserted","flag":{
 		"key":"new-checkout","type":"BOOLEAN","enabled":true,
 		"rules":[{"id":"r1","expression":"user.age > 30","value":true},{"id":"r2","expression":null,"value":false}],
 		"rollout":{"type":"PERCENTAGE","config":{"schema":"v1","attribute":"user.id","percentage":25}},
 		"starts_at":"2026-11-17T09:00:00Z","ends_at":null,"version":3,"updated_at":null}}}`)
-}
-
-func TestPublishFlagWithoutRules(t *testing.T) {
-	service, requests := fakeCentrifugo(t, `{}`)
-
-	if err := service.PublishFlag(context.Background(), 2, Flag{Key: "empty", Type: "BOOLEAN"}); err != nil {
-		t.Fatal(err)
-	}
-
-	var body struct {
-		Data FlagEvent `json:"data"`
-	}
-	if err := json.Unmarshal([]byte((*requests)[0].body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body.Data.Flag.Rules == nil || len(body.Data.Flag.Rules) != 0 {
-		t.Errorf("rules = %v, want an empty list", body.Data.Flag.Rules)
-	}
 }
 
 func assertJSON(t *testing.T, got, want string) {

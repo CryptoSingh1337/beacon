@@ -117,34 +117,38 @@ type DeleteEnvironmentCommand struct {
 }
 
 type CreateFlagCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	EnvironmentId uint64
-	Key           string
-	Name          string
-	Description   *string
-	Type          FlagType
-	Enabled       bool
-	Tags          []string
-	Temporary     *bool
-	Rules         []FlagRule
-	Rollout       *FlagRollout
-	StartsAt      *time.Time
-	EndsAt        *time.Time
+	UserId         uint64
+	ProjectId      uint64
+	EnvironmentId  uint64
+	ProjectKey     string
+	EnvironmentKey string
+	Key            string
+	Name           string
+	Description    *string
+	Type           FlagType
+	Enabled        bool
+	Tags           []string
+	Temporary      *bool
+	Rules          []FlagRule
+	Rollout        *FlagRollout
+	StartsAt       *time.Time
+	EndsAt         *time.Time
 }
 
 type UpdateFlagCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	EnvironmentId uint64
-	FlagId        uint64
-	Version       uint64
-	Name          string
-	Description   *string
-	Rules         []FlagRule
-	Rollout       *FlagRollout
-	StartsAt      time.Time
-	EndsAt        *time.Time
+	UserId         uint64
+	ProjectId      uint64
+	EnvironmentId  uint64
+	ProjectKey     string
+	EnvironmentKey string
+	FlagId         uint64
+	Version        uint64
+	Name           string
+	Description    *string
+	Rules          []FlagRule
+	Rollout        *FlagRollout
+	StartsAt       time.Time
+	EndsAt         *time.Time
 }
 
 type RestoreFlagVersionCommand struct {
@@ -157,11 +161,13 @@ type RestoreFlagVersionCommand struct {
 }
 
 type PatchFlagCommand struct {
-	UserId        uint64
-	ProjectId     uint64
-	EnvironmentId uint64
-	FlagId        uint64
-	Patch         FlagPatch
+	UserId         uint64
+	ProjectId      uint64
+	EnvironmentId  uint64
+	ProjectKey     string
+	EnvironmentKey string
+	FlagId         uint64
+	Patch          FlagPatch
 }
 
 type ArchiveFlagsCommand struct {

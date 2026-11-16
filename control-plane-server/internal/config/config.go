@@ -99,6 +99,7 @@ type Config struct {
 		AcceptOrganizationInvitationUrl string `mapstructure:"accept_organization_invitation_url"`
 	} `mapstructure:"mail"`
 	Distribution struct {
+		Enabled     bool   `mapstructure:"enabled"`
 		ApiUrl      string `mapstructure:"api_url"`
 		ApiKey      string `mapstructure:"api_key"`
 		TokenSecret string `mapstructure:"token_secret"`
@@ -133,6 +134,7 @@ func Load() *Config {
 func validate(cfg *Config) error {
 	jwt := cfg.Api.Jwt
 	mail := cfg.Mail
+	distribution := cfg.Distribution
 	required := []struct {
 		key   string
 		valid bool
@@ -158,9 +160,9 @@ func validate(cfg *Config) error {
 		{"mail.forgot_password_url", mail.ForgotPasswordUrl != ""},
 		{"mail.accept_invitation_url", mail.AcceptInvitationUrl != ""},
 		{"mail.accept_organization_invitation_url", mail.AcceptOrganizationInvitationUrl != ""},
-		{"distribution.api_url", cfg.Distribution.ApiUrl != ""},
-		{"distribution.api_key", cfg.Distribution.ApiKey != ""},
-		{"distribution.token_secret", cfg.Distribution.TokenSecret != ""},
+		{"distribution.api_url", !distribution.Enabled || distribution.ApiUrl != ""},
+		{"distribution.api_key", !distribution.Enabled || distribution.ApiKey != ""},
+		{"distribution.token_secret", !distribution.Enabled || distribution.TokenSecret != ""},
 	}
 	var missing []string
 	for _, r := range required {
@@ -181,7 +183,9 @@ func validate(cfg *Config) error {
 		{"api.jwt.email_verification.secrets", jwt.EmailVerification.Secrets},
 		{"api.jwt.password_reset.secrets", jwt.PasswordReset.Secrets},
 		{"api.jwt.mfa.secrets", jwt.Mfa.Secrets},
-		{"distribution.token_secret", []string{cfg.Distribution.TokenSecret}},
+	}
+	if distribution.Enabled {
+		secrets = append(secrets, configSecrets{"distribution.token_secret", []string{distribution.TokenSecret}})
 	}
 	for _, s := range secrets {
 		for i, secret := range s.values {
@@ -195,8 +199,10 @@ func validate(cfg *Config) error {
 		shared := slices.Concat(secrets, []configSecrets{
 			{"api.totp.encryption_key", []string{cfg.Api.Totp.EncryptionKey}},
 			{"api.proxy.secret", []string{cfg.Api.Proxy.Secret}},
-			{"distribution.api_key", []string{cfg.Distribution.ApiKey}},
 		})
+		if distribution.Enabled {
+			shared = append(shared, configSecrets{"distribution.api_key", []string{distribution.ApiKey}})
+		}
 		for _, s := range shared {
 			if slices.ContainsFunc(s.values, isDevSecret) {
 				return fmt.Errorf("invalid configuration: %s (%s) holds a secret from config-dev.yaml, which is public, "+
@@ -205,9 +211,9 @@ func validate(cfg *Config) error {
 			}
 		}
 	}
-	if cfg.Distribution.TokenExp < 60 {
+	if distribution.Enabled && distribution.TokenExp < 60 {
 		return fmt.Errorf("invalid configuration: distribution.token_exp (DISTRIBUTION_TOKEN_EXP) is %d, "+
-			"but must be at least 60 seconds", cfg.Distribution.TokenExp)
+			"but must be at least 60 seconds", distribution.TokenExp)
 	}
 	if cfg.Engine.MaxCompiledRules < 1 {
 		return fmt.Errorf("invalid configuration: engine.max_compiled_rules (ENGINE_MAX_COMPILED_RULES) is %d, "+

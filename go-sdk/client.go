@@ -7,6 +7,7 @@ import (
 	"log"
 	"maps"
 	"net/http"
+	neturl "net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -21,11 +22,11 @@ const (
 )
 
 type Config struct {
-	BeaconUrl     string
-	CentrifugoUrl string
-	ApiKey        string
-	ProjectKey    string
-	EnvironmentId string
+	BeaconUrl      string
+	CentrifugoUrl  string
+	ApiKey         string
+	ProjectKey     string
+	EnvironmentKey string
 }
 
 type Flag struct {
@@ -90,7 +91,7 @@ func (s *Sync) currentTokens() (sdkTokens, error) {
 	if s.tokens != nil && time.Until(s.tokens.ExpiresAt) > tokenRefreshMargin {
 		return *s.tokens, nil
 	}
-	tokens, err := request[sdkTokens](s, http.MethodPost, "sdk-tokens")
+	tokens, err := request[sdkTokens](s, http.MethodPost, "tokens")
 	if err != nil {
 		log.Printf("Getting tokens failed: %v", err)
 		return sdkTokens{}, err
@@ -102,16 +103,22 @@ func (s *Sync) currentTokens() (sdkTokens, error) {
 
 func (s *Sync) connectionToken(centrifuge.ConnectionTokenEvent) (string, error) {
 	tokens, err := s.currentTokens()
-	return tokens.ConnectionToken, err
+	if err != nil {
+		return "", err
+	}
+	return tokens.ConnectionToken, nil
 }
 
 func (s *Sync) subscriptionToken(centrifuge.SubscriptionTokenEvent) (string, error) {
 	tokens, err := s.currentTokens()
-	return tokens.SubscriptionToken, err
+	if err != nil {
+		return "", err
+	}
+	return tokens.SubscriptionToken, nil
 }
 
-func (s *Sync) loadState(centrifuge.SubscriptionGetStateEvent) (centrifuge.StreamPosition, error) {
-	state, err := request[sdkState](s, http.MethodGet, "sdk-state")
+func (s *Sync) loadState(event centrifuge.SubscriptionGetStateEvent) (centrifuge.StreamPosition, error) {
+	state, err := request[sdkState](s, http.MethodGet, "state")
 	if err != nil {
 		log.Printf("Loading state failed: %v", err)
 		return centrifuge.StreamPosition{}, err
@@ -123,7 +130,7 @@ func (s *Sync) loadState(centrifuge.SubscriptionGetStateEvent) (centrifuge.Strea
 	s.flagsMu.Lock()
 	s.flags = flags
 	s.flagsMu.Unlock()
-	log.Printf("Loaded state at offset %d (epoch %s): %d flags", state.Offset, state.Epoch, len(state.Flags))
+	log.Printf("%s channel - Loaded state at offset %d (epoch %s): %d flags", event.Channel, state.Offset, state.Epoch, len(state.Flags))
 	s.logFlags()
 	return centrifuge.StreamPosition{Offset: state.Offset, Epoch: state.Epoch}, nil
 }
@@ -165,7 +172,7 @@ func (s *Sync) logFlags() {
 
 func request[T any](s *Sync, method string, path string) (T, error) {
 	var out envelope[T]
-	url := strings.TrimRight(s.config.BeaconUrl, "/") + "/projects/" + s.config.ProjectKey + "/environments/" + s.config.EnvironmentId + "/" + path
+	url := strings.TrimRight(s.config.BeaconUrl, "/") + "/projects/" + neturl.PathEscape(s.config.ProjectKey) + "/sdk/" + neturl.PathEscape(s.config.EnvironmentKey) + "/" + path
 	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
 		return out.Data, err
