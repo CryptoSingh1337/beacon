@@ -482,7 +482,7 @@ func (s *FlagDomainService) Compare(ctx context.Context, query domain.CompareFla
 	if _, err := s.promotionTarget(ctx, query.Access, query.SourceEnvironmentId, query.EnvironmentId); err != nil {
 		return domain.Page[domain.FlagComparison]{}, err
 	}
-	sources, err := s.flags.FindComparison(ctx, query.SourceEnvironmentId, query.EnvironmentId, query.Differs, query.Page)
+	sources, err := s.flags.FindComparison(ctx, query.SourceEnvironmentId, query.EnvironmentId, query.Differs, s.now(), query.Page)
 	if err != nil {
 		return domain.Page[domain.FlagComparison]{}, err
 	}
@@ -631,7 +631,7 @@ func (s *FlagDomainService) checkPromote(ctx context.Context, command domain.Pro
 			Temporary:     from.Temporary,
 			Rules:         from.Rules,
 			Rollout:       promotedRollout(from.Rollout, to.Rollout, now),
-			StartsAt:      from.StartsAt,
+			StartsAt:      promotedStart(from, to, exists, now),
 			EndsAt:        from.EndsAt,
 			Version:       to.Version,
 			CreatedBy:     command.UserId,
@@ -731,6 +731,13 @@ func promotedRollout(rollout *domain.FlagRollout, stored *domain.FlagRollout, no
 		promoted.StartsAt = stored.StartsAt
 	}
 	return &promoted
+}
+
+func promotedStart(from domain.Flag, to domain.Flag, exists bool, now time.Time) time.Time {
+	if exists && !from.StartsAt.After(now) && !to.StartsAt.After(now) && (from.EndsAt == nil || from.EndsAt.After(to.StartsAt)) {
+		return to.StartsAt
+	}
+	return from.StartsAt
 }
 
 func flagsByKey(flags []domain.Flag) map[string]domain.Flag {

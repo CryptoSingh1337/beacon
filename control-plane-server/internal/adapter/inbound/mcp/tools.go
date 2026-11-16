@@ -315,7 +315,7 @@ func addTools(server *sdk.Server, api routes) {
 			return api.call(ctx, req, http.MethodPost, environmentPath(in.ProjectKey, in.EnvironmentId)+"/flags/unarchive", nil, in.flagIdsBody)
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "promote_flags", Annotations: writes(true, false),
-		Description: "Copy flags from a source environment into the target, as compare_flags previewed them: name, description, rules, rollout, schedule, tags and temporary. The target keeps its on/off state, and a flag it creates is off. All flags are promoted or none."},
+		Description: "Copy flags from a source environment into the target, as compare_flags previewed them: name, description, rules, rollout, schedule, tags and temporary. The target keeps its on/off state, and its starts_at when both have passed; a flag it creates is off. All flags are promoted or none."},
 		func(ctx context.Context, req *sdk.CallToolRequest, in promoteFlagsInput) (*sdk.CallToolResult, any, error) {
 			return api.call(ctx, req, http.MethodPost, environmentPath(in.ProjectKey, in.EnvironmentId)+"/flags/promote", nil, in.promoteFlagsBody)
 		})

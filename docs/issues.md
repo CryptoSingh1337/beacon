@@ -240,25 +240,11 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Clear or reset the name when a takeover verifies an account, or greet only by a name set after verification.
 - **Notes:** ISS-102 keeps the name out of mail while the address is unverified.
 
-### ISS-138 · Compare counts a start time that has already passed as a change
-
-**Type:** Bug · **Area:** server/flags · **Severity:** Low · **Status:** Open · **Found:** 2026-11-17
-
-- **Problem:** A new flag without `starts_at` starts at its creation time, so the same flag created separately in two
-  environments always has different start times. Compare lists it under Different, with "Schedule" among the changes
-  and a Starts change in the preview, even when both times have passed and promoting changes nothing it serves.
-- **Repro:** Create `dark-mode` in Staging and then in Production with the same rules, then open Compare environments
-  from Staging to Production: it shows "Schedule", and the preview shows the same minute on both sides.
-- **Where:** `FlagDomainService.Create` in `internal/core/service/flag.go` (the default); `t.starts_at = s.starts_at`
-  in `FlagRepository.FindComparison`; `compareFlagSnapshots` and `promotionSummary` in the client's `app/utils/flags.ts`.
-- **Impact:** Different fills with flags that already match, so the ones that really differ are harder to find, and
-  their Starts change reads as a change that does nothing.
-- **Fix:** Treat two start times that have both passed as equal in the comparison, on the server and in the client.
-
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |
 |---------|--------------------------------------------------------------------------------------------|------------------------------------------------|------------|
+| ISS-138 | Compare counts a start time that has already passed as a change                            | Fixed                                          | 2026-11-17 |
 | ISS-101 | A replayed OAuth refresh token doesn't revoke its grant                                    | Fixed                                          | 2026-11-15 |
 | ISS-102 | Emails carry caller-chosen text to people who never signed up                              | Fixed                                          | 2026-11-15 |
 | ISS-096 | A segment can change under a pending flag request that names it                            | Fixed                                          | 2026-11-15 |

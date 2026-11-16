@@ -147,7 +147,7 @@ func (r *FlagRepository) FindByKeys(ctx context.Context, environmentId uint64, k
 	)
 }
 
-func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, now time.Time, page domain.PageRequest) (domain.Page[domain.Flag], error) {
 	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
 		SELECT `+flagColumns+` FROM flags s
 		WHERE environment_id = $1 AND NOT is_deleted AND archived_at IS NULL
@@ -156,12 +156,13 @@ func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId
 				WHERE t.environment_id = $2 AND t.key = s.key AND NOT t.is_deleted
 					AND t.type = s.type AND t.name = s.name AND t.description IS NOT DISTINCT FROM s.description
 					AND t.rules = s.rules AND (t.rollout - 'starts_at') IS NOT DISTINCT FROM (s.rollout - 'starts_at')
-					AND t.starts_at = s.starts_at AND t.ends_at IS NOT DISTINCT FROM s.ends_at
+					AND (t.starts_at = s.starts_at OR (t.starts_at <= $4 AND s.starts_at <= $4))
+					AND t.ends_at IS NOT DISTINCT FROM s.ends_at
 					AND t.tags = s.tags AND t.temporary = s.temporary))
-			AND id > $4
+			AND id > $5
 		ORDER BY id
-		LIMIT $5`,
-		sourceEnvironmentId, targetEnvironmentId, differs,
+		LIMIT $6`,
+		sourceEnvironmentId, targetEnvironmentId, differs, now,
 	)
 }
 

@@ -423,6 +423,7 @@ func TestFlagRepository_FindComparison(t *testing.T) {
 		{"same", func(*domain.Flag) {}, false},
 		{"other-ramp-start", func(flag *domain.Flag) { flag.Rollout = ramp(10, later) }, false},
 		{"other-enabled", func(flag *domain.Flag) { flag.Enabled = true }, false},
+		{"other-past-start", func(flag *domain.Flag) { flag.StartsAt = at.Add(-time.Hour) }, false},
 		{"missing", nil, true},
 		{"type", func(flag *domain.Flag) { flag.Type = domain.STRING }, true},
 		{"name", func(flag *domain.Flag) { flag.Name = "Old checkout" }, true},
@@ -464,7 +465,7 @@ func TestFlagRepository_FindComparison(t *testing.T) {
 
 	compared := func(differs bool, page domain.PageRequest) ([]string, *uint64) {
 		t.Helper()
-		found, err := flags.FindComparison(ctx, staging.Id, production.Id, differs, page)
+		found, err := flags.FindComparison(ctx, staging.Id, production.Id, differs, at.Add(time.Minute), page)
 		if err != nil {
 			t.Fatalf("FindComparison: %v", err)
 		}

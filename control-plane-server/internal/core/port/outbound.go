@@ -132,7 +132,7 @@ type FlagRepository interface {
 	FindTags(ctx context.Context, environmentId uint64) ([]string, error)
 	FindById(ctx context.Context, environmentId uint64, id uint64) (domain.Flag, error)
 	FindByKeys(ctx context.Context, environmentId uint64, keys []string) ([]domain.Flag, error)
-	FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error)
+	FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, now time.Time, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindByAttribute(ctx context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindBySegment(ctx context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.Flag], error)
 	FindEnvironmentIdsBySegment(ctx context.Context, environmentIds []uint64, key string) ([]uint64, error)

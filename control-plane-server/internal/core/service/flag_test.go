@@ -123,8 +123,8 @@ func (f *fakeFlags) FindByKeys(_ context.Context, environmentId uint64, keys []s
 	return flags, nil
 }
 
-func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, page domain.PageRequest) (domain.Page[domain.Flag], error) {
-	f.compared = []any{sourceEnvironmentId, targetEnvironmentId, differs}
+func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint64, targetEnvironmentId uint64, differs bool, at time.Time, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	f.compared = []any{sourceEnvironmentId, targetEnvironmentId, differs, at}
 	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
 	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
 		source := f.flags[id]
@@ -1435,11 +1435,11 @@ func TestPromoteFlags(t *testing.T) {
 	}
 	if checkout.Version != 3 || !checkout.Enabled || checkout.Name != "New checkout" || *checkout.Description != "Staging copy" ||
 		!reflect.DeepEqual(checkout.Rules, staging[0].Rules) || !reflect.DeepEqual(checkout.Rollout, gradualRollout(now, rampSteps...)) ||
-		!checkout.StartsAt.Equal(staging[0].StartsAt) || !slices.Equal(checkout.Tags, []string{"pricing"}) || checkout.Temporary {
-		t.Fatalf("production checkout = %+v, want staging's fields and rule ids at version 3, still on, with the ramp starting now", checkout)
+		!checkout.StartsAt.Equal(now.Add(-time.Hour)) || !slices.Equal(checkout.Tags, []string{"pricing"}) || checkout.Temporary {
+		t.Fatalf("production checkout = %+v, want staging's fields and rule ids at version 3, still on, keeping its past start, with the ramp starting now", checkout)
 	}
 	if tips.EnvironmentId != 4 || tips.Enabled || tips.Version != 1 || tips.Type != domain.JSON || tips.CreatedBy != 7 ||
-		!reflect.DeepEqual(tips.Rules, staging[1].Rules) || !tips.Temporary || !slices.Equal(tips.Tags, []string{}) {
+		!reflect.DeepEqual(tips.Rules, staging[1].Rules) || !tips.Temporary || !slices.Equal(tips.Tags, []string{}) || !tips.StartsAt.Equal(staging[1].StartsAt) {
 		t.Fatalf("production tips = %+v, want a copy of staging's tips, created off at version 1", tips)
 	}
 	if !reflect.DeepEqual(f.flags.flags[1], staging[0]) || !reflect.DeepEqual(f.flags.flags[2], staging[1]) {
@@ -1549,6 +1549,41 @@ func TestPromoteFlags_RampStart(t *testing.T) {
 	}
 }
 
+func TestPromoteFlags_Start(t *testing.T) {
+	earlier, later, future := now.Add(-48*time.Hour), now.Add(-time.Hour), now.Add(time.Hour)
+	tests := []struct {
+		name   string
+		source time.Time
+		ends   *time.Time
+		target time.Time
+		want   time.Time
+	}{
+		{"both past keeps the target's", earlier, nil, later, later},
+		{"a past start later in the source keeps the target's", later, nil, earlier, earlier},
+		{"a future source start is copied", future, nil, later, future},
+		{"a future target start takes the source's", earlier, nil, future, earlier},
+		{"a source ending before the target's start is copied whole", earlier, new(now.Add(-2 * time.Hour)), later, earlier},
+		{"a source ending after the target's start keeps it", earlier, new(future), later, later},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPromotionFixture()
+			source, target := f.flags.flags[1], f.flags.flags[3]
+			source.StartsAt, source.EndsAt, target.StartsAt = tt.source, tt.ends, tt.target
+			f.flags.flags[1], f.flags.flags[3] = source, target
+			command := promoteCommand()
+			command.Flags = command.Flags[:1]
+
+			if _, err := f.svc.Promote(context.Background(), command); err != nil {
+				t.Fatalf("Promote: %v", err)
+			}
+			if got := f.flags.flags[3].StartsAt; !got.Equal(tt.want) {
+				t.Fatalf("starts_at = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPromoteFlags_Rejected(t *testing.T) {
 	readOnlyProduction := domain.Access{ProjectId: 5, ProjectKey: "checkout", Documents: []domain.PolicyDocument{
 		document(statement(domain.ALLOW, domain.FlagUpdate, "project/checkout/environment/production"), statement(domain.ALLOW, domain.FlagCreate, "project/checkout/environment/production"))}}
@@ -1634,8 +1669,8 @@ func TestCompareFlags(t *testing.T) {
 	if !reflect.DeepEqual(page.Items, want) || page.NextCursor != nil {
 		t.Fatalf("page = %+v, want staging's checkout beside production's and tips with no target", page)
 	}
-	if !reflect.DeepEqual(f.flags.compared, []any{uint64(6), uint64(4), true}) {
-		t.Fatalf("compared %v, want staging against production with differs", f.flags.compared)
+	if !reflect.DeepEqual(f.flags.compared, []any{uint64(6), uint64(4), true, now}) {
+		t.Fatalf("compared %v, want staging against production with differs at the service's now", f.flags.compared)
 	}
 }
 

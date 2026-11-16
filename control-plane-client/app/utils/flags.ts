@@ -285,12 +285,22 @@ function promotedRollout(source: FlagRollout | null, target: FlagRollout | null)
   return { ...source, starts_at: sameRamp ? target.starts_at : new Date().toISOString() }
 }
 
+function promotedStart(source: Flag, target: Flag | null) {
+  if (!target) {
+    return source.starts_at
+  }
+  const now = Date.now()
+  const targetStart = Date.parse(target.starts_at)
+  const kept = Date.parse(source.starts_at) <= now && targetStart <= now && (!source.ends_at || Date.parse(source.ends_at) > targetStart)
+  return kept ? target.starts_at : source.starts_at
+}
+
 export function textComparison(key: string, label: string, before: string | null, after: string | null, kind: 'text' | 'expression' = 'text'): FlagComparison {
   return { kind, key, label, status: before === after ? 'unchanged' : 'changed', before, after }
 }
 
 export function comparePromotion({ source, target }: FlagPair): FlagComparison[] {
-  const after = { ...source, rollout: promotedRollout(source.rollout, target?.rollout ?? null) }
+  const after = { ...source, starts_at: promotedStart(source, target), rollout: promotedRollout(source.rollout, target?.rollout ?? null) }
   const before = target ?? after
   return [
     ...compareFlagSnapshots(before, after),

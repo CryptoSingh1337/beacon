@@ -953,14 +953,16 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 - Compare pages through the source's active flags by `id`. Each item is `{source, target}`: the source flag, and the
   target's flag with the same key, archived or not, or `null`.
 - A flag differs when the target has none with its key, or their `type`, `name`, `description`, `rules`, `rollout`
-  (apart from its `starts_at`), `starts_at`, `ends_at`, `tags` or `temporary` differ. `enabled` doesn't count. Rule
-  ids do, so flags created separately in each environment differ until a first promotion copies the source's rules
-  and `starts_at`.
+  (apart from its `starts_at`), `starts_at`, `ends_at`, `tags` or `temporary` differ. `enabled` doesn't count, and
+  neither does `starts_at` when both have passed, as a flag created without one starts when it's created. Rule ids do
+  count, so flags created separately in each environment differ until a first promotion copies the source's rules.
 - Promote takes 1 to 100 flags (`maxPromotedFlags` in `internal/core/service/flag.go`), each with the source
   `version` and the target's `target_version` the caller previewed. `target_version: null` means the target has
   no flag with that key and promotion creates one.
 - Promotion copies `name`, `description`, `rules` with their ids, `rollout`, `starts_at`, `ends_at`, `tags` and
   `temporary`. The target keeps its `enabled`, and a flag it creates is off.
+- The target also keeps its `starts_at` when both have passed, so promoting doesn't change a start that no longer
+  matters, unless the source's `ends_at` isn't after it; then the source's is copied (`promotedStart`).
 - An update saves a new [version](#version-history) of the target's flag, as PUT does, and keeps its id and history;
   `tags` and `temporary` are then set as PATCH sets them. A created flag starts at version 1.
 - A `GRADUAL` rollout starts its ramp at the time of promotion, unless the target already has a `GRADUAL` rollout
