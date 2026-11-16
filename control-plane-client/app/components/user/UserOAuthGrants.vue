@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import { LazyConfirmModal } from '#components'
 
 const { notifySuccess, notifyFailure } = useNotify()
@@ -10,6 +10,14 @@ const confirmModal = overlay.create(LazyConfirmModal)
 const { data: mcpServer, isPending: mcpServerPending } = useQuery(mcpServerQuery())
 const { data, error, isPending, isLoading, refetch, hasNextPage, loadNextPage } = useInfiniteQuery(oauthGrantsQuery())
 const grants = computed(() => data.value?.pages.flatMap(page => page.items))
+
+const columns: TableColumn<OAuthGrant>[] = [
+  { accessorKey: 'client_name', header: 'App' },
+  { accessorKey: 'redirect_uri', header: 'Returns to', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'created_at', header: 'Connected', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'last_used_at', header: 'Last used' },
+  { id: 'actions', meta: { class: { td: 'text-end' } } }
+]
 
 const { mutate: disconnect } = useMutation({
   mutation: (grant: OAuthGrant) => revokeOAuthGrant(grant.id),
@@ -71,62 +79,63 @@ async function confirmDisconnect(grant: OAuthGrant) {
     />
 
     <div
-      v-if="isPending"
-      class="flex flex-col gap-2"
+      v-if="isPending || grants?.length"
+      class="overflow-hidden rounded-md border border-default"
     >
-      <USkeleton
-        v-for="index in 3"
-        :key="index"
-        class="h-16"
-      />
-    </div>
-
-    <ul
-      v-else-if="grants?.length"
-      class="divide-y divide-default overflow-hidden rounded-md border border-default"
-    >
-      <li
-        v-for="grant in grants"
-        :key="grant.id"
-        class="flex items-start justify-between gap-4 p-4"
+      <UTable
+        :data="grants ?? []"
+        :columns="columns"
+        :loading="isPending"
       >
-        <div class="min-w-0 space-y-2">
-          <p class="break-words font-semibold text-highlighted">
-            {{ grant.client_name }}
-          </p>
-          <p class="break-all font-mono text-xs text-muted">
-            {{ redirectHost(grant.redirect_uri) }}
-          </p>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-            <span>
-              Connected <NuxtTime
-                :datetime="grant.created_at"
-                date-style="medium"
-              />
-            </span>
-            <span v-if="grant.last_used_at">
-              Last used <NuxtTime
-                :datetime="grant.last_used_at"
-                date-style="medium"
-              />
-            </span>
-            <span v-else>Never used</span>
-          </div>
-        </div>
-        <UDropdownMenu
-          :items="grantActions(grant)"
-          :content="{ align: 'end' }"
-        >
-          <UButton
-            icon="i-lucide-ellipsis"
-            :aria-label="`Actions for ${grant.client_name}`"
-            color="neutral"
-            variant="ghost"
-            size="sm"
+        <template #loading>
+          Loading connected apps…
+        </template>
+
+        <template #client_name-cell="{ row }">
+          <span class="font-semibold text-highlighted">{{ row.original.client_name }}</span>
+        </template>
+
+        <template #redirect_uri-cell="{ row }">
+          <span class="font-mono text-muted">{{ redirectHost(row.original.redirect_uri) }}</span>
+        </template>
+
+        <template #created_at-cell="{ row }">
+          <NuxtTime
+            :datetime="row.original.created_at"
+            date-style="medium"
+            class="text-muted"
           />
-        </UDropdownMenu>
-      </li>
-    </ul>
+        </template>
+
+        <template #last_used_at-cell="{ row }">
+          <NuxtTime
+            v-if="row.original.last_used_at"
+            :datetime="row.original.last_used_at"
+            date-style="medium"
+            class="text-muted"
+          />
+          <span
+            v-else
+            class="text-muted"
+          >Never</span>
+        </template>
+
+        <template #actions-cell="{ row }">
+          <UDropdownMenu
+            :items="grantActions(row.original)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis"
+              :aria-label="`Actions for ${row.original.client_name}`"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+            />
+          </UDropdownMenu>
+        </template>
+      </UTable>
+    </div>
 
     <UEmpty
       v-else-if="!error"

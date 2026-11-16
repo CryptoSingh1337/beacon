@@ -282,7 +282,7 @@ signed-in page:
   `router.replace`, keeping the rest of the query, so opening and switching add no history. An unknown value opens
   Profile.
 - **Layout:** sections are listed on the left, or as a scrolling row on small screens, with the open section on the
-  right. Its height is fixed (`36rem`, or the viewport), so switching sections doesn't resize it.
+  right. Its height is fixed (`42rem`, or the viewport), so switching sections doesn't resize it.
 
 | Section        | `?account=`      | Holds                                                                                            |
 |----------------|------------------|--------------------------------------------------------------------------------------------------|
@@ -979,9 +979,8 @@ For anyone but an owner, the page skips the API keys request and says only owner
 ### Personal API keys
 
 The account modal's **API keys** section (`app/components/user/UserApiKeys.vue`) is available to every signed-in
-user. It lists only their own keys, with the prefix, creation date, last use ("Never used" until then) and expiry,
-and marks expired keys. A failed list request shows a retry action inside the section, leaving the rest of the modal
-usable.
+user. It lists only their own keys in a table of name, prefix, last use ("Never" until then) and expiry, and marks
+expired keys. A failed list request shows a retry action inside the section, leaving the rest of the modal usable.
 
 - A personal key acts as the user, with their current permissions, everywhere except the
   [session-only routes](../control-plane-server/README.md#api-key-authentication).
@@ -1001,7 +1000,7 @@ their current access, through MCP only; the rules are in the server's [OAuth](..
   - `/api/mcp-server` reads it from Beacon's `/.well-known/oauth-protected-resource/mcp` (`resource`), so it always
     matches `api.public_url`, with no client config.
   - It's hidden if that read fails.
-- **Rows.** Each shows the app's name, the host it returns to, when it connected and its last use ("Never used" until
+- **Rows.** A table of the app's name, the host it returns to, when it connected and its last use ("Never" until
   then). A failed list request shows a retry action inside the section.
 - **Disconnect** asks for confirmation, then revokes the grant: the app's tokens stop at once, and it has to connect
   again.

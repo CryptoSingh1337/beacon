@@ -121,7 +121,7 @@ async function signOutEverywhere() {
   <UModal
     v-model:open="isOpen"
     title="Account"
-    :ui="{ content: 'sm:h-[min(36rem,calc(100dvh-4rem))] sm:max-w-3xl' }"
+    :ui="{ content: 'sm:h-[min(42rem,calc(100dvh-4rem))] sm:max-w-4xl' }"
   >
     <template #body>
       <div

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 import { LazyUserApiKeyModal, LazyConfirmModal } from '#components'
 
 const { notifySuccess, notifyFailure } = useNotify()
@@ -10,6 +10,14 @@ const apiKeyModal = overlay.create(LazyUserApiKeyModal)
 const confirmModal = overlay.create(LazyConfirmModal)
 const { data, error, isPending, isLoading, refetch, hasNextPage, loadNextPage } = useInfiniteQuery(userApiKeysQuery())
 const apiKeys = computed(() => data.value?.pages.flatMap(page => page.items))
+
+const columns: TableColumn<UserApiKey>[] = [
+  { accessorKey: 'name', header: 'Name' },
+  { accessorKey: 'key_prefix', header: 'Key', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'last_used_at', header: 'Last used', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'expires_at', header: 'Expires' },
+  { id: 'actions', meta: { class: { td: 'text-end' } } }
+]
 
 const { mutate: revoke } = useMutation({
   mutation: (apiKey: UserApiKey) => revokeUserApiKey(apiKey.id),
@@ -38,17 +46,18 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
 
 <template>
   <section class="flex flex-col gap-4">
-    <p class="text-sm text-muted">
-      Keys for your scripts and tools. A key acts as you, with your current permissions, everywhere except your account
-      settings, project API keys and giving anyone more access.
-    </p>
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <p class="min-w-0 flex-1 basis-64 text-sm text-muted">
+        Keys for your scripts and tools. A key acts as you, with your current permissions, everywhere except your
+        account settings, project API keys and giving anyone more access.
+      </p>
 
-    <UButton
-      label="New API key"
-      icon="i-lucide-plus"
-      class="w-fit"
-      @click="apiKeyModal.open()"
-    />
+      <UButton
+        label="New API key"
+        icon="i-lucide-plus"
+        @click="apiKeyModal.open()"
+      />
+    </div>
 
     <UAlert
       v-if="error"
@@ -59,75 +68,74 @@ async function confirmRevokeApiKey(apiKey: UserApiKey) {
     />
 
     <div
-      v-if="isPending"
-      class="flex flex-col gap-2"
+      v-if="isPending || apiKeys?.length"
+      class="overflow-hidden rounded-md border border-default"
     >
-      <USkeleton
-        v-for="index in 3"
-        :key="index"
-        class="h-16"
-      />
-    </div>
-
-    <ul
-      v-else-if="apiKeys?.length"
-      class="divide-y divide-default overflow-hidden rounded-md border border-default"
-    >
-      <li
-        v-for="apiKey in apiKeys"
-        :key="apiKey.id"
-        class="flex items-start justify-between gap-4 p-4"
+      <UTable
+        :data="apiKeys ?? []"
+        :columns="columns"
+        :loading="isPending"
       >
-        <div class="min-w-0 space-y-2">
-          <p class="break-words font-semibold text-highlighted">
-            {{ apiKey.name }}
-          </p>
-          <p class="font-mono text-xs text-muted">
-            {{ apiKey.key_prefix }}…
-          </p>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-            <span>
-              Created <NuxtTime
-                :datetime="apiKey.created_at"
-                date-style="medium"
-              />
-            </span>
-            <span v-if="apiKey.last_used_at">
-              Last used <NuxtTime
-                :datetime="apiKey.last_used_at"
-                date-style="medium"
-              />
-            </span>
-            <span v-else>Never used</span>
-            <span v-if="!apiKey.expires_at">Never expires</span>
-            <UBadge
-              v-else-if="isExpired(apiKey.expires_at)"
-              label="Expired"
-              color="error"
-              class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
-            />
-            <span v-else>
-              Expires <NuxtTime
-                :datetime="apiKey.expires_at"
-                relative
-              />
-            </span>
-          </div>
-        </div>
-        <UDropdownMenu
-          :items="apiKeyActions(apiKey)"
-          :content="{ align: 'end' }"
-        >
-          <UButton
-            icon="i-lucide-ellipsis"
-            :aria-label="`Actions for ${apiKey.name}`"
-            color="neutral"
-            variant="ghost"
-            size="sm"
+        <template #loading>
+          Loading API keys…
+        </template>
+
+        <template #name-cell="{ row }">
+          <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
+        </template>
+
+        <template #key_prefix-cell="{ row }">
+          <span class="font-mono text-muted">{{ row.original.key_prefix }}…</span>
+        </template>
+
+        <template #last_used_at-cell="{ row }">
+          <NuxtTime
+            v-if="row.original.last_used_at"
+            :datetime="row.original.last_used_at"
+            date-style="medium"
+            class="text-muted"
           />
-        </UDropdownMenu>
-      </li>
-    </ul>
+          <span
+            v-else
+            class="text-muted"
+          >Never</span>
+        </template>
+
+        <template #expires_at-cell="{ row }">
+          <span
+            v-if="!row.original.expires_at"
+            class="text-muted"
+          >Never</span>
+          <UBadge
+            v-else-if="isExpired(row.original.expires_at)"
+            label="Expired"
+            color="error"
+            class="before:size-1.5 before:shrink-0 before:rounded-full before:bg-current"
+          />
+          <NuxtTime
+            v-else
+            :datetime="row.original.expires_at"
+            relative
+            class="text-muted"
+          />
+        </template>
+
+        <template #actions-cell="{ row }">
+          <UDropdownMenu
+            :items="apiKeyActions(row.original)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              icon="i-lucide-ellipsis"
+              :aria-label="`Actions for ${row.original.name}`"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+            />
+          </UDropdownMenu>
+        </template>
+      </UTable>
+    </div>
 
     <UEmpty
       v-else-if="!error"

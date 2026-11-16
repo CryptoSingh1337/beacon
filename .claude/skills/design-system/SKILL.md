@@ -241,6 +241,9 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   [action bar with notes](#sections). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a
   pointer cursor and a hover tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
+- **A table in a modal** (the account modal's API keys and Connected apps) sits in an
+  `overflow-hidden rounded-md border border-default` box, keeps the table defaults, shows `:loading` with a `#loading`
+  slot, and drops columns until it fits the modal.
 - **Long lists** (the flags list, the audit logs, Change requests and Compare environments, which can reach thousands
   of rows) virtualize, so only the rows in view are in the DOM. Put a `ref` on the `scroll` section and give `UTable` a
   `virtualize` of `estimateSize: 37`, `getScrollElement: () => section.value?.scroller ?? null` and
