@@ -56,18 +56,16 @@ function setOpen(open: boolean) {
   }
 }
 
-const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
-
 const columns = computed<TableColumn<ChangeRequest>[]>(() => [
-  { id: 'change', header: 'Change' },
-  { id: 'environment', header: 'Environment' },
-  { id: 'author', header: 'Requested by' },
-  { id: 'requested', header: 'Requested', meta: hiddenOnPhones },
+  { id: 'change', header: 'Change', meta: { class: { th: 'w-72' } } },
+  { id: 'environment', header: 'Environment', meta: { class: { th: 'w-36' } } },
+  { id: 'author', header: 'Requested by', meta: { class: { th: 'w-52' } } },
+  { id: 'requested', header: 'Requested', meta: { class: { th: 'w-44 max-sm:hidden', td: 'max-sm:hidden' } } },
   ...(status.value === 'PENDING'
     ? []
     : [
-        { id: 'resolver', header: status.value === 'APPLIED' ? 'Approved by' : 'Closed by', meta: hiddenOnPhones },
-        { id: 'resolved', header: status.value === 'APPLIED' ? 'Approved' : 'Closed', meta: hiddenOnPhones }
+        { id: 'resolver', header: status.value === 'APPLIED' ? 'Approved by' : 'Closed by', meta: { class: { th: 'w-52 max-sm:hidden', td: 'max-sm:hidden' } } },
+        { id: 'resolved', header: status.value === 'APPLIED' ? 'Approved' : 'Closed', meta: { class: { th: 'w-44 max-sm:hidden', td: 'max-sm:hidden' } } }
       ])
 ])
 
@@ -139,6 +137,7 @@ const empty = computed(() => {
           :data="requests"
           :columns="columns"
           :virtualize="virtualize"
+          :ui="{ base: 'w-full table-fixed', td: 'truncate' }"
           @select="(_, row) => openRequest(row.original)"
         >
           <template #change-cell="{ row }">
@@ -157,6 +156,7 @@ const empty = computed(() => {
               :name="row.original.created_by.name"
               :description="row.original.created_by.email"
               :avatar="{ src: row.original.created_by.image, alt: row.original.created_by.name }"
+              :ui="{ root: 'min-w-0', wrapper: 'min-w-0', name: 'truncate', description: 'truncate' }"
             />
           </template>
 
@@ -175,6 +175,7 @@ const empty = computed(() => {
               :name="row.original.updated_by.name"
               :description="row.original.updated_by.email"
               :avatar="{ src: row.original.updated_by.image, alt: row.original.updated_by.name }"
+              :ui="{ root: 'min-w-0', wrapper: 'min-w-0', name: 'truncate', description: 'truncate' }"
             />
             <span
               v-else

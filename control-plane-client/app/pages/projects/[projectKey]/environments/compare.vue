@@ -149,15 +149,13 @@ const virtualize = {
   getScrollElement: () => section.value?.scroller ?? null
 }
 
-const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
-
 const columns = computed<TableColumn<FlagPair>[]>(() => [
-  { id: 'select' },
-  { id: 'name', header: 'Name' },
-  { id: 'key', header: 'Key' },
-  { id: 'from', header: from.value?.name, meta: hiddenOnPhones },
-  { id: 'to', header: to.value?.name, meta: hiddenOnPhones },
-  { id: 'changes', header: 'Changes' }
+  { id: 'select', meta: { class: { th: 'w-10' } } },
+  { id: 'name', header: 'Name', meta: { class: { th: 'w-44' } } },
+  { id: 'key', header: 'Key', meta: { class: { th: 'w-44' } } },
+  { id: 'from', header: from.value?.name, meta: { class: { th: 'w-36 max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'to', header: to.value?.name, meta: { class: { th: 'w-36 max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'changes', header: 'Changes', meta: { class: { th: 'w-72' } } }
 ])
 </script>
 
@@ -295,6 +293,7 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
               :row-selection-options="{ enableRowSelection: row => !blocker(row.original) }"
               :virtualize="virtualize"
               :loading="isPending"
+              :ui="{ base: 'w-full table-fixed', td: 'truncate' }"
               @select="(_, row) => row.getCanSelect() && row.toggleSelected()"
             >
               <template #loading>
@@ -319,7 +318,10 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
               </template>
 
               <template #name-cell="{ row }">
-                <span class="font-semibold text-highlighted">{{ row.original.source.name }}</span>
+                <span
+                  :title="row.original.source.name"
+                  class="font-semibold text-highlighted"
+                >{{ row.original.source.name }}</span>
               </template>
 
               <template #key-cell="{ row }">
@@ -337,13 +339,14 @@ const columns = computed<TableColumn<FlagPair>[]>(() => [
               <template #changes-cell="{ row }">
                 <span
                   v-if="blocker(row.original)"
-                  class="inline-flex items-center gap-1.5 text-muted"
+                  :title="blocker(row.original) ?? undefined"
+                  class="flex items-center gap-1.5 text-muted"
                 >
                   <UIcon
                     name="i-lucide-ban"
                     class="size-3.5 shrink-0"
                   />
-                  {{ blocker(row.original) }}
+                  <span class="truncate">{{ blocker(row.original) }}</span>
                 </span>
                 <p
                   v-else

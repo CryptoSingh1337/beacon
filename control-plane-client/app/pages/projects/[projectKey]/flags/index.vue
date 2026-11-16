@@ -186,21 +186,19 @@ const virtualize = {
   getScrollElement: () => section.value?.scroller ?? null
 }
 
-const hiddenOnPhones = { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } }
-
 const columns = computed<TableColumn<Flag>[]>(() => [
-  ...(canUpdate.value ? [{ id: 'select' }] : []),
-  { accessorKey: 'name', header: 'Name' },
-  { accessorKey: 'key', header: 'Key' },
-  { accessorKey: 'description', header: 'Description', meta: hiddenOnPhones },
-  { accessorKey: 'type', header: 'Type', meta: hiddenOnPhones },
-  { id: 'tags', header: 'Tags', meta: hiddenOnPhones },
-  { id: 'schedule', header: 'Schedule', meta: hiddenOnPhones },
-  { id: 'rollout', header: 'Rollout', meta: hiddenOnPhones },
+  ...(canUpdate.value ? [{ id: 'select', meta: { class: { th: 'w-10' } } }] : []),
+  { accessorKey: 'name', header: 'Name', meta: { class: { th: 'w-44' } } },
+  { accessorKey: 'key', header: 'Key', meta: { class: { th: 'w-44' } } },
+  { accessorKey: 'description', header: 'Description', meta: { class: { th: 'w-40 max-sm:hidden', td: 'max-sm:hidden' } } },
+  { accessorKey: 'type', header: 'Type', meta: { class: { th: 'w-22 max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'tags', header: 'Tags', meta: { class: { th: 'w-44 max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'schedule', header: 'Schedule', meta: { class: { th: 'w-34 max-sm:hidden', td: 'max-sm:hidden' } } },
+  { id: 'rollout', header: 'Rollout', meta: { class: { th: 'w-28 max-sm:hidden', td: 'max-sm:hidden' } } },
   archived.value
-    ? { accessorKey: 'archived_at', header: 'Archived' }
-    : { accessorKey: 'enabled', header: 'Enabled' },
-  ...(canUpdate.value || canDelete.value ? [{ id: 'actions', meta: { class: { td: 'text-end' } } }] : [])
+    ? { accessorKey: 'archived_at', header: 'Archived', meta: { class: { th: 'w-32' } } }
+    : { accessorKey: 'enabled', header: 'Enabled', meta: { class: { th: 'w-18' } } },
+  ...(canUpdate.value || canDelete.value ? [{ id: 'actions', meta: { class: { th: 'w-16', td: 'text-end' } } }] : [])
 ])
 
 function flagActions(flag: Flag): DropdownMenuItem[][] {
@@ -404,6 +402,7 @@ async function confirmDeleteFlag(flag: Flag) {
             :get-row-id="(flag: Flag) => String(flag.id)"
             :virtualize="virtualize"
             :loading="isPending"
+            :ui="{ base: 'w-full table-fixed', td: 'truncate' }"
             @select="(_, row) => navigateTo(flagLocation(String(row.original.id)))"
           >
             <template #loading>
@@ -427,7 +426,10 @@ async function confirmDeleteFlag(flag: Flag) {
             </template>
 
             <template #name-cell="{ row }">
-              <span class="font-semibold text-highlighted">{{ row.original.name }}</span>
+              <span
+                :title="row.original.name"
+                class="font-semibold text-highlighted"
+              >{{ row.original.name }}</span>
             </template>
 
             <template #key-cell="{ row }">
@@ -458,16 +460,18 @@ async function confirmDeleteFlag(flag: Flag) {
             <template #tags-cell="{ row }">
               <div
                 v-if="row.original.temporary || row.original.tags.length"
-                class="flex items-center gap-1"
+                class="flex min-w-0 items-center gap-1"
               >
                 <UBadge
                   v-if="row.original.temporary"
                   label="Temporary"
                   variant="outline"
+                  class="shrink-0"
                 />
                 <BadgeSummary
                   v-if="row.original.tags.length"
                   :items="tagBadges(row.original)"
+                  :max="row.original.temporary ? 1 : 2"
                 />
               </div>
               <span

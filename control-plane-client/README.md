@@ -456,9 +456,10 @@ query key.
   `getNextPageParam: page => page.next_cursor`). Pages read them with `useInfiniteQuery`, flatten `data.pages` into
   rows, and put `ListMore` (`app/components/ListMore.vue`) under the table. It loads the next page when it scrolls into
   view, and again after each page while it's still on screen, with a spinner meanwhile.
-- **The flags list and the audit logs are virtualized.** They keep every loaded page, which can reach thousands of
-  rows, so their tables keep only the rows in view, and 12 either side, in the DOM. The server still renders the whole
-  first page. See the `design-system` skill's Tables for how.
+- **The flags list, the audit logs, Change requests and Compare environments are virtualized.** They keep every loaded
+  page, which can reach thousands of rows, so their tables keep only the rows in view, and 12 either side, in the DOM.
+  The server still renders the whole first page. Their columns have fixed widths, so they don't move as rows scroll in
+  and out, and longer values end in an ellipsis. See the `design-system` skill's Tables for how.
 - **Invalidating an infinite list** refetches every page it has loaded, in order, so rows don't disappear after a
   write.
 
@@ -570,10 +571,11 @@ The app shows only the actions the user can take. `useProjectAccess()` in `app/c
   with every chosen one, and Archived lists only archived flags. They live in the query (`?q=`, repeated `?tag=`,
   `?archived=true`), so a reload or a shared link keeps them; picking another environment clears them.
 - The table shows each flag's name, key, description, type, tags, schedule, rollout and an Enabled switch, or in the
-  Archived view the date it was archived. Tags shows an outline Temporary badge for a temporary flag, then its tags. The
-  schedule is "Starts", "Ends" or "Ended" and a date (`flagSchedule` in `app/utils/flags.ts`), or `—` when none
-  applies. Rollout is the share served now, with "· ramp" after a gradual one (`flagRolloutLabel` in
-  `app/utils/rollouts.ts`), or `—` without one. Rules and values can be long, so they show only on the flag's page.
+  Archived view the date it was archived. Tags shows an outline Temporary badge for a temporary flag, then its tags:
+  one and `+N` beside Temporary, two otherwise. The schedule is "Starts", "Ends" or "Ended" and a date (`flagSchedule`
+  in `app/utils/flags.ts`), or `—` when none applies. Rollout is the share served now, with "· ramp" after a gradual
+  one (`flagRolloutLabel` in `app/utils/rollouts.ts`), or `—` without one. Rules and values can be long, so they show
+  only on the flag's page.
 - **The switch** saves straight away: it sends only `enabled` (`patchFlag` in `useFlags`), which doesn't change the
   flag's `version`.
 - **Clicking a row** opens the [flag page](#flag-page) and **New flag** opens `/flags/new`, both with `?environment=`.

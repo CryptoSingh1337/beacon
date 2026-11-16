@@ -28,7 +28,7 @@ onBeforeUnmount(() => clearTimeout(timeout))
     variant="subtle"
     :size="block ? 'lg' : 'xs'"
     :block="block"
-    :class="['font-mono', { 'justify-between': block }]"
+    :class="['max-w-full font-mono', { 'justify-between': block }]"
     :ui="{ trailingIcon: copied ? 'text-success' : 'text-dimmed' }"
     @click.prevent="copy"
   />

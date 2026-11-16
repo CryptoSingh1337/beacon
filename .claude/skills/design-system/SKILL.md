@@ -232,11 +232,20 @@ UDashboardPanel            body: bg-canvas, no padding, no gap (app.config)
   [action bar with notes](#sections). Buttons inside the row, such as copy, don't trigger it. A clickable row shows a
   pointer cursor and a hover tint (table defaults, from `data-selectable`), so never add either on a page.
 - **Paged lists:** `ListMore` goes right under the table, inside the same section.
-- **Long lists** (the flags list and the audit logs, which can reach thousands of rows) virtualize, so only the rows in
-  view are in the DOM. Put a `ref` on the `scroll` section and give `UTable` a `virtualize` of `estimateSize: 37`,
-  `getScrollElement: () => section.value?.scroller ?? null` and `initialRect: { width: 0, height: rows * 37 }`. The
-  server has no element to measure, so without `initialRect` it renders no rows; with it, it renders every loaded row.
-  Rows with a two-line `UUser` are 45px, so the audit logs estimate 45.
+- **Long lists** (the flags list, the audit logs, Change requests and Compare environments, which can reach thousands
+  of rows) virtualize, so only the rows in view are in the DOM. Put a `ref` on the `scroll` section and give `UTable` a
+  `virtualize` of `estimateSize: 37`, `getScrollElement: () => section.value?.scroller ?? null` and
+  `initialRect: { width: 0, height: rows * 37 }`. The server has no element to measure, so without `initialRect` it
+  renders no rows; with it, it renders every loaded row. Rows with a two-line `UUser` are 45px, so the audit logs and
+  Change requests estimate 45.
+- **Virtualized tables have fixed column widths.** The browser sizes columns to the rows in the DOM, so with only the
+  rows in view they'd move while scrolling. Give `UTable` `:ui="{ base: 'w-full table-fixed', td: 'truncate' }"` and
+  every column a width on its `th`, written out per column: `meta: { class: { th: 'w-48 max-sm:hidden', td:
+  'max-sm:hidden' } }`. Widths include the cell padding and fit typical content; longer text ends in an ellipsis with
+  the full text in `title`. A flex cell shrinks with `min-w-0` and truncates its text (`CopyableKey` and
+  `BadgeSummary` already do; a `UUser` takes `:ui="{ root: 'min-w-0', wrapper: 'min-w-0', name: 'truncate',
+  description: 'truncate' }"`). A panel wider than the widths spreads the extra across the columns; a narrower one
+  scrolls the table sideways.
 - **List toolbar** (the flags list): the section's `#header` holds the pickers and filters, each `w-full` on phones
   and a fixed `sm:` width, so they wrap onto their own lines there. A switch between views of the list, such as
   Active | Archived, is `UTabs` with `variant="pill" color="neutral" size="xs" :content="false"` in `#actions`.

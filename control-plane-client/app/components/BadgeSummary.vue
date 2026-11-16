@@ -20,7 +20,7 @@ const rest = computed(() => items.slice(max).map(item => item.hint ? `${item.hin
 </script>
 
 <template>
-  <div class="flex items-center gap-1">
+  <div class="flex min-w-0 items-center gap-1">
     <template
       v-for="item in shown"
       :key="item.key"
@@ -31,9 +31,10 @@ const rest = computed(() => items.slice(max).map(item => item.hint ? `${item.hin
       >{{ item.hint }}</span>
       <UBadge
         :label="item.label"
+        :title="item.label"
         :color="item.color"
         :icon="item.icon"
-        class="max-w-56"
+        class="max-w-56 min-w-0"
         :class="{ 'font-mono': mono }"
       />
     </template>
@@ -47,7 +48,7 @@ const rest = computed(() => items.slice(max).map(item => item.hint ? `${item.hin
         <UBadge
           :label="`+${items.length - max}`"
           variant="outline"
-          class="font-mono tabular-nums"
+          class="shrink-0 font-mono tabular-nums"
           aria-hidden="true"
         />
       </UTooltip>

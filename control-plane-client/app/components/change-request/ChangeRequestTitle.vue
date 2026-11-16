@@ -5,5 +5,5 @@ const { title } = defineProps<{
 </script>
 
 <template>
-  <span>{{ title.before }}<span :class="{ 'font-mono': title.mono }">{{ title.target }}</span>{{ title.after }}</span>
+  <span :title="`${title.before}${title.target}${title.after}`">{{ title.before }}<span :class="{ 'font-mono': title.mono }">{{ title.target }}</span>{{ title.after }}</span>
 </template>
