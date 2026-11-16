@@ -741,7 +741,7 @@ curl -X POST localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags
 
 - A flag is `{id, environment_id, key, name, description, type, enabled, tags, temporary, rules, rollout, starts_at,
   ends_at, archived_at, last_evaluated_at, version, created_at, updated_at}`. Nothing reports usage yet, so
-  `last_evaluated_at` stays `null`.
+  `last_evaluated_at` stays `null`. `GET .../flags` lists a shorter form; see [Finding flags](#finding-flags).
 - `key` allows only `a-z 0-9 _ -`, is at most 64 characters and is unique within the environment. It and `type` are
   set on create and never change. `type` is `BOOLEAN`, `STRING`, `NUMBER` or `JSON`.
 - `rules` is the flag's targeting, in evaluation order: each rule is `{id, expression, value}`, and the first rule whose
@@ -807,6 +807,10 @@ curl 'localhost:9090/projects/x7Qm3kV2T0ab9LwZp4R1sA/environments/2/flags?q=chec
 | `q`        | Flags whose key or name contains it, ignoring case and the spaces around it                   |
 | `tag`      | Flags with this tag. Repeat it for flags with every one                                       |
 | `archived` | `true` lists only [archived](#archiving) flags; `false` or omitted lists only the active ones |
+
+Each item is `{id, environment_id, key, name, description, type, enabled, tags, temporary, rollout, starts_at, ends_at,
+archived_at}`: what a list shows, without the `rules` that can reach 64 KB a flag, `version`, `last_evaluated_at`,
+`created_at` or `updated_at`. `GET .../flags/:flagId` answers the whole flag, including the `version` a PUT needs.
 
 `GET .../flag-tags` lists the tags the environment's flags use, archived flags included, sorted, for a tag filter or
 suggestions. It isn't paged:

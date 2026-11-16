@@ -106,6 +106,22 @@ type FlagResponse struct {
 	UpdatedAt       *time.Time       `json:"updated_at"`
 }
 
+type FlagSummaryResponse struct {
+	Id            uint64           `json:"id"`
+	EnvironmentId uint64           `json:"environment_id"`
+	Key           string           `json:"key"`
+	Name          string           `json:"name"`
+	Description   *string          `json:"description"`
+	Type          domain.FlagType  `json:"type"`
+	Enabled       bool             `json:"enabled"`
+	Tags          []string         `json:"tags"`
+	Temporary     bool             `json:"temporary"`
+	Rollout       *FlagRolloutBody `json:"rollout"`
+	StartsAt      time.Time        `json:"starts_at"`
+	EndsAt        *time.Time       `json:"ends_at"`
+	ArchivedAt    *time.Time       `json:"archived_at"`
+}
+
 type TestFlagRequest struct {
 	Data map[string]any `json:"data"`
 }
@@ -255,11 +271,11 @@ func (h *FlagHandler) List(c *echo.Context) error {
 		return err
 	}
 
-	responses := make([]FlagResponse, 0, len(flags.Items))
+	responses := make([]FlagSummaryResponse, 0, len(flags.Items))
 	for _, flag := range flags.Items {
-		responses = append(responses, newFlagResponse(flag))
+		responses = append(responses, newFlagSummaryResponse(flag))
 	}
-	return c.JSON(http.StatusOK, Response{Data: PageResponse[FlagResponse]{Items: responses, NextCursor: flags.NextCursor}})
+	return c.JSON(http.StatusOK, Response{Data: PageResponse[FlagSummaryResponse]{Items: responses, NextCursor: flags.NextCursor}})
 }
 
 func (h *FlagHandler) ListTags(c *echo.Context) error {
@@ -743,6 +759,24 @@ func newFlagResponse(flag domain.Flag) FlagResponse {
 		Version:         flag.Version,
 		CreatedAt:       flag.CreatedAt,
 		UpdatedAt:       flag.UpdatedAt,
+	}
+}
+
+func newFlagSummaryResponse(flag domain.FlagSummary) FlagSummaryResponse {
+	return FlagSummaryResponse{
+		Id:            flag.Id,
+		EnvironmentId: flag.EnvironmentId,
+		Key:           flag.Key,
+		Name:          flag.Name,
+		Description:   flag.Description,
+		Type:          flag.Type,
+		Enabled:       flag.Enabled,
+		Tags:          flag.Tags,
+		Temporary:     flag.Temporary,
+		Rollout:       newFlagRolloutBody(flag.Rollout),
+		StartsAt:      flag.StartsAt,
+		EndsAt:        flag.EndsAt,
+		ArchivedAt:    flag.ArchivedAt,
 	}
 }
 

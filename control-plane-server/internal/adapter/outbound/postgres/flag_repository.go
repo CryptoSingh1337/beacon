@@ -104,13 +104,15 @@ func (r *FlagRepository) CreateMany(ctx context.Context, flags []domain.Flag) ([
 	)
 }
 
-func (r *FlagRepository) FindByEnvironment(ctx context.Context, environmentId uint64, filter domain.FlagFilter, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (r *FlagRepository) FindByEnvironment(ctx context.Context, environmentId uint64, filter domain.FlagFilter, page domain.PageRequest) (domain.Page[domain.FlagSummary], error) {
 	tags := filter.Tags
 	if tags == nil {
 		tags = []string{}
 	}
-	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
-		SELECT `+flagColumns+` FROM flags
+	return queryPage(ctx, r.pool, toFlagSummaryDomain, func(p FlagSummaryProjection) uint64 { return p.Id }, page, `
+		SELECT id, environment_id, key, name, description, type, enabled, tags, temporary, rollout, starts_at, ends_at,
+			archived_at
+		FROM flags
 		WHERE environment_id = $1 AND NOT is_deleted AND (archived_at IS NOT NULL) = $2
 			AND ($3 = '' OR strpos(lower(key), lower($3)) > 0 OR strpos(lower(name), lower($3)) > 0)
 			AND tags @> $4::jsonb
@@ -166,9 +168,9 @@ func (r *FlagRepository) FindComparison(ctx context.Context, sourceEnvironmentId
 	)
 }
 
-func (r *FlagRepository) FindByAttribute(ctx context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
-	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
-		SELECT `+flagColumns+` FROM flags
+func (r *FlagRepository) FindByAttribute(ctx context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.FlagRef], error) {
+	return queryPage(ctx, r.pool, toFlagRefDomain, func(p FlagRefProjection) uint64 { return p.Id }, page, `
+		SELECT id, key, name, environment_id FROM flags
 		WHERE environment_id = ANY($1::bigint[]) AND NOT is_deleted
 			AND (attribute_paths ? $2 OR segment_keys ?| $3::text[])
 			AND id > $4
@@ -178,9 +180,9 @@ func (r *FlagRepository) FindByAttribute(ctx context.Context, environmentIds []u
 	)
 }
 
-func (r *FlagRepository) FindBySegment(ctx context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
-	return queryPage(ctx, r.pool, toFlagDomain, func(e FlagEntity) uint64 { return e.Id }, page, `
-		SELECT `+flagColumns+` FROM flags
+func (r *FlagRepository) FindBySegment(ctx context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.FlagRef], error) {
+	return queryPage(ctx, r.pool, toFlagRefDomain, func(p FlagRefProjection) uint64 { return p.Id }, page, `
+		SELECT id, key, name, environment_id FROM flags
 		WHERE environment_id = ANY($1::bigint[]) AND NOT is_deleted AND segment_keys ? $2
 			AND id > $3
 		ORDER BY id

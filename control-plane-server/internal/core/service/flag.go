@@ -124,7 +124,7 @@ func (s *FlagDomainService) checkCreate(ctx context.Context, command domain.Crea
 	return flag, nil
 }
 
-func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
+func (s *FlagDomainService) List(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.FlagSummary], error) {
 	filter := query.Filter
 	filter.Search = strings.TrimSpace(filter.Search)
 	return s.flags.FindByEnvironment(ctx, query.EnvironmentId, filter, query.Page)

@@ -76,9 +76,9 @@ func (f *fakeFlags) Create(_ context.Context, flag domain.Flag) (domain.Flag, er
 	return flag, nil
 }
 
-func (f *fakeFlags) FindByEnvironment(_ context.Context, _ uint64, filter domain.FlagFilter, _ domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindByEnvironment(_ context.Context, _ uint64, filter domain.FlagFilter, _ domain.PageRequest) (domain.Page[domain.FlagSummary], error) {
 	f.filter = filter
-	return domain.Page[domain.Flag]{}, nil
+	return domain.Page[domain.FlagSummary]{}, nil
 }
 
 func (f *fakeFlags) FindTags(context.Context, uint64) ([]string, error) {
@@ -144,14 +144,14 @@ func (f *fakeFlags) FindComparison(ctx context.Context, sourceEnvironmentId uint
 	return result, nil
 }
 
-func (f *fakeFlags) FindByAttribute(_ context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindByAttribute(_ context.Context, environmentIds []uint64, path string, segmentKeys []string, page domain.PageRequest) (domain.Page[domain.FlagRef], error) {
 	f.searched = environmentIds
 	return f.page(environmentIds, page, func(flag domain.Flag) bool {
 		return slices.Contains(flag.AttributePaths, path) || slices.ContainsFunc(flag.SegmentKeys, func(key string) bool { return slices.Contains(segmentKeys, key) })
 	}), nil
 }
 
-func (f *fakeFlags) FindBySegment(_ context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.Flag], error) {
+func (f *fakeFlags) FindBySegment(_ context.Context, environmentIds []uint64, key string, page domain.PageRequest) (domain.Page[domain.FlagRef], error) {
 	f.searched = environmentIds
 	return f.page(environmentIds, page, func(flag domain.Flag) bool { return slices.Contains(flag.SegmentKeys, key) }), nil
 }
@@ -168,8 +168,8 @@ func (f *fakeFlags) FindEnvironmentIdsBySegment(_ context.Context, environmentId
 	return using, nil
 }
 
-func (f *fakeFlags) page(environmentIds []uint64, page domain.PageRequest, matches func(domain.Flag) bool) domain.Page[domain.Flag] {
-	result := domain.Page[domain.Flag]{Items: []domain.Flag{}}
+func (f *fakeFlags) page(environmentIds []uint64, page domain.PageRequest, matches func(domain.Flag) bool) domain.Page[domain.FlagRef] {
+	result := domain.Page[domain.FlagRef]{Items: []domain.FlagRef{}}
 	for _, id := range slices.Sorted(maps.Keys(f.flags)) {
 		flag := f.flags[id]
 		if flag.IsDeleted || id <= page.Cursor || !slices.Contains(environmentIds, flag.EnvironmentId) || !matches(flag) {
@@ -180,7 +180,7 @@ func (f *fakeFlags) page(environmentIds []uint64, page domain.PageRequest, match
 			result.NextCursor = &cursor
 			break
 		}
-		result.Items = append(result.Items, flag)
+		result.Items = append(result.Items, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId})
 	}
 	return result
 }

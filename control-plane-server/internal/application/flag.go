@@ -91,7 +91,7 @@ func (s *FlagApplicationService) applyCreate(ctx context.Context, command domain
 	return flag, s.audit.RecordFlagEvent(ctx, command.ProjectId, domain.AuditFlagCreated, flag, command.UserId)
 }
 
-func (s *FlagApplicationService) ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
+func (s *FlagApplicationService) ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.FlagSummary], error) {
 	return s.flags.List(ctx, query)
 }
 

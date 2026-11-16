@@ -734,9 +734,9 @@ func TestListPages(t *testing.T) {
 	walkPages(t, "FindPageByProject", func(page domain.PageRequest) (domain.Page[domain.Environment], error) {
 		return NewEnvironmentRepository(pool).FindPageByProject(ctx, checkout.Id, page)
 	}, func(environment domain.Environment) uint64 { return environment.Id })
-	flagPage := walkPages(t, "FindByEnvironment", func(page domain.PageRequest) (domain.Page[domain.Flag], error) {
+	flagPage := walkPages(t, "FindByEnvironment", func(page domain.PageRequest) (domain.Page[domain.FlagSummary], error) {
 		return NewFlagRepository(pool).FindByEnvironment(ctx, production.Id, domain.FlagFilter{}, page)
-	}, func(flag domain.Flag) uint64 { return flag.Id })
+	}, func(flag domain.FlagSummary) uint64 { return flag.Id })
 	versions := NewFlagVersionRepository(pool)
 	snapshot := domain.FlagSnapshot{Schema: domain.FlagSnapshotSchema, Name: "key-0", Rules: []domain.FlagRule{}, StartsAt: now}
 	for version := range uint64(5) {

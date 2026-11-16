@@ -52,6 +52,29 @@ type FlagTagProjection struct {
 	Tag string `db:"tag"`
 }
 
+type FlagSummaryProjection struct {
+	Id            uint64             `db:"id"`
+	EnvironmentId uint64             `db:"environment_id"`
+	Key           string             `db:"key"`
+	Name          string             `db:"name"`
+	Description   *string            `db:"description"`
+	Type          domain.FlagType    `db:"type"`
+	Enabled       bool               `db:"enabled"`
+	Tags          []string           `db:"tags"`
+	Temporary     bool               `db:"temporary"`
+	Rollout       *FlagRolloutEntity `db:"rollout"`
+	StartsAt      time.Time          `db:"starts_at"`
+	EndsAt        *time.Time         `db:"ends_at"`
+	ArchivedAt    *time.Time         `db:"archived_at"`
+}
+
+type FlagRefProjection struct {
+	Id            uint64 `db:"id"`
+	Key           string `db:"key"`
+	Name          string `db:"name"`
+	EnvironmentId uint64 `db:"environment_id"`
+}
+
 type PendingInvitationProjection struct {
 	Id             uint64    `db:"id"`
 	ProjectId      uint64    `db:"project_id"`

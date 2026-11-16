@@ -489,6 +489,28 @@ func toChangeRequestWithActorsDomain(p ChangeRequestWithActorsProjection) domain
 	return request
 }
 
+func toFlagSummaryDomain(p FlagSummaryProjection) domain.FlagSummary {
+	return domain.FlagSummary{
+		Id:            p.Id,
+		EnvironmentId: p.EnvironmentId,
+		Key:           p.Key,
+		Name:          p.Name,
+		Description:   p.Description,
+		Type:          p.Type,
+		Enabled:       p.Enabled,
+		Tags:          p.Tags,
+		Temporary:     p.Temporary,
+		Rollout:       toFlagRolloutDomain(p.Rollout),
+		StartsAt:      p.StartsAt,
+		EndsAt:        p.EndsAt,
+		ArchivedAt:    p.ArchivedAt,
+	}
+}
+
+func toFlagRefDomain(p FlagRefProjection) domain.FlagRef {
+	return domain.FlagRef{Id: p.Id, Key: p.Key, Name: p.Name, EnvironmentId: p.EnvironmentId}
+}
+
 func toFlagDomain(e FlagEntity) domain.Flag {
 	return domain.Flag{
 		Id:              e.Id,

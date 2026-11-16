@@ -3,8 +3,10 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ type stubFlags struct {
 	request     *domain.ChangeRequestWithActors
 	called      bool
 	flags       []domain.Flag
+	summaries   []domain.FlagSummary
 	next        *uint64
 	tags        []string
 	create      domain.CreateFlagCommand
@@ -47,9 +50,9 @@ func (s *stubFlags) CreateFlag(_ context.Context, command domain.CreateFlagComma
 	return flag, s.request, err
 }
 
-func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error) {
+func (s *stubFlags) ListFlags(_ context.Context, query domain.ListFlagsQuery) (domain.Page[domain.FlagSummary], error) {
 	s.called, s.list = true, query
-	return domain.Page[domain.Flag]{Items: s.flags, NextCursor: s.next}, s.err
+	return domain.Page[domain.FlagSummary]{Items: s.summaries, NextCursor: s.next}, s.err
 }
 
 func (s *stubFlags) ListFlagTags(_ context.Context, query domain.ListFlagTagsQuery) ([]string, error) {
@@ -204,7 +207,10 @@ func TestCreateFlag(t *testing.T) {
 
 func TestListFlags(t *testing.T) {
 	next := uint64(9)
-	flags := &stubFlags{flags: []domain.Flag{{Id: 9, EnvironmentId: 4, Key: "dark", Type: domain.NUMBER, Rules: []domain.FlagRule{{Id: "r1", Value: "4.5"}}}}, next: &next}
+	percentage := 25.0
+	rollout := &domain.FlagRollout{Type: domain.PERCENTAGE, Config: domain.RolloutConfig{Schema: "v1", Attribute: "Rider.id", Percentage: &percentage}}
+	summary := domain.FlagSummary{Id: 9, EnvironmentId: 4, Key: "dark", Name: "Dark", Type: domain.NUMBER, Tags: []string{"web"}, Temporary: true, Rollout: rollout}
+	flags := &stubFlags{summaries: []domain.FlagSummary{summary}, next: &next}
 	status, _, res := serveFlags[page](t, flags, http.MethodGet, "/projects/checkout/environments/4/flags", "")
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want %d (error: %+v)", status, http.StatusOK, res.Error)
@@ -212,8 +218,13 @@ func TestListFlags(t *testing.T) {
 	if !reflect.DeepEqual(flags.list, domain.ListFlagsQuery{EnvironmentId: 4, Page: domain.PageRequest{Limit: 50}}) || len(res.Data.Items) != 1 || res.Data.Items[0]["key"] != "dark" {
 		t.Fatalf("query = %+v, data = %v", flags.list, res.Data)
 	}
-	if rules, _ := res.Data.Items[0]["rules"].([]any); len(rules) != 1 || rules[0].(map[string]any)["value"] != 4.5 || rules[0].(map[string]any)["id"] != "r1" {
-		t.Fatalf("items = %v, want the flag's rule", res.Data.Items)
+	item := res.Data.Items[0]
+	want := []string{"archived_at", "description", "enabled", "ends_at", "environment_id", "id", "key", "name", "rollout", "starts_at", "tags", "temporary", "type"}
+	if got := slices.Sorted(maps.Keys(item)); !slices.Equal(got, want) {
+		t.Fatalf("item fields = %v, want %v without rules, version or timestamps", got, want)
+	}
+	if config, _ := item["rollout"].(map[string]any)["config"].(map[string]any); config["percentage"] != 25.0 || !reflect.DeepEqual(item["tags"], []any{"web"}) {
+		t.Fatalf("item = %v, want its rollout and tags", item)
 	}
 	if res.Data.NextCursor == nil || *res.Data.NextCursor != 9 {
 		t.Fatalf("next_cursor = %v, want 9", res.Data.NextCursor)

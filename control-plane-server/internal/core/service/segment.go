@@ -165,11 +165,10 @@ func (s *SegmentDomainService) ListFlags(ctx context.Context, query domain.ListS
 	if err != nil {
 		return domain.Page[domain.FlagRef]{}, err
 	}
-	refs := make([]domain.FlagRef, 0, len(flags.Items))
-	for _, flag := range flags.Items {
-		refs = append(refs, domain.FlagRef{Id: flag.Id, Key: flag.Key, Name: flag.Name, EnvironmentId: flag.EnvironmentId, EnvironmentKey: environmentKeys[flag.EnvironmentId]})
+	for i, flag := range flags.Items {
+		flags.Items[i].EnvironmentKey = environmentKeys[flag.EnvironmentId]
 	}
-	return domain.Page[domain.FlagRef]{Items: refs, NextCursor: flags.NextCursor}, nil
+	return flags, nil
 }
 
 func (s *SegmentDomainService) validateExpression(ctx context.Context, expression string) (string, error) {

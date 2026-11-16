@@ -240,6 +240,43 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
 - **Fix:** Clear or reset the name when a takeover verifies an account, or greet only by a name set after verification.
 - **Notes:** ISS-102 keeps the name out of mail while the address is unverified.
 
+### ISS-140 · The segments list sends every expression, which its table doesn't show
+
+**Type:** Debt · **Area:** server/segments · **Severity:** Low · **Status:** Open · **Found:** 2026-11-17
+
+- **Problem:** `GET /projects/:projectKey/segments` answers each segment's `expression` and `version`. The segments
+  table shows name, key, description and update time, and the flag form's rule editor reads only `key` and `name`.
+- **Where:** `newSegmentResponse` in `internal/adapter/inbound/rest/handlers/segment.go`; `segments.vue`,
+  `FlagRulesField.vue` and `ChangeRequestChanges.vue` in the client.
+- **Impact:** Every editable flag form loads every segment's expression. Cost grows with segment count and size.
+- **Fix:** Answer a short form from the list and add `GET .../segments/:segmentId` for `SegmentModal`, which reuses
+  the row today.
+- **Notes:** The flags list got the same treatment on 2026-11-17.
+
+### ISS-141 · The change requests list sends full change payloads
+
+**Type:** Debt · **Area:** server/change-requests · **Severity:** Low · **Status:** Open · **Found:** 2026-11-17
+
+- **Problem:** `GET /projects/:projectKey/change-requests` answers each request's whole `change`, including rules of
+  up to 64 KB a flag and segment expressions. The table reads a few fields, and the flag page's pending list reads
+  only `id`, `type`, `target_name` and the flag keys.
+- **Where:** `ChangeRequestHandler.List` in `internal/adapter/inbound/rest/handlers/change_request.go`;
+  `change-requests.vue` and `pendingChangeRequestsQuery` (all pending pages) in the client.
+- **Impact:** Opening a flag in an environment with many pending requests downloads every pending change in full.
+- **Fix:** Answer a short form from the list. The detail view already has `GET .../change-requests/:changeRequestId`,
+  but `change-requests.vue` passes the row as its initial data.
+
+### ISS-142 · An attribute's segments list sends expressions the client doesn't read
+
+**Type:** Debt · **Area:** server/attributes · **Severity:** Low · **Status:** Open · **Found:** 2026-11-17
+
+- **Problem:** `GET .../attributes/:attributeId/segments` answers full segments with `expression`, but
+  `AttributeSegments.vue` reads only `id`, `key` and `name`.
+- **Where:** `ContextAttributeHandler.ListSegments` in `internal/adapter/inbound/rest/handlers/context_attribute.go`.
+- **Impact:** Small today: one attribute's segments per open modal.
+- **Fix:** Answer `{id, key, name}` refs, as `GET .../segments/:segmentId/flags` does for flags. The server still reads
+  the expression to confirm the match with `Inspect`.
+
 ## Resolved
 
 | ID      | Title                                                                                      | Resolution                                     | Date       |

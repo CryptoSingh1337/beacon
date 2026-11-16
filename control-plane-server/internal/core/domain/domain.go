@@ -704,6 +704,22 @@ type Flag struct {
 	UpdatedAt       *time.Time
 }
 
+type FlagSummary struct {
+	Id            uint64
+	EnvironmentId uint64
+	Key           string
+	Name          string
+	Description   *string
+	Type          FlagType
+	Enabled       bool
+	Tags          []string
+	Temporary     bool
+	Rollout       *FlagRollout
+	StartsAt      time.Time
+	EndsAt        *time.Time
+	ArchivedAt    *time.Time
+}
+
 type FlagRule struct {
 	Id         string
 	Expression *string

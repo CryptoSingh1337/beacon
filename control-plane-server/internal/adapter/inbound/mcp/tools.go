@@ -222,7 +222,7 @@ func addTools(server *sdk.Server, api routes) {
 			return api.call(ctx, req, http.MethodPost, projectPath(in.ProjectKey)+"/attributes/check", nil, in.checkRulesBody)
 		})
 	sdk.AddTool(server, &sdk.Tool{Name: "list_flags", Annotations: readOnly(),
-		Description: "List an environment's flags, filtered by text, tags or archived."},
+		Description: "List an environment's flags, filtered by text, tags or archived. Items leave out rules and version; get_flag has them."},
 		func(ctx context.Context, req *sdk.CallToolRequest, in listFlagsInput) (*sdk.CallToolResult, any, error) {
 			query := pageQuery(in.Cursor, in.Limit)
 			if in.Query != "" {

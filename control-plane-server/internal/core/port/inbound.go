@@ -98,7 +98,7 @@ type EnvironmentService interface {
 
 type FlagService interface {
 	CreateFlag(ctx context.Context, command domain.CreateFlagCommand) (domain.Flag, *domain.ChangeRequestWithActors, error)
-	ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.Flag], error)
+	ListFlags(ctx context.Context, query domain.ListFlagsQuery) (domain.Page[domain.FlagSummary], error)
 	ListFlagTags(ctx context.Context, query domain.ListFlagTagsQuery) ([]string, error)
 	GetFlag(ctx context.Context, query domain.GetFlagQuery) (domain.Flag, error)
 	TestFlag(ctx context.Context, query domain.TestFlagQuery) (domain.FlagTest, error)
