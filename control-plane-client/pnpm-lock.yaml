@@ -176,8 +176,8 @@ importers:
         specifier: ^1.2.101
         version: 1.2.101
       '@iconify-json/thesvg-color':
-        specifier: ^1.2.18
-        version: 1.2.19
+        specifier: ^1.2.25
+        version: 1.2.25
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4
@@ -897,8 +897,8 @@ packages:
   '@iconify-json/simple-icons@1.2.101':
     resolution: {integrity: sha512-MXJkMZDancJ/9I+Bgdthi9kXvn3AwWStxoTHwEPwAFQ9kMLBASO1BSstg52fNtjXeizm1Wi91R+QnWxNGkWHPQ==}
 
-  '@iconify-json/thesvg-color@1.2.19':
-    resolution: {integrity: sha512-/96WAwrDdbAAaA64cbgcAEFjkmy0JuxwfeL8J6jgxiNSwEA0D1g7M5HF4Y6i8WKieq/Hw6SGv14Fos0B+LKfTQ==}
+  '@iconify-json/thesvg-color@1.2.25':
+    resolution: {integrity: sha512-tj61S4oecP5Covh9xBHZMbtxLutudIJRZmGey+OgnkktY7bxiggAkOny9TusNGYLvMkW+fxjoVej0148pP3vYA==}
 
   '@iconify/collections@1.0.754':
     resolution: {integrity: sha512-5AJQgPgjBFGwsQGyDjySYvkzX2tU4GO+blKb1HExUuiha3rhvUvw5rvQxZ/WBX3YJFl4kqqV3gcjpdidsXhH/w==}
@@ -6408,7 +6408,7 @@ snapshots:
     dependencies:
       '@iconify/types': 2.0.0
 
-  '@iconify-json/thesvg-color@1.2.19':
+  '@iconify-json/thesvg-color@1.2.25':
     dependencies:
       '@iconify/types': 2.0.0
 
