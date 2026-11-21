@@ -96,7 +96,7 @@ mkdir -p "$E2E/control-plane-client"
 cd "$E2E/control-plane-client"
 pnpm install --prefer-offline --frozen-lockfile
 ./node_modules/.bin/nuxt build
-PORT=3100 NUXT_BEACON_API_URL=http://localhost:18080 NUXT_SESSION_PASSWORD=<at least 32 random characters> \
+PORT=3100 NUXT_BEACON_API_URL=http://localhost:18080 NUXT_APP_SECRET=<at least 32 random characters> \
   NUXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA NUXT_TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA \
   node .output/server/index.mjs > "$E2E/control-plane-client.log" 2>&1
 ```
@@ -216,7 +216,7 @@ mkdir -p "$E2E/head"
 git archive HEAD control-plane-client | tar -x --strip-components=1 -C "$E2E/head"
 ```
 
-- Run it on another port, such as 3101, with the same `NUXT_SESSION_PASSWORD` and Turnstile keys. Cookies ignore the port, so both clients share one session cookie; with a different password, signing in on one signs you out of the other.
+- Run it on another port, such as 3101, with the same `NUXT_APP_SECRET` and Turnstile keys. Cookies ignore the port, so both clients share one session cookie; with a different secret, signing in on one signs you out of the other.
 - Repeat the failing steps against it. The bug is new only if the committed build passes.
 
 ## 9. Tear down

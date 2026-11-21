@@ -1,6 +1,8 @@
 import type { H3Event } from 'h3'
+import type { RequestEvent } from 'nuxt/server'
+import { sendRedirect } from 'nuxt/server'
 
-function redirectToLogin(event: H3Event, message: string) {
+function redirectToLogin(event: RequestEvent, message: string) {
   return sendRedirect(event, `/login?error=${encodeURIComponent(message)}`)
 }
 
@@ -11,7 +13,7 @@ export default defineOAuthGoogleEventHandler({
   async onSuccess(event, { tokens }) {
     let twoFactor: boolean
     try {
-      twoFactor = await startBeaconSession(event, '/sign-in/google', { id_token: tokens.id_token })
+      twoFactor = await startBeaconSession(event as unknown as H3Event, '/sign-in/google', { id_token: tokens.id_token })
     } catch (error) {
       return redirectToLogin(event, (error as Error).message)
     }

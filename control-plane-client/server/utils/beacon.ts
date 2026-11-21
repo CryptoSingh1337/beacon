@@ -1,4 +1,5 @@
 import type { H3Error, H3Event, SessionConfig } from 'h3'
+import { deriveSecret } from 'nuxt/server'
 import type { User } from '#auth-utils'
 
 interface BeaconTokens {
@@ -70,9 +71,10 @@ function toSecureSession(tokens: BeaconTokens) {
   }
 }
 
-function pendingSignIn(event: H3Event) {
+async function pendingSignIn(event: H3Event) {
   const { session } = useRuntimeConfig(event)
-  return useSession<{ mfaToken?: string }>(event, { ...session as SessionConfig, name: `${session.name}-mfa`, maxAge: pendingSignInSeconds })
+  const password = await deriveSecret('beacon-pending-sign-in')
+  return useSession<{ mfaToken?: string }>(event, { ...session as SessionConfig, name: `${session.name}-mfa`, maxAge: pendingSignInSeconds, password })
 }
 
 export async function startBeaconSession(event: H3Event, signInPath: string, body: Record<string, unknown>) {

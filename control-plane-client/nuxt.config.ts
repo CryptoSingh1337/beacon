@@ -38,7 +38,6 @@ export default defineNuxtConfig({
       proxySecret: ''
     },
     session: {
-      password: '',
       maxAge: 60 * 60 * 48
     }
   },

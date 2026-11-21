@@ -29,7 +29,7 @@ Environment variables, which can go in `.env` (see `.env.example`):
 
 | Variable                          | Description                                                                   |
 |-----------------------------------|-------------------------------------------------------------------------------|
-| `NUXT_SESSION_PASSWORD`           | At least 32 characters; encrypts the session cookie. `pnpm dev` generates one |
+| `NUXT_APP_SECRET`                 | At least 32 characters; seals the session cookies. `pnpm dev` generates one   |
 | `NUXT_BEACON_API_URL`             | Beacon server URL. Defaults to `http://localhost:9090`                        |
 | `NUXT_BEACON_PROXY_SECRET`        | Beacon's `api.proxy.secret`, so Beacon counts each browser by its own IP      |
 | `NUXT_OAUTH_GOOGLE_CLIENT_ID`     | Google OAuth client ID, for Google sign-in                                    |
@@ -108,6 +108,11 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
   always shows the current name, email and image.
 - Signing out only clears the cookie. Beacon's tokens are stateless and stay valid until they expire; "Sign out
   everywhere" in the [account modal](#account-modal)'s Security section ends them all.
+- The handlers in `server/` use h3's auto-imported `defineEventHandler` and helpers, not `nuxt/server`, which lacks
+  `getValidatedRouterParams` and whose events `verifyTurnstileToken` doesn't take.
+- nuxt-auth-utils passes its Google callbacks and session hooks a `RequestEvent` from `nuxt/server`. On Nuxt 4 it wraps
+  the h3 event, so `server/routes/auth/google.get.ts` and `server/plugins/session.ts` hand it to
+  `server/utils/beacon.ts` as an `H3Event`. Google's redirects use `sendRedirect` from `nuxt/server`.
 
 ## Authentication
 
@@ -137,9 +142,9 @@ Sessions use [nuxt-auth-utils](https://nuxt.com/modules/auth-utils):
 When the account has [TOTP](../control-plane-server/README.md#two-factor-authentication) on, Beacon answers the password
 or Google step with an `mfa_token` instead of tokens (`startBeaconSession` in `server/utils/beacon.ts`):
 
-- The token waits in a second sealed, HTTP-only cookie, `nuxt-session-mfa` (`pendingSignIn`), with nuxt-auth-utils'
-  password and a 5-minute lifetime. The session cookie stays empty, so the user is signed out until the code step
-  succeeds and the route guard treats them that way.
+- The token waits in a second sealed, HTTP-only cookie, `nuxt-auth-session-mfa` (`pendingSignIn`), for 5 minutes. h3's
+  `useSession` seals it with a key `deriveSecret` makes from `NUXT_APP_SECRET`. The session cookie stays empty, so the
+  user is signed out until the code step succeeds and the route guard treats them that way.
 - `/api/auth/sign-in` answers `{ two_factor: true }` and `login.vue` goes to `/two-factor`; Google sign-in redirects
   there.
 - `/two-factor` takes one code, from the authenticator app or a recovery code. `finishBeaconSignIn` trades the cookie's
