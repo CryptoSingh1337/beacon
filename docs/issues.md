@@ -221,8 +221,8 @@ Known bugs, gaps, security problems and tech debt in Beacon. Maintained with the
   `checkGrantable`, `internal/core/service/invitation.go`.
 - **Impact:** A member who isn't an owner and holds 10 roles of 10 full-size policies makes each request cost their
   patterns times the environments: estimated at about 8 million tests, or 0.7 seconds of CPU, in 200 environments.
-- **Fix:** Bound environments per project (FEAT-008) and requests per user (ISS-105), or evaluate the inviter only on
-  the resources the page's roles grant.
+- **Fix:** Bound environments per project and requests per user (ISS-105), or evaluate the inviter only on the
+  resources the page's roles grant.
 - **Notes:** Extrapolated from the ISS-094 timings (one role of 4,000 patterns in 200 environments takes about 80 ms),
   not measured.
 

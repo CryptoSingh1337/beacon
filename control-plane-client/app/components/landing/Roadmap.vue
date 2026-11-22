@@ -26,23 +26,11 @@ const today = [
 ]
 
 const milestones = [{
-  version: 'v2',
-  title: 'Teams, automation and plans',
-  goal: 'Scripts and AI tools work with Beacon, larger teams get finer access and approvals, and Enterprise runs self-hosted.',
-  items: [
-    'Webhooks and Slack notifications',
-    'Free plan limits',
-    'Pricing and Enterprise contact',
-    'Self-hosted Enterprise',
-    'GitHub sign-in',
-    'Access explanations'
-  ]
-}, {
   version: 'v3',
   title: 'SDK and distribution',
-  goal: 'Services check flags in-process, every change reaches them over SSE, and Beacon learns which flags they use.',
+  goal: 'Services check flags in-process, every change reaches them as it happens, and Beacon learns which flags they use.',
   items: [
-    'Live updates over SSE',
+    'Live flag updates',
     'Go SDK',
     'Attribute discovery',
     'Flag usage analytics'
@@ -126,7 +114,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
     id="roadmap"
     headline="Roadmap"
     title="Built in the open, in this order."
-    description="What runs today, and the two milestones that come next. Milestones ship one after another, and each lists its features in the order they'll be built."
+    description="What runs today, and the milestone that comes next, with its features in the order they'll be built."
   >
     <template #links>
       <UButton
@@ -148,8 +136,8 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
     </template>
 
     <div>
-      <div class="grid gap-y-14 sm:grid-cols-2 lg:grid-cols-3 lg:gap-y-0">
-        <div class="lg:row-span-2 lg:grid lg:grid-rows-subgrid">
+      <div class="grid gap-y-14 sm:grid-cols-2 sm:gap-y-0">
+        <div class="sm:row-span-2 sm:grid sm:grid-rows-subgrid">
           <div class="relative border-t-2 border-primary pe-8 pt-6">
             <span
               aria-hidden="true"
@@ -181,7 +169,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
         <div
           v-for="milestone in milestones"
           :key="milestone.version"
-          class="lg:row-span-2 lg:grid lg:grid-rows-subgrid"
+          class="sm:row-span-2 sm:grid sm:grid-rows-subgrid"
         >
           <div class="relative border-t-2 border-dashed border-accented pe-8 pt-6">
             <span

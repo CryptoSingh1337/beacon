@@ -7,113 +7,35 @@ in what already exists live in [`issues.md`](issues.md); an item names the issue
 `engine`, `server` (the control plane), `client`, `distribution` (the distribution plane and the SDK) or `infra`.
 **Status:** Planned or In progress.
 
-## v2 · Teams, automation and plans
-
-Scripts, AI tools and other systems work with Beacon, and larger teams get finer access and approvals. Teams try Beacon
-on the hosted Free plan and run Enterprise on their own infrastructure.
-
-### FEAT-024 · Webhooks and Slack notifications
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
-
-- **Goal:** Teams hear about flag changes where they already work, and other systems can react to them.
-- **Scope:** Project webhooks that receive a signed request for each flag change, with retries, and Slack messages for
-  changes in a channel; managed on a project page.
-- **Open questions:** Which events beside flag changes are sent, whether events come from `FEAT-012`'s audit records,
-  and whether Slack uses an app install or an incoming webhook URL.
-
-### FEAT-008 · Free plan limits
-
-**Area:** server · **Status:** Planned · **Added:** 2026-10-27
-
-- **Goal:** On the hosted Beacon, every organization is on the Free plan, which gives enough room for a proof of
-  concept; self-hosted Enterprise installs run without limits.
-- **Scope:** Limits in config on projects and members per organization, environments per project and flags per
-  environment, checked when something is created, with pending invitations counted as members. A create past a limit
-  answers `403` naming the limit. A route returns an organization's usage against its limits. Unset limits mean none.
-- **Out of scope:** Payments and paid plans, time limits, and blocking flag evaluation.
-- **Depends on:** `FEAT-007`.
-
-### FEAT-031 · Pricing and Enterprise contact
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-11-05
-
-- **Goal:** Visitors compare the Free and Enterprise plans and ask for Enterprise.
-- **Scope:** A pricing section on the landing page: Free, hosted, for trying Beacon and building a proof of concept;
-  Enterprise, self-hosted on the customer's infrastructure. An Enterprise contact form (name, work email, company and
-  message) behind Turnstile and a rate limit, which the server emails to a sales address set in config.
-- **Out of scope:** Prices, payments and a CRM.
-
-### FEAT-010 · Plan and usage page
-
-**Area:** client · **Status:** Planned · **Added:** 2026-10-27
-
-- **Goal:** Owners see the organization's plan and how close it is to each limit, and everyone sees why a create was
-  stopped and how to get Enterprise.
-- **Scope:** A plan section under `/organizations/[orgKey]` with Free's usage against each limit and a link to the
-  Enterprise contact form, and a toast with that link when a create hits a limit. Without limits it doesn't show.
-- **Depends on:** `FEAT-008`, `FEAT-009`, `FEAT-031`.
-
-### FEAT-032 · Self-hosted Enterprise package
-
-**Area:** infra · **Status:** Planned · **Added:** 2026-11-05
-
-- **Goal:** Enterprise customers run Beacon on their own infrastructure.
-- **Scope:** Published Docker images for the control plane and the client, a docker-compose with Postgres, and docs
-  for installing, configuring, upgrading (running the migrations) and backing up. Plan limits are off by default.
-- **Out of scope:** License keys, Helm charts and a managed upgrade service; terms are handled by contract.
-
-### FEAT-017 · GitHub sign-in
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-29
-
-- **Goal:** Users sign up and sign in with GitHub.
-- **Scope:** GitHub OAuth beside Google sign-in, creating a user with a personal organization or linking to the account
-  with the same verified email as Google sign-in does, and a GitHub button on the sign-in and sign-up pages.
-- **Open questions:** Whether Beacon or the Nuxt server exchanges GitHub's code, and whether users can link and unlink
-  sign-in methods from the account page.
-
-### FEAT-011 · Access decision explanations
-
-**Area:** server, client · **Status:** Planned · **Added:** 2026-10-28
-
-- **Goal:** Owners see why a member is allowed or denied an action on a resource, and which role or inline policy
-  decided it.
-- **Scope:** An owner-only route that takes a member, an action and a resource and returns the decision, the reason
-  from `judge` and the deciding statement with its policy and role, and a checker on the project's access page.
-- **Open questions:** Whether members can check their own access, and whether a `403` names the deciding `DENY`.
-
 ## v3 · SDK and distribution
 
-Services check flags in-process through the SDK, every change reaches them over SSE, and Beacon learns which flags and
-attributes they use.
+Services check flags in-process through the SDK, every change reaches them as it happens, and Beacon learns which flags
+and attributes they use.
 
-### FEAT-003 · Distribution plane for SSE flag updates
+### FEAT-003 · Distribution plane for live flag updates
 
-**Area:** distribution, server, infra · **Status:** Planned · **Added:** 2026-10-27
+**Area:** distribution, server, infra · **Status:** In progress · **Added:** 2026-10-27
 
 - **Goal:** [Centrifugo](https://github.com/centrifugal/centrifugo), run apart from the control plane, holds every SDK
-  connection and pushes each flag change to the services in its environment over Server-Sent Events. The control plane
-  only manages flags.
-- **Scope:** Open-source Centrifugo as the distribution plane, with a channel per environment that the control plane
-  publishes each flag change to, connections authenticated with an API key, the environment's current flags sent on
-  connect, Redis when it runs on several nodes, and Centrifugo in the self-hosted docker-compose. Centrifugo owns
-  broadcasting, heartbeats and reconnection.
-- **Out of scope:** Centrifugo PRO features, and a connection server of Beacon's own.
+  connection and pushes each flag change to the services in its environment. The control plane only manages flags.
+- **Scope:** The proof of concept publishes flag creates, edits and on/off after they commit, issues Centrifugo tokens
+  for API keys, and replays missed changes on reconnect over WebSocket. Left: publishing every other write that changes
+  what an SDK holds (approved change requests, restore, promote, archive, unarchive, delete, environment delete and
+  segment edits), a delete event, the project's segments in the SDK state, and Redis when Centrifugo runs on several
+  nodes.
+- **Out of scope:** Centrifugo PRO features, a connection server of Beacon's own, and a PostgreSQL outbox.
 - **Depends on:** `FEAT-002`.
-- **Open questions:** Whether services connect over unidirectional SSE, which recovers only a channel's latest
-  publication after a reconnect, or over WebSocket with `centrifuge-go`, which replays the changes missed; whether
-  changes reach Centrifugo through its PostgreSQL outbox, written in the flag's transaction, or its HTTP API after the
-  commit; whether API keys are checked by a connect proxy on the control plane or by tokens it issues; and the event
-  payload (the whole flag or the change).
+- **Open questions:** Whether a segment edit publishes the segment or every flag that uses it, and how SDKs order
+  publications from a PATCH, which doesn't change `version`.
 
 ### FEAT-004 · Go service SDK
 
 **Area:** distribution, engine · **Status:** Planned · **Added:** 2026-10-27
 
 - **Goal:** A Go service checks flags in-process from a local cache that the distribution plane keeps current.
-- **Scope:** Connect to the distribution plane with an API key and reconnect when the connection drops, cache flags and
-  compiled rules, evaluate with `evaluation-engine`, keep the last known flags while disconnected, and report usage in
+- **Scope:** The proof of concept in `go-sdk/` connects with a project API key, reconnects, and keeps one environment's
+  flags in memory. Left: a package services import in place of the demo `main`, flags evaluated with
+  `evaluation-engine` (rules, segments, rollouts and schedules) from cached compiled rules, and usage reported in
   batches for `last_evaluated_at`.
 - **Depends on:** `FEAT-002`, `FEAT-003`.
 
@@ -139,7 +61,7 @@ attributes they use.
   stale badge and filter for temporary flags nothing has evaluated for a set number of days.
 - **Out of scope:** Experiments and metric analysis.
 - **Depends on:** `FEAT-004`, `FEAT-022`.
-- **Open questions:** How long counts are kept, the stale threshold, and whether counts feed usage-based pricing.
+- **Open questions:** How long counts are kept, and the stale threshold.
 
 ## Done
 
