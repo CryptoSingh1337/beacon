@@ -17,7 +17,8 @@ definePageMeta({
     <LandingHowItWorks />
     <LandingRuleLanguage />
     <LandingFeatures />
-    <LandingRoadmap />
+    <LandingReleases />
+    <LandingQuickstart />
     <LandingCta />
   </div>
 </template>

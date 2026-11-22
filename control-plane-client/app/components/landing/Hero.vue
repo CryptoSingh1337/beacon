@@ -39,7 +39,7 @@
     </template>
 
     <template #description>
-      Beacon is a feature flag platform written in Go. Write targeting rules as plain expressions, change them whenever you like, and every connected service picks up the change over Server-Sent Events. No redeploy, no restart.
+      Beacon is a feature flag platform written in Go. Write targeting rules as plain expressions, change them whenever you like, and every connected service picks up the change as it happens. No redeploy, no restart.
     </template>
 
     <template #links>

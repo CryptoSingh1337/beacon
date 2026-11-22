@@ -53,7 +53,7 @@ const cachedFlags = [
       <LandingStepCard
         :step="2"
         title="Beacon broadcasts the change"
-        description="Every create and update is pushed over a Server-Sent Events stream to each connected service. No polling, no redeploy, no restart."
+        description="Every create and update is pushed to each connected service the moment it's saved. No polling, no redeploy, no restart."
       >
         <div class="absolute inset-0">
           <div

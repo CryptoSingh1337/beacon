@@ -9,7 +9,7 @@ useHead({
 })
 
 const title = 'Beacon'
-const description = 'Beacon is a feature flag platform written in Go. Write targeting rules in plain expressions and push every change to your services over Server-Sent Events, with no redeploy.'
+const description = 'Beacon is a feature flag platform written in Go. Write targeting rules in plain expressions and push every change to your services as it happens, with no redeploy.'
 
 useSeoMeta({
   titleTemplate: titleChunk => titleChunk ? `${titleChunk} | ${title}` : title,

@@ -43,9 +43,6 @@ directly.
 - **Done** is one table row per finished item, newest first. The full entry is deleted; `git log -S 'FEAT-001' --
   docs/roadmap.md` finds it.
 - Keep the header, the milestone format and **Done** as they are.
-- The landing page's roadmap section, `control-plane-client/app/components/landing/Roadmap.vue`, lists every item by
-  a short name. Every operation below updates it in the same change: an item added, moved or dropped there too, and a
-  finished item moved into `today`.
 
 An entry, for example (not a real item):
 
