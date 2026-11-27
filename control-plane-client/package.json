@@ -11,7 +11,7 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@iconify-json/lucide": "^1.2.142",
+    "@iconify-json/lucide": "^1.2.159",
     "@iconify-json/simple-icons": "^1.2.101",
     "@iconify-json/thesvg-color": "^1.2.25",
     "@internationalized/date": "^3.12.4",
